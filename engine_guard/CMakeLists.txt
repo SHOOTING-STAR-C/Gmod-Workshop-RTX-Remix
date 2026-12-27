@@ -16,6 +16,7 @@ foreach(realm IN ITEMS client server)
   target_link_libraries(nl_engine_guard_${realm} PRIVATE nl_engine_guard nl_build_options)
   target_compile_definitions(nl_engine_guard_${realm} PRIVATE NL_ENGINE_GUARD_REALM="${realm}")
   if(realm STREQUAL "server")
+    target_sources(nl_engine_guard_server PRIVATE material_mode.cpp)
     # The menu loads the gmsv_ copy: only it has the load overlay's functions (R24, ADR 0134).
     target_compile_definitions(nl_engine_guard_${realm} PRIVATE NL_ENGINE_GUARD_MENU=1)
   endif()

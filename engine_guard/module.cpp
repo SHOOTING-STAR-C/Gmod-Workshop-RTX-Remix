@@ -74,6 +74,8 @@
 #define NL_ENGINE_GUARD_MENU 0
 #endif
 
+#include "material_mode.h"
+
 namespace {
 namespace recipes = nl::engine_guard::render_recipes;
 // lua_shared's interface: the engine's Lua states (set at the module's open, on the main thread).
@@ -437,6 +439,8 @@ LUA_FUNCTION_STATIC(RasterV1) {
     action = LUA->GetBool(1) ? mode::request_source : mode::request_rtx;
     if (LUA->IsType(2, GarrysMod::Lua::Type::Bool) && LUA->GetBool(2)) action = mode::leave_map;
   }
+  if (action == mode::request_rtx || action == mode::leave_map)
+    nl::engine_guard::material_mode::request(nl::engine_guard::material_mode::Family::fixed);
   const auto status = control(action);
   LUA->PushBool((status & mode::active) != 0);
   LUA->PushBool((status & mode::requested) != 0);
@@ -502,6 +506,19 @@ void add_poster_hook(GarrysMod::Lua::ILuaBase* LUA) {
   LUA->Pop(2);
 }
 #endif
+
+LUA_FUNCTION_STATIC(SourceShadersV1) {
+  namespace mode = nl::engine_guard::material_mode;
+  auto action = mode::Family::read;
+#if !NL_ENGINE_GUARD_MENU
+  if (LUA->IsType(1, GarrysMod::Lua::Type::Bool))
+    action = LUA->GetBool(1) ? mode::Family::source : mode::Family::fixed;
+#endif
+  const auto result = mode::request(action);
+  if (result == mode::Family::unavailable) return 0;
+  LUA->PushBool(result == mode::Family::source);
+  return 1;
+}
 }  // namespace
 
 #ifndef NL_ENGINE_GUARD_REALM
@@ -521,6 +538,14 @@ GMOD_MODULE_OPEN() {
   const auto eyes = nl::engine_guard::eye_alias::install();
   const auto cancels = nl::engine_guard::threaded_cancel::install();
   const bool menu = menu_realm(LUA);
+#if NL_ENGINE_GUARD_MENU
+  if (menu && recipes_allowed && GetModuleHandleW(L"stdshader_dx9.dll") && nl::engine_guard::raster::control()) {
+    const auto result = nl::engine_guard::material_mode::install();
+    using MsgFn = void (*)(const char*, ...);
+    const auto print = reinterpret_cast<MsgFn>(GetProcAddress(GetModuleHandleW(L"tier0.dll"), "Msg"));
+    if (print) print("[NativeLoader] Source renderer: %s\n", result);
+  }
+#endif
   const bool game_files = !nl::engine_guard::garrysmod_folder().empty();
   const char* watch = menu ? "off in the menu realm" : nl::engine_guard::watchdog::start(NL_ENGINE_GUARD_REALM);
 #if !NL_ENGINE_GUARD_MENU
@@ -580,6 +605,11 @@ GMOD_MODULE_OPEN() {
   if (nl::engine_guard::matrix_guard::test_enabled()) {
     LUA->PushCFunction(MatrixGuardTest);
     LUA->SetField(-2, "MatrixGuardTest");
+  }
+  if (nl::engine_guard::material_mode::request(nl::engine_guard::material_mode::Family::probe) !=
+      nl::engine_guard::material_mode::Family::unavailable) {
+    LUA->PushCFunction(SourceShadersV1);
+    LUA->SetField(-2, "SourceShadersV1");
   }
   if (menu) {
 #if NL_ENGINE_GUARD_MENU
@@ -645,6 +675,7 @@ GMOD_MODULE_OPEN() {
 
 GMOD_MODULE_CLOSE() {
 #if !NL_ENGINE_GUARD_MENU
+  nl::engine_guard::material_mode::request(nl::engine_guard::material_mode::Family::fixed);
   // Client Lua is going away. Do not carry a map's renderer over to the menu or another server.
   if (const auto control = nl::engine_guard::raster::control()) control(nl::engine_guard::raster::leave_map);
 #endif
