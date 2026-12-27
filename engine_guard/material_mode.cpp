@@ -285,6 +285,10 @@ const char* prepare() {
   // The painted sky has a baked base texture for capture and a SkyPaint proxy for Source.
   // Only the fixed family needs the baked equivalent of the game's programmable sky.
   g.bindings["g_sky"] = g.bindings.at("UnlitGeneric");
+  // Chromium supplies the menu as one transparent texture. Its programmable
+  // material has no entry in the fixed catalogs, so it would otherwise be drawn
+  // with the stock program while the rest of VGUI uses fixed-function draws.
+  g.bindings["g_premultiplied"] = g.bindings.at("UnlitGeneric");
   if (!pin(reinterpret_cast<const void*>(&begin_frame))) return "cannot pin the menu module";
   g.clear_lists = world_list_cleanup(modern);
   if (!g.clear_lists) g.can_switch = false;
