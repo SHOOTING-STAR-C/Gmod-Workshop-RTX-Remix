@@ -18,8 +18,8 @@ The client choice follows maps until the game closes. The loader and Steam setti
 Private logs and captures are in the primary checkout's `out/rt28/game/runs/<name>`. Use
 `console.log` for the requested and submitted states and `remix-dxvk.log` for successful frame
 generation callbacks. All game sessions use the shared PoC lock and a hidden desktop. The public copy
-was verified against 2,902 files in build 27128702. The reference captures from `vanilla02` are in
-`out/rt28/game/steamapps/common/Vanilla28/garrysmod/data/nl28_stock_*.png`. The Windows capture of
+was verified against 2,902 files in build 27128702. The stock captures are in
+`out/rt28/game/runs/vanilla02/nl28_stock_*.png` and `out/rt28/game/runs/stock04/nl28_view_*.png`. The Windows capture of
 that unmodified D3D9 window was white, so the reference uses the game's own back-buffer capture.
 
 | Development test | What it established |
@@ -51,6 +51,53 @@ Source mode keeps the Remix device and compatibility shaders. The skyline and ri
 are restored, but the stock game's high-end material shaders are unavailable. Off-screen reflections
 are estimates. Camera reprojection and a rejection mask cannot reconstruct all independent motion.
 A fast foreground prop can show a short trail in interpolated frames.
+
+## Verified package
+
+The [local candidate](../decisions/0597-in-game-renderer-switch.md) is commit `c0b248c9b`.
+The only top-level changes in the package manifest from the 1.1.1 distribution are the version
+and the files. Four files added, 30 changed, none removed. No launcher changes are needed.
+
+- `out/rt28/package/gmod-rtx-remix-0.0.0-dev.20261227025357_4b4a1949.gma`, 3,779,860,054 bytes,
+  SHA-256 `b27a23450716456e13b18f954167f78373fb299b42f9f4f19aaaccf6f600a5e8`.
+- `d3d9.dll` SHA-256 `d4d02fed54025b4809754fa0f5b4cde1463c668731bb652ed4bcb97205e2dda9`.
+  The build replayed the patch series, validated 232 option keys and checked 733 shader layouts.
+- `out/rt28/av.json`. Windows Defender reported the archive and all 2,702 unpacked files clean.
+  `out/rt28/checks.json` records the independent comparison of all 2,700 payload hashes with
+  the manifest and all 34 changed or new files with the installed bytes on each engine.
+- `out/rt28/records/renderer-tests02`. All 15 focused native runtime tests passed with the
+  candidate library, its companion DLLs and USD resources together. The standard build-directory
+  layout missed DLLs on this machine, and a partial copy missed USD resources. The complete
+  runtime layout resolved both. GPU reprojection had a largest error of 0.00021099 pixels.
+
+All six package runs used the released 1.1.1 bootstrap, the same local GMA and no renderer
+selection on the command line. Each exited normally with no Lua errors and settings restored.
+
+| Engine | Test | Result |
+| --- | --- | --- |
+| Public 27128702 | `menu04` | Eight control checks, including rapid reversal and a spawn icon. |
+| Public 27128702 | `gallery01` | Seven captures with props, a character and water. See `out/rt28/RTX-Switch.html` for the matched pairs from this run, `stock04` and `menu04`. |
+| Public 27128702 | `uhd01` | Automatic settings chose high. At 3840 by 2160 the Source view fed 1920 by 1080 to DLSS. DLSS-G reported 360 and 347 interpolated frames across two separate switches. |
+| Dev 27327625 | `dev01` | Ten views. The DLSS-G and FSR generation intervals produced 381 and 376 interpolated frames. A further 1,114 came from native resolution and mixed combinations. |
+| x86-64 27102206 | `x6401` | The same eight control checks passed. |
+| Dev 27327625 | `stress01` | 24 transitions in one session. All 12 complete cycles restored the renderer, sky, shadows and water state. |
+
+The last test sampled the controller, settings and submitted view every 50 ms. Median time to the
+first matching sample was 939.5 ms for Source and 400.5 ms for RTX at 1280 by 720. These
+include the deliberate shadow delay. They are not measurements of a GPU stall.
+`out/rt28/preview-av.json` also covers the local comparison page, the preview executable and
+both released loader files. No test commands are needed to open the preview at
+`out/rt28/game/steamapps/common/RTX28`. Its local configuration names the tested archive only.
+
+The exact material-policy inventory flagged the new controller on the first complete run.
+The controller constructs no materials or render targets. The inventory now lists the path
+as ordinary and tests that boundary. Nothing was added to the production exemptions.
+The tested package inputs and archive are unchanged by this test-only correction.
+
+The full rerun (`out/rt28/gate02.log`, `tools/test.ps1 -Config Release`) passed repository
+conventions, all 64 CTest cases and 3,882 of 3,900 Python cases, with 18 skips and no
+failures. The separate render-guard and switch run passed all 26 cases. The interactive
+comparison's controls and the hashes of its eight embedded images were also tested locally.
 
 ## Distribution
 

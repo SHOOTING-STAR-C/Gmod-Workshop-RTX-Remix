@@ -110,6 +110,12 @@ class BundledMaterialPathTests(unittest.TestCase):
                 virtual = "lua/" + source.relative_to(root).as_posix().lower()
                 self.assertNotIn(virtual, expected, "bundled virtual path collision: " + str(source))
                 expected.add(virtual)
+                # ADR 0597. The switch queues a mode and restores cvars. It draws nothing and
+                # must not become a trusted origin for materials, textures or render targets.
+                if virtual == "lua/autorun/client/nativeloader_renderer.lua":
+                    self.assertNotRegex(source.read_text(encoding="utf-8"),
+                                        r"\b(?:Material|CreateMaterial|GetRenderTarget(?:Ex)?)\s*\(")
+                    ordinary.add(virtual)
                 if source.name in {"!nativeloader_blood.lua", "nativeloader_blood_menu.lua", "blood_core.lua",
                                    "blood_budget.lua", "blood_impacts.lua", "dts_package.lua", "dts_bootstrap.lua",
                                    "nativeloader_bundled_panels.lua", "nativeloader_vr.lua", "nativeloader_vr_server.lua",
@@ -121,5 +127,6 @@ class BundledMaterialPathTests(unittest.TestCase):
         actual = block.group(1).split()
         self.assertEqual(len(actual), len(set(actual)), "duplicate exemptions")
         self.assertGreater(len(expected), 300)
-        self.assertTrue(ordinary.isdisjoint(actual), "new blood/screen paths must use ordinary rendering policy")
+        self.assertIn("lua/autorun/client/nativeloader_renderer.lua", ordinary)
+        self.assertTrue(ordinary.isdisjoint(actual), "ordinary paths cannot receive material exemptions")
         self.assertEqual(set(actual), expected - ordinary)

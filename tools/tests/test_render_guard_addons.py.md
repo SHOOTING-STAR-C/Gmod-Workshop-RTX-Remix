@@ -35,3 +35,8 @@ and one static test. [bench_render_guard.py](bench_render_guard.py.md) separatel
 V2/F classifies the dormant server nativeloader_vr_server.lua alongside the VR page as ordinary policy. The server stub calls no rendering API and adds no production guard exemption. This is the one required test-inventory maintenance outside the task F path list.
 
 The compatibility include uses the ordinary Lua policy and requires no rendering exemption.
+
+The [renderer switch](../../docs/decisions/0597-in-game-renderer-switch.md) only requests
+a mode and restores settings. Its exact client path belongs to the ordinary group. This
+test rejects direct material or render-target creation there and still compares the entire
+remaining inventory against the production guard.
