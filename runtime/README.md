@@ -5,6 +5,14 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## Agency and the spawn menu, 27 December 2026 UTC
+
+[Patch 0214](patches/0214-Restore-GMod-menu-vertices-and-trace-past-the-4K-ref.patch)
+rebinds the fixed vertex shader after a programmable draw in the GMod dual shader
+profile. It extends 0211 to the 1024 × 1024 refraction target measured at 4K.
+Full-frame and rectangular reads still finish tracing. The extent cases run in
+`test_source_camera`. See [ADR 0600](../docs/decisions/0600-agency-renderer-handoff.md).
+
 ## Source shader draws, 27 December 2026 UTC
 
 [Patch 0210](patches/0210-Reconstruct-the-Source-shader-camera-and-keep-DX9-sc.patch)

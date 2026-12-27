@@ -8,6 +8,9 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Source shaders with RTX off
 
+- The spawn menu keeps its text, icons and prop thumbnails when switching renderers.
+  At 4K, Agency's city stays outside the office and below the helipad. Source uses
+  the map's own skybox while RTX is off.
 - Turn off **RTX path tracing** to use the game's DirectX 9 materials, normal maps, reflected
   and refracted water, glass, mirrors and shader effects. The status line shows **SM 3.0**
   after a world draw uses both the 3.0 vertex and pixel shaders. DLSS, FSR and frame generation

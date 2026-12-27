@@ -7,6 +7,13 @@ Run the [LuaJIT cases](../tools/tests/test_renderer_switch.py.md) and the
 A passing session includes `NL_RASTER_PASS`, all eight shots, no Lua errors, restored settings and
 normal exit. Inspect the checkbox in both panels. It must agree with the submitted mode.
 
+Run [the menu pixel check](../tools/qa/renderer_menu_pixels.py.md) on the same
+captures. On a 4K Agency test, look down the west office corridor through the
+windows and across the yellow helipad. Check these views on first load, in
+Source and on return. The skyline must remain behind the glass, walls and
+roof. A 720p run exercises only the smaller refraction target. See the
+[field report](handover/agency-sm3-report.md).
+
 Repeat with a fixed camera, a moving prop, a view of the lake, a map change and a fresh launch.
 Keep foreground HUD text at display size. Check `[Source raster]` in `rtx-remix/logs/remix-dxvk.log`
 and the corresponding `RasterV1` sample. A selected upscaler in the options is insufficient.

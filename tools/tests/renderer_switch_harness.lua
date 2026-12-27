@@ -4,7 +4,8 @@ local now, frame, started = 0, 0, false
 local active, requested, calls, syncs = false, false, 0, 0
 local hooks, commands, callbacks, variables, events, pending = {}, {}, {}, {}, {}, {}
 local poster
-local hasShaders = scenario == "sm3" or scenario == "reversed" or scenario == "reenter" or
+local agencyCase = scenario:match("^agency") ~= nil
+local hasShaders = agencyCase or scenario == "sm3" or scenario == "reversed" or scenario == "reenter" or
     scenario == "turnaround" or scenario == "timings" or scenario == "dx9" or scenario == "leaving"
 local source, submitted, selected = false, false, {}
 local observed = scenario ~= "dx9"
@@ -83,6 +84,22 @@ if scenario == "own" then
     originals.rtx_show_3dsky_warning = "0"
 end
 for k, v in pairs(originals) do variable(k, v, k:sub(1, 4) ~= "rtx_") end
+local remaster, initialStock
+if agencyCase then
+    game = { GetMap = function() return scenario == "agency-other" and "gm_construct" or "gm_csgoagency" end }
+    if scenario == "agency-leave" then initialStock = false end
+    if scenario == "agency-stock" then initialStock = true end
+    remaster = {
+        stock = initialStock,
+        RestoreEngineSettings = function() error("the remaster owns its saved settings") end,
+        ApplyEngineSettings = function()
+            if not remaster.stock and game.GetMap() == "gm_csgoagency" then
+                variables.r_3dsky.value, variables.rtx_patch_vis_pas.value = "0", "1"
+            end
+        end,
+    }
+    AGRTX = remaster
+end
 dofile(script)
 if scenario == "old" or scenario == "vanilla" then
     assert(not next(hooks) and not next(commands) and not NativeLoaderRenderer and calls == 0)
@@ -103,6 +120,7 @@ local function present()
         variables[key].value = s
     end
     pending = {}
+    if remaster then remaster.ApplyEngineSettings() end
 end
 local function step(count, frozen)
     for _ = 1, count do
@@ -124,7 +142,29 @@ step(41)
 assert(calls == 0)
 step(19)
 
-if scenario == "timings" then
+if agencyCase then
+    assert(remaster.stock == initialStock)
+    switch()
+    step(32)
+    assert(NativeLoaderSM3Active and variables.r_3dsky:GetBool() and not variables.rtx_patch_vis_pas:GetBool())
+    if scenario == "agency-other" then
+        assert(remaster.stock == nil)
+    else
+        assert(remaster.stock == true)
+    end
+    if scenario == "agency-replaced" then AGRTX = { stock = true } end
+    if scenario == "agency-changed" then remaster.stock = false end
+    if scenario == "agency-leave" then hooks.ShutDown() else switch() end
+    step(32)
+    checkOriginals()
+    if scenario == "agency-replaced" then
+        assert(AGRTX.stock and remaster.stock)
+    elseif scenario == "agency-changed" then
+        assert(remaster.stock == false)
+    else
+        assert(remaster.stock == initialStock)
+    end
+elseif scenario == "timings" then
     -- Move two reversals across the console, material and presentation acknowledgements.
     -- A few stalled frames exercise the case where only the clock advances.
     for period = 1, 7 do

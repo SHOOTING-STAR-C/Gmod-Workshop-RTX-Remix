@@ -5,6 +5,10 @@ controller with a queued command buffer, a separate renderer acknowledgement, a 
 counter. It checks the default and saved map choice, older packages, rapid reversals, a stopped renderer,
 shutdown, poster work and VR. A Lua-only switch would fail the queued case.
 
+The Agency cases simulate the remaster reapplying its sky and visibility settings
+each frame. They check handoff, exit, a prior stock choice, an unrelated map,
+a replacement instance and a changed flag.
+
 Run `luajit tools/tests/renderer_switch_harness.lua <controller.lua> <case>`. The Python test names the
 cases. Inputs are those arguments and the controller source. It prints `PASS` and exits zero on success,
 or raises a Lua error and exits nonzero. No game, network or disk writes.

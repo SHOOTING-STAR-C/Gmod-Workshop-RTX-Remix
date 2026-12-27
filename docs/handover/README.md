@@ -7,6 +7,14 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-27 UTC · Codex · [Agency in the field game](agency-sm3-report.md)**.
+  Local `codex/agency-sm3` in `out/worktrees/rt28`, runtime fork `28fd064b2` in
+  `out/r53` (patch 0214). Field generation 237 selects `f3abc78e`. Two 4K
+  round trips, 16 captures, six readable menus, both SM3 pairs and all 4,282
+  deployed files verified. See `out/sm3/agency` and `out/sm3/agency-release` in the
+  primary checkout. The next step is the owner's play test. Keep the archive
+  in place and keep the Workshop hold.
+
 - **2026-12-27 UTC · Codex · [Source SM3 field test](source-sm3-report.md#field-test)**.
   The owner requested the merge to `main` from `codex/source-sm3` and local installation of
   `eeaf2406`, with Workshop publication held. Generation 232 selects that exact local package

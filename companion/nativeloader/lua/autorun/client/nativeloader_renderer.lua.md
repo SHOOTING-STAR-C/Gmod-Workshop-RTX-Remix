@@ -33,3 +33,9 @@ choice still wins if it changes during that sequence.
 The switch includes the two water cameras, expensive water, bloom and the skinning setting.
 The shader model, map lightmap residency, bump maps and specular support stay available throughout.
 [Implementation](../../../../../docs/decisions/0599-source-materials-on-the-live-device.md).
+
+On `gm_csgoagency`, the Agency RTX remaster draws its own city and enforces its
+visibility choices in `PreRender`. When the remaster is present, the controller
+selects its stock mode before applying the Source settings. On return or map
+exit it releases only the flag it set on the same instance. The remaster keeps
+its saved settings and meshes throughout. See [ADR 0600](../../../../../docs/decisions/0600-agency-renderer-handoff.md).

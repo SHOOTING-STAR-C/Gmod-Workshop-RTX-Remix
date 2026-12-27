@@ -74,6 +74,15 @@ local function enter()
     saved = { r_shadows = value("r_shadows") }
     NativeLoaderRasterActive = true
     for _, setting in ipairs(settings) do saved[setting[1]] = value(setting[1]) end
+    -- Agency draws its full-size skyline for Remix. Its PreRender would also
+    -- turn off Source's sky camera and force PAS visibility on every frame.
+    -- Use the remaster's own stock mode before changing either setting.
+    local agency = AGRTX
+    if type(agency) == "table" and not agency.stock and game.GetMap() == "gm_csgoagency"
+        and type(agency.ApplyEngineSettings) == "function" and type(agency.RestoreEngineSettings) == "function" then
+        saved.agency, saved.agencyStock = agency, agency.stock
+        agency.stock = true
+    end
     for _, setting in ipairs(settings) do set(setting[1], setting[2]) end
     sync()
     -- Enabling shadows in the same frame as the visibility change can terminate the Source renderer.
@@ -86,6 +95,9 @@ local function restore()
     if not saved then return end
     if saved.r_shadows then RunConsoleCommand("r_shadows", saved.r_shadows) end
     for _, setting in ipairs(settings) do set(setting[1], saved[setting[1]]) end
+    if saved.agency and saved.agency == AGRTX and saved.agency.stock == true then
+        saved.agency.stock = saved.agencyStock
+    end
     saved, queued = nil, {}
     sync()
     NativeLoaderDX9Active, NativeLoaderSM3Active = false, false

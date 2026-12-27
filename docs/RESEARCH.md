@@ -1,5 +1,32 @@
 # Research notes
 
+## Agency at 4K, 27 December 2026 UTC
+
+The original SM3 build returned the expected material names and a valid
+checkbox state even when the Q menu had no text or prop icons. The same
+defect was visible on the clean 1280 × 720 build. The previous Workshop
+build drew the same test panel correctly. Comparing the D3D9 calls showed
+a programmable pass between fixed-function VGUI draws with matching
+declarations. Rebinding the fixed vertex shader after a programmable
+binding restored the labels, the actual prop grid and a separate sample
+of coloured text and rectangles. This worked with frame generation on.
+
+The second failure depended on the render target. In the field game
+`render.GetRefractTexture()` and `render.GetPowerOfTwoTexture()` both
+identified `_rt_poweroftwofb` at 1024 × 1024. The screen effects texture
+was 3840 × 2160. The intermediate was an ARGB8 back-buffer copy without
+rectangles. The runtime had handled its 512 × 512 counterpart on the
+720p test. At frame 185 of `field04`, compositing started at draw 2,099.
+The city's 10,000-triangle batches arrived at draws 2,104 through 2,110.
+In all, 756 perspective draws followed the early composite. Drawing the
+city earlier restored the view through the glass. Keeping the intermediate
+copy inside the traced scene restored it at the original draw order.
+
+Separately, the remaster turns off `r_3dsky` and enables `rtx_patch_vis_pas`
+each frame, even after the switch to Source. The remaster's stock flag
+gave Source the native camera and visibility on both visits. Both original
+values returned with RTX. [Field evidence and controls](handover/agency-sm3-report.md).
+
 ## Source shader families on one device, 27 December 2026 UTC
 
 GMod's DX9 renderer makes two distinct choices. [DXVK reports the maximum shader model](https://github.com/NVIDIAGameWorks/dxvk-remix/blob/main/dxvk.conf)

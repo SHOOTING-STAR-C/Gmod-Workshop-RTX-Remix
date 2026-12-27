@@ -14,3 +14,6 @@ The timing sweep also checks 4,368 delayed and stalled presentation schedules.
 
 A separate DX9 scenario checks the distinction between shader selection and
 an actual SM3 draw.
+
+The Agency scenarios exercise the remaster with both renderer choices and verify
+that the stock-mode flag is restored only when the controller still owns it.

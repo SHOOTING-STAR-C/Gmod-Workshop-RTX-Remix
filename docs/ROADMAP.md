@@ -1,5 +1,9 @@
 # Roadmap
 
+**2026-12-27 UTC · [Agency in the field game](handover/agency-sm3-report.md).**
+The 4K office, helipad, menu and two renderer round trips passed on build
+`f3abc78e`. The local test package supersedes `eeaf2406`. The Workshop hold remains.
+
 **2026-12-27 UTC · [SM3 in the field game](handover/source-sm3-report.md#field-test).**
 The owner is testing build `eeaf2406` as a local override. Workshop uploads are on hold.
 

@@ -12,7 +12,9 @@ The script logs `NL_RASTER` samples and eight `NL_SHOT` requests. Require `NL_RA
 `NL_SHOT_DONE`, normal exit, restored settings and no Lua error. `NL_RASTER_FAIL`, a missing marker or
 a timeout is a failure even when the driver exits zero. The script itself has no process exit code.
 It finishes with RTX on. Review the screenshots and correlate generated frames with `[Source raster]`
-in `remix-dxvk.log`.
+in `remix-dxvk.log`. Run [the menu pixel check](renderer_menu_pixels.py.md) on
+the saved directory. Both a working checkbox and a confirmed shader pair were
+observed with an empty spawn menu on the first SM3 build.
 
 The probe checks both the installed shader family and the real shader names returned for the
 wall and drum. In Source it checks DX9 water and the normal textures on concrete, metal and water.

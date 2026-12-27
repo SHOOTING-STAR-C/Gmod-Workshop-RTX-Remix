@@ -6,6 +6,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0600](0600-agency-renderer-handoff.md) | Keep VGUI and the Agency skyline in the correct passes | Verified locally 2026-12-27 |
 | [0599](0599-source-materials-on-the-live-device.md) | Switch between Source DX9 materials and fixed-function RTX on the live device | Verified locally 2026-12-27 |
 | [0598](0598-renderer-update-notice.md) | Introduce the renderer switch once per local player | Shipped 2026-12-27 |
 | [0597](0597-in-game-renderer-switch.md) | Change the renderer without leaving the current map | Shipped 2026-12-27 |
