@@ -1,5 +1,8 @@
 # Roadmap
 
+**2026-12-27 UTC · [RTX switch published](handover/renderer-switch-report.md#distribution).**
+The signed 1.1.1 loader runs the new Workshop package. Steam delivery and the field installation were verified.
+
 **2026-12-27 UTC · [Renderer update notice](decisions/0598-renderer-update-notice.md).**
 The Workshop rollout includes a one-time introduction to the switch in all seven languages.
 

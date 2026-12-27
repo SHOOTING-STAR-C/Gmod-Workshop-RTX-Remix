@@ -101,6 +101,28 @@ comparison's controls and the hashes of its eight embedded images were also test
 
 ## Distribution
 
-This is a local candidate. Retain the separate branch and keep the real game on its Workshop install
-until the owner chooses a rollout. The checks and package are local. No issue comment, public branch,
-loader release or Workshop publication was requested for this work.
+Released 27 December 2026 at 05:28 UTC after the owner accepted the field test.
+[GitHub commit](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/commit/ef7d6f3511f0e32dd7282f1a670e2e29def69aca)
+`ef7d6f351` adds [the one-time notice](../decisions/0598-renderer-update-notice.md) in seven languages.
+[Steam Workshop item 3829070317](https://steamcommunity.com/sharedfiles/filedetails/?id=3829070317)
+and its [change notes](https://steamcommunity.com/sharedfiles/filedetails/changelog/3829070317)
+were verified. The listing's description, visibility and preview are unchanged.
+
+- Package `0.0.0-dev.20261227043948+9fb3e055`, Steam manifest `6391366681551109161`,
+  3,779,871,218 bytes. Defender checked the archive and all 2,702 extracted files.
+  The archive and subscription share SHA-256 `8a51b4eddf51c9bab460b6421cfe0dc96820af57fb39f27f35c2e406f97ff563`.
+- All 2,700 payload hashes matched. Only the notice and its generated translations changed
+  from the accepted local build. The runtime, fixes and loader were unchanged.
+- Five fresh sessions on public, dev and x86-64 all exited normally with settings restored and
+  no Lua errors. First joins showed the update once. Restarting, loading `gm_flatgrass` and
+  returning to the controls showed no repeat. The dev run confirmed both frame generators.
+- Windows refused one temporary directory rename during a character packaging test on the first run.
+  The test passed ten retries without code changes. The full release rerun passed all 64 native
+  tests and 3,883 Python tests with 18 skips. See `out/rt28/ship_gate02.log`.
+- After the Steam subscription matched, the field copy's original allowlist was restored byte
+  for byte. Loader generation 231 selects the Workshop package. All 4,284 tracked files and
+  the 41 new or changed payloads matched with no drift. The loader reused the unchanged runtime
+  directory from generation 230. Its name can still include the old version. Check the current
+  journal's source and version when diagnosing a report.
+- The private receipts are in `out/rt28/release` and `out/workshop/ready/RTX-Switch-9fb3e055`.
+  Keep the same cookie key for hotfixes of this announcement.

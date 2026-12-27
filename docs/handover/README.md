@@ -7,6 +7,13 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-27 UTC · Codex · [RTX switch shipped](renderer-switch-report.md#distribution)**.
+  `ef7d6f351` is on GitHub `main`. Workshop item 3829070317 now carries
+  `0.0.0-dev.20261227043948+9fb3e055`. The subscription's SHA-256 matched the tested archive.
+  Field generation 231 uses the Workshop item with all 4,284 files verified. It supersedes
+  the local field test below. No override is needed. `out/rt28/release` holds the receipts.
+  For a later hotfix, keep the announcement's cookie key so returning players see it only once.
+
 - **2026-12-27 UTC · Codex · RTX switch rollout** from `codex/issue28-switch`.
   The owner requested the GitHub merge, Workshop update and return to Workshop in the field game.
   [ADR 0598](../decisions/0598-renderer-update-notice.md) covers the one-time announcement.
