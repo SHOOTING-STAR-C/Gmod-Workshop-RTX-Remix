@@ -10,7 +10,7 @@ then checks one scenario.
 luajit tools\tests\requirements_harness.lua <repo> <scenario>
 ```
 
-Scenarios: `hidden`, `tab`, `meets`, `below`, `rules`, `old_module`, `preview`, `translations`, `texture_detail`, `outside` (what each
+Scenarios: `hidden`, `sm3`, `tab`, `meets`, `below`, `rules`, `old_module`, `preview`, `translations`, `texture_detail`, `outside` (what each
 checks: the table in [test_requirements_notice.py.md](test_requirements_notice.py.md)).
 
 The mocks:
@@ -40,3 +40,6 @@ laid out at a width, wrapped lines joined by a space, a size's no-break space re
 
 **Output:** `PASS <scenario>`, exit 0; a failed check raises an error naming what was expected (exit 1).
 **Writes:** nothing on disk.
+
+The `sm3` scenario keeps device warnings visible and checks that the painted tab lists the
+multicore setting alone. The `tab` scenario checks the explanation for older fixed-only starts.

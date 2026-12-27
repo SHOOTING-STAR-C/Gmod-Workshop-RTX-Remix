@@ -28,7 +28,10 @@ L.Glass={["nlglass/clear"]=true,["nlglass/green"]=true,["nlglass/bronze"]=true,[
 -- would be black boards there. Such a view gets the game's own glass, and nothing of what is laid on it. raster is asked for
 -- once a pass, by each draw hook.
 L.Raster=Material("models/props_combine/health_charger_glass")
-function L.Pass() L.raster=L.Traced and render.GetRenderTarget and render.GetRenderTarget()~=nil or false return L.raster end
+function L.Pass()
+    L.raster=L.Traced and (NativeLoaderRasterActive==true or render.GetRenderTarget and render.GetRenderTarget()~=nil) or false
+    return L.raster
+end
 function L.Seen(material) return L.raster and L.Raster or material end
 local byName={}
 -- What has left its frame: one thin sheet of the same colour (debris_mesh.lua, Build).

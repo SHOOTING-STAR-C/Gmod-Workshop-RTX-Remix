@@ -9,6 +9,8 @@ local BLACKLISTED_MAPS = {
 }
 
 hook.Add("PlayerInitialSpawn", "RTX_SkyboxFix", function(ply)
+	-- The new material family can display the painted sky in either renderer.
+	if nlengineguard and nlengineguard.SourceShadersV1 then return end
 	if BLACKLISTED_MAPS[game.GetMap()] then return end
 	if GetConVar("sv_skyname"):GetString() == "painted" then
 		RunConsoleCommand("sv_skyname", "sky_day01_01")

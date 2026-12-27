@@ -5,3 +5,8 @@ Requires LuaJIT on PATH or in its standard local installation. Without it the te
 [controller](../../companion/nativeloader/lua/autorun/client/nativeloader_renderer.lua) and runs the
 [Lua harness](renderer_switch_harness.lua.md) once per scenario. Only subprocesses and unittest output,
 no game or config changes. Returns zero on success, nonzero on failure.
+
+The suite also drives a programmable material system whose response can arrive after a
+request or its cancellation. It checks the frame that applies the queued water settings,
+a reversal during material restoration and a second reversal while the runtime is still
+presenting the preceding Source view.

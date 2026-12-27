@@ -20,3 +20,5 @@ assignments, duplicate keys, incorrect types, and each numeric/enum boundary.
 
 Run `python -m unittest tests.test_runtime_tiers -v` from `tools`, or `tools\test.ps1`.
 Reads only the packaged text layers, writes nothing, and uses unittest's exit code (0 on success).
+
+The shader profile check reverses just the two reviewed DXVK settings and requires the exact prior baseline digest.

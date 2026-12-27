@@ -297,7 +297,19 @@ local function belowAll()
     }
 end
 
-if scenario == "hidden" then
+if scenario == "sm3" then
+    nlengineguard = {SourceShadersV1 = function() return false end}
+    facts = above()
+    run()
+    eq(badge.count, 8, "only the intentional multicore choice should be hidden")
+    eq(Problems.gmod_mcore_test, nil, "intentional multicore option")
+    eq(Problems.mat_specular ~= nil and Problems.mat_bumpmap ~= nil, true, "real material warnings")
+    OpenProblemsPanel()
+    local shown = tabText(rtxTab(OpenedWindow()))
+    has(shown, "- Notice: Multicore rendering is enabled.", "the one hidden warning")
+    hasnt(shown, "pixel and vertex shaders", "legacy explanation on a switchable device")
+    hasnt(shown, "- Specular reflections are turned off.", "a warning still in Problems")
+elseif scenario == "hidden" then
     -- GMod's eight warnings an RTX start causes leave the list and the warning sign's count; others stay; what GMod
     -- raises later is left out too, and GMod clearing one ends it.
     facts = above()
@@ -359,6 +371,7 @@ elseif scenario == "tab" then
     hasnt(shown, "Dismiss", "a warning above the minimum")
     eq(tabButton(view).visible, false, "a Dismiss button above the minimum")
     has(shown, "GMod's warnings while RTX Remix is on", "left out")
+    has(shown, "pixel and vertex shaders", "legacy shader explanation")
     has(shown, "Left out in this start:", "left out")
     has(shown, "- Your GPU does not support Pixel Shaders 1.4. Expect severe graphical issues.", "GMod's words")
     has(shown, "- Your DirectX level is set to an unsupported value '80'.", "the formatted one")

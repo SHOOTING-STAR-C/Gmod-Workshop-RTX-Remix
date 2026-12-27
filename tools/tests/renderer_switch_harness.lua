@@ -4,6 +4,9 @@ local now, frame, started = 0, 0, false
 local active, requested, calls, syncs = false, false, 0, 0
 local hooks, commands, callbacks, variables, events, pending = {}, {}, {}, {}, {}, {}
 local poster
+local hasShaders = scenario == "sm3" or scenario == "reversed" or scenario == "reenter" or
+    scenario == "turnaround" or scenario == "leaving"
+local source, submitted, selected = false, false, {}
 
 local function variable(key, value, engine)
     local cv = { value = value }
@@ -35,6 +38,11 @@ end
 hook = {
     Add = function(name, _, fn) hooks[name] = fn end,
     Run = function(name, traced)
+        if name == "NativeLoaderShaderChanged" then
+            assert(hasShaders and source == traced and active)
+            selected[#selected+1] = traced and "sm3" or "fixed"
+            return
+        end
         assert(name == "NativeLoaderRendererChanged" and traced ~= NativeLoaderRasterActive)
         events[#events + 1] = traced and "rtx" or "source"
     end
@@ -51,12 +59,21 @@ nlengineguard = {
         return active, requested, 0, 0, "", "", scenario == "map"
     end
 }
+if hasShaders then
+    nlengineguard.SourceShadersV1 = function(want)
+        if want then assert(active and requested and NativeLoaderRasterActive) end
+        if want ~= nil then submitted = want end
+        return source
+    end
+end
 if scenario == "old" then nlengineguard.RasterV1 = nil end
 local originals = {
     r_3dsky = "0", r_shadows = "0", r_novis = "1", r_radiosity = "2", r_lightinterp = "0",
     rtx_show_3dsky_warning = "1", rtx_patch_vis_pas = "1", rtx_patch_forcenovis = "0",
     rtx_patch_frustumcull_engine = "1", rtx_patch_cullnode = "0",
-    mat_dxlevel = "90", mat_antialias = "0", r_forcehwlight = "0", sv_cheats = "0"
+    r_WaterDrawReflection = "0", r_WaterDrawRefraction = "0", r_waterforceexpensive = "0",
+    mat_softwareskin = "1", mat_disable_bloom = "1", mat_bumpmap = "1", mat_fastnobump = "0",
+    mat_specular = "1", r_unloadlightmaps = "0", mat_dxlevel = "90", mat_antialias = "0", r_forcehwlight = "0", sv_cheats = "0"
 }
 if scenario == "own" then
     originals.r_3dsky, originals.r_shadows, originals.r_novis = "1", "1", "0"
@@ -73,6 +90,7 @@ assert(NativeLoaderRenderer.status == nlengineguard.RasterV1)
 local switch = commands.nativeloader_rtx_toggle
 local function present()
     active = requested
+    source = submitted
     frame = frame + 1
     for _, item in ipairs(pending) do
         local key, s = item[1], item[2]
@@ -100,7 +118,70 @@ step(41)
 assert(calls == 0)
 step(19)
 
-if scenario == "busy" then
+if hasShaders then
+    switch()
+    for _ = 1, 20 do step(1) if NativeLoaderRasterActive then break end end
+    assert(not submitted and NativeLoaderRasterActive)
+    step(6, true)
+    assert(not submitted, "material request before the frame that applies the water settings")
+    for _ = 1, 20 do step(1) if submitted then break end end
+    assert(submitted and not source and NativeLoaderRasterActive and not NativeLoaderSM3Active)
+    step(30, true)
+    assert(not source and not NativeLoaderSM3Active and not variables.r_shadows:GetBool())
+    if scenario == "reversed" then
+        switch()
+        step(8, true)
+        assert(not submitted and not source and #selected == 0)
+        assert(active and requested and not NativeLoaderRasterActive, "tracing resumed before queued restores ran")
+    else
+        step(25)
+        assert(NativeLoaderSM3Active and source and variables.r_shadows:GetBool())
+        assert(variables.r_WaterDrawReflection:GetBool() and variables.r_WaterDrawRefraction:GetBool())
+        assert(not variables.mat_softwareskin:GetBool() and not variables.mat_disable_bloom:GetBool())
+        assert(variables.mat_bumpmap:GetBool() and variables.mat_specular:GetBool())
+        if scenario == "leaving" then
+            hooks.ShutDown()
+            assert(not submitted and not requested and not NativeLoaderSM3Active)
+        elseif scenario == "reenter" or scenario == "turnaround" then
+            -- Fixed materials are ready. The previous water and lighting values are still queued.
+            switch()
+            if scenario == "turnaround" then
+                for _ = 1, 20 do step(1) if not submitted then break end end
+                assert(source and not submitted and active and requested and not NativeLoaderSM3Active)
+                -- Reverse before the fixed material acknowledgement reaches Lua.
+                switch()
+                step(4, true)
+                assert(not submitted, "a pending return to fixed materials was cancelled")
+            end
+            for _ = 1, 20 do step(1) if not NativeLoaderRasterActive then break end end
+            assert(not source and not submitted and active and requested and not NativeLoaderRasterActive)
+            assert(#pending > 0 and variables.r_WaterDrawReflection:GetBool())
+            if scenario == "reenter" then switch() end
+            step(10, true)
+            assert(not submitted and not NativeLoaderRasterActive, "re-entered before queued restores ran")
+            for _ = 1, 16 do step(1) if not requested or submitted then break end end
+            assert(active and not requested and not submitted, "the renderer never received the return request")
+            step(12, true)
+            assert(not requested and not submitted, "new reload before a traced frame was acknowledged")
+            step(30)
+            assert(source and NativeLoaderSM3Active and variables.r_shadows:GetBool())
+            assert(calls == 3 and table.concat(events, ",") == "source,rtx,source")
+            assert(variables.r_WaterDrawReflection:GetBool() and variables.r_3dsky:GetBool())
+            assert(not variables.mat_softwareskin:GetBool())
+            switch()
+        else
+            switch()
+            step(9, true)
+            assert(not submitted and source and active and requested and NativeLoaderRasterActive)
+        end
+    end
+    step(30)
+    checkOriginals()
+    if scenario == "sm3" then assert(table.concat(selected, ",") == "sm3,fixed") end
+    if scenario == "reenter" or scenario == "turnaround" then
+        assert(table.concat(selected, ",") == "sm3,fixed,sm3,fixed")
+    end
+elseif scenario == "busy" then
     poster = "starting"
     switch()
     step(23)

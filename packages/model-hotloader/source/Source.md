@@ -659,6 +659,13 @@ face follows the chest through loss of awareness and recovery. The same patch ad
 morphs, breathing, distance, release timing and a floor supporting the jaw. Rebuild the same four files
 and regenerate both policy records. The first four returns of `LifeBreath` and the snapshot API are unchanged.
 
+## Live shader families on 2026-12-27
+
+Apply `source-shaders-20261227.patch` after `alive6-20261225.patch`. The Windows client
+checks both resident shader libraries when the engine guard reports the live family. A change
+resets cached vertex buffers and shader decisions while preserving the character instance.
+The Lua side invalidates material pass names. Other installations use the previous detection.
+
 ## Build
 
 ```powershell

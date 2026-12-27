@@ -25,6 +25,9 @@ class RequirementsNoticeTests(unittest.TestCase):
     def test_gmods_eight_rtx_warnings_leave_the_problems_list_and_the_count(self):
         self.run_lua('hidden')
 
+    def test_switchable_device_keeps_real_shader_warnings(self):
+        self.run_lua('sm3')
+
     def test_the_problems_window_gains_an_rtx_remix_tab(self):
         self.run_lua('tab')
 
@@ -78,9 +81,9 @@ class RequirementsAgreeTests(unittest.TestCase):
         self.assertRegex(requirements, r'\| \*\*System memory\*\* \| 16 GB at least')
         self.assertIn('local MIN_MEMORY_GB = 16', script)
 
-    def test_the_left_out_warnings_are_the_rtx_sessions(self):
+    def test_session_keeps_the_shader_inputs_and_legacy_warning_policy(self):
         session = (REPO / 'packages/fixes/garrysmod/garrysmod/cfg/autoexec.cfg').read_text(encoding='utf-8')
-        for line in ('mat_specular 0', 'mat_bumpmap 0', 'gmod_mcore_test 1'):
+        for line in ('mat_specular 1', 'mat_bumpmap 1', 'mat_fastnobump 0', 'r_unloadlightmaps 0', 'gmod_mcore_test 1'):
             self.assertRegex(session, r'(?m)^' + re.escape(line) + r'\s*$')
         script = SCRIPT.read_text(encoding='utf-8')
         hidden = re.search(r'local HIDDEN = \{(.*?)\}', script, re.S).group(1)

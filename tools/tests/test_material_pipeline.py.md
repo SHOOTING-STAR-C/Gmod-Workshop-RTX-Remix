@@ -9,4 +9,6 @@ Material Editor: an entity that no rule can concern is not asked at all. It runs
 [`material_pipeline_harness.lua`](material_pipeline_harness.lua.md) and
 [`bft_materials_harness.lua`](bft_materials_harness.lua.md) with LuaJIT and is skipped without it.
 
+The pipeline harness also checks that Source releases queued entities and that RTX scans the live map once on return.
+
 Usage: `python -m unittest tools.tests.test_material_pipeline` from the repository. No side effects.

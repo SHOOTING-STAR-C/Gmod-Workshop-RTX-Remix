@@ -181,3 +181,6 @@ The top of **Start here** and **Common Remix settings** share one client switch 
 [the controller](nativeloader_renderer.lua.md) is available. Both pages read the last submitted
 frame. Input and display sizes can differ. The frame generation label appears only after the
 presenter confirms interpolation. The panel itself never writes a Remix preset to switch modes.
+
+The status line waits for both the game view and the material family. It adds `SM 3.0`
+when the engine guard confirms the programmable family. The setting and console binding are unchanged.

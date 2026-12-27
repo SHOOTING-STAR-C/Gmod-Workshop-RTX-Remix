@@ -15,7 +15,8 @@ LUAJIT = shutil.which('luajit') or (str(LOCAL) if LOCAL.is_file() else None)
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')
 class RendererSwitchTests(unittest.TestCase):
     def test_switch(self):
-        for case in ('vanilla', 'old', 'normal', 'own', 'map', 'rapid', 'shutdown', 'queued', 'busy'):
+        for case in ('vanilla', 'old', 'normal', 'own', 'map', 'rapid', 'shutdown', 'queued', 'busy', 'sm3', 'reversed',
+                     'reenter', 'turnaround', 'leaving'):
             with self.subTest(case=case):
                 done = subprocess.run([LUAJIT, str(HARNESS), str(CONTROL), case], timeout=10,
                                       capture_output=True, text=True)

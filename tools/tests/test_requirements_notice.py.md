@@ -26,7 +26,8 @@ again emptying it, and the next start raises. Both warnings at once with their b
 | `test_nothing_runs_outside_the_menu` | A realm that is not the menu: no global, GMod's warnings and count as they were |
 | `test_the_script_compiles` | The script compiles under LuaJIT |
 | `test_the_minimum_is_readmes` | README.md's requirements name the same operating system, processors, graphics cards, video memory and system memory as the script |
-| `test_the_left_out_warnings_are_the_rtx_sessions` | The RTX fixes' `autoexec.cfg` sets `mat_specular 0`, `mat_bumpmap 0` and `gmod_mcore_test 1`, and the script leaves out exactly the eight warnings |
+| `test_switchable_device_keeps_real_shader_warnings` | The switchable device keeps its shader and material warnings in Problems. The RTX tab lists the deliberate multicore setting without the legacy shader explanation. |
+| `test_session_keeps_the_shader_inputs_and_legacy_warning_policy` | The RTX session keeps lightmaps, specular reflections and normal inputs. The legacy path still filters the same eight warnings. |
 | `test_the_script_is_in_the_render_guards_bundled_list` | `_nativeloader_guard.lua` lists `lua/nativeloader/menu/requirements.lua` |
 
 LuaJIT is optional: without it (CI) the LuaJIT tests are skipped. Writes nothing. Exit code 0 on success.

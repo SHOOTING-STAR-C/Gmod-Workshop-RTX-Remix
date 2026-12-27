@@ -15,3 +15,19 @@ changes no graphics preset and has no process exit code.
 
 [Offline tests](../../../../../tools/tests/test_renderer_switch.py.md) and
 [in-game test](../../../../../tools/qa/renderer_switch_probe.lua.md).
+
+## Shader families
+
+The optional `nlengineguard.SourceShadersV1` returns the family actually installed. Enter Source
+lighting first, stop the traced water meshes, then request Source materials. Only after the native
+refresh does the controller set `NativeLoaderSM3Active` and send `NativeLoaderShaderChanged`.
+When returning, restore fixed-function materials before the sky, water and path tracer. A reversal
+can precede a queued console command, so its saved value follows the change in that same queue.
+On entry the water and skinning settings get a frame to take effect before the material request.
+On return the controller suspends Source screen effects before requesting fixed materials.
+It waits for the queued restores, sends the request to trace and waits for the runtime to
+acknowledge a traced frame before servicing another Source request. The latest checkbox
+choice still wins if it changes during that sequence.
+The switch includes the two water cameras, expensive water, bloom and the skinning setting.
+The shader model, map lightmap residency, bump maps and specular support stay available throughout.
+[Implementation](../../../../../docs/decisions/0599-source-materials-on-the-live-device.md).

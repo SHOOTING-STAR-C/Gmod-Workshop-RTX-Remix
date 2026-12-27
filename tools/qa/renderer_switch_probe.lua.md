@@ -13,3 +13,8 @@ The script logs `NL_RASTER` samples and eight `NL_SHOT` requests. Require `NL_RA
 a timeout is a failure even when the driver exits zero. The script itself has no process exit code.
 It finishes with RTX on. Review the screenshots and correlate generated frames with `[Source raster]`
 in `remix-dxvk.log`.
+
+The probe checks both the installed shader family and the real shader names returned for the
+wall and drum. In Source it checks DX9 water and the normal textures on concrete, metal and water.
+Allow time for material refresh on each pass. Compare with `world draw with VS 3.0 and PS 3.0`
+in the runtime log. Hardware capabilities alone cannot establish which shaders drew the frame.

@@ -707,30 +707,30 @@ return util.JSONToTable([==[
     },
     "2.3.1": {
       "api": 1,
-      "build": "source-20261225T124901Z",
+      "build": "source-20261227T064351Z",
       "installApi": 1,
       "platform": "win64",
       "release": "2.3.1",
       "files": {
         "client": {
           "name": "gmcl_mmdhl_win64.dll",
-          "size": 3229696,
-          "sha256": "5c303fc9d272fd0ff80a5d2050bef712b895bf72a562a6dccaa7932e8bb97942"
+          "size": 3232256,
+          "sha256": "657302f413bf2e6c8bc7b5415f7aba26defafa038a4d1f715ce629396195d27f"
         },
         "server": {
           "name": "gmsv_mmdhl_win64.dll",
           "size": 1952768,
-          "sha256": "9aa85cd7cd6f73766eae92be42290eaf7c91efff44225a0e77f12d5f7a483743"
+          "sha256": "6c4e3ba86ca6db5c3df1f979073634a2753cff0817e638c6ee03100de5278fdb"
         },
         "runtime": {
           "name": "mmdhl_runtime_win64.dll",
-          "size": 12268032,
-          "sha256": "828ee607f9b5d016b1817286637bab92cc7bcc7c286147f13ea7fb9724cbe6cb"
+          "size": 12269568,
+          "sha256": "e014b3802bca5b29d2ec197c2e12b129a323e2ad7c532c56b601002a795fef97"
         },
         "worker": {
           "name": "mmdhl_worker.exe",
           "size": 4258304,
-          "sha256": "9a96bf6746c6b2982ea2179f1401ad3e44acb9c76683d020e77f2fafc1cbf241"
+          "sha256": "8fb09731b09a4ec1cd25e9324a7517ed8ea7479e3eab2d16d9c0b2bc08695c86"
         },
         "coacd": {
           "name": "lib_coacd.dll",

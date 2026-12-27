@@ -14,3 +14,8 @@ excluded from deployed Lua scripts by package_fixes.py. Tests:
 During Source rendering the model override forwards the original draw flags and the renderer uses
 engine lighting. Spawn icons leave this choice alone. The existing `rtx_toggle_raytracing`
 command uses the package controller when available and keeps its own toggle with older packages.
+
+The studio hook keeps whole-entity and per-slot material overrides in both families. In Source
+it uses the original studio flags and lighting. The render guard retains client-only assignments
+whose network getter is empty. Planar mirrors stay on the engine's normal brush draw. Halo
+submission is controlled in the remove-halo add-on.

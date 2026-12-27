@@ -225,7 +225,7 @@ hook.Add("Think", "nativeloader_imported_parts", function()
         nextSweep = now + SWEEP
         local ok, value = false, false
         if isfunction(mmdhl.UsesRemixPreview) then ok, value = pcall(mmdhl.UsesRemixPreview) end
-        remixOn = ok and value == true
+        remixOn = not NativeLoaderRasterActive and ok and value == true
         live = spawned()
         for id in pairs(live) do recordFor(id) end
         for id, record in pairs(records) do
@@ -253,6 +253,13 @@ hook.Add("Think", "nativeloader_imported_parts", function()
     end
 end)
 
+hook.Add("NativeLoaderRendererChanged", "nativeloader_imported_parts", function(traced)
+    nextSweep = 0
+    if not traced then
+        remixOn = false
+        for _, state in ipairs(hairList) do restoreHair(state) end
+    end
+end)
 hook.Add("ShutDown", "nativeloader_imported_parts", function()
     for _, state in ipairs(hairList) do restoreHair(state) end
     for _, measure in pairs(measures) do
