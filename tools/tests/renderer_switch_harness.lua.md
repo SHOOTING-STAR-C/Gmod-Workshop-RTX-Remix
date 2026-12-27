@@ -15,3 +15,8 @@ holds the frame counter still after queuing the original settings and checks tha
 tracing nor another Source settings snapshot can start until the frame advances.
 It reverses before and after the fixed-material acknowledgement, then stalls the presentation
 thread to verify that another Source reload waits for an acknowledged RTX frame.
+
+`timings` moves two reversals across 26 first-click and 24 second-click delays at
+seven presentation cadences. The shader acknowledgement and clock can advance at
+different rates. Every one of the 4,368 schedules must settle in SM3 and then
+restore the original renderer and settings.

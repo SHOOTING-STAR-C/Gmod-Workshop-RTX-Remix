@@ -5,8 +5,9 @@ local active, requested, calls, syncs = false, false, 0, 0
 local hooks, commands, callbacks, variables, events, pending = {}, {}, {}, {}, {}, {}
 local poster
 local hasShaders = scenario == "sm3" or scenario == "reversed" or scenario == "reenter" or
-    scenario == "turnaround" or scenario == "leaving"
+    scenario == "turnaround" or scenario == "timings" or scenario == "leaving"
 local source, submitted, selected = false, false, {}
+local presentationPeriod, shaderPeriod, awaitingReturn = 1, 1, false
 
 local function variable(key, value, engine)
     local cv = { value = value }
@@ -44,6 +45,7 @@ hook = {
             return
         end
         assert(name == "NativeLoaderRendererChanged" and traced ~= NativeLoaderRasterActive)
+        if traced then awaitingReturn = true end
         events[#events + 1] = traced and "rtx" or "source"
     end
 }
@@ -89,8 +91,10 @@ end
 assert(NativeLoaderRenderer.status == nlengineguard.RasterV1)
 local switch = commands.nativeloader_rtx_toggle
 local function present()
-    active = requested
-    source = submitted
+    if frame % presentationPeriod == 0 then active = requested end
+    if frame % shaderPeriod == 0 then source = submitted end
+    if not active and not requested then awaitingReturn = false end
+    assert(not (awaitingReturn and submitted), "requested SM3 before the return to RTX was presented")
     frame = frame + 1
     for _, item in ipairs(pending) do
         local key, s = item[1], item[2]
@@ -118,7 +122,31 @@ step(41)
 assert(calls == 0)
 step(19)
 
-if hasShaders then
+if scenario == "timings" then
+    -- Move two reversals across the console, material and presentation acknowledgements.
+    -- A few stalled frames exercise the case where only the clock advances.
+    for period = 1, 7 do
+        presentationPeriod, shaderPeriod = period, 1 + period % 3
+        for first = 0, 25 do
+            for second = 0, 23 do
+                switch()
+                step(first)
+                switch()
+                step(second)
+                switch()
+                step(second % 6, true)
+                step(80)
+                assert(active and requested and submitted and source and NativeLoaderSM3Active)
+                assert(variables.r_3dsky:GetBool() and variables.r_shadows:GetBool())
+                assert(variables.r_WaterDrawReflection:GetBool() and not variables.mat_softwareskin:GetBool())
+                switch()
+                step(45)
+                checkOriginals()
+                assert(not submitted and not source and not NativeLoaderSM3Active)
+            end
+        end
+    end
+elseif hasShaders then
     switch()
     for _ = 1, 20 do step(1) if NativeLoaderRasterActive then break end end
     assert(not submitted and NativeLoaderRasterActive)
