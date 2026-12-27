@@ -432,16 +432,20 @@ LUA_FUNCTION_STATIC(RasterV1) {
   namespace mode = nl::engine_guard::raster;
   const auto control = mode::control();
   if (!control) return 0;
-  const auto status = control(LUA->IsType(1, GarrysMod::Lua::Type::Bool)
-                                  ? (LUA->GetBool(1) ? mode::request_source : mode::request_rtx)
-                                  : mode::read);
+  auto action = mode::read;
+  if (LUA->IsType(1, GarrysMod::Lua::Type::Bool)) {
+    action = LUA->GetBool(1) ? mode::request_source : mode::request_rtx;
+    if (LUA->IsType(2, GarrysMod::Lua::Type::Bool) && LUA->GetBool(2)) action = mode::leave_map;
+  }
+  const auto status = control(action);
   LUA->PushBool((status & mode::active) != 0);
   LUA->PushBool((status & mode::requested) != 0);
   LUA->PushNumber(static_cast<double>((status >> 16U) & 0xffffU));
   LUA->PushNumber(static_cast<double>((status >> 32U) & 0xffffU));
   LUA->PushString((status & mode::dlss) ? "DLSS" : ((status & mode::fsr) ? "FSR" : ""));
   LUA->PushString((status & mode::dlfg) ? "DLSS-G" : ((status & mode::fsr_fg) ? "FSR" : ""));
-  return 6;
+  LUA->PushBool((status & mode::preferred) != 0);
+  return 7;
 }
 
 // nlengineguard.PosterStatus() -> {state = "idle"|"starting"|"rendering"|"writing"|"done"|"failed", generation =,
@@ -642,7 +646,7 @@ GMOD_MODULE_OPEN() {
 GMOD_MODULE_CLOSE() {
 #if !NL_ENGINE_GUARD_MENU
   // Client Lua is going away. Do not carry a map's renderer over to the menu or another server.
-  if (const auto control = nl::engine_guard::raster::control()) control(nl::engine_guard::raster::request_rtx);
+  if (const auto control = nl::engine_guard::raster::control()) control(nl::engine_guard::raster::leave_map);
 #endif
   return 0;
 }
