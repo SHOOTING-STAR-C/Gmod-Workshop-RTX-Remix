@@ -208,7 +208,7 @@ void begin_frame(void* self, float time) {
       g.clear_lists();
       if (threaded) allow(self, true, -1);
       if (g.log) g.log("[NativeLoader] %s materials ready in %llu ms\n",
-          fixed ? "Fixed-function RTX" : "Source SM3", GetTickCount64() - start);
+          fixed ? "Fixed-function RTX" : "Source DX9", GetTickCount64() - start);
     }
     g.changing = false;
   }
@@ -270,9 +270,14 @@ const char* prepare() {
   for (auto i : {6u, 8u, 32u, 64u}) {
     if (!in_module(slot<void*>(g.hardware, i), api)) return "unknown hardware config";
   }
-  // A player may have pinned a lower DirectX level in Steam. Keep the older
-  // fixed renderer switch available without raising their chosen level.
-  g.can_switch = slot<Int>(g.hardware, 32)(g.hardware) >= 95 && slot<Query>(g.hardware, 64)(g.hardware);
+  // A player can select level 90 on a fully programmable device. Source still
+  // allocates HDR lightmaps there. Let the game's DX9 shaders decode them at the
+  // chosen level. Never change mat_dxlevel or the player's launch arguments.
+  const int level = slot<Int>(g.hardware, 32)(g.hardware);
+  const bool dx9 = slot<Query>(g.hardware, 8)(g.hardware);
+  const bool sm3 = slot<Query>(g.hardware, 64)(g.hardware);
+  g.can_switch = level >= 90 && dx9 && (level < 95 || sm3);
+  if (g.log) g.log("[NativeLoader] Source level %d, programmable %d, SM3 %d\n", level, dx9, sm3);
   if (!collect(L"stdshader_dx6.dll") || !collect(L"stdshader_dx7.dll")) return "missing fixed shaders";
   for (const char* name : {"LightmappedGeneric", "VertexLitGeneric", "UnlitGeneric", "Water", "VertexLitGeneric_DX7"}) {
     if (!g.bindings.contains(name)) return "incomplete fixed shader catalog";
@@ -309,7 +314,8 @@ const char* prepare() {
   if (!g.clear_lists) g.fixed.store(true);
   g.installed.store(true);
   if (!g.clear_lists) return "fixed materials only: unrecognised world-list cache";
-  return g.can_switch ? "fixed and SM3 materials available" : "legacy fixed materials at the selected DirectX level";
+  if (!g.can_switch) return "legacy fixed materials at the selected DirectX level";
+  return level >= 95 ? "fixed and SM3 materials available" : "fixed and DX9 materials at the selected DirectX level";
 }
 }  // namespace
 

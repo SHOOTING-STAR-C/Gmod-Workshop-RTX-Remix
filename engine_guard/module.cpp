@@ -516,8 +516,13 @@ LUA_FUNCTION_STATIC(SourceShadersV1) {
 #endif
   const auto result = mode::request(action);
   if (result == mode::Family::unavailable) return 0;
-  LUA->PushBool(result == mode::Family::source);
-  return 1;
+  const bool source = result == mode::Family::source;
+  namespace raster = nl::engine_guard::raster;
+  const auto control = source ? raster::control() : nullptr;
+  constexpr auto observed = raster::active | raster::observed_sm3;
+  LUA->PushBool(source);
+  LUA->PushBool(control && (control(raster::read) & observed) == observed);
+  return 2;
 }
 }  // namespace
 
