@@ -53,7 +53,7 @@ local sky3D = false
 local composited = false
 
 local function on()
-    return NativeLoaderRasterActive ~= true and setting:GetBool() and (guard == nil or guard:GetBool())
+    return setting:GetBool() and (guard == nil or guard:GetBool())
 end
 local function sceneOn()
     return sceneSetting:GetBool() and (guard == nil or guard:GetBool())

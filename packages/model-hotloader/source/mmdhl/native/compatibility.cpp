@@ -342,20 +342,10 @@ static void checkInterfaces(const wchar_t* name){
   }
  });
 }
-#ifdef _WIN32
-int sourceShaderFamily(){
- // The pinned menu module owns the choice. Both shader libraries stay resident for a live switch.
- const auto guard=GetModuleHandleW(L"gmsv_nlengineguard_win64.dll");
- const auto mode=guard?reinterpret_cast<int(*)(int)>(GetProcAddress(guard,"NativeLoaderSourceMaterialV1")):nullptr;
- if(!mode)return 0;
- const int value=mode(0);return value==1||value==2?value:0;
-}
-#endif
 Json checkCompatibility(bool server){
  Json result={{"ready",true},{"pending",false},{"libraries",Json::array()},{"issues",Json::array()}};
 #ifdef _WIN32
  std::vector<const wchar_t*> names=server?std::vector<const wchar_t*>{L"vphysics.dll"}:std::vector<const wchar_t*>{L"engine.dll",L"client.dll",L"materialsystem.dll",L"shaderapidx9.dll",GetModuleHandleW(L"stdshader_dx9.dll")?L"stdshader_dx9.dll":L"stdshader_dx6.dll"};
- if(!server&&sourceShaderFamily()!=0&&GetModuleHandleW(L"stdshader_dx9.dll"))names.push_back(L"stdshader_dx6.dll");
  auto loaded=[](const wchar_t* name){return GetModuleHandleW(name)!=nullptr;};
  auto shown=[](const wchar_t* name){return utf8(name);};
 #else

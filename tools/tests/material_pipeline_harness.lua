@@ -12,7 +12,7 @@ function print() end
 function IsValid(v) return type(v) == "table" and v.valid ~= false end
 function LocalPlayer() end
 function CreateClientConVar() end
-function GetConVar(name) return {GetBool = function() return name == "rtx_mat_enabled" end} end
+function GetConVar() return {GetBool = function() return false end} end
 concommand = {Add = function() end}
 hook = {Add = function(event, id, fn) hooks[event .. "/" .. id] = fn end, Remove = function(event, id) hooks[event .. "/" .. id] = nil end}
 timer = {Simple = function(delay, fn) timers[#timers + 1] = {at = clock + delay, fn = fn} end}
@@ -73,40 +73,4 @@ appear(entity(many)) check(run() == 0, "done again")
 -- After a map's clean-up everything is new, as before.
 hooks["PostCleanupMap/RTXMaterialPipeline_Reinit"]() run()
 appear(entity({"a"})) run() check(fixed.a == 2, "after a clean-up")
--- Enter Source with a partly processed batch, one waiting entity and another with a timer still running.
-local renderer = hooks["NativeLoaderRendererChanged/RTXMaterialPipeline_Refresh"]
-local partial = {}
-for i = 1, 30 do partial[i] = "old/" .. i end
-order = {}
-appear(entity(partial))
-for _ = 1, 9 do frame() end
-check(#order > 0 and #order < #partial, "expected a partial batch")
-local retained = setmetatable({}, {__mode = "v"})
-local function transient(name)
-    local ent = entity({name})
-    retained[name] = ent
-    appear(ent)
-end
-transient("queued")
-transient("delayed")
-table.remove(timers, 1).fn()
-NativeLoaderRasterActive = true
-renderer(false)
-order = {}
-for i = 1, 100 do transient("source/" .. i) end
-check(#timers == 1, "scheduled entity work in Source")
-run()
-collectgarbage("collect")
-check(next(retained) == nil, "retained entities after switching to Source")
-check(#order == 0, "fixed materials in Source")
--- Recollect only the entities now on the map, including their overrides. Resume ordinary spawns too.
-ents.GetAll = function() return {entity({"a", "current"}, {[2] = "currentOver"})} end
-NativeLoaderRasterActive = false
-renderer(true)
-hooks["Think/RTXMaterialPipeline_ProcessQueue"]()
-run()
-check(#order == 3 and fixed.a == 3 and fixed.current == 1 and fixed.currentOver == 1, "stale or missing materials on return")
-appear(entity({"new"}))
-run()
-check(fixed.new == 1, "new entities stopped after return")
 io.write("PASS\n")

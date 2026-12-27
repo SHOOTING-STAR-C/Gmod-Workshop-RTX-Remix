@@ -17,9 +17,7 @@ for _, key in ipairs({ "r_shadows", "r_3dsky", "r_novis", "r_radiosity", "r_frus
     "r_entityclips", "r_lightinterp", "rtx_patch_vis_pas", "rtx_patch_forcenovis", "rtx_patch_cullnode",
     "rtx_patch_frustumcull_engine", "rtx_patch_frustumcull_client", "rtx_patch_skip_world_draw",
     "rtx_patch_brush_backfaces", "rtx_patch_world_backfaces1", "rtx_patch_world_backfaces2",
-    "rtx_show_3dsky_warning", "rtx_water_enable", "mat_dxlevel", "mat_antialias", "mat_hdr_level",
-    "r_WaterDrawReflection", "r_WaterDrawRefraction", "r_waterforceexpensive", "mat_softwareskin",
-    "mat_specular", "mat_bumpmap", "mat_fastnobump", "mat_disable_bloom", "r_unloadlightmaps" }) do
+    "rtx_show_3dsky_warning", "rtx_water_enable", "mat_dxlevel", "mat_antialias", "mat_hdr_level" }) do
     local item = GetConVar(key)
     if item then before[key] = item:GetString() end
 end
@@ -49,34 +47,15 @@ local function icon()
 end
 local function verify(label, expected)
     local active, requested, width, height, upscaler, generator = guard()
-    local wall = Material("brick/brickwall001a"):GetShader()
-    local model = Material("models/props_c17/oil_drum001a"):GetShader()
-    local water = Material("nature/water_canals_city"):GetShader()
-    local family, observed
-    if nlengineguard.SourceShadersV1 then family, observed = nlengineguard.SourceShadersV1() end
     print("NL_RASTER " .. util.TableToJSON({
         label = label, active = active, requested = requested, width = width, height = height,
-        programmable = family, observed_sm3 = observed, wall = wall, model = model, water = water,
         upscaler = upscaler, generator = generator, output_width = ScrW(), output_height = ScrH()
     }))
     assert(active == expected and requested == active and cv:GetBool() ~= active, label .. " renderer")
     if active then
-        assert(family and NativeLoaderDX9Active and wall == "LightmappedGeneric" and model == "VertexLitGeneric",
-            label .. " Source shaders not bound")
-        assert(observed and NativeLoaderSM3Active, label .. " missing paired SM3 world draw")
-        assert(water:find("Water_DX9", 1, true) == 1, label .. " Source water not bound")
-        for name, slot in pairs({ ["models/props_c17/oil_drum001a"] = "$bumpmap",
-            ["concrete/concretefloor001a"] = "$bumpmap", ["nature/water_canals_city"] = "$normalmap" }) do
-            local texture = Material(name):GetTexture(slot)
-            assert(texture and texture:GetName():lower():find("normal", 1, true), label .. " missing normal for " .. name)
-        end
-        assert(GetConVar("mat_bumpmap"):GetBool() and GetConVar("mat_specular"):GetBool() and
-            not GetConVar("mat_fastnobump"):GetBool(), label .. " normal or specular inputs missing")
         assert(NativeLoaderRasterActive and width > 0 and height > 0, label .. " missing scene")
         assert(not RTXWater or not RTXWater.running, label .. " water still active")
     else
-        assert(family == false and observed == false and wall == "LightmappedGeneric_DX6" and model == "VertexLitGeneric_DX7",
-            label .. " fixed-function shaders not bound")
         for key, old in pairs(before) do
             assert(GetConVar(key):GetString() == old, label .. " changed " .. key)
         end
@@ -109,7 +88,7 @@ local function take()
     end
     local ok, problem = pcall(step[3])
     if not ok then failed(problem) return end
-    timer.Simple(step[4] or 6, function()
+    timer.Simple(step[4] or 3, function()
         local passed, why = pcall(verify, step[1], step[2])
         if not passed then failed(why) return end
         print("NL_SHOT " .. step[1])

@@ -6,16 +6,6 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
-### Source shaders with RTX off
-
-- Turn off **RTX path tracing** to use the game's DirectX 9 materials, normal maps, reflected
-  and refracted water, glass, mirrors and shader effects. The status line shows **SM 3.0**
-  after a world draw uses both the 3.0 vertex and pixel shaders. DLSS, FSR and frame generation
-  still work on supported hardware. If you selected DirectX level 90, the map keeps its
-  normal brightness with the game’s own DX9 shaders.
-- Turning RTX back on restores the fixed-function materials used for path tracing. The map,
-  props and characters stay in place. Rebuilding materials may pause the game for a few seconds.
-
 ### Switch RTX in the current map
 
 - A one-time message on your first map after this update shows where to find the switch
@@ -27,7 +17,6 @@ Versions follow the loader's CMake project version once it ships; until then eve
   session stay in place. No launch option is needed.
 - Keep DLSS Super Resolution, FSR and frame generation on supported hardware. The panel
   shows the render and display sizes and confirms when frame generation is working.
-- If you force a DirectX level below 90, the earlier fallback still applies.
   Source lighting uses the game's compatibility shaders, so some materials and reflections
   can look different from a regular launch.
 - Bind `nativeloader_rtx_toggle` to a spare key or use `nativeloader_rtx 0` and

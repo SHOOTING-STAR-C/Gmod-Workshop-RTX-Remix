@@ -13,8 +13,3 @@ end. A frame bears a millisecond of them and at least one material, so that a
 character of a hundred does not hold it up; a prop's few are done at once.
 
 This script remains in the separately licensed RTX fixes payload.
-
-Switching renderers drops pending Lua batches, entity references and per-material fixer decisions.
-Source lighting skips spawn timers and ignores any that finish during the switch. Returning to RTX
-collects materials from the live map and its current entities. The native ToPBR cache and replacement
-files stay untouched.

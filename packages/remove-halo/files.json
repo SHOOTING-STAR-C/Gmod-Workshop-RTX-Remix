@@ -8,37 +8,21 @@
    "imported": "2026-10-30T00:42:42+00:00"
   },
   "Remove_halo/lua/autorun/client/removehalo.lua": {
-   "source": "<repo>\\out\\worktrees\\rt28\\packages\\remove-halo\\Remove_halo\\lua\\autorun\\client\\removehalo.lua",
+   "source": "<repo>\\out\\wtr\\import\\remove-halo\\Remove_halo\\lua\\autorun\\client\\removehalo.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/rt28",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "7e4844b556c0ea926b5bac6f7aab8188b1b39c49",
-    "dirty": true
+    "commit": "5390abca773485b33b92eddd51e74162c1c2725d",
+    "dirty": false
    },
-   "imported": "2026-12-27T10:31:26+00:00"
-  },
-  "Remove_halo/lua/autorun/client/removehalo.lua.md": {
-   "source": "<repo>\\out\\worktrees\\rt28\\packages\\remove-halo\\Remove_halo\\lua\\autorun\\client\\removehalo.lua.md",
-   "git": {
-    "repository": "<repo>/out/worktrees/rt28",
-    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "7e4844b556c0ea926b5bac6f7aab8188b1b39c49",
-    "dirty": true
-   },
-   "imported": "2026-12-27T10:31:26+00:00"
+   "imported": "2026-12-14T00:01:52+00:00"
   }
  },
  "files": {
   "Remove_halo/lua/autorun/client/removehalo.lua": {
-   "size": 408,
-   "sha256": "a58cd211495f7e2d249482c48c7b1d20453f954fe4a3e9d35fc7927b525362b5",
-   "mtime_ns": 1798367309644651600,
-   "stored": "plain"
-  },
-  "Remove_halo/lua/autorun/client/removehalo.lua.md": {
-   "size": 341,
-   "sha256": "f539a8811d2eda812d39b72660f9c6e59ae416ceff77b61adc9e2948b07ae762",
-   "mtime_ns": 1798367486305665400,
+   "size": 310,
+   "sha256": "6aa53f610dc9c11bd69d53e5082b5692a7a7bb03cf2c017cb3f70512c387b6df",
+   "mtime_ns": 1797203170482936000,
    "stored": "plain"
   }
  }

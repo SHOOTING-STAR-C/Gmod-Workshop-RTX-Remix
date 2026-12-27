@@ -8,18 +8,3 @@ shutdown, poster work and VR. A Lua-only switch would fail the queued case.
 Run `luajit tools/tests/renderer_switch_harness.lua <controller.lua> <case>`. The Python test names the
 cases. Inputs are those arguments and the controller source. It prints `PASS` and exits zero on success,
 or raises a Lua error and exits nonzero. No game, network or disk writes.
-
-The `sm3`, `reversed`, `reenter`, `turnaround` and `leaving` scenarios defer renderer, material and console changes.
-They check shader notifications, delayed shadows, and both directions of reversal. The harness
-holds the frame counter still after queuing the original settings and checks that neither
-tracing nor another Source settings snapshot can start until the frame advances.
-It reverses before and after the fixed-material acknowledgement, then stalls the presentation
-thread to verify that another Source reload waits for an acknowledged RTX frame.
-
-`timings` moves two reversals across 26 first-click and 24 second-click delays at
-seven presentation cadences. The shader acknowledgement and clock can advance at
-different rates. Every one of the 4,368 schedules must settle in SM3 and then
-restore the original renderer and settings.
-
-The `dx9` scenario activates effects with the native family, delays the observed
-3.0 pair and checks that reporting the first pair does not reload materials.

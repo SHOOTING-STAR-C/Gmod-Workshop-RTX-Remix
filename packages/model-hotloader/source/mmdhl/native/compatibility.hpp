@@ -14,10 +14,6 @@ namespace mmd {
 Json configureCompatibility(const Json& policy);
 Json checkCompatibility(bool server);
 const Json& requireGameBinary(const wchar_t* name);
-#ifdef _WIN32
-// A value of zero leaves legacy single-family installations on their existing detection.
-int sourceShaderFamily();
-#endif
 void requireAbiRva(const wchar_t* name, const char* guard, uintptr_t observed);
 bool matchesAbiRva(const wchar_t* name, const char* guard, uintptr_t observed);
 void requireOwnedSlots(void* object, const wchar_t* library, std::initializer_list<size_t> slots);

@@ -1620,12 +1620,6 @@ FlushResult flush() noexcept {
   }
 }
 
-Threading checked_threading(void* system) noexcept {
-  if (!g_owns.load() || !system || system != g_object || g_layout.allow_slot >= kMaxSlots) return nullptr;
-  const auto slot = (*static_cast<void***>(system))[g_layout.allow_slot];
-  return slot == reinterpret_cast<void*>(&hook_allow) ? &hook_allow : nullptr;
-}
-
 void use_for_test(const StandIns& stand_ins) noexcept {
   try {
     std::lock_guard<std::mutex> lock(g_install);

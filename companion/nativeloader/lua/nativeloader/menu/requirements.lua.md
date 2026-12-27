@@ -13,11 +13,8 @@ raised to High for an RTX session when it is below High, and a warning where it 
 
 ## GMod's warnings in an RTX start
 
-On a switchable SM3 device the script leaves out only the warning for the deliberate multicore
-setting. The tab lists that warning in GMod's words when present. Genuine shader, HDR, DirectX and
-material warnings stay visible in Problems.
-
-Older fixed-only starts keep their original eight exclusions. The table explains each one.
+GMod's Problems window lists eight warnings in every RTX start, and the main menu's warning sign counted them. They
+describe what RTX Remix does on purpose:
 
 | GMod's warning (its id) | Why it shows under RTX |
 |---|---|
@@ -26,9 +23,9 @@ Older fixed-only starts keep their original eight exclusions. The table explains
 | Specular reflections off, bump mapping off (`mat_specular`, `mat_bumpmap`; each with a Quick fix) | The RTX package's session settings (`cfg/nativeloader_session.cfg`, from the RTX fixes' `autoexec.cfg`): `mat_specular 0`, `mat_bumpmap 0`. The Quick fix would set them back to 1 |
 | Multicore rendering on (`gmod_mcore_test`) | The same settings: `gmod_mcore_test 1` |
 
-The script wraps GMod's `FireProblem` and `ClearProblem` (globals of `problems.lua`). It filters the selected IDs
-from `Problems`, clears any that GMod raised before the script ran and keeps them out during GMod's
-once-a-second checks. Every other warning (screen resolution, `voice_fadeouttime`, add-on conflicts, ...)
+The script wraps GMod's `FireProblem` and `ClearProblem` (globals of `problems.lua`): these eight ids are not added to
+`Problems`, the ones GMod raised before the script ran are cleared (GMod recounts the menu's warning sign), and GMod's
+once-a-second checks keep them out. Every other warning (screen resolution, `voice_fadeouttime`, add-on conflicts, ...)
 stays as GMod shows it, Quick fix included. What is left out, and GMod's own words for it, is kept while it holds (GMod
 clearing one ends its record) and listed on the RTX Remix tab. A timer every five seconds wraps the functions again if
 GMod's menu Lua was loaded again (`menu_reload`), which defines them anew.
@@ -45,8 +42,8 @@ item), in fonts scaled by `ScrH() / 1080`:
 - **Minimum specification:** for the operating system, the processor, the memory and the graphics card, whether this
   computer meets the minimum (green), is below it (red) or could not be checked (yellow), what this computer has and the
   minimum. Below it, the warning (next section).
-- **GMod's warnings while RTX Remix is on** lists the warnings left out in this start, in GMod's own language.
-  The explanation of the eight legacy warnings appears only on fixed-only starts.
+- **GMod's warnings while RTX Remix is on:** why the eight are left out of the Problems tab, and the ones left out in
+  this start, in GMod's own words (GMod's language).
 
 The tab's icon is `icon16/error.png` while one of its warnings is on, otherwise `icon16/monitor.png`.
 

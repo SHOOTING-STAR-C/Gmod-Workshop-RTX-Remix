@@ -104,7 +104,6 @@ static IMaterial* sourceMaterial(const char* name,const char* group){
     return callMaterials<IMaterial*>(materialSlots().findMaterial,name,group,false,static_cast<const char*>(nullptr));
 }
 static bool remixFixedFunction=false;
-static void syncShaderFamily();
 static std::string status="not initialized";
 struct CachedMesh {std::weak_ptr<const Snapshot> snapshot;uint64_t geometry=0;std::vector<IMesh*> meshes;size_t bytes=0;};
 static std::map<std::tuple<const Snapshot*,unsigned,bool,VertexFormat_t>,CachedMesh> cache;
@@ -156,7 +155,6 @@ static bool submit(std::function<void()> work,bool draw);static bool recordsForR
 // order after the previous frame's draws, so the published figures are the
 // last frame the render thread finished; otherwise they are taken right away.
 void beginRenderFrame(){
-    if(materials)syncShaderFamily();
     ++renderFrame;prepareMs=0;frameQueued=0;
     auto publish=[]{auto counters=takeDrawCounters();std::lock_guard lock(publishedMutex);publishedCounters=std::move(counters);};
     if(materials)countersOnRenderThread=submit(publish,false);else publish();
@@ -213,13 +211,11 @@ void setMergedParts(bool enabled,unsigned triangles){mergedParts=enabled;streame
 bool streamsVertices(){return streamedSkinning&&nativeVertexCache&&compactVertices&&fixedFunctionRenderer();}
 static std::map<std::string,bool> skinShaders;
 // The client requests its first asset before it necessarily has a render context. Only
-// skip hardware plans if the fixed-function shaders are already known. A switchable
-// game has both libraries and a renderer choice independent of their load order.
+// skip hardware plans if the fixed-function shaders are already known. The ordinary
+// renderer's DX9 shaders take precedence when both libraries are present (initialize).
 bool fixedFunctionRenderer(){
 #ifdef _WIN32
-    if(materials)return remixFixedFunction;
-    if(const int family=sourceShaderFamily())return family==1;
-    return !GetModuleHandleW(L"stdshader_dx9.dll")&&GetModuleHandleW(L"stdshader_dx6.dll");
+    return materials?remixFixedFunction:!GetModuleHandleW(L"stdshader_dx9.dll")&&GetModuleHandleW(L"stdshader_dx6.dll");
 #else
     return false;
 #endif
@@ -231,12 +227,11 @@ void setGpuSkinning(bool enabled){
     for(auto& [id,instance]:world().instances){instance->gpuBlocked=false;instance->gpuBlockReason.clear();instance->poseDirty=true;}
 }
 // Shaders known to take Source's SKINNING combo (the ones studio models draw with).
-static std::unordered_map<IMaterial*,bool> knownSkinShaders;
 static bool skinCapable(IMaterial* material){
-    auto it=knownSkinShaders.find(material);if(it!=knownSkinShaders.end())return it->second;
+    static std::unordered_map<IMaterial*,bool> known;auto it=known.find(material);if(it!=known.end())return it->second;
     std::string shader=material->GetShaderName();bool capable=false;
     for(const char* name:{"VertexLitGeneric","UnlitGeneric","DepthWrite","ShadowBuild"})capable|=shader.rfind(name,0)==0;
-    skinShaders[shader]=capable;knownSkinShaders.emplace(material,capable);return capable;
+    skinShaders[shader]=capable;known.emplace(material,capable);return capable;
 }
 static bool renderSuspended=false;
 void setRenderSuspended(bool suspended){renderSuspended=suspended;}
@@ -320,12 +315,10 @@ static void initialize(){
     static ValidationOnce validation;validation.check([]{
 #ifdef _WIN32
     auto module=GetModuleHandleW(L"materialsystem.dll");if(!module)throw std::runtime_error("Material system not loaded");
-    // Older Remix installations only load DX6 and DX7. A switchable installation
-    // validates both families before using either one.
+    // Remix replaces the programmable shader family with its fixed-function
+    // stdshader_dx6.dll. It intentionally does not load stdshader_dx9.dll.
     const auto shader=GetModuleHandleW(L"stdshader_dx9.dll")?L"stdshader_dx9.dll":L"stdshader_dx6.dll";
-    const int family=sourceShaderFamily();
-    if(family)requireGameBinary(L"stdshader_dx6.dll");
-    remixFixedFunction=family?family==1:std::wstring_view(shader)==L"stdshader_dx6.dll";
+    remixFixedFunction=std::wstring_view(shader)==L"stdshader_dx6.dll";
     for(auto library:{L"materialsystem.dll",L"shaderapidx9.dll",shader}){
         requireGameBinary(library);
     }
@@ -402,22 +395,7 @@ static IClientEntityList* sourceEntityList(){
     requireOwnedSlots(entities,L"client.dll",{abi::EntityListClientEntity,abi::EntityListClientEntityFromHandle});
     return entities;
 }
-// Called on the client thread. The material system has already drained its queued
-// draws before switching. Discard only vertex streams and format decisions, preserving
-// the assets, instances, texture references and pose of each character.
-static void syncShaderFamily(){
-#ifdef _WIN32
-    const int family=sourceShaderFamily();
-    if(!family||remixFixedFunction==(family==1))return;
-    pruneRenderCache(true);
-    drainRenderQueue();
-    std::lock_guard lock(renderMutex);
-    remixFixedFunction=family==1;
-    knownSkinShaders.clear();skinShaders.clear();
-    setGpuSkinning(gpuSkinning.load());
-#endif
-}
-void checkRenderer(){initialize();syncShaderFamily();sourceModelRender();sourceEntityList();}
+void checkRenderer(){initialize();sourceModelRender();sourceEntityList();}
 bool readSourceBoneCache(int entity, std::span<SourceBoneMatrix> out, float time) {
     if (entity <= 0 || entity >= SourceEntitySlots || out.empty() || out.size() > MAXSTUDIOBONES ||
         !std::isfinite(time)) return false;

@@ -33,5 +33,3 @@ The Model Hotloader's C++ test, `draw_scope`, is in its own source and runs with
 Reads only this repository; the C++ checks write and remove scratch folders under `out\tmp`. Exit codes: unittest's.
 
 The native source check removes the Alive 6 patch, the two earlier Alive patches and their predecessors in reverse order before verifying the Lua binding patch.
-
-The source replay removes the live shader changes before the earlier Model Hotloader patches so the original Lua safety assertions still run on their actual inputs.

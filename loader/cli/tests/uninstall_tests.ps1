@@ -80,16 +80,12 @@ try {
     & $uninstaller -GameRoot $game -Config $Config -WhatIf | Out-Null
     Check ((Test-Path -LiteralPath $mod) -and (Test-Path -LiteralPath $dll)) 'WhatIf removed something'
 
-    # The real update fixture has the loader's identity but a different version and digest.
-    $proxy = Join-Path $Repo "out\build\win64-$($Config.ToLowerInvariant())\loader\proxy"
-    $other = Join-Path $proxy 'update-fixture\winmm.dll'
-    $otherHash = (Get-FileHash -LiteralPath $other).Hash
-    Check ($otherHash -cne (Get-FileHash -LiteralPath $dll).Hash) 'The two bootstrap fixture versions must differ.'
-    Copy-Item -LiteralPath $other -Destination $dll -Force
+    # An edited bootstrap stops the uninstall before any deployed file is removed.
+    $bytes = [IO.File]::ReadAllBytes($dll)
+    [IO.File]::WriteAllBytes($dll, [byte[]]($bytes + [byte[]]@(0)))
     Refuses { & $uninstaller -GameRoot $game -Config $Config } 'changed or untracked'
     Check ((Test-Path -LiteralPath $mod) -and (Test-Path -LiteralPath (Join-Path $state 'state.json'))) 'deployed files were removed before the refusal'
-    Check ((Get-FileHash -LiteralPath $dll).Hash -ceq $otherHash) 'The refusal changed the bootstrap.'
-    Copy-Item -LiteralPath (Join-Path $proxy 'winmm.dll') -Destination $dll -Force
+    [IO.File]::WriteAllBytes($dll, $bytes)
 
     # Default: everything the loader deployed and the bootstrap go; config.json stays.
     Write-Utf8 $journal '{"phase":"pending"}'

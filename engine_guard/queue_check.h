@@ -201,11 +201,6 @@ struct FlushResult {
 // AllowThreading(false) is (ADR 0261). Main thread only. Never throws.
 FlushResult flush() noexcept;
 
-// A material refresh can suspend render threading only through the verified wrapper
-// owned by this copy, for the exact material system that installed it.
-using Threading = bool (*)(void*, bool, int);
-Threading checked_threading(void* system) noexcept;
-
 // Tests only (ADR 0261): the flush's own logic without a game. use_for_test makes this copy's flush() use stand-ins as
 // if install() had found them (the run check off): the material system object, the layout of its queued contexts,
 // Lock, Unlock and the context's flush, the calling thread as the main thread, and `log` as the log's path;

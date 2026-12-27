@@ -300,15 +300,10 @@ local function renderer_switch(panel)
         after = now + 0.25
         local active, requested, width, height, upscale, generation = renderer.status()
         local text = "RTX Remix  |  " .. ScrW() .. " x " .. ScrH()
-        local shaders = nlengineguard and nlengineguard.SourceShadersV1
-        local family, observed
-        if shaders then family, observed = shaders() end
-        if active ~= requested or active == GetConVar("nativeloader_rtx"):GetBool()
-            or (family ~= nil and family ~= active) then
+        if active ~= requested or active == GetConVar("nativeloader_rtx"):GetBool() then
             text = L("Switching renderer...")
         elseif active then
             text = L("Source lighting")
-            if family then text = text .. (observed and "  |  SM 3.0" or "  |  DX9") end
             if width > 0 then
                 text = text .. "  |  " .. width .. " x " .. height
                 if width ~= ScrW() or height ~= ScrH() then text = text .. "  >  " .. ScrW() .. " x " .. ScrH() end

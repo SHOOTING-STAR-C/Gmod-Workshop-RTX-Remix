@@ -1,11 +1,8 @@
-"g_sky"
+"UnlitGeneric"
 {
-    "$basetexture" "skybox/g_sky_baked_ft"
-    "$startexture" "skybox/starfield"
-    "$nofog" "1"
-    "$ignorez" "1"
-    "Proxies"
-    {
-        "SkyPaint" {}
-    }
+	// Original shader: BaseTexture
+	"$basetexture" "skybox/g_sky_baked_ft"
+	"$nofog" 1
+	$ignorez 1
 }
+

@@ -77,6 +77,3 @@ them, so they stay path traced (lua/weapons/foo/cl_init.lua:120)`; at most 128 s
 
 [test_view_model_pass.py](../../../../../tools/tests/test_view_model_pass.py.md) runs it in a mocked Garry's Mod
 ([view_model_pass_harness.lua](../../../../../tools/tests/view_model_pass_harness.lua.md)).
-
-Source shader views use native screen and refraction copies. The pre-HUD scene boundary remains
-available, so the HUD still draws at the display resolution after the world has been reconstructed.

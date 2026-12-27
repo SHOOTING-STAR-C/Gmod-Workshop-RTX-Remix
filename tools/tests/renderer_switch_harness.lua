@@ -4,11 +4,6 @@ local now, frame, started = 0, 0, false
 local active, requested, calls, syncs = false, false, 0, 0
 local hooks, commands, callbacks, variables, events, pending = {}, {}, {}, {}, {}, {}
 local poster
-local hasShaders = scenario == "sm3" or scenario == "reversed" or scenario == "reenter" or
-    scenario == "turnaround" or scenario == "timings" or scenario == "dx9" or scenario == "leaving"
-local source, submitted, selected = false, false, {}
-local observed = scenario ~= "dx9"
-local presentationPeriod, shaderPeriod, awaitingReturn = 1, 1, false
 
 local function variable(key, value, engine)
     local cv = { value = value }
@@ -40,13 +35,7 @@ end
 hook = {
     Add = function(name, _, fn) hooks[name] = fn end,
     Run = function(name, traced)
-        if name == "NativeLoaderShaderChanged" then
-            assert(hasShaders and source == traced and active)
-            selected[#selected+1] = traced and "sm3" or "fixed"
-            return
-        end
         assert(name == "NativeLoaderRendererChanged" and traced ~= NativeLoaderRasterActive)
-        if traced then awaitingReturn = true end
         events[#events + 1] = traced and "rtx" or "source"
     end
 }
@@ -62,21 +51,12 @@ nlengineguard = {
         return active, requested, 0, 0, "", "", scenario == "map"
     end
 }
-if hasShaders then
-    nlengineguard.SourceShadersV1 = function(want)
-        if want then assert(active and requested and NativeLoaderRasterActive) end
-        if want ~= nil then submitted = want end
-        return source, source and observed
-    end
-end
 if scenario == "old" then nlengineguard.RasterV1 = nil end
 local originals = {
     r_3dsky = "0", r_shadows = "0", r_novis = "1", r_radiosity = "2", r_lightinterp = "0",
     rtx_show_3dsky_warning = "1", rtx_patch_vis_pas = "1", rtx_patch_forcenovis = "0",
     rtx_patch_frustumcull_engine = "1", rtx_patch_cullnode = "0",
-    r_WaterDrawReflection = "0", r_WaterDrawRefraction = "0", r_waterforceexpensive = "0",
-    mat_softwareskin = "1", mat_disable_bloom = "1", mat_bumpmap = "1", mat_fastnobump = "0",
-    mat_specular = "1", r_unloadlightmaps = "0", mat_dxlevel = "90", mat_antialias = "0", r_forcehwlight = "0", sv_cheats = "0"
+    mat_dxlevel = "90", mat_antialias = "0", r_forcehwlight = "0", sv_cheats = "0"
 }
 if scenario == "own" then
     originals.r_3dsky, originals.r_shadows, originals.r_novis = "1", "1", "0"
@@ -92,10 +72,7 @@ end
 assert(NativeLoaderRenderer.status == nlengineguard.RasterV1)
 local switch = commands.nativeloader_rtx_toggle
 local function present()
-    if frame % presentationPeriod == 0 then active = requested end
-    if frame % shaderPeriod == 0 then source = submitted end
-    if not active and not requested then awaitingReturn = false end
-    assert(not (awaitingReturn and submitted), "requested SM3 before the return to RTX was presented")
+    active = requested
     frame = frame + 1
     for _, item in ipairs(pending) do
         local key, s = item[1], item[2]
@@ -113,8 +90,7 @@ local function step(count, frozen)
 end
 local function checkOriginals()
     for k, v in pairs(originals) do assert(variables[k].value == v, k .. " should be " .. v) end
-    assert(not NativeLoaderRasterActive and not NativeLoaderDX9Active and not NativeLoaderSM3Active)
-    assert(not active and not requested)
+    assert(not NativeLoaderRasterActive and not active and not requested)
 end
 step(40)
 assert(calls == 0)
@@ -124,101 +100,7 @@ step(41)
 assert(calls == 0)
 step(19)
 
-if scenario == "timings" then
-    -- Move two reversals across the console, material and presentation acknowledgements.
-    -- A few stalled frames exercise the case where only the clock advances.
-    for period = 1, 7 do
-        presentationPeriod, shaderPeriod = period, 1 + period % 3
-        for first = 0, 25 do
-            for second = 0, 23 do
-                switch()
-                step(first)
-                switch()
-                step(second)
-                switch()
-                step(second % 6, true)
-                step(80)
-                assert(active and requested and submitted and source and NativeLoaderSM3Active)
-                assert(variables.r_3dsky:GetBool() and variables.r_shadows:GetBool())
-                assert(variables.r_WaterDrawReflection:GetBool() and not variables.mat_softwareskin:GetBool())
-                switch()
-                step(45)
-                checkOriginals()
-                assert(not submitted and not source and not NativeLoaderSM3Active)
-            end
-        end
-    end
-elseif hasShaders then
-    switch()
-    for _ = 1, 20 do step(1) if NativeLoaderRasterActive then break end end
-    assert(not submitted and NativeLoaderRasterActive)
-    step(6, true)
-    assert(not submitted, "material request before the frame that applies the water settings")
-    for _ = 1, 20 do step(1) if submitted then break end end
-    assert(submitted and not source and NativeLoaderRasterActive and not NativeLoaderSM3Active)
-    step(30, true)
-    assert(not source and not NativeLoaderSM3Active and not variables.r_shadows:GetBool())
-    if scenario == "reversed" then
-        switch()
-        step(8, true)
-        assert(not submitted and not source and #selected == 0)
-        assert(active and requested and not NativeLoaderRasterActive, "tracing resumed before queued restores ran")
-    else
-        step(25)
-        assert(NativeLoaderDX9Active and source and variables.r_shadows:GetBool())
-        if scenario == "dx9" then
-            assert(not NativeLoaderSM3Active, "the family alone does not prove a 3.0 draw")
-            observed = true
-            step(5)
-            assert(#selected == 1, "the first SM3 draw cannot trigger another material reload")
-        end
-        assert(NativeLoaderSM3Active)
-        assert(variables.r_WaterDrawReflection:GetBool() and variables.r_WaterDrawRefraction:GetBool())
-        assert(not variables.mat_softwareskin:GetBool() and not variables.mat_disable_bloom:GetBool())
-        assert(variables.mat_bumpmap:GetBool() and variables.mat_specular:GetBool())
-        if scenario == "leaving" then
-            hooks.ShutDown()
-            assert(not submitted and not requested and not NativeLoaderSM3Active)
-        elseif scenario == "reenter" or scenario == "turnaround" then
-            -- Fixed materials are ready. The previous water and lighting values are still queued.
-            switch()
-            if scenario == "turnaround" then
-                for _ = 1, 20 do step(1) if not submitted then break end end
-                assert(source and not submitted and active and requested and not NativeLoaderSM3Active)
-                -- Reverse before the fixed material acknowledgement reaches Lua.
-                switch()
-                step(4, true)
-                assert(not submitted, "a pending return to fixed materials was cancelled")
-            end
-            for _ = 1, 20 do step(1) if not NativeLoaderRasterActive then break end end
-            assert(not source and not submitted and active and requested and not NativeLoaderRasterActive)
-            assert(#pending > 0 and variables.r_WaterDrawReflection:GetBool())
-            if scenario == "reenter" then switch() end
-            step(10, true)
-            assert(not submitted and not NativeLoaderRasterActive, "re-entered before queued restores ran")
-            for _ = 1, 16 do step(1) if not requested or submitted then break end end
-            assert(active and not requested and not submitted, "the renderer never received the return request")
-            step(12, true)
-            assert(not requested and not submitted, "new reload before a traced frame was acknowledged")
-            step(30)
-            assert(source and NativeLoaderSM3Active and variables.r_shadows:GetBool())
-            assert(calls == 3 and table.concat(events, ",") == "source,rtx,source")
-            assert(variables.r_WaterDrawReflection:GetBool() and variables.r_3dsky:GetBool())
-            assert(not variables.mat_softwareskin:GetBool())
-            switch()
-        else
-            switch()
-            step(9, true)
-            assert(not submitted and source and active and requested and NativeLoaderRasterActive)
-        end
-    end
-    step(30)
-    checkOriginals()
-    if scenario == "sm3" then assert(table.concat(selected, ",") == "sm3,fixed") end
-    if scenario == "reenter" or scenario == "turnaround" then
-        assert(table.concat(selected, ",") == "sm3,fixed,sm3,fixed")
-    end
-elseif scenario == "busy" then
+if scenario == "busy" then
     poster = "starting"
     switch()
     step(23)

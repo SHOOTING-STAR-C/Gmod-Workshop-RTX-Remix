@@ -1,7 +1,9 @@
 -- RTX Remix's minimum specification, and GMod's own warnings in an RTX start (ADR 0335).
--- * The RTX Remix tab lists the warnings left out of GMod's Problems window. A switchable SM3
---   start enables multicore rendering and keeps genuine shader and material warnings visible.
---   Older fixed-only starts retain the eight exclusions and their explanation.
+-- * GMod's Problems window (garrysmod/lua/menu/problems/problems.lua) warns about what an RTX start does on purpose: the
+--   Remix runtime gives Source no shaders and no HDR (d3d9.shaderModel 0: Source draws fixed-function at DirectX level
+--   80 and Remix path traces it), and the RTX package's session settings turn specular reflections and bump mapping off
+--   and multicore rendering on. Those eight warnings are left out here, and two of them had a Quick fix that would undo
+--   the RTX settings. A new RTX Remix tab in that window says so and lists what was left out.
 -- * The tab also compares this computer with RTX Remix's minimum specification (as README.md's requirements). Below it,
 --   the tab says the hardware is not supported and RTX Remix is expected to break, with a Dismiss button, and the
 --   warning counts on the main menu's warning sign until it is dismissed; the window then opens on this tab (the user's
@@ -441,12 +443,12 @@ local function textureState()
     return state
 end
 
--- A legacy fixed-only start cannot provide the programmable hardware checks. On the
--- switchable device they are real warnings. Only the deliberate multicore setting remains.
+-- GMod's own warnings that an RTX start causes on purpose (problems.lua): the hardware checks run once at the menu's
+-- start from the Direct3D 9 capabilities the Remix runtime reports, and their ids are their texts; the configuration
+-- checks run every second, on the DirectX level those capabilities give (80) and on the RTX package's session settings
+-- (cfg/nativeloader_session.cfg: mat_specular 0, mat_bumpmap 0, gmod_mcore_test 1). Others stay as GMod shows them.
 local HIDDEN = { "#problem.no_ps14", "#problem.no_hdr", "#problem.no_vs20", "#problem.no_ps20", "mat_dxlevel",
                  "mat_specular", "mat_bumpmap", "gmod_mcore_test" }
-local switchable = nlengineguard and isfunction(nlengineguard.SourceShadersV1)
-if switchable then HIDDEN = { "gmod_mcore_test" } end
 local HIDE = {}
 for _, id in ipairs(HIDDEN) do HIDE[id] = true end
 local hidden = {}           -- id -> the problem GMod raised, as it raised it, while it holds
@@ -720,10 +722,8 @@ local function layout(wide, shown, places)
         end
     end)
     group(L(TEXT.hiddenTitle), function()
-        if not switchable then
-            paragraph(L(TEXT.hiddenWhy), "NativeLoaderSpecText", COLORS.dim, pad, inner)
-            y = y + px(8)
-        end
+        paragraph(L(TEXT.hiddenWhy), "NativeLoaderSpecText", COLORS.dim, pad, inner)
+        y = y + px(8)
         local texts = shown.hidden
         paragraph(L(#texts > 0 and TEXT.hiddenNow or TEXT.hiddenNone), "NativeLoaderSpecHeading", COLORS.text, pad, inner)
         for _, text in ipairs(texts) do

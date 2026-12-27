@@ -27,20 +27,15 @@
    "git": {
     "repository": "<repo>/out/r53",
     "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
-    "commit": "d4761993ed66e1dab429c058f5d91d4239e737a1",
+    "commit": "0d1161d907e364e39565b0188b3ab4735de16e02",
     "dirty": false
    },
-   "imported": "2026-12-27T10:36:26+00:00"
+   "imported": "2026-12-27T02:53:33+00:00"
   },
   "layers/classic_remix_defaults.conf": {
-   "source": "<repo>\\out\\worktrees\\rt28\\packages\\runtime\\layers\\classic_remix_defaults.conf",
-   "git": {
-    "repository": "<repo>/out/worktrees/rt28",
-    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "db620465d100ab7787941437e3b732c7c03a59ac",
-    "dirty": true
-   },
-   "imported": "2026-12-27T08:01:19+00:00"
+   "source": "<local>\\classic_remix_defaults.conf",
+   "git": null,
+   "imported": "2026-12-24T23:07:57+00:00"
   },
   "files/usd/plugins/RemixCategories/RemixCategories.dll": {
    "source": "<repo>\\out\\up1217\\collect\\runtime\\files\\usd\\plugins\\RemixCategories\\RemixCategories.dll",
@@ -1103,12 +1098,12 @@
    "stored_sha256": "9abbc646f44e7dd8345bb6d33949bd7f8ecbb97b96de9b0e50d785e1b31b6837"
   },
   "files/d3d9.dll": {
-   "size": 713505280,
-   "sha256": "4fa3e5a4e31b584ac3cf15c1d81c971c4611d4610226499ac6ca7b62b196bd00",
-   "mtime_ns": 1798367265648496800,
+   "size": 713499648,
+   "sha256": "d4d02fed54025b4809754fa0f5b4cde1463c668731bb652ed4bcb97205e2dda9",
+   "mtime_ns": 1798339493779207000,
    "stored": "xz",
-   "stored_size": 120336112,
-   "stored_sha256": "3cdb96b801ef0de69caba931bf80c1296c8399eb42849c7fa28289320d0fe795"
+   "stored_size": 120336044,
+   "stored_sha256": "0c9d2f015c31218d2a7bdd43fc0591aa3389673205b13a5f640729bde65bb0fa"
   },
   "files/GFSDK_Aftermath_Lib.x64.dll": {
    "size": 9240728,
@@ -2733,9 +2728,9 @@
    "stored_sha256": "d519d86aa30a93361f96c5bbb9b8d5df5e6039502653424648e506635c54d26b"
   },
   "layers/classic_remix_defaults.conf": {
-   "size": 158908,
-   "sha256": "ca366972c118eaaadf0eb39ed9b488b89e705f7966909924f44f668f66a826b8",
-   "mtime_ns": 1798355137964601600,
+   "size": 158878,
+   "sha256": "251d76e493c530052391fc439fcb7e6f6f3101c29a120cafd036ea29a9c0bd24",
+   "mtime_ns": 1798153677268656900,
    "stored": "plain"
   },
   "layers/compiler_threads.conf": {

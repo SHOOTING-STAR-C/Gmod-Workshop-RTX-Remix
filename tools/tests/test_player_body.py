@@ -27,7 +27,7 @@ class PlayerBodyTest(unittest.TestCase):
     @unittest.skipUnless(Path(LUA).is_file(), 'LuaJIT is not installed')
     def test_model_fixer_preserves_proxy_draw_hooks(self):
         source = (ADDON / 'remixlua/cl/cl_rtx_misc.lua').read_text(encoding='utf-8-sig')
-        function = source[source.index('local originalDraw = '):source.index('local function FixupEntities(')]
+        function = source[source.index('local function FixupEntity('):source.index('local function FixupEntities(')]
         script = '''
 local DrawFix = function() end
 local function IsValid(v) return v ~= nil end

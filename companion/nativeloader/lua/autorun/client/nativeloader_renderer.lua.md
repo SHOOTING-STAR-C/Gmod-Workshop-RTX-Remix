@@ -15,21 +15,3 @@ changes no graphics preset and has no process exit code.
 
 [Offline tests](../../../../../tools/tests/test_renderer_switch.py.md) and
 [in-game test](../../../../../tools/qa/renderer_switch_probe.lua.md).
-
-## Shader families
-
-The optional `nlengineguard.SourceShadersV1` reports the installed family and whether this
-Source visit has submitted a world draw using both 3.0 programs. After the native refresh the
-controller sets `NativeLoaderDX9Active` and sends `NativeLoaderShaderChanged`. This permits
-DX9 screen effects at the player's chosen level. `NativeLoaderSM3Active` additionally needs
-the observed pair. Both flags clear when the return starts.
-When returning, restore fixed-function materials before the sky, water and path tracer. A reversal
-can precede a queued console command, so its saved value follows the change in that same queue.
-On entry the water and skinning settings get a frame to take effect before the material request.
-On return the controller suspends Source screen effects before requesting fixed materials.
-It waits for the queued restores, sends the request to trace and waits for the runtime to
-acknowledge a traced frame before servicing another Source request. The latest checkbox
-choice still wins if it changes during that sequence.
-The switch includes the two water cameras, expensive water, bloom and the skinning setting.
-The shader model, map lightmap residency, bump maps and specular support stay available throughout.
-[Implementation](../../../../../docs/decisions/0599-source-materials-on-the-live-device.md).

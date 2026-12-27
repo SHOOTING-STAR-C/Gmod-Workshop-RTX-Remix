@@ -42,5 +42,3 @@ Side effects: only the temporary folder, removed afterwards. Exit code: unittest
 The direct-read tests reject a malformed runtime in the ordinary and isolated Python entry points.
 An injected export table checks that the declared symbol has to be executable code in the
 runtime itself. Rejected images leave the output directory untouched.
-
-The manifest assertion expects the internal DirectX level 95 for the two resident shader families.

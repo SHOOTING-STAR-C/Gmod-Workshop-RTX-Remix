@@ -127,5 +127,3 @@ The shared Workshop fixture sets `workshop.account` to `off`. The account paths 
 The two layouts also check the filter and search override flags without exposing their
 inherited values. Each Workshop case compares `activation.enhancements_active` against the
 actual packet and texture readers, including a refused handoff and an RTX-off start.
-
-The synthetic package uses the packager's current level 95. Both the normal and fallback launch paths must preserve the requested window choice while passing this level to Source.

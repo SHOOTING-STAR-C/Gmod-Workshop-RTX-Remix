@@ -113,17 +113,6 @@ if scenario == "draws" or scenario == "trace" then
     now = now + 1
     check(told(all[4], 1) == "suppress false|override whole|slot 0 a|slot 3 b|draw 4 17|override nil|slot nil nil|suppress false",
         "an entity with a material and two of its slots changed: " .. told(all[4], 1))
-    NativeLoaderRasterActive = true
-    check(told(all[4], 1) == "override whole|slot 0 a|slot 3 b|draw 4 1|override nil|slot nil nil",
-        "Source materials use the original studio flags")
-    NativeLoaderRenderGuard = { LocalModelMaterial = function(ent, slot)
-        if ent == all[1] then return ({ [-1] = "transparent", [0] = "tinted" })[slot] end
-    end }
-    now = now + 1
-    check(told(all[1], 1) == "override transparent|slot 0 tinted|draw 1 1|override nil|slot nil nil",
-        "client-only model with an empty network material string")
-    NativeLoaderRenderGuard, NativeLoaderRasterActive = nil, nil
-    now = now + 1
     two.subs[0] = nil
     now = now + 0.5
     check(told(all[4], 1) == "suppress false|override whole|slot 3 b|draw 4 17|override nil|slot nil nil|suppress false",

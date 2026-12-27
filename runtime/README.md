@@ -5,32 +5,6 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
-## Source shader draws, 27 December 2026 UTC
-
-[Patch 0210](patches/0210-Reconstruct-the-Source-shader-camera-and-keep-DX9-sc.patch)
-supports the programmable world camera, full-screen copies for refraction and the output-sized HUD.
-The package enables `d3d9.gmodSourceShaders` on its SM3 device. In this profile only, DXSO omits
-the vertex capture writes from programmable shaders. The engine supplies the traced geometry
-through fixed-function draws. `test_source_camera` exercises the measured registers, mirror,
-off-axis and invalid matrix rejection and fractional copy bounds. See
-[ADR 0599](../docs/decisions/0599-source-materials-on-the-live-device.md).
-
-[Patch 0211](patches/0211-Keep-the-GMod-HDR-scene-copy-ahead-of-traced-view-mo.patch)
-preserves the intermediate 512 by 512 HDR scene copy during RTX frames without ending path
-tracing before the view model. It applies only to the dual shader profile.
-
-[Patch 0212](patches/0212-Reset-Source-FSR-interpolation-at-shader-switches-an.patch)
-resets FidelityFX interpolation on the frame that changed renderer or camera. Source
-temporarily transitions the inputs to the layouts advertised to FidelityFX and restores
-them for reuse. `test_source_camera` checks context and frame-ID isolation, slot reuse,
-SDK resets and the layout changes for upscaling and generation.
-
-[Patch 0213](patches/0213-Report-observed-SM3-world-draws-with-the-submitted-S.patch)
-carries a paired 3.0 world draw from the current Source visit with the submitted
-scene. Bit 7 in `NativeLoaderRasterV1` reports the observation. The engine guard
-exposes it as the second result of `SourceShadersV1`. A return to tracing clears
-the observation. The next visit must supply its own draw.
-
 ## The in-game renderer switch, 27 December 2026 UTC
 
 [Patch 0209](patches/0209-Switch-GMod-to-Source-lighting-with-temporal-upscali.patch) keeps the

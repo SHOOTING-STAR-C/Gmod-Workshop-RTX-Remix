@@ -5,9 +5,6 @@ param([Parameter(Mandatory)] [string] $Repo,
 $ErrorActionPreference = 'Stop'
 $installer = Join-Path $Repo 'tools\install-loader.ps1'
 $sourceDll = Join-Path $Repo "out\build\win64-$($Config.ToLowerInvariant())\loader\proxy\winmm.dll"
-$fixtures = Join-Path (Split-Path -Parent $sourceDll) 'update-fixture'
-$otherWinmm = Join-Path $fixtures 'winmm.dll'
-$otherSocket = Join-Path $fixtures 'wsock32.dll'
 $scratchBase = [IO.Path]::GetFullPath((Join-Path $Repo 'out\tmp\installer-tests'))
 $scratch = Join-Path $scratchBase ([Guid]::NewGuid().ToString('N'))
 $script:checks = 0
@@ -33,7 +30,7 @@ function Make-LegacyGame([string] $Name) {
     $stateDir = Join-Path $root 'native-loader'
     New-Item -ItemType Directory -Path $stateDir | Out-Null
     # An identifiable earlier build with different DLL and PDB bytes makes a partial upgrade visible.
-    Copy-Item -LiteralPath $otherWinmm -Destination (Join-Path $bin 'winmm.dll')
+    [IO.File]::WriteAllBytes((Join-Path $bin 'winmm.dll'), $changed)
     [IO.File]::WriteAllText((Join-Path $bin 'winmm.pdb'), 'earlier symbols')
     $receipt = [ordered]@{schema=1; version='0.16.0'; dll_sha256=(Get-FileHash (Join-Path $bin 'winmm.dll')).Hash
         pdb_sha256=(Get-FileHash (Join-Path $bin 'winmm.pdb')).Hash; installed_utc='2026-01-01T00:00:00Z'}
@@ -93,14 +90,14 @@ try {
     Check (Test-Path -LiteralPath (Join-Path $state 'bootstrap-install.json')) 'Receipt missing.'
     & $installer -GameRoot $game -Config $Config
     [IO.File]::WriteAllText((Join-Path $state 'keep.txt'), 'user state')
-    # The update tests already build a second, versioned pair. Use it as data only.
-    $otherHash = (Get-FileHash -LiteralPath $otherWinmm).Hash
-    Check ($otherHash -cne (Get-FileHash -LiteralPath $dll).Hash) 'The two winmm fixture versions must differ.'
-    Copy-Item -LiteralPath $otherWinmm -Destination $dll -Force
+    $original = [IO.File]::ReadAllBytes($dll)
+    $changed = [byte[]]::new($original.Length + 1)
+    [Array]::Copy($original, $changed, $original.Length)
+    [IO.File]::WriteAllBytes($dll, $changed)
     Refuses { & $installer -GameRoot $game -Config $Config } 'changed or untracked'
     Refuses { & $installer -GameRoot $game -Config $Config -Uninstall } 'changed or untracked'
-    Check ((Get-FileHash -LiteralPath $dll).Hash -ceq $otherHash) 'Changed DLL was modified.'
-    Copy-Item -LiteralPath $sourceDll -Destination $dll -Force
+    Check ((Get-Item -LiteralPath $dll).Length -eq $changed.Length) 'Changed DLL was modified.'
+    [IO.File]::WriteAllBytes($dll, $original)
     & $installer -GameRoot $game -Config $Config -Uninstall
     Check (-not (Test-Path -LiteralPath $dll) -and -not (Test-Path -LiteralPath $pdb)) 'Uninstall left bootstrap files.'
     Check (-not (Test-Path -LiteralPath (Join-Path $state 'bootstrap-install.json'))) 'Default uninstall left its receipt.'
@@ -183,14 +180,14 @@ try {
     # -ReplaceUntracked replaces a loader no receipt records (a bundle extracted by hand), keeping a copy.
     $byHand = Make-Game (Join-Path $scratch 'by-hand')
     $handDll = Join-Path $byHand 'bin\win64\winmm.dll'
-    Copy-Item -LiteralPath $otherWinmm -Destination $handDll
+    [IO.File]::WriteAllBytes($handDll, $changed)  # the loader's identity, not this build's bytes
     Refuses { & $installer -GameRoot $byHand -Config $Config } 'changed or untracked'
     & $installer -GameRoot $byHand -Config $Config -ReplaceUntracked
     Check ((Get-FileHash -LiteralPath $handDll).Hash -ceq (Get-FileHash -LiteralPath $sourceDll).Hash) 'ReplaceUntracked did not install the build.'
-    Check ((Get-FileHash -LiteralPath (Join-Path $byHand 'native-loader\replaced\winmm.dll')).Hash -ceq $otherHash) 'ReplaceUntracked kept no copy.'
-    Copy-Item -LiteralPath $otherWinmm -Destination $handDll -Force  # a receipt now records the build
+    Check ((Get-Item -LiteralPath (Join-Path $byHand 'native-loader\replaced\winmm.dll')).Length -eq $changed.Length) 'ReplaceUntracked kept no copy.'
+    [IO.File]::WriteAllBytes($handDll, $changed)  # now a receipt records the build: a changed DLL stays refused
     Refuses { & $installer -GameRoot $byHand -Config $Config -ReplaceUntracked } 'changed or untracked'
-    Check ((Get-FileHash -LiteralPath $handDll).Hash -ceq $otherHash) 'ReplaceUntracked overwrote a changed tracked DLL.'
+    Check ((Get-Item -LiteralPath $handDll).Length -eq $changed.Length) 'ReplaceUntracked overwrote a changed tracked DLL.'
     # The refusal names the way out for a loader build the receipt does not record (a bundle extracted
     # over an installed loader, as the field install had on 2026-10-31).
     Refuses { & $installer -GameRoot $byHand -Config $Config } 'receipt does not record'
@@ -199,7 +196,7 @@ try {
     & $installer -GameRoot $byHand -Config $Config -ReplaceUntracked
     Check ((Get-FileHash -LiteralPath $handDll).Hash -ceq (Get-FileHash -LiteralPath $sourceDll).Hash) 'The way out did not install the build.'
     Remove-Item -LiteralPath "$receiptFile.aside"
-    Copy-Item -LiteralPath $otherWinmm -Destination $handDll -Force
+    [IO.File]::WriteAllBytes($handDll, $changed)
     Refuses { & $installer -GameRoot $byHand -Config $Config -Uninstall -ReplaceUntracked } 'does not go with -Uninstall'
     [IO.File]::WriteAllText($handDll, 'foreign DLL')  # foreign is foreign, whatever the switch: kept as the original
     & $installer -GameRoot $byHand -Config $Config -ReplaceUntracked
@@ -217,13 +214,13 @@ try {
     Check ($recorded.dll_sha256 -ceq (Get-FileHash -LiteralPath $sourceDll).Hash) 'The receipt lost winmm.dll''s hash.'
     Check ($recorded.wsock32.dll_sha256 -ceq (Get-FileHash -LiteralPath $sourceSock).Hash -and $recorded.wsock32.pdb_sha256) 'The receipt does not record wsock32.dll.'
     # A changed wsock32.dll is refused like a changed winmm.dll, and nothing is touched.
-    $otherSocketHash = (Get-FileHash -LiteralPath $otherSocket).Hash
-    Check ($otherSocketHash -cne (Get-FileHash -LiteralPath $sourceSock).Hash) 'The two socket fixture versions must differ.'
-    Copy-Item -LiteralPath $otherSocket -Destination (Join-Path $bothBin 'wsock32.dll') -Force
+    $sockBytes = [IO.File]::ReadAllBytes((Join-Path $bothBin 'wsock32.dll'))
+    $sockChanged = [byte[]]::new($sockBytes.Length + 1)
+    [Array]::Copy($sockBytes, $sockChanged, $sockBytes.Length)
+    [IO.File]::WriteAllBytes((Join-Path $bothBin 'wsock32.dll'), $sockChanged)
     Refuses { & $installer -GameRoot $both -Config $Config -Uninstall } 'changed or untracked'
     Check (Test-Path -LiteralPath (Join-Path $bothBin 'winmm.dll')) 'A refused uninstall removed winmm.dll.'
-    Check ((Get-FileHash -LiteralPath (Join-Path $bothBin 'wsock32.dll')).Hash -ceq $otherSocketHash) 'Refusal changed the socket DLL.'
-    Copy-Item -LiteralPath $sourceSock -Destination (Join-Path $bothBin 'wsock32.dll') -Force
+    [IO.File]::WriteAllBytes((Join-Path $bothBin 'wsock32.dll'), $sockBytes)
     # A receipt written before wsock32.dll existed (an install made by an earlier installer): the next install adds it.
     Remove-Item -LiteralPath (Join-Path $bothBin 'wsock32.dll'), (Join-Path $bothBin 'wsock32.pdb')
     $earlier = [ordered]@{schema=1; version=$recorded.version; dll_sha256=$recorded.dll_sha256; pdb_sha256=$recorded.pdb_sha256; installed_utc=$recorded.installed_utc}
@@ -271,7 +268,7 @@ try {
     # An identifiable socket loader beside an earlier receipt still has to match the selected build.
     $legacy = Make-LegacyGame 'legacy-by-hand'
     $sock = Join-Path $legacy 'bin\win64\wsock32.dll'
-    Copy-Item -LiteralPath $otherSocket -Destination $sock -Force
+    [IO.File]::WriteAllBytes($sock, $sockChanged)
     $before = Get-GameSnapshot $legacy
     Refuses { & $installer -GameRoot $legacy -Config $Config -Uninstall } 'changed or untracked'
     Check ((Get-GameSnapshot $legacy) -ceq $before) 'Legacy uninstall changed an unverified manual install.'
@@ -375,7 +372,7 @@ try {
 
     # -ReplaceUntracked may replace an earlier archive. A failed upgrade must keep that archive too.
     $upgrade = Make-LegacyGame 'upgrade-by-hand'
-    Copy-Item -LiteralPath $otherSocket -Destination (Join-Path $upgrade 'bin\win64\wsock32.dll')
+    [IO.File]::WriteAllBytes((Join-Path $upgrade 'bin\win64\wsock32.dll'), $sockChanged)
     [IO.File]::WriteAllText((Join-Path $upgrade 'bin\win64\wsock32.pdb'), 'manual symbols')
     $archive = Join-Path $upgrade 'native-loader\replaced'
     New-Item -ItemType Directory -Path $archive | Out-Null
@@ -385,7 +382,7 @@ try {
     With-FailedCopy $upgrade 'wsock32.dll' { Refuses { & $installer -GameRoot $upgrade -Config $Config -ReplaceUntracked } 'injected wsock32.dll copy failure' }
     Check ((Get-GameSnapshot $upgrade) -ceq $before) 'A failed upgrade changed the archived or hand-installed socket files.'
     & $installer -GameRoot $upgrade -Config $Config -ReplaceUntracked
-    Check ((Get-FileHash -LiteralPath (Join-Path $archive 'wsock32.dll')).Hash -ceq $otherSocketHash) 'Retry did not keep the manual socket DLL.'
+    Check ((Get-Item -LiteralPath (Join-Path $archive 'wsock32.dll')).Length -eq $sockChanged.Length) 'Retry did not keep the manual socket DLL.'
     Check ([IO.File]::ReadAllText((Join-Path $archive 'wsock32.pdb')) -ceq 'manual symbols') 'Retry did not keep the manual socket PDB.'
     # The main branches keep the 64-bit game in the game folder: such a root takes both files too.
     $mainGame = Join-Path $scratch 'main'

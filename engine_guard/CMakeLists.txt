@@ -1,8 +1,7 @@
 # The engine guard (R23, ADR 0130): a client and a server binary module from one source.
 add_library(nl_engine_guard STATIC guard.cpp watchdog.cpp load_overlay.cpp load_activity.cpp load_eta.cpp crash_report.cpp
   colour_cap.cpp poster.cpp queue_check.cpp run_check.cpp target_check.cpp matrix_guard.cpp
-  game_root.cpp packed_reader.cpp render_recipes.cpp render_recipe_write.cpp eye_alias.cpp threaded_cancel.cpp reshade_settings.cpp
-  world_lists.cpp)
+  game_root.cpp packed_reader.cpp render_recipes.cpp render_recipe_write.cpp eye_alias.cpp threaded_cancel.cpp reshade_settings.cpp)
 target_include_directories(nl_engine_guard PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(nl_engine_guard PRIVATE nl_core nl_build_options user32 gdi32)
 
@@ -17,7 +16,6 @@ foreach(realm IN ITEMS client server)
   target_link_libraries(nl_engine_guard_${realm} PRIVATE nl_engine_guard nl_build_options)
   target_compile_definitions(nl_engine_guard_${realm} PRIVATE NL_ENGINE_GUARD_REALM="${realm}")
   if(realm STREQUAL "server")
-    target_sources(nl_engine_guard_server PRIVATE material_mode.cpp)
     # The menu loads the gmsv_ copy: only it has the load overlay's functions (R24, ADR 0134).
     target_compile_definitions(nl_engine_guard_${realm} PRIVATE NL_ENGINE_GUARD_MENU=1)
   endif()
@@ -28,7 +26,7 @@ add_executable(nl_engine_guard_tests ../loader/tests/test_main.cpp tests/test_gu
   tests/test_load_activity.cpp tests/test_load_eta.cpp tests/test_crash_report.cpp tests/test_colour_cap.cpp
   tests/test_poster.cpp tests/test_queue_check.cpp tests/test_run_check.cpp tests/test_target_check.cpp
   tests/test_matrix_guard.cpp tests/test_game_root.cpp tests/test_render_recipes.cpp tests/test_render_recipe_write.cpp
-  tests/test_threaded_cancel.cpp tests/test_reshade_settings.cpp tests/test_packed_reader.cpp tests/test_world_lists.cpp)
+  tests/test_threaded_cancel.cpp tests/test_reshade_settings.cpp tests/test_packed_reader.cpp)
 target_include_directories(nl_engine_guard_tests PRIVATE ../loader/tests)
 # The recipe tests run the loader's original x86-64 patches on private copies of the engine bytes.
 target_link_libraries(nl_engine_guard_tests PRIVATE nl_engine_guard nl_core nl_build_options)

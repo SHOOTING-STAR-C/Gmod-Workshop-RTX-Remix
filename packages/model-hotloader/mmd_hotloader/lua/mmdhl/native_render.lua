@@ -223,23 +223,6 @@ function mmdhl.UsesRemixPreview()
  return remixPreview
 end
 local previewMaterials={}
--- One shader DLL can no longer identify the current draw path. Source recreated
--- the materials in place. Invalidate cached pass names, including soft alpha cores.
-hook.Add('NativeLoaderShaderChanged','MMDHL.ShaderFamily',function()
- if not (nlengineguard and nlengineguard.SourceShadersV1) then return end
- remixPreview=nil
- previewMaterials={}
- mmdhl.sourceMaterials={} mmdhl.sourceBlendMaterials={} mmdhl.depthMaterials={}
- mmdhl.shadowMaterials={} mmdhl.softMaterials={}
- materialRetries={color={},blend={},depth={},shadow={},soft={}}
- for _,ent in ipairs(mmdhl.Entities()) do
-  if IsValid(ent) then
-   ent.MMDNamesVersion=nil ent.MMDShadowVersion=nil ent.MMDSoftNamesSent=nil
-   ent.MMDNamesRetry=nil ent.MMDShadowRetry=nil ent.MMDOverrideNext=nil
-  end
- end
- if native.CheckRenderer then native.CheckRenderer() end
-end)
 local function drawRemixPreview(handle,id,info,visible)
  local source,err=materials(id,info,false) if not source then return false,err end
  local cached=previewMaterials[id] or {} previewMaterials[id]=cached

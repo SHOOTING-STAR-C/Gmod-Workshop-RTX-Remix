@@ -567,7 +567,7 @@ def main():
         # ADR 0018: after the package's arguments, a borderless window the size of the primary display
         # (no size when the display cannot be read); nlctl reads the same display.
         added = first['activation']['launch_arguments']['added']
-        check(added[:5] == ['-dxlevel', '95', '-nod3d9ex', '-windowed', '-noborder'], f'RTX session is not a borderless window: {added}')
+        check(added[:5] == ['-dxlevel', '90', '-nod3d9ex', '-windowed', '-noborder'], f'RTX session is not a borderless window: {added}')
         check(added[5:] == [] or (len(added) == 9 and added[5] == '-w' and added[7] == '-h' and added[6].isdigit() and added[8].isdigit()),
               f'window size malformed: {added}')
         check(game.cli('activation')['launch_args'] == added, 'CLI and startup window differ')
@@ -665,15 +665,15 @@ def main():
         user = Game('user-layers')
         user_values = {'DXVK_RTX_CONFIG_FILE': '用户.conf,user-top.conf', 'DXVK_CONFIG_FILE': 'dxvk-user.conf,dxvk-top.conf',
                        'DXVK_LOG_LEVEL': 'debug', 'RTX_TEST': ''}
-        user_result = user.run(extra=['-dxlevel', '90'], env_extra=user_values)
+        user_result = user.run(extra=['-dxlevel', '95'], env_extra=user_values)
         status = active(user, user_result)
         for name in ('DXVK_RTX_CONFIG_FILE', 'DXVK_CONFIG_FILE'):
             check(user_result[0]['environment'][name].endswith(',' + user_values[name]), 'user layers lost')
         check(user_result[0]['environment']['RTX_TEST'] == '', 'empty user environment was replaced')
-        check(status['activation']['launch_arguments']['already_present'] == ['-dxlevel', '90'], 'user dxlevel lost')
+        check(status['activation']['launch_arguments']['already_present'] == ['-dxlevel', '95'], 'user dxlevel lost')
         preview = user.cli('activation', env={**os.environ, **user_values})
         check(preview['env'] == status['activation']['environment']['requested'], 'CLI and startup layer plans differ')
-        passed('user lists remain on top, empty values and explicit dxlevel 90 stay intact; CLI agrees')
+        passed('user lists remain on top, empty values and dxlevel 95 stay intact; CLI agrees')
 
         # ADR 0036 (R3-017): the runtime gets short copies of the package's layers, whatever the payload
         # folder's name; a copy changed by hand is written again, and one that cannot be written leaves
@@ -845,7 +845,7 @@ def main():
 
         chosen = Game('user-window')
         arguments = active(chosen, chosen.run(extra=['-fullscreen', '-w', '1280', '-h', '720']))['activation']['launch_arguments']
-        check(arguments['added'] == ['-dxlevel', '95', '-nod3d9ex'], f'user window mode overridden: {arguments}')
+        check(arguments['added'] == ['-dxlevel', '90', '-nod3d9ex'], f'user window mode overridden: {arguments}')
         check(arguments['already_present'] == ['-fullscreen'], f'user window mode not reported: {arguments}')
         passed('a window mode the user chose stays as it is')
 
@@ -1030,7 +1030,7 @@ def main():
         result = refused.run(env_extra={'NL_M4_BAD_CMDLINE': '1'})
         vanilla(result)
         fallback = result[1]['activation']['launch_arguments']['fallback_launch_options']
-        check(fallback.startswith('-dxlevel 95 -nod3d9ex -windowed -noborder') and
+        check(fallback.startswith('-dxlevel 90 -nod3d9ex -windowed -noborder') and
               fallback == ' '.join(refused.cli('activation')['launch_args']), f'fallback options incorrect: {fallback}')
         active(refused, refused.run(extra=fallback.split(), env_extra={'NL_M4_BAD_CMDLINE': '1'}))
         passed('refused swap rolls back; supplying the reported arguments permits activation')

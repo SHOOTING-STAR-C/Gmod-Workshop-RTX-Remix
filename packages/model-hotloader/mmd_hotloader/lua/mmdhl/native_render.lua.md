@@ -59,8 +59,3 @@ Once a frame, while a character is posed, `native.LifeView(eye, player, pixels)`
 (`source/LIFE.md`) where the camera is, which entity the local player is and how many pixels a unit covers at a
 distance of one: whoever looks at the player looks into the camera, and expressions change only as finely as one can
 see from there. Older native modules lack it; it is then not called.
-
-On a material family change, check the renderer and invalidate the depth, colour, soft alpha and
-shadow registrations. Instances keep their pose and identity. The native renderer checks both
-shader libraries in switchable sessions and drops stale geometry and skinning decisions when it
-adopts a new family.

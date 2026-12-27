@@ -4,14 +4,11 @@ CTest `nlctl_uninstall_loader` (registered in [`../CMakeLists.txt`](../CMakeList
 [`tools/uninstall-loader.ps1`](../../../tools/uninstall-loader.ps1.md) end to end in synthetic game
 folders. It uses the bootstrap and `nlctl` built for the configuration under test, and a package
 built with [`gmapack.py`](../../../tools/gmapack/gmapack.py.md) that has a payload file and a root file.
-It also needs `nl_winmm_update_fixture` from the same configuration. The test copies
-the unmodified alternate version into the synthetic game without loading it, checks
-the hash mismatch and verifies that refusal preserves that exact file.
 
 | Check | Expected |
 |---|---|
 | `-WhatIf` | Nothing is removed |
-| The installed DLL differs from the receipt | The script refuses (`changed or untracked`) before any deployed file is removed |
+| The bootstrap DLL edited | The script refuses (`changed or untracked`) before any deployed file is removed |
 | An update journal, then the installer run again, then the uninstaller | Each moves `updates\journal.json` to `last-journal.json` (ADR 0317) |
 | Default run | The deployed files, the folders the loader made, the journal, the lock and the bootstrap are gone; `config.json` stays |
 | `-RemoveConfig` after a fresh deployment | The game folder is file for file (size, time) as before the first install |

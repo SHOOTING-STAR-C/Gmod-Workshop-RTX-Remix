@@ -22,6 +22,3 @@
 Meshes belong to the record; `Release(record)` destroys them.
 
 `Tint(name)`: a glass colour as the number the native world draws a sheet of tempered glass with.
-
-A live Source view uses the same native glass as an off-screen camera. Switching changes the
-sheet and shard draw materials while keeping each pane, its holes and its simulation.
