@@ -1,5 +1,77 @@
 # Research notes
 
+## Source shader families on one device, 27 December 2026 UTC
+
+GMod's DX9 renderer makes two distinct choices. [DXVK reports the maximum shader model](https://github.com/NVIDIAGameWorks/dxvk-remix/blob/main/dxvk.conf)
+and also checks the bytecode version in the fork's `src/d3d9/d3d9_shader.cpp:115`. The game builds
+its shader registry at startup. Source's [material interface](https://github.com/ValveSoftware/source-sdk-2013/blob/master/src/public/materialsystem/imaterialsystem.h#L820-L830)
+allows an in-place reload. Our public build's `VMaterialSystem080` uses slots 37, 69, 115 and 118 for
+BeginFrame, ReloadMaterials, IsInFrame and AllowThreading. The x86-64 line shifts these four slots by
+four. The two `ShaderDLL004` interfaces provided 72 and 13 shaders. The
+[controller](../engine_guard/material_mode.cpp) collects them at line 96, routes lookups at 114 and
+services changes at 191. Keeping the high device and selecting the correct vertex lighting for the fixed
+family matters. On the oil drum the material flags changed by 2048, the fixed baked lighting flag.
+
+On public build 27128702, the stock constant comparator at shaderapidx9 RVA `0x10a80` feeds
+the pixel and vertex uploads at `0x1f168` and `0x2064f`. Returning zero suppressed the upload.
+The [bounded restore](../engine_guard/render_recipes.cpp) at line 206 recognizes both exact forms.
+Static analysis evidence from the private copies is recorded in `out/sm3/notes.md`. The addresses are
+observations, never installation inputs.
+
+In the 1280 by 720 diagnostic view, c8–c11 described the perspective camera while the fixed transforms
+were the identity. The sample at frame 1404 contained 161 program pairs of version 3.0 and 220
+depth-writing world draws. The normal textures on the oil drum, concrete floor and water were
+`models/props_c17/oil_drum001a_normal`, `concrete/concretefloor001a_normal` and `dev/water_normal`.
+[Valve's mirror test](https://github.com/ValveSoftware/source-sdk-2013/blob/master/src/game/client/c_func_reflective_glass.cpp#L66-L86)
+skips dormant entities. Using [SetPreventTransmit](https://wiki.facepunch.com/gmod/Entity%3ASetPreventTransmit)
+for the host restored the mirror without respawning the map entity.
+
+A second comparison found the HDR path copying the main buffer to a 512-square A8R8G8B8 target
+before the view model's depth range of 0 to 0.1. On a diagnostic frame the pistol's 2,356-triangle
+draw followed the forced composite. Excluding just that intermediate copy from the trigger put the
+draw back in the traced scene. The mean red value in the 78 by 77 region at (783, 474) rose from
+49.7 to 96.8 against 97.3 on the published package. The full-frame copy still triggered compositing.
+[Trials and limitations](handover/source-sm3-report.md).
+
+**Idle world lists.** In `publicpool01`, `flip14` and `xpool01`, the first two sort groups
+read 199 entries before switching to Source and still 199 after `ReloadMaterials`, while
+the material system reported 211. After the engine emptied its pool both groups read 211.
+The reverse transition showed 211, 211 and 199. These are direct observations from
+diagnostic builds. The production [frame callback](../engine_guard/material_mode.cpp)
+at lines 191–210 uses only the verified engine cleanup, with threading suspended.
+The [matcher](../engine_guard/world_lists.cpp) at lines 17–61 identified one cleanup
+on each isolated build. The other engine ABI gave no result in all three cases.
+The private records are in `out/sm3/layouts02.log` and `out/sm3/game/runs`.
+
+**FSR interpolation.** The bundled FidelityFX `ffx_framegeneration.h:132` marks the prepare
+reset as unused. `ffx_provider_framegeneration.cpp:429,449` uses the dispatch reset.
+The Vulkan backend in `ffx_vk.cpp:2819–2838` restores registered input states. The
+[callback and transitions](../runtime/patches/0212-Reset-Source-FSR-interpolation-at-shader-switches-an.patch)
+therefore associate the history change with the actual presenter frame and balance the
+Source input transitions on return. The unit cases in `test_source_camera` check both paths.
+
+**A reversal during the return to RTX.** In `fx02` and `fx03` the test's renderer-change
+callback requested Source as soon as the fixed family returned. Both runs exited with
+code 1 after the seventh image on a quiet machine. No dump was available. The logs
+showed no intervening traced frame and 166 and 160 calls on the next queue flush.
+The [controller](../companion/nativeloader/lua/autorun/client/nativeloader_renderer.lua)
+at lines 100–158 now waits for the actual presentation acknowledgement. In the identical
+`fx04` test the runtime returned to RTX at frame 7971, accepted Source at 7979 and drew
+both version 3.0 shaders again. That flush had 18 queued calls. All nine images were
+captured and the game quit normally. The controller never gates on queue size.
+
+**The actual shader version.** In `legacy90` and `dx90trial` the game reported
+`HDR_TYPE_INTEGER` at DirectX level 90 and the fixed wall and drum shaders. In the
+ground rectangle from (210, 380) to (940, 670), excluding the far edges, mean RGB
+was (12.87, 14.22, 8.18). Selecting the registered DX9 family at that same level
+in `dx90two` gave (104.22, 113.88, 69.12) and `Water_DX9_HDR` without a paired
+3.0 observation. In `dx80probe` the game reported `HDR_TYPE_NONE` and the fixed
+fallback was lit. The [device check](../engine_guard/material_mode.cpp) at lines
+273–280 admits the game's own DX9 shaders at level 90. [Patch 0213](../runtime/patches/0213-Report-observed-SM3-world-draws-with-the-submitted-S.patch)
+separately reports a world draw with 3.0 vertex and pixel shaders through bit 7 of
+the submitted scene's status word. `observer95` observed it on each Source visit
+and saw it clear on each RTX return.
+
 ## Keeping the presentation path when the game lights the scene, 27 December 2026 UTC
 
 [Issue 28](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/28) needs more than

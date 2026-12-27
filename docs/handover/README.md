@@ -7,6 +7,31 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-27 UTC · Codex · [Source SM3 continuation](source-sm3-report.md)**.
+  Local `codex/source-sm3` in `out/worktrees/rt28`, package inputs `0d35b17a6`, guard
+  `0977175e0`, runtime fork `d4761993e` in `out/r53` (patches 0210–0213). The corrected
+  archive is `eeaf2406` in the primary checkout's `out/sm3/verified/package`. Earlier
+  candidates are superseded. See the [decision](../decisions/0599-source-materials-on-the-live-device.md),
+  [panel check](../../tools/qa/renderer_switch_probe.lua.md) and
+  [reversal check](../../tools/qa/renderer_reversal_probe.lua.md). Keep the Workshop
+  subscription and field installation unchanged pending owner evaluation.
+  All 14 packaged sessions exited normally. Release checks and both archive scans passed.
+
+- **2026-12-27 UTC · Codex · [Source SM3 handover](source-sm3-report.md#handover-at-2026-12-27-0833-utc)**.
+  The local candidate is on `codex/source-sm3` in `out/worktrees/rt28`. The runtime fork is
+  `codex/source-sm3` in `out/r53`. Shader Model 3, native water, mirrors, models and the
+  reconstruction path have been exercised in isolated games. The latest material-sort-list
+  correction is uncommitted. The existing `.gma` was built before it and must be rebuilt.
+  The earlier dev run was inconclusive on a busy machine. An x86-64 menu test crashed on exit
+  and needs an exact rerun. See the report for commits, receipts, test results and next steps.
+  GitHub, Workshop and the field game still carry the previous published switch.
+
+- **2026-12-27 UTC · Codex · [Source SM3 candidate](source-sm3-report.md)**.
+  Local `codex/source-sm3` in `out/worktrees/rt28`, guard source `db620465d` and runtime
+  patches 0210 and 0211. See [ADR 0599](../decisions/0599-source-materials-on-the-live-device.md)
+  and `out/sm3` in the primary checkout for the evidence. The next step is owner evaluation.
+  The existing Workshop subscription and field install remain unchanged.
+
 - **2026-12-27 UTC · Codex · [RTX switch shipped](renderer-switch-report.md#distribution)**.
   `ef7d6f351` is on GitHub `main`. Workshop item 3829070317 now carries
   `0.0.0-dev.20261227043948+9fb3e055`. The subscription's SHA-256 matched the tested archive.

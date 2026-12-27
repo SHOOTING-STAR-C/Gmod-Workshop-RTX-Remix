@@ -1,5 +1,10 @@
 # Roadmap
 
+**2026-12-27 UTC · [Source shader families on the live device](handover/source-sm3-report.md).**
+The package switches between native DX9 materials and fixed-function capture in a running map.
+The menu confirms an observed 3.0 shader pair. Level 90 retains native HDR lighting. DLSS,
+FSR and both frame generators passed local verification. No loader update or rollout.
+
 **2026-12-27 UTC · [RTX switch published](handover/renderer-switch-report.md#distribution).**
 The signed 1.1.1 loader runs the new Workshop package. Steam delivery and the field installation were verified.
 

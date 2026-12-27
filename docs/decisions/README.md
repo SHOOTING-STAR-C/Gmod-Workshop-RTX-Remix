@@ -6,6 +6,9 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0599](0599-source-materials-on-the-live-device.md) | Switch between Source DX9 materials and fixed-function RTX on the live device | Verified locally 2026-12-27 |
+| [0598](0598-renderer-update-notice.md) | Introduce the renderer switch once per local player | Shipped 2026-12-27 |
+| [0597](0597-in-game-renderer-switch.md) | Change the renderer without leaving the current map | Shipped 2026-12-27 |
 | [0596](0596-explain-unseen-vulkan-layers.md) | Explain a requested ReShade layer missing from the session | Accepted 2026-12-25 |
 | [0595](0595-read-workshop-enhancements-in-place.md) | Read subscribed enhancement data from the original Workshop archives | Accepted 2026-12-25 |
 | [0594](0594-loader-test-texture-inputs.md) | Fetch only the VTF tags required by the loader tests in Actions | Accepted 2026-12-25 |
