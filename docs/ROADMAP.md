@@ -1,5 +1,9 @@
 # Roadmap
 
+**2026-12-27 UTC · [SM3 held for more testing](handover/main-menu-sm3-report.md).**
+The owner requested a revert on GitHub and continued local SM3 use. Development
+stays on `codex/agency-sm3`. The startup menu fix is in local build `d99c0767`.
+
 **2026-12-27 UTC · [Agency in the field game](handover/agency-sm3-report.md).**
 The 4K office, helipad, menu and two renderer round trips passed on build
 `f3abc78e`. The local test package supersedes `eeaf2406`. The Workshop hold remains.

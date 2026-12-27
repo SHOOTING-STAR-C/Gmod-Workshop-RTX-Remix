@@ -687,10 +687,10 @@
    "git": {
     "repository": "<repo>/out/worktrees/rt28",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "0977175e079ea0325d8a4ef7691c16ff0aa8b7c4",
+    "commit": "7da42e8c1e0989d41533dba43292a4172edf28e3",
     "dirty": false
    },
-   "imported": "2026-12-27T10:34:08+00:00"
+   "imported": "2026-12-27T12:54:28+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/patcher/addons/cl_arc9.lua": {
    "source": "<repo>\\.claude\\worktrees\\elastic-wilbur-1c4bbe\\out\\gscam\\fixes-lua\\cl_arc9.lua",
@@ -5352,11 +5352,11 @@
   },
   "modules/gmsv_nlengineguard_win64.dll": {
    "size": 861696,
-   "sha256": "5f147185e7860a96fd71e0b22ab697812369df7deaa79fe3bf94a2fbe2e61d37",
-   "mtime_ns": 1798367448889765700,
+   "sha256": "66d347cd4d0f8d45b93f5ad4480cff7685bf8a34f15058f5d0d626a535a4d1b4",
+   "mtime_ns": 1798376066975522900,
    "stored": "xz",
-   "stored_size": 292412,
-   "stored_sha256": "59ceff8b536a5f1e5d94860dee808de42c686b2b30f09e5d912811ef199736f0"
+   "stored_size": 292664,
+   "stored_sha256": "662aacbe9af489a98deae25d4009615719982077e7194957e9c50746d1b4c715"
   },
   "modules/gmsv_nlrtxclient_win64.dll": {
    "size": 1609216,

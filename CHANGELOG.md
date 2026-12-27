@@ -8,6 +8,7 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Source shaders with RTX off
 
+- The main menu shows the navigation buttons and footer over the background again on startup.
 - The spawn menu keeps its text, icons and prop thumbnails when switching renderers.
   At 4K, Agency's city stays outside the office and below the helipad. Source uses
   the map's own skybox while RTX is off.

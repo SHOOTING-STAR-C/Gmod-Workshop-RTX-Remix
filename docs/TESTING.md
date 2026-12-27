@@ -1,5 +1,10 @@
 # Testing
 
+Before the first map, hide the console and check that the main menu has
+visible navigation links, the GMod logo and the bottom toolbar. The rotating
+background and a loaded Chromium document can appear even if none of the
+controls reach the screen. See [the startup failure](handover/main-menu-sm3-report.md).
+
 ## Renderer switch, 27 December 2026 UTC
 
 Run the [LuaJIT cases](../tools/tests/test_renderer_switch.py.md) and the

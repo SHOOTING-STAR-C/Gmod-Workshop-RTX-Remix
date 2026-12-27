@@ -1,5 +1,20 @@
 # Research notes
 
+## Main menu on startup, 27 December 2026 UTC
+
+GMod's `lua/menu/mainmenu.lua` draws the background separately from its DHTML
+child. On a private 1280 × 720 launch with the SM3 package, that child was
+visible, fully opaque and finished loading. Chromium reported a complete
+document with 451 elements and 907 characters of visible text. The game
+window still showed only the background. The fixed catalog resolved both
+`UnlitGeneric` and `UnlitGeneric_DX6`, while `g_premultiplied` had no match.
+
+Selecting the existing fixed unlit implementation for that last name
+restored the navigation, footer, news and diagnostics. The console and Q
+menu have separate drawing paths. The early launch screenshot with the
+console open had hidden this failure. [Decision](decisions/0601-main-menu-material.md)
+and [evidence](handover/main-menu-sm3-report.md).
+
 ## Agency at 4K, 27 December 2026 UTC
 
 The original SM3 build returned the expected material names and a valid

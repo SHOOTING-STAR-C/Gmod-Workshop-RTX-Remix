@@ -7,6 +7,14 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-27 UTC · Codex · [Main menu and SM3 hold](main-menu-sm3-report.md)**.
+  The owner requested that SM3 stay local. GitHub `main` at revert `9a81092ee`
+  has the exact tree of `cd86009b8`. Continue in `out/worktrees/rt28` on
+  `codex/agency-sm3`. The startup fix is `7da42e8c1`, local build `d99c0767`.
+  The menu drew in `out/sm3/main-menu/runs/menu05` on the private game.
+  The next check is the owner's 4K startup and return to the menu. Keep the
+  local override and Workshop hold. No more game launches in this round.
+
 - **2026-12-27 UTC · Codex · [Agency in the field game](agency-sm3-report.md)**.
   Local `codex/agency-sm3` in `out/worktrees/rt28`, runtime fork `28fd064b2` in
   `out/r53` (patch 0214). Field generation 237 selects `f3abc78e`. Two 4K
