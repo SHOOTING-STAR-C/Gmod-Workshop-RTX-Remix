@@ -1035,6 +1035,7 @@ local function want3D()
 end
 
 local function syncEngine()
+    if NativeLoaderRasterActive == true then return end
     local saved = engineSaved:GetString()
     if want3D() then
         if saved == "" then
@@ -1063,7 +1064,7 @@ end
 local skynameSaved
 local function syncSkyname()
     local want
-    if inCharge() and singlePlayer() then
+    if NativeLoaderRasterActive ~= true and inCharge() and singlePlayer() then
         local shown, r = shownSky()
         if shown == "own" and r.skyname then want = r.skyname end
     end
@@ -1146,7 +1147,17 @@ end
 -- The clock and the weather, every nativeloader_sky_interval seconds; what has not changed is not
 -- sent again (set).
 local lastTick
+hook.Add("NativeLoaderRendererChanged", "nativeloader_sky", function(traced)
+    lastTick = nil
+    if traced then
+        refresh()
+    else
+        muteMapSun(false)
+        syncSkyname()
+    end
+end)
 timer.Create("nativeloader_sky", interval(), 0, function()
+    if NativeLoaderRasterActive == true then return end
     -- A map's add-on that loads after the map started (Modern House RTX does) is followed from its
     -- first sky on, not only once the 10 s timer below finds it.
     followMapAddon()
@@ -1517,7 +1528,7 @@ end)
 
 NATIVELOADER_SKY = {
     -- ADR 0279: queried only at a sky callback, after the controller has actually selected a sky.
-    ownsSkyDraws = function() return ownsSkyDraws end,
+    ownsSkyDraws = function() return NativeLoaderRasterActive ~= true and ownsSkyDraws end,
     clock = function() return clock end,
     enhanced = function() return enhanced.active end,
     -- How hard it rains under this sky, 0 to 1, for who gets wet in it (RTX Water asks): the weather's own number, also while the

@@ -1,0 +1,7 @@
+# test_renderer_switch.py
+
+Run `python -m unittest discover -s tools/tests -p test_renderer_switch.py` on the test desktop.
+Requires LuaJIT on PATH or in its standard local installation. Without it the test skips. Reads the
+[controller](../../companion/nativeloader/lua/autorun/client/nativeloader_renderer.lua) and runs the
+[Lua harness](renderer_switch_harness.lua.md) once per scenario. Only subprocesses and unittest output,
+no game or config changes. Returns zero on success, nonzero on failure.

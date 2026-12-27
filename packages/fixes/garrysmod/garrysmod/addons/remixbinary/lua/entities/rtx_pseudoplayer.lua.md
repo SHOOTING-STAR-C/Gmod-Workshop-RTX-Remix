@@ -36,3 +36,6 @@ skips the whole body: only that slot is left out, overridden with the proxy's ow
 `rtx_pseudoplayer_noslot` material (`$no_draw`), since its shared original would be an ordinary,
 uncategorized mesh around the first-person camera. The console names each such material once, and it
 is not tried again; a failed capture or copy is retried once, five seconds later.
+
+The private shadow copy skips its draw during Source rendering. It resumes with the same model
+and settings once the player selects path tracing again.

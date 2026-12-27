@@ -59,6 +59,7 @@ local registered = {}
 -- cannot be told from other weapons, so it showed in the player's own first-person view and the body copy with it.
 -- Until they exist the copy draws nothing.
 function PseudoweaponRender(self)
+	if NativeLoaderRasterActive == true then return end
 	if materialsWanted and MaterialSet then
 		materialsWanted = false
 		MaterialSet()

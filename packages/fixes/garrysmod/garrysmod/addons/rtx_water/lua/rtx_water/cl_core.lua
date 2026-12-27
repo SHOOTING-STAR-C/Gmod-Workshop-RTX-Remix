@@ -661,7 +661,7 @@ end
 
 local function scheduleRefresh()
 	timer.Create("RTXWater_Refresh", 0.15, 1, function()
-		if not W.cv.enable:GetBool() then
+		if NativeLoaderRasterActive == true or not W.cv.enable:GetBool() then
 			W.Stop()
 		elseif W.running then
 			W.Refresh()
@@ -672,6 +672,11 @@ local function scheduleRefresh()
 end
 
 W.ScheduleRefresh = scheduleRefresh
+-- Release the hidden map materials immediately. Re-enter through the normal startup path so
+-- a change to the player's water preference while using Source lighting still takes effect.
+hook.Add("NativeLoaderRendererChanged", "RTXWater_Renderer", function(traced)
+	if traced then scheduleRefresh() else W.Stop() end
+end)
 for _, c in pairs(W.cv) do
 	cvars.AddChangeCallback(c:GetName(), scheduleRefresh, "RTXWater")
 end
@@ -684,7 +689,7 @@ function W.Start()
 		recoverOriginals()
 		W.recovered = true
 	end
-	if not W.cv.enable:GetBool() then return end
+	if NativeLoaderRasterActive == true or not W.cv.enable:GetBool() then return end
 	if not W.Available() then
 		log("RTX Remix API not available; RTX Water stays off.")
 		return

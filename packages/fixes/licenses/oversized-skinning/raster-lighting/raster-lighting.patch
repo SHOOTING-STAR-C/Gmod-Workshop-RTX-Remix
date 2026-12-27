@@ -1,0 +1,38 @@
+diff --git a/source/prop_fixes.cpp b/source/prop_fixes.cpp
+index a9f839c2ac7ee38972e775fd4b56dc97d57e32c8..f19fe8386747cff702414a75df145dfa138de30e 100644
+--- a/source/prop_fixes.cpp
++++ b/source/prop_fixes.cpp
+@@ -162,6 +162,21 @@ static thread_local bool g_inSkinLightingHook = false;
+ // -1 = not set, 0 = LIGHTING_HARDWARE, 1+ = software lighting
+ static thread_local int g_desiredLightingForMesh = -1;
+ 
++#ifdef _WIN64
++// The native loader's renderer choice is latched between frames. Source's lighting
++// decision is needed while it is drawing the world itself, including rigid props.
++// Look up the loaded runtime once. No renderable, Lua state or convar is read here.
++static bool SourceLightingActive()
++{
++    using ReadMode = unsigned long long (__cdecl*)(unsigned int);
++    static const auto readMode = []() -> ReadMode {
++        const HMODULE runtime = GetModuleHandleW(L"d3d9.dll");
++        return runtime ? reinterpret_cast<ReadMode>(GetProcAddress(runtime, "NativeLoaderRasterV1")) : nullptr;
++    }();
++    return readMode && (readMode(0) & 1u) != 0;
++}
++#endif
++
+ // Debug counters for bone count distribution
+ #if PROP_FIXES_DEBUG_LOGGING
+ static int g_boneCountStats[5] = {0};  // [-1/error, 0, 1, 2+, reentrant]
+@@ -206,6 +221,11 @@ Define_method_Hook(IMaterial*, R_StudioSetupSkinAndLighting, void*, IMatRenderCo
+     // This is the pattern that worked in the old code
+ 
+ #ifdef _WIN64
++    if (SourceLightingActive()) {
++        g_desiredLightingForMesh = lighting;
++        g_inSkinLightingHook = false;
++        return pMaterial;
++    }
+     // Global convar override: force HW lighting on everything - user requested via convar
+     const bool forceHwLighting = GlobalConvars::r_forcehwlight && GlobalConvars::r_forcehwlight->GetBool();
+ #else

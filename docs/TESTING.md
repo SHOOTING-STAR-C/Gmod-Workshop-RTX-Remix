@@ -1,5 +1,20 @@
 # Testing
 
+## Renderer switch, 27 December 2026 UTC
+
+Run the [LuaJIT cases](../tools/tests/test_renderer_switch.py.md) and the
+[real panel probe](../tools/qa/renderer_switch_probe.lua.md) on a fresh Sandbox map.
+A passing session includes `NL_RASTER_PASS`, all eight shots, no Lua errors, restored settings and
+normal exit. Inspect the checkbox in both panels. It must agree with the submitted mode.
+
+Repeat with a fixed camera, a moving prop, a view of the lake, a map change and a fresh launch.
+Keep foreground HUD text at display size. Check `[Source raster]` in `rtx-remix/logs/remix-dxvk.log`
+and the corresponding `RasterV1` sample. A selected upscaler in the options is insufficient.
+In separate tests turn frame generation on with DLSS, with FSR and without an upscaler.
+Require matching successful interpolation callbacks. Mixed modes should retain the selected
+generator. Confirm the re-enabled traced frame before quitting.
+[Evidence](handover/renderer-switch-report.md).
+
 ## RTX remote-server trace round (2026-12-05)
 
 Use the disposable client and dedicated server in the branch's `out/server-invisible/fixture`, never the field

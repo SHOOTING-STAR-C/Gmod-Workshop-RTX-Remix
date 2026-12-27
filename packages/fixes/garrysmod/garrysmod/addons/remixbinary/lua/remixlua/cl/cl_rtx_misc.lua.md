@@ -8,3 +8,9 @@ sub-materials for up to half a second and makes no garbage. Proxy
 switches are archived client convars; this script never writes Remix user.conf. Source sidecar
 excluded from deployed Lua scripts by package_fixes.py. Tests:
 `tools/tests/test_entity_draw.py`.
+
+## Live renderer choice
+
+During Source rendering the model override forwards the original draw flags and the renderer uses
+engine lighting. Spawn icons leave this choice alone. The existing `rtx_toggle_raytracing`
+command uses the package controller when available and keeps its own toggle with older packages.

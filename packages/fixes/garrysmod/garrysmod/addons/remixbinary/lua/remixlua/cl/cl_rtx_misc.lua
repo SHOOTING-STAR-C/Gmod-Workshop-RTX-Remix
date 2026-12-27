@@ -155,6 +155,10 @@ local function SubMaterialOverrides(ent, methods)
 end
 
 local function DrawFix(self, flags)
+    if NativeLoaderRasterActive == true then
+        local draw = (getmetatable(self) or ENTITY).DrawModel or ENTITY.DrawModel
+        return draw(self, flags or 0)
+    end
     if cv_experimental_manuallight:GetBool() then return end
     render.SuppressEngineLighting(cv_disablevertexlighting:GetBool())
 
@@ -224,6 +228,10 @@ end
 
 -- Render hooks
 local function PreRender()
+    if NativeLoaderRasterActive == true then
+        render.SuppressEngineLighting(false)
+        return
+    end
     if render.SupportsVertexShaders_2_0() then return end
 
     render.SuppressEngineLighting(
@@ -277,6 +285,7 @@ if jit.arch == "x64" then
     
     -- Hook into SpawniconGenerated: Disable RT while icons are generating
     hook.Add("SpawniconGenerated", "RTXFixes_HandleSpawniconGenerated", function(lastmodel, imagename, modelsleft)
+        if NativeLoaderRasterActive == true then return end
         DebugPrint(string.format("[gmRTX] SpawniconGenerated hook called. Models left: %s, isRaytracingDisabledBySpawnmenu = %s", tostring(modelsleft), tostring(isRaytracingDisabledBySpawnmenu)))
         
         -- First, always cancel any pending timers to re-enable RT
@@ -337,6 +346,9 @@ if jit.arch == "x64" then
     local currentRaytracingState = true -- Assume it starts enabled (default)
     
     local function ToggleRaytracingCommand()
+        if type(NativeLoaderRenderer) == "table" and type(NativeLoaderRenderer.toggle) == "function" then
+            return NativeLoaderRenderer.toggle()
+        end
         currentRaytracingState = not currentRaytracingState -- Flip the state
         DebugPrint("[gmRTX] Toggling raytracing via command. Setting enabled to: " .. tostring(currentRaytracingState))
         local success, err = pcall(function()

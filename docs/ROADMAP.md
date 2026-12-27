@@ -1,5 +1,11 @@
 # Roadmap
 
+**2026-12-27 UTC · [The in-game renderer switch](decisions/0597-in-game-renderer-switch.md).**
+Local package candidate for [issue 28](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/28).
+Switch the current view to Source lighting without recreating the game, with independent upscaling
+and interpolation. The existing loader stays in place.
+[Evidence and limitations](handover/renderer-switch-report.md).
+
 **2026-12-26 UTC · [Loader 1.1.1](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v1.1.1).**
 The release includes [first-launch ReShade](decisions/0592-reshade-startup-and-layer-observation.md),
 [missing-layer diagnostics](decisions/0596-explain-unseen-vulkan-layers.md),

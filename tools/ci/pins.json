@@ -118,7 +118,8 @@
       "packages/fixes/licenses/oversized-skinning/rigid-hardware/rigid-hardware.patch",
       "packages/fixes/licenses/oversized-skinning/lua-safety/lua-safety.patch",
       "packages/fixes/licenses/oversized-skinning/skybox-room/skybox-room.patch",
-      "packages/fixes/licenses/oversized-skinning/draw-cost/draw-cost.patch"
+      "packages/fixes/licenses/oversized-skinning/draw-cost/draw-cost.patch",
+      "packages/fixes/licenses/oversized-skinning/raster-lighting/raster-lighting.patch"
     ],
     "patch_paths": [
       "source/*",
@@ -126,7 +127,7 @@
       "public/*"
     ],
     "patched_tree": {
-      "source": "a14a41c3f413880abd684ccca8b2580a16681b45",
+      "source": "b0c4142f2567bbab97eae6acd6893dbd7d8fa22f",
       "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
       "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
     },
@@ -437,16 +438,16 @@
         "engine_guard/tests"
       ],
       "packaged": {
-        "sha256": "41e19825dfa0c5cfe7639156864f1fc6da3877a1fddfff5fdef2ab41e2bc3f02",
+        "sha256": "a901d9e7ee12fd85c03b89c68539e1ea448a21207a0440e1365513a136ac7de5",
         "sources": {
           "CMakeLists.txt": "5743dbab602010b606315646b8a076c87dd0e60423083a3fe66b724494d3b0f5",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "engine_guard": "94238bec27a3341fdf9304a7667aef9a6f914eabfe01684967bb43a1ba41459a",
+          "engine_guard": "dcd3f78c14c871a20449d0feb93dfb7467e9fcead28ffae2cd5aac4a626fae6d",
           "loader/core": "03c19b0bd29f8bf1eec51c096f4cb504b028952f0eb1c64ae2648250862fc937",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "7c1b8936806422a65d7bbcede8fb6757392680c9",
+        "commit": "e02340e54e8f98dfe4890e647595283b5ada25da",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }
@@ -472,14 +473,14 @@
         "sources": {
           "CMakeLists.txt": "5743dbab602010b606315646b8a076c87dd0e60423083a3fe66b724494d3b0f5",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "engine_guard": "94238bec27a3341fdf9304a7667aef9a6f914eabfe01684967bb43a1ba41459a",
+          "engine_guard": "dcd3f78c14c871a20449d0feb93dfb7467e9fcead28ffae2cd5aac4a626fae6d",
           "loader/core": "03c19b0bd29f8bf1eec51c096f4cb504b028952f0eb1c64ae2648250862fc937",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "7c1b8936806422a65d7bbcede8fb6757392680c9",
+        "commit": "e02340e54e8f98dfe4890e647595283b5ada25da",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
-        "how": "imported: built from these sources"
+        "how": "kept: a build of these sources is the same image"
       }
     },
     {

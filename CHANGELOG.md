@@ -6,6 +6,20 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Switch RTX in the current map
+
+- **Turn path tracing off and back on while you play.** Open Q, then **RTX Remix** and
+  **Start here**. Untick **RTX path tracing** for Source lighting. The same switch is in
+  **Common Remix settings**. Switching may pause the picture briefly. Your map, props and
+  session stay in place. No launch option is needed.
+- Keep DLSS Super Resolution, FSR and frame generation on supported hardware. The panel
+  shows the render and display sizes and confirms when frame generation is working.
+  Source lighting uses the game's compatibility shaders, so some materials and reflections
+  can look different from a regular launch.
+- Bind `nativeloader_rtx_toggle` to a spare key or use `nativeloader_rtx 0` and
+  `nativeloader_rtx 1`. Your choice follows you between maps until you quit. The next launch
+  starts as usual. This package update uses the existing loader.
+
 ### Loader 1.1.1 (2026-12-25)
 
 - **The RTX Workshop package now delivers loader 1.1.1.** With automatic updates enabled,

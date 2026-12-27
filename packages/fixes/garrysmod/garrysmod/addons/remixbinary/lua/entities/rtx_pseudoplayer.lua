@@ -226,7 +226,7 @@ function ENT:Think()
 end
 
 function ENT:Draw()
-    if self:GetNoDraw() then return end
+    if NativeLoaderRasterActive == true or self:GetNoDraw() then return end
     local player = LocalPlayer()
     if not IsValid(player) then return end
     -- Reading another entity's bones while ours are being built can re-enter bone setup.

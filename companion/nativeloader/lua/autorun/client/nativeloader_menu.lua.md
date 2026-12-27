@@ -174,3 +174,10 @@ R11 adds Imported game PBR to the character/model controls (`rtx_topbr_game_maps
 The bundled fixes read existing local hotloader metadata; off retracts generated game-map entries.
 
 Only in this machine's RTX starts ([ADR 0206](../../../../../docs/decisions/0206-rtx-a-removed-loader-left-removes-itself.md)): its first line of code returns when `NativeLoaderRTXStart()`, set by `!!!!nativeloader_engine_guard.lua`, says the loader did not activate RTX (a start through an off switch, a removed loader, files a loader left behind).
+
+## Switching the renderer
+
+The top of **Start here** and **Common Remix settings** share one client switch when
+[the controller](nativeloader_renderer.lua.md) is available. Both pages read the last submitted
+frame. Input and display sizes can differ. The frame generation label appears only after the
+presenter confirms interpolation. The panel itself never writes a Remix preset to switch modes.

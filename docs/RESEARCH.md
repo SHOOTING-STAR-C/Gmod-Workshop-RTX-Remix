@@ -1,5 +1,34 @@
 # Research notes
 
+## Keeping the presentation path when the game lights the scene, 27 December 2026 UTC
+
+[Issue 28](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/28) needs more than
+the [upstream fallback](https://github.com/NVIDIAGameWorks/dxvk-remix/blob/main/RtxOptions.md?plain=1).
+Before patch 0209, `d3d9_rtx.cpp:1776,1833` returned the original draw before collecting a camera
+when ray tracing was disabled. `rtx_context.cpp:690,912-927,1031-1034` then skipped reconstruction
+and interpolation. The options still reported a DLSS selection. The stock session and an RTX
+session also used different materials, e.g. `LightmappedGeneric_DX6` on the RTX start.
+
+On the public engine at 1280 by 720, the fixed-function back buffer had a D24S8 depth attachment.
+The sky camera (near plane 2) preceded the world camera (near plane 3), then came a short depth
+range and a full-screen orthographic pass. The first camera would have given motion in the sky's
+coordinate system. A viewport offset samples the scene without changing the matrices seen by the
+game. Take the last depth-writing main projection before UI. The [GMod drawing order](https://wiki.facepunch.com/gmod/Render_Order)
+also explains why a game hook alone cannot distinguish every secondary view. Use the actual render
+target and command stream.
+
+[NVIDIA's frame-generation guide](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS_G.md)
+describes depth, velocity and the scene before UI. [FidelityFX's upscaler manual](https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-upscaler/)
+covers jitter and the reactive mask. The Source path compares expected depth and luminance with
+previous samples to reduce trails. It retains the camera velocity for the world and removes that
+motion from the weapon's depth slice. At 1280 by 720 we measured 640 by 360 DLSS and 753 by 424
+FSR input. Successful presenter callbacks were observed for both generators and for mixed modes.
+
+GMod recreated a non-archived client convar as 1 on the next map. Keeping the choice in the
+runtime, suspending it at client close and waiting for the new map's surface collection solved the
+transition. [Checks and exclusions](handover/renderer-switch-report.md) and
+[decision](decisions/0597-in-game-renderer-switch.md).
+
 ## Loader 1.1.1 release checks (26 December 2026 UTC)
 
 The two source downloads for [the tag](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v1.1.1)

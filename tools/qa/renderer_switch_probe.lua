@@ -1,0 +1,98 @@
+-- Run in a fresh PoC session via poc_session.py --lua ... --lua-shots 120.
+-- Exercise the real panels. Do not write the player's graphics presets or the Remix config.
+local cv = GetConVar("nativeloader_rtx")
+local guard = nlengineguard and nlengineguard.RasterV1
+local function failed(reason)
+    print("NL_RASTER_FAIL " .. tostring(reason))
+    if cv then cv:SetBool(true) end
+    print("NL_SHOT_DONE")
+end
+if not cv or not guard or not cv:GetBool() or not game.SinglePlayer() then
+    failed("expected a fresh single-player RTX package")
+    return
+end
+
+local before = {}
+for _, key in ipairs({ "r_shadows", "r_3dsky", "r_novis", "r_radiosity", "r_frustumcullworld", "r_occlusion",
+    "r_entityclips", "r_lightinterp", "rtx_patch_vis_pas", "rtx_patch_forcenovis", "rtx_patch_cullnode",
+    "rtx_patch_frustumcull_engine", "rtx_patch_frustumcull_client", "rtx_patch_skip_world_draw",
+    "rtx_patch_brush_backfaces", "rtx_patch_world_backfaces1", "rtx_patch_world_backfaces2",
+    "rtx_show_3dsky_warning", "rtx_water_enable", "mat_dxlevel", "mat_antialias", "mat_hdr_level" }) do
+    local item = GetConVar(key)
+    if item then before[key] = item:GetString() end
+end
+
+local function open(page)
+    if gui.IsGameUIVisible() then gui.HideGameUI() end
+    g_SpawnMenu:Open()
+    spawnmenu.ActivateTool(page, true)
+end
+local function find(panel)
+    if panel.DoClick and panel.m_strConVar == "nativeloader_rtx" then return panel end
+    for _, child in ipairs(panel:GetChildren()) do
+        local hit = find(child)
+        if hit then return hit end
+    end
+end
+local function click()
+    local button = assert(find(spawnmenu.ActiveControlPanel()), "missing RTX checkbox")
+    button:DoClick()
+end
+local function icon()
+    local panel = vgui.Create("SpawnIcon")
+    panel:SetSize(64, 64)
+    panel:SetModel("models/props_c17/oildrum001.mdl")
+    panel:RebuildSpawnIcon()
+    timer.Simple(2, function() if IsValid(panel) then panel:Remove() end end)
+end
+local function verify(label, expected)
+    local active, requested, width, height, upscaler, generator = guard()
+    print("NL_RASTER " .. util.TableToJSON({
+        label = label, active = active, requested = requested, width = width, height = height,
+        upscaler = upscaler, generator = generator, output_width = ScrW(), output_height = ScrH()
+    }))
+    assert(active == expected and requested == active and cv:GetBool() ~= active, label .. " renderer")
+    if active then
+        assert(NativeLoaderRasterActive and width > 0 and height > 0, label .. " missing scene")
+        assert(not RTXWater or not RTXWater.running, label .. " water still active")
+    else
+        for key, old in pairs(before) do
+            assert(GetConVar(key):GetString() == old, label .. " changed " .. key)
+        end
+    end
+end
+local steps = {
+    { "start", false, function() open("nativeloader_start") end },
+    { "off", true, click },
+    { "settings", true, function() open("nativeloader_remix") end },
+    { "back", false, click },
+    { "rapid", false, function()
+        click()
+        timer.Simple(0.32, click)
+        timer.Simple(0.65, click)
+        timer.Simple(0.94, click)
+    end },
+    { "console", true, function() g_SpawnMenu:Close() RunConsoleCommand("rtx_toggle_raytracing") end },
+    { "icons", true, icon, 5 },
+    { "returned", false, function() RunConsoleCommand("nativeloader_rtx_toggle") end },
+}
+local index = 0
+local function take()
+    index = index + 1
+    local step = steps[index]
+    if not step then
+        concommand.Remove("nl_shot_taken")
+        print("NL_RASTER_PASS")
+        print("NL_SHOT_DONE")
+        return
+    end
+    local ok, problem = pcall(step[3])
+    if not ok then failed(problem) return end
+    timer.Simple(step[4] or 3, function()
+        local passed, why = pcall(verify, step[1], step[2])
+        if not passed then failed(why) return end
+        print("NL_SHOT " .. step[1])
+    end)
+end
+concommand.Add("nl_shot_taken", take)
+timer.Simple(1, take)

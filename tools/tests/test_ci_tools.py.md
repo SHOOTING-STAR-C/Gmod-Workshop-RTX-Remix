@@ -38,3 +38,7 @@ wrong pinned size.
 The module cache test enumerates the X and classic helper patches, child-repository patches, export definitions and generator. Patch replay also verifies the twentieth source tree before applying engine-lines.
 
 The module-cache test also requires both optional module patch chains in the digest. Water and the debug build share the checked Water tree containing the native open check.
+
+The optional local replay of the RTX fixes now also checks the source immediately before the
+raster-lighting patch and the Git blob of its supplied `prop_fixes.cpp`. The staged tree at the
+end still has to match the pin for both engine lines.

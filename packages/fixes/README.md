@@ -1,5 +1,14 @@
 # RTX fixes package inputs
 
+## Source lighting during a live renderer switch
+
+The [studio hook](licenses/oversized-skinning/raster-lighting/README.md) keeps the engine lighting
+decision on rigid models during Source rendering. Both client lines use the patch. The companion's
+[controller](../../companion/nativeloader/lua/autorun/client/nativeloader_renderer.lua.md) tells the
+client when to stop the traced water surface and skip shadow helpers, lighting overrides and
+unnecessary light updates. The return uses the current water setting and the saved visibility
+controls. The packaged copy keeps the compatibility shaders and geometry checks.
+
 The GPL-2.0 fixes are imported from the user's fork; [LICENSE](LICENSE) applies. Binary payload
 changes go through [`inputs.py import`](../../tools/inputs.py.md). Part notes and corresponding
 source under `licenses/` are reserved documentation, excluded from the payload index. The package

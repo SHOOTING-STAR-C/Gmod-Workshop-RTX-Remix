@@ -7,6 +7,11 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-27 UTC · Codex · [Renderer switch for issue 28](renderer-switch-report.md)**.
+  Local `codex/issue28-switch` in `out/worktrees/rt28`, runtime patch 0209. Reproduce the
+  [panel check](../../tools/qa/renderer_switch_probe.lua.md) before distribution. Evidence under
+  `out/rt28` in the primary checkout. No loader tag or Workshop upload.
+
 - **2026-12-26 UTC · Codex · [Loader 1.1.1](loader-111-report.md#release-verification)**.
   The accepted [tag](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v1.1.1)
   is `7a8941c96`. The release worktree is `out/worktrees/issue53`, local

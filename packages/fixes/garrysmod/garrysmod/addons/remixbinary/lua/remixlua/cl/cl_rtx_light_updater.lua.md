@@ -21,3 +21,6 @@ flags (static lighting) and `rtx_disablevertexlighting`. Under `rtx_experimental
 
 Every helper opts out of the Model Hotloader's player copy detection before its first draw. It can only
 show the cone or the one-triangle model. The flag has no effect without the Hotloader.
+
+During Source rendering the light updater leaves the helper meshes and their movement idle.
+Its settings and the map's light list are kept for the return to path tracing.

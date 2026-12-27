@@ -286,7 +286,41 @@ local function memory_profile_line(status)
         L(profiles[memory.profile]), count(memory.vram_mib), count(memory.ram_mib), count(memory.warm_characters))
 end
 
+local function renderer_switch(panel)
+    local renderer = NativeLoaderRenderer
+    if not renderer then return end
+    panel:CheckBox(L("RTX path tracing"), "nativeloader_rtx")
+    panel:ControlHelp(L("Switching can pause the game briefly. With RTX off, the map uses Source lighting. DLSS, FSR and frame generation stay available."))
+    local line = panel:Help("RTX Remix")
+    if not IsValid(line) then return end
+    local last, after = nil, 0
+    function line:Think()
+        local now = RealTime()
+        if now < after then return end
+        after = now + 0.25
+        local active, requested, width, height, upscale, generation = renderer.status()
+        local text = "RTX Remix  |  " .. ScrW() .. " x " .. ScrH()
+        if active ~= requested or active == GetConVar("nativeloader_rtx"):GetBool() then
+            text = L("Switching renderer...")
+        elseif active then
+            text = L("Source lighting")
+            if width > 0 then
+                text = text .. "  |  " .. width .. " x " .. height
+                if width ~= ScrW() or height ~= ScrH() then text = text .. "  >  " .. ScrW() .. " x " .. ScrH() end
+            end
+            if upscale ~= "" then text = text .. "  |  " .. upscale end
+            if generation ~= "" then text = text .. "  |  " .. (generation == "FSR" and "FSR 3 FG" or generation) end
+        end
+        if text ~= last then
+            self:SetText(text)
+            self:SizeToContentsY()
+            last = text
+        end
+    end
+end
+
 local function start_here(panel)
+    renderer_switch(panel)
     panel:Help(L("RTX Remix is running in this session. Every setting of the RTX package is in this tab, in the groups on the left."))
     local status = loader_status()
     local tier = performance_tier_line(status)
@@ -308,6 +342,7 @@ local function start_here(panel)
 end
 
 local function remix_settings(panel)
+    renderer_switch(panel)
     if not remix_ready() then
         panel:Help(L("The Remix API is not available in this session, so these settings cannot be applied. Run nativeloader_status for details."))
     end

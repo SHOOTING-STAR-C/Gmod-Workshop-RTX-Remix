@@ -1,0 +1,1710 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 19:40:25 -0700
+Subject: [PATCH] Switch GMod to Source lighting with temporal upscaling and
+ frame generation
+
+Latch the view between frames and preserve the game device and display-sized HUD. Use the raster camera, depth and pre-HUD colour for DLSS or FSR. Restore water reflections within the map surface and report confirmed interpolation to the client.
+---
+ src/d3d9/d3d9.def                             |   3 +
+ src/d3d9/d3d9_device.cpp                      |   5 +-
+ src/d3d9/d3d9_rtx.cpp                         | 133 ++++-
+ src/d3d9/d3d9_rtx.h                           |   8 +
+ src/dxvk/meson.build                          |  11 +
+ src/dxvk/rtx_render/rtx_camera.cpp            |  29 +-
+ src/dxvk/rtx_render/rtx_camera.h              |   3 +-
+ src/dxvk/rtx_render/rtx_context.cpp           |   8 +-
+ src/dxvk/rtx_render/rtx_context.h             |   3 +
+ src/dxvk/rtx_render/rtx_dlfg.cpp              |   5 +-
+ src/dxvk/rtx_render/rtx_dlss.cpp              |  51 ++
+ src/dxvk/rtx_render/rtx_dlss.h                |   3 +
+ src/dxvk/rtx_render/rtx_fork_fsr.cpp          |  91 ++--
+ src/dxvk/rtx_render/rtx_fork_fsr.h            |   6 +
+ src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp |  12 +-
+ src/dxvk/rtx_render/rtx_fork_fsr_framegen.h   |   3 +-
+ src/dxvk/rtx_render/rtx_gmod_raster.cpp       | 507 ++++++++++++++++++
+ src/dxvk/rtx_render/rtx_gmod_raster.h         |  51 ++
+ src/dxvk/rtx_render/rtx_gmod_raster_images.h  |  20 +
+ src/dxvk/rtx_render/rtx_poster.cpp            |   3 +-
+ .../rtx/pass/gmod_raster/gmod_raster.h        |  52 ++
+ .../gmod_raster/gmod_raster_output.comp.slang |  16 +
+ .../gmod_raster_prepare.comp.slang            |  70 +++
+ .../gmod_raster/gmod_raster_water.comp.slang  | 126 +++++
+ 24 files changed, 1137 insertions(+), 82 deletions(-)
+ create mode 100644 src/dxvk/rtx_render/rtx_gmod_raster.cpp
+ create mode 100644 src/dxvk/rtx_render/rtx_gmod_raster.h
+ create mode 100644 src/dxvk/rtx_render/rtx_gmod_raster_images.h
+ create mode 100644 src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster.h
+ create mode 100644 src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster_output.comp.slang
+ create mode 100644 src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster_prepare.comp.slang
+ create mode 100644 src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster_water.comp.slang
+
+diff --git a/src/d3d9/d3d9.def b/src/d3d9/d3d9.def
+index 9203dcd6e..606e36284 100644
+--- a/src/d3d9/d3d9.def
++++ b/src/d3d9/d3d9.def
+@@ -50,6 +50,9 @@ EXPORTS
+   rtxwet_SetForDraws
+   rtxwet_SetBody
+   NativeLoaderMountEnhancementsV1
++  ; NV-DXVK start (GMod): in-game renderer choice
++  NativeLoaderRasterV1
++  ; NV-DXVK end
+   rtxwater_GetApiVersion
+   rtxwater_SetSurface
+   rtxwater_SetWaves
+diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
+index 9a5fcc4de..5ccc32554 100644
+--- a/src/d3d9/d3d9_device.cpp
++++ b/src/d3d9/d3d9_device.cpp
+@@ -7507,6 +7507,9 @@ namespace dxvk {
+         VkExtent2D { vp.Width,      vp.Height     }};
+     }
+ 
++    // NV-DXVK start (GMod): scale the main perspective draws before temporal reconstruction.
++    if (m_rtx.IsGmodRaster()) m_rtx.AdjustRasterViewport(viewport, scissor);
++    // NV-DXVK end
+     EmitCs([
+       cViewport = viewport,
+       cScissor = scissor
+@@ -8676,7 +8679,7 @@ namespace dxvk {
+       // This involves modifying D3D9FFShaderKeyFS, by which DXVK chooses a pixel shader for a draw call.
+       // And because of that draw call re-usage, the checks are done here, and not in d3d9_rtx.
+ 
+-      const bool enableRaytracing = RtxOptions::enableRaytracing();
++      const bool enableRaytracing = !m_rtx.IsGmodRaster() && RtxOptions::enableRaytracing();
+       const bool ignoreLastTextureStage = RtxOptions::ignoreLastTextureStage();
+       // NV-DXVK start: the stage loop looks up the fork's copies of the hash sets, which need no option mutex.
+       const TextureCategorySets& categories = m_rtx.GetTextureCategories();
+diff --git a/src/d3d9/d3d9_rtx.cpp b/src/d3d9/d3d9_rtx.cpp
+index 453d89070..ea4e8b891 100644
+--- a/src/d3d9/d3d9_rtx.cpp
++++ b/src/d3d9/d3d9_rtx.cpp
+@@ -9,6 +9,7 @@
+ #include "d3d9_rtx.h"
+ #include "rtx_fork_buffer_lock_options.h"
+ #include "d3d9_device.h"
++#include "d3d9_swapchain.h"
+ 
+ #include "../util/util_fastops.h"
+ #include "../util/util_math.h"
+@@ -19,6 +20,8 @@
+ #include "../dxvk/rtx_render/rtx_terrain_baker.h"
+ #include "../dxvk/rtx_render/rtx_fork_damage_mask.h"
+ #include "../dxvk/rtx_render/rtx_fork_wet.h"
++#include "../dxvk/rtx_render/rtx_gmod_raster.h"
++#include "../dxvk/rtx_render/rtx_camera.h"
+ 
+ #include <atomic>
+ #include <cassert>
+@@ -47,6 +50,120 @@ namespace dxvk {
+     , m_enableDrawCallConversion(enableDrawCallConversion) {
+   }
+ 
++  // Source has a perspective sky pass, the main camera, a short
++  // weapon depth range and finally screen-space draws. Never resize the actual swapchain,
++  // public D3D state, tools' render targets, HUD or the texture a menu renders into.
++  struct GmodRasterDraws {
++    std::shared_ptr<GmodRaster> pass = std::make_shared<GmodRaster>();
++    GmodRasterFrame frame;
++    bool finished = false;
++  };
++
++  void D3D9Rtx::nextRasterFrame(bool requested) {
++    if (requested != IsGmodRaster()) {
++      // Exactly one transition between two complete batches, even if Lua toggles twice during a draw.
++      m_parent->EmitCs([requested](DxvkContext* ctx) {
++        GmodRaster::setActive(*static_cast<RtxContext*>(ctx), requested);
++      });
++      m_gmodRaster = requested ? std::make_shared<GmodRasterDraws>() : nullptr;
++      m_parent->m_flags.set(D3D9DeviceFlag::DirtyFFPixelShader);
++      m_parent->m_flags.set(D3D9DeviceFlag::DirtyViewportScissor);
++    }
++    if (m_gmodRaster) {
++      m_gmodRaster->frame = GmodRasterFrame{};
++      m_gmodRaster->finished = false;
++    }
++  }
++
++  void D3D9Rtx::prepareRasterDraw() {
++    auto& batch = *m_gmodRaster;
++    if (batch.finished || m_parent->m_implicitSwapchain == nullptr) return;
++
++    const auto& state = d3d9State();
++    auto* target = state.renderTargets[0].ptr();
++    if (!target || target != m_parent->m_implicitSwapchain->GetBackBuffer(0)) return;
++
++    const Matrix4& projection = state.transforms[GetTransformIndex(D3DTS_PROJECTION)];
++    const bool perspective = std::abs(projection[3][3]) < 1.e-4f && std::abs(projection[2][3]) > 0.5f;
++    auto& frame = batch.frame;
++    if (!perspective) {
++      if (frame.color != nullptr && !state.renderStates[D3DRS_ZWRITEENABLE]) finishRasterScene();
++      return;
++    }
++    if (m_parent->UseProgrammableVS() || state.depthStencil == nullptr) return;
++    // Source posters already draw each tile at full size, with a different centre per tile.
++    if (frame.color == nullptr && (std::abs(projection[2][0]) > 1.e-4f || std::abs(projection[2][1]) > 1.e-4f)) return;
++
++    const auto& vp = state.viewport;
++    const auto& color = target->GetCommonTexture()->GetImage();
++    if (color == nullptr || vp.X || vp.Y ||
++        vp.Width != color->info().extent.width || vp.Height != color->info().extent.height) return;
++
++    if (frame.color == nullptr) {
++      const auto& depth = state.depthStencil->GetCommonTexture()->GetImage();
++      if (depth == nullptr || depth->info().extent != color->info().extent ||
++          color->info().sampleCount != VK_SAMPLE_COUNT_1_BIT || depth->info().sampleCount != VK_SAMPLE_COUNT_1_BIT ||
++          !(imageFormatInfo(depth->info().format)->aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT)) return;
++
++      frame.color = color;
++      frame.depth = depth;
++      frame.input = color->info().extent;
++      frame.view = state.transforms[GetTransformIndex(D3DTS_VIEW)];
++      frame.projection = projection;
++      const auto plan = batch.pass->size();
++      if (plan.outputWidth == vp.Width && plan.outputHeight == vp.Height &&
++          plan.inputWidth && plan.inputHeight && plan.inputWidth <= vp.Width && plan.inputHeight <= vp.Height) {
++        frame.input = { plan.inputWidth, plan.inputHeight, 1 };
++        frame.temporal = true;
++        const float scale = float(vp.Width) / plan.inputWidth;
++        const uint32_t length = std::clamp(uint32_t(std::ceil(8.f * scale * scale)), 8u, 128u);
++        frame.jitter = calculateHaltonJitter(uint32_t(m_geometryReuseFrame), length);
++        m_parent->m_flags.set(D3D9DeviceFlag::DirtyViewportScissor);
++      }
++    }
++
++    // The 3D sky is drawn first, using a second camera. Keep the last world projection
++    // that actually wrote depth, excluding the view model and depth-disabled overlays.
++    if (vp.MinZ == 0.f && vp.MaxZ == 1.f && state.renderStates[D3DRS_ZWRITEENABLE] && state.renderStates[D3DRS_ZENABLE]) {
++      frame.view = state.transforms[GetTransformIndex(D3DTS_VIEW)];
++      frame.projection = projection;
++    }
++  }
++
++  void D3D9Rtx::AdjustRasterViewport(VkViewport& viewport, VkRect2D& scissor) const {
++    const auto& frame = m_gmodRaster->frame;
++    if (!frame.temporal || frame.color == nullptr || m_parent->m_implicitSwapchain == nullptr ||
++        d3d9State().renderTargets[0].ptr() != m_parent->m_implicitSwapchain->GetBackBuffer(0)) return;
++    const auto& output = frame.color->info().extent;
++    const float sx = float(frame.input.width) / output.width;
++    const float sy = float(frame.input.height) / output.height;
++    // Preserve D3D9's half pixel convention. Offsetting the viewport applies one sample
++    // to every world primitive without changing matrices returned to the game.
++    const float cf = 0.5f - 1.f / 128.f;
++    viewport.x = (viewport.x - cf) * sx + cf + frame.jitter.x;
++    viewport.y = (viewport.y - cf) * sy + cf + frame.jitter.y;
++    viewport.width *= sx;
++    viewport.height *= sy;
++    const auto scaled = [](int32_t& origin, uint32_t& span, float scale, uint32_t limit) {
++      const int32_t end = std::min(int32_t(limit), int32_t(std::ceil((origin + span) * scale)));
++      origin = int32_t(std::floor(origin * scale));
++      span = uint32_t(std::max(0, end - origin));
++    };
++    scaled(scissor.offset.x, scissor.extent.width, sx, frame.input.width);
++    scaled(scissor.offset.y, scissor.extent.height, sy, frame.input.height);
++  }
++
++  void D3D9Rtx::finishRasterScene() {
++    auto& batch = *m_gmodRaster;
++    if (batch.finished || batch.frame.color == nullptr) return;
++    batch.finished = true;
++    m_parent->EmitCs([pass = batch.pass, frame = std::move(batch.frame)](DxvkContext* ctx) {
++      pass->render(*static_cast<RtxContext*>(ctx), frame);
++    });
++    batch.frame = GmodRasterFrame{};
++    m_parent->m_flags.set(D3D9DeviceFlag::DirtyViewportScissor);
++  }
++
+   D3D9Rtx::GeometryProcessor& D3D9Rtx::getGeometryWorkers() {
+     if (!m_pGeometryWorkers) {
+       m_pGeometryWorkers = std::make_unique<GeometryProcessor>(numGeometryProcessingThreads(), "geometry-processing",
+@@ -1773,6 +1890,10 @@ namespace dxvk {
+ 
+   PrepareDrawFlags D3D9Rtx::PrepareDrawGeometryForRT(const bool indexed, const DrawContext& context) {
+     return measureDrawPreparation(false, [&]() -> PrepareDrawFlags {
++      if (m_gmodRaster) {
++        prepareRasterDraw();
++        return PrepareDrawFlag::PreserveDrawCallAndItsState;
++      }
+       if (!RtxOptions::enableRaytracing() || !m_enableDrawCallConversion) {
+         return PrepareDrawFlag::PreserveDrawCallAndItsState;
+       }
+@@ -1830,6 +1951,10 @@ namespace dxvk {
+                                                        const uint32_t vertexStride,
+                                                        const DrawContext& drawContext) {
+     return measureDrawPreparation(true, [&]() -> PrepareDrawFlags {
++      if (m_gmodRaster) {
++        prepareRasterDraw();
++        return PrepareDrawFlag::PreserveDrawCallAndItsState;
++      }
+       if (!RtxOptions::enableRaytracing() || !m_enableDrawCallConversion) {
+         return PrepareDrawFlag::PreserveDrawCallAndItsState;
+       }
+@@ -1896,6 +2021,8 @@ namespace dxvk {
+     if (m_rtxInjectTriggered)
+       return;
+ 
++    // A camera tool can read the scene before the first HUD draw.
++    if (m_gmodRaster) finishRasterScene();
+     m_parent->Flush();
+ 
+     m_parent->EmitCs([cReflexFrameId = GetReflexFrameId(), targetImage](DxvkContext* ctx) {
+@@ -2001,7 +2128,10 @@ namespace dxvk {
+   void D3D9Rtx::EndFrame(const Rc<DxvkImage>& targetImage, bool callInjectRtx) {
+     const bool track = D3D9BufferLockOptions::usePerBufferLockWait();
+     const bool logPreparation = logDrawPreparation();
+-    D3D9DeviceLock frameLock = track || logPreparation ? m_parent->LockDevice() : D3D9DeviceLock();
++    const bool requested = m_enableDrawCallConversion && GmodRaster::requested();
++    D3D9DeviceLock frameLock = track || logPreparation || m_gmodRaster || requested
++      ? m_parent->LockDevice() : D3D9DeviceLock();
++    if (m_gmodRaster) finishRasterScene();
+     if (logPreparation) {
+       updateDrawStats(high_resolution_clock::getCounter());
+     }
+@@ -2019,6 +2149,7 @@ namespace dxvk {
+     }
+ 
+     // Reset for the next frame
++    nextRasterFrame(requested);
+     m_sentLights.clear();
+     m_rtxInjectTriggered = false;
+     // NV-DXVK start: textures loaded in a game get their images before their first draw
+diff --git a/src/d3d9/d3d9_rtx.h b/src/d3d9/d3d9_rtx.h
+index c7406d353..82079c12f 100644
+--- a/src/d3d9/d3d9_rtx.h
++++ b/src/d3d9/d3d9_rtx.h
+@@ -217,6 +217,10 @@ namespace dxvk {
+       return m_drewSceneLastFrame;
+     }
+ 
++    // The game draws the scene, then Remix reconstructs it before UI.
++    bool IsGmodRaster() const { return m_gmodRaster != nullptr; }
++    void AdjustRasterViewport(VkViewport& viewport, VkRect2D& scissor) const;
++
+     /**
+       * \brief: This device's copies of the texture category sets, re-copied first if an option changed.
+       */
+@@ -342,6 +346,10 @@ namespace dxvk {
+ 
+     const bool m_enableDrawCallConversion;
+     bool m_rtxInjectTriggered = false;
++    std::shared_ptr<struct GmodRasterDraws> m_gmodRaster;
++    void prepareRasterDraw();
++    void finishRasterScene();
++    void nextRasterFrame(bool requested);
+     bool m_forceGeometryCopy = false;
+     DWORD m_texcoordIndex = 0;
+ 
+diff --git a/src/dxvk/meson.build b/src/dxvk/meson.build
+index 6de70be43..43b00a5f8 100644
+--- a/src/dxvk/meson.build
++++ b/src/dxvk/meson.build
+@@ -261,6 +261,11 @@ dxvk_src = files([
+   'rtx_render/rtx_fork_api_entry.cpp',
+   'rtx_render/rtx_fork_capture.cpp',
+   'rtx_render/rtx_fork_fsr.cpp',
++  # NV-DXVK start: GMod's raster view
++  'rtx_render/rtx_gmod_raster.cpp',
++  'rtx_render/rtx_gmod_raster.h',
++  'rtx_render/rtx_gmod_raster_images.h',
++  # NV-DXVK end
+   'rtx_render/rtx_fork_fsr.h',
+   'rtx_render/rtx_fork_fsr_framegen.cpp',
+   'rtx_render/rtx_fork_fsr_framegen.h',
+@@ -700,6 +705,12 @@ rtx_shaders = custom_target(
+   'rtx_shaders',
+   build_by_default: true,
+   output: ['_built_shaders.txt'],
++  # NV-DXVK start: GMod's raster shaders
++  depend_files: files('shaders/rtx/pass/gmod_raster/gmod_raster.h',
++                      'shaders/rtx/pass/gmod_raster/gmod_raster_prepare.comp.slang',
++                      'shaders/rtx/pass/gmod_raster/gmod_raster_water.comp.slang',
++                      'shaders/rtx/pass/gmod_raster/gmod_raster_output.comp.slang'),
++  # NV-DXVK end
+   command: [ python_interpreter ] + rtx_shaders_command_arguments,
+   depends: [ numos_host_headers ] + rtx_shaders_depends
+ )
+diff --git a/src/dxvk/rtx_render/rtx_camera.cpp b/src/dxvk/rtx_render/rtx_camera.cpp
+index 6a2fbe3aa..00e2bc8ba 100644
+--- a/src/dxvk/rtx_render/rtx_camera.cpp
++++ b/src/dxvk/rtx_render/rtx_camera.cpp
+@@ -645,12 +645,12 @@ namespace dxvk
+ 
+   bool RtCamera::update(
+     uint32_t frameIdx, const Matrix4& newWorldToView, const Matrix4& newViewToProjection,
+-    float fov, float aspectRatio, float nearPlane, float farPlane, bool isLHS, uint32_t flags) {
++    float fov, float aspectRatio, float nearPlane, float farPlane, bool isLHS, uint32_t flags, const Vector2* rasterJitter) {
+     if (m_frameLastTouched == frameIdx) {
+       return false;
+     }
+ 
+-    m_isFreeCameraEnabled = enableFreeCamera();
++    m_isFreeCameraEnabled = !rasterJitter && enableFreeCamera();
+ 
+     m_context.worldToView = newWorldToView;
+     m_context.viewToProjection = newViewToProjection;
+@@ -676,7 +676,7 @@ namespace dxvk
+     m_matCache[MatrixType::PreviousWorldToView] = m_matCache[MatrixType::WorldToView];
+     m_matCache[MatrixType::PreviousViewToWorld] = m_matCache[MatrixType::ViewToWorld];
+     m_matCache[MatrixType::UncorrectedPreviousViewToWorld] = m_matCache[MatrixType::ViewToWorld];
+-    m_matCache[MatrixType::WorldToView] = freeCameraViewRelative() ? Matrix4d{ newWorldToView } : Matrix4d();
++    m_matCache[MatrixType::WorldToView] = (rasterJitter || freeCameraViewRelative()) ? Matrix4d{ newWorldToView } : Matrix4d();
+     m_matCache[MatrixType::ViewToWorld] = inverse(m_matCache[MatrixType::WorldToView]);
+ 
+     // Setup Translated World/View Matrix Data
+@@ -688,7 +688,7 @@ namespace dxvk
+     auto viewToTranslatedWorld = m_matCache[MatrixType::ViewToWorld];
+     viewToTranslatedWorld[3] = Vector4d(0.0f, 0.0f, 0.0f, viewToTranslatedWorld[3].w);
+ 
+-    m_matCache[MatrixType::ViewToTranslatedWorld] = freeCameraViewRelative() ? viewToTranslatedWorld : Matrix4d();
++    m_matCache[MatrixType::ViewToTranslatedWorld] = (rasterJitter || freeCameraViewRelative()) ? viewToTranslatedWorld : Matrix4d();
+     // Note: Slightly non-ideal to have to inverse an already inverted matrix when we have the original world to view matrix,
+     // but this is the safest way to ensure a proper inversion when modifying the view to world transform manually.
+     m_matCache[MatrixType::TranslatedWorldToView] = inverse(m_matCache[MatrixType::ViewToTranslatedWorld]);
+@@ -702,14 +702,14 @@ namespace dxvk
+ 
+     // Correct for games that use a negative Y scale in the projection matrix
+     // (e.g., certain Unity titles) which causes the ray-traced scene to render upside-down.
+-    if (correctProjectionYFlip()) {
++    if (!rasterJitter && correctProjectionYFlip()) {
+       modifiedViewToProj[1][1] = -modifiedViewToProj[1][1];
+     }
+ 
+     updateAntiCulling(fov, aspectRatio, nearPlane, farPlane, isLHS);
+ 
+     // Sometimes we want to modify the near plane for RT.  See DevSettings->Camera->Advanced
+-    if(RtxOptions::enableNearPlaneOverride()) {
++    if (!rasterJitter && RtxOptions::enableNearPlaneOverride()) {
+       modifiedViewToProj = overrideNearPlane(modifiedViewToProj);
+     }
+     
+@@ -718,7 +718,7 @@ namespace dxvk
+ 
+     // Apply free camera shaking
+ 
+-    if (!enableFreeCamera() && RtxOptions::shakeCamera()) {
++    if (!rasterJitter && !enableFreeCamera() && RtxOptions::shakeCamera()) {
+       auto newViewToWorld = getShakenViewToWorldMatrix(m_matCache[MatrixType::ViewToWorld], flags);
+       auto newViewToTranslatedWorld = newViewToWorld;
+       newViewToTranslatedWorld[3] = Vector4d(0.0, 0.0, 0.0, newViewToTranslatedWorld[3].w);
+@@ -737,10 +737,17 @@ namespace dxvk
+     }
+ 
+     auto newViewToProjectionJittered = modifiedViewToProj;
+-    applyAndGetJitter(
+-      newViewToProjectionJittered,
+-      m_jitter,
+-      m_context.jitterFrameIdx);
++    if (rasterJitter) {
++      // The D3D9 front end has already applied this sample to the viewport.
++      m_jitter[0] = rasterJitter->x;
++      m_jitter[1] = rasterJitter->y;
++      const float sign = Sign(newViewToProjectionJittered[2][3]);
++      const Vector2 offset = calcClipSpaceJitter(*rasterJitter, sign, -sign);
++      newViewToProjectionJittered[2][0] += offset.x;
++      newViewToProjectionJittered[2][1] += offset.y;
++    } else {
++      applyAndGetJitter(newViewToProjectionJittered, m_jitter, m_context.jitterFrameIdx);
++    }
+ 
+     m_context.jitter[0] = m_jitter[0];
+     m_context.jitter[1] = m_jitter[1];
+diff --git a/src/dxvk/rtx_render/rtx_camera.h b/src/dxvk/rtx_render/rtx_camera.h
+index 8aece42c2..58eae6cf6 100644
+--- a/src/dxvk/rtx_render/rtx_camera.h
++++ b/src/dxvk/rtx_render/rtx_camera.h
+@@ -337,7 +337,8 @@ namespace dxvk
+     const uint32_t* getFinalResolution() const { return m_finalResolution; }
+     bool update(
+       uint32_t frameIdx, const Matrix4& newWorldToView, const Matrix4& newViewToProjection,
+-      float fov, float aspectRatio, float nearPlane, float farPlane, bool isLHS, uint32_t flags = (uint32_t)UpdateFlag::UpdateNormal
++      float fov, float aspectRatio, float nearPlane, float farPlane, bool isLHS, uint32_t flags = (uint32_t)UpdateFlag::UpdateNormal,
++      const Vector2* rasterJitter = nullptr
+     );
+     bool updateFromSetting(uint32_t frameIdx, const RtCameraSetting& setting, uint32_t flags = (uint32_t) UpdateFlag::UpdateNormal);
+     void getJittering(float jitter[2]) const;
+diff --git a/src/dxvk/rtx_render/rtx_context.cpp b/src/dxvk/rtx_render/rtx_context.cpp
+index 34f6976f1..a5e00e3d9 100644
+--- a/src/dxvk/rtx_render/rtx_context.cpp
++++ b/src/dxvk/rtx_render/rtx_context.cpp
+@@ -32,6 +32,7 @@
+ #include "dxvk_adapter.h"
+ #include "rtx_context.h"
+ #include "rtx_game_render_target.h"
++#include "rtx_gmod_raster.h"
+ #include "rtx_vr_eye.h"
+ #include "rtx_asset_exporter.h"
+ #include "rtx_options.h"
+@@ -579,7 +580,7 @@ namespace dxvk {
+     commitGraphicsState<true, false>();
+ 
+     auto common = getCommonObjects();
+-    const auto isRaytracingEnabled = RtxOptions::enableRaytracing();
++    const auto isRaytracingEnabled = !m_gmodRaster && RtxOptions::enableRaytracing();
+     // The sky registers its shaders first, so that ray tracing waits for them like for every other shader.
+     common->metaNumos().prewarmShaders();
+     const auto asyncShaderCompilationActive = RtxOptions::Shader::enableAsyncCompilation() && common->pipelineManager().remixShaderCompilationCount() > 0;
+@@ -1171,6 +1172,7 @@ namespace dxvk {
+   // Called right before D3D9 present
+   void RtxContext::onPresent(Rc<DxvkImage> targetImage) {
+     updateSkyResidency();
++    GmodRaster::exclusiveView(m_common->metaVr().hasWork() || m_common->metaPoster().active());
+     if (m_common->metaVr().hasWork()) {
+       m_common->metaVr().present(*this, targetImage != nullptr ? targetImage : m_state.om.renderTargets.color[0].view->image());
+     }
+@@ -1186,7 +1188,7 @@ namespace dxvk {
+     // If injectRTX couldn't screenshot a final image or a pre-present screenshot is requested,
+     // take a screenshot of a present image (with UI and others)
+     {
+-      const bool isRaytracingEnabled = RtxOptions::enableRaytracing();
++      const bool isRaytracingEnabled = !m_gmodRaster && RtxOptions::enableRaytracing();
+       const bool isCameraValid = getSceneManager().getCamera().isValid(m_device->getCurrentFrameId());
+ 
+       if (!isRaytracingEnabled || !isCameraValid || s_capturePrePresentTestScreenshot) {
+@@ -3078,7 +3080,7 @@ namespace dxvk {
+       motionVector.image->info().layout,
+       depth.view,
+       depth.image->info().layout,
+-      false,
++      m_resetHistory,
+       m_common->metaDLFG().getInterpolatedFrameCount(),
+     };
+     m_device->setupFrameInterpolation(dlfgInfo);
+diff --git a/src/dxvk/rtx_render/rtx_context.h b/src/dxvk/rtx_render/rtx_context.h
+index eec57c5ac..178c05df0 100644
+--- a/src/dxvk/rtx_render/rtx_context.h
++++ b/src/dxvk/rtx_render/rtx_context.h
+@@ -326,6 +326,9 @@ namespace dxvk {
+     bool m_submitContainsInjectRtx = false;
+     uint64_t m_cachedReflexFrameId = 0;
+ 
++    // The command stream owns the switch, independently of user settings.
++    friend class GmodRaster;
++    bool m_gmodRaster = false;
+     bool m_resetHistory = true;    // Discards use of temporal data in passes
+ 
+     std::chrono::time_point<std::chrono::steady_clock> m_prevRunningTime;
+diff --git a/src/dxvk/rtx_render/rtx_dlfg.cpp b/src/dxvk/rtx_render/rtx_dlfg.cpp
+index 9448b1b96..3cd62e764 100644
+--- a/src/dxvk/rtx_render/rtx_dlfg.cpp
++++ b/src/dxvk/rtx_render/rtx_dlfg.cpp
+@@ -24,6 +24,7 @@
+ 
+ #include "dxvk_device.h"
+ #include "rtx_dlfg.h"
++#include "rtx_gmod_raster.h"
+ #include "rtx_ngx_wrapper.h"
+ #include "rtx_nsight_capture.h"
+ 
+@@ -565,7 +566,9 @@ namespace dxvk {
+                                             present.frameInterpolation.depth,
+                                             interpolatedFrameIndex,
+                                             present.frameInterpolation.interpolatedFrameCount,
+-                                            false);
++                                            present.frameInterpolation.resetHistory);
++    if (interpolated) GmodRaster::interpolated(GmodRaster::Generator::Dlss,
++      present.frameInterpolation.frameId, 1, hudless != nullptr);
+ 
+     // The acquired image is still presented if FG fails.
+     // Copy the rendered frame to provide valid contents.
+diff --git a/src/dxvk/rtx_render/rtx_dlss.cpp b/src/dxvk/rtx_render/rtx_dlss.cpp
+index e65467086..c046bd808 100644
+--- a/src/dxvk/rtx_render/rtx_dlss.cpp
++++ b/src/dxvk/rtx_render/rtx_dlss.cpp
+@@ -25,6 +25,7 @@
+ 
+ #include "rtx.h"
+ #include "rtx_context.h"
++#include "rtx_gmod_raster_images.h"
+ #include "rtx_options.h"
+ #include "rtx/pass/tonemap/tonemapping.h"
+ #include "dxvk_device.h"
+@@ -369,6 +370,56 @@ namespace dxvk {
+     }
+   }
+ 
++  // Super resolution for the original game image. Ray reconstruction
++  // needs information the game never draws. Give NGX only real raster buffers and unit exposure.
++  bool DxvkDLSS::dispatchRaster(Rc<RtxContext> ctx, DxvkBarrierSet& barriers, const GmodRasterImages& images) {
++    if (!supportsDLSS()) return false;
++    if (mRecreate || mAutoExposure || m_prevPreset != preset() || !m_dlssContext) {
++      mAutoExposure = false;
++      m_prevPreset = preset();
++      initializeDLSS(ctx);
++      mRecreate = false;
++    }
++    if (!m_dlssContext) return false;
++
++    for (const Resources::Resource* input : { &images.color, &images.motion, &images.depth, &images.exposure, &images.reactive }) {
++      const auto& info = input->image->info();
++      barriers.accessImage(input->image, input->view->imageSubresources(), info.layout, info.stages,
++        info.access, info.layout, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
++      ctx->getCommandList()->trackResource<DxvkAccess::None>(input->view);
++      ctx->getCommandList()->trackResource<DxvkAccess::Read>(input->image);
++    }
++    const auto& output = images.output;
++    const auto& info = output.image->info();
++    barriers.accessImage(output.image, output.view->imageSubresources(), info.layout, info.stages,
++      info.access, info.layout, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT);
++    barriers.recordCommands(ctx->getCommandList());
++
++    NGXDLSSContext::NGXBuffers buffers = {};
++    buffers.pUnresolvedColor = &images.color;
++    buffers.pResolvedColor = &output;
++    buffers.pMotionVectors = &images.motion;
++    buffers.pDepth = &images.depth;
++    buffers.pExposure = &images.exposure;
++    buffers.pBiasCurrentColorMask = &images.reactive;
++    NGXDLSSContext::NGXSettings settings = {};
++    settings.resetAccumulation = images.reset;
++    settings.antiGhost = true;
++    settings.preExposure = 1.f;
++    settings.motionVectorScale[0] = settings.motionVectorScale[1] = 1.f;
++    images.camera.getJittering(settings.jitterOffset);
++    m_dlssContext->setWorldToViewMatrix(images.camera.getWorldToView());
++    m_dlssContext->setViewToProjectionMatrix(images.camera.getViewToProjection());
++    const bool ok = m_dlssContext->evaluateDLSS(ctx, buffers, settings);
++
++    barriers.accessImage(output.image, output.view->imageSubresources(), info.layout,
++      VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT, info.layout, info.stages, info.access);
++    ctx->getCommandList()->trackResource<DxvkAccess::None>(output.view);
++    ctx->getCommandList()->trackResource<DxvkAccess::Write>(output.image);
++    barriers.recordCommands(ctx->getCommandList());
++    return ok;
++  }
++
+   void DxvkDLSS::showImguiSettings() {
+     RemixGui::Checkbox("Anti-Ghost", &mBiasCurrentColorEnabled);
+   }
+diff --git a/src/dxvk/rtx_render/rtx_dlss.h b/src/dxvk/rtx_render/rtx_dlss.h
+index ae984a7aa..a560271de 100644
+--- a/src/dxvk/rtx_render/rtx_dlss.h
++++ b/src/dxvk/rtx_render/rtx_dlss.h
+@@ -96,6 +96,9 @@ namespace dxvk {
+       const Resources::RaytracingOutput& rtOutput,
+       bool resetHistory = false);
+ 
++    // Source already shaded these pixels. No ray reconstruction or remaster buffers.
++    bool dispatchRaster(Rc<RtxContext> ctx, DxvkBarrierSet& barriers, const struct GmodRasterImages& images);
++
+     void showImguiSettings();
+ 
+     void onDestroy();
+diff --git a/src/dxvk/rtx_render/rtx_fork_fsr.cpp b/src/dxvk/rtx_render/rtx_fork_fsr.cpp
+index 0154605d4..2fe64ebdd 100644
+--- a/src/dxvk/rtx_render/rtx_fork_fsr.cpp
++++ b/src/dxvk/rtx_render/rtx_fork_fsr.cpp
+@@ -326,57 +326,25 @@ namespace dxvk {
+     
+     ScopedGpuProfileZone(renderContext, "FSR3 Upscale");
+ 
+-    if (!isActive()) {
+-      // Fallback: just copy input to output
+-      renderContext->copyImage(
+-        rtOutput.m_finalOutput.resource(Resources::AccessType::Write).image,
+-        { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+-        { 0, 0, 0 },
+-        rtOutput.m_downscaled.compositeOutput.image(Resources::AccessType::Read),
+-        { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+-        { 0, 0, 0 },
+-        rtOutput.m_downscaled.compositeOutputExtent);
+-      return;
++    auto input = rtOutput.m_downscaled.compositeOutput.view(Resources::AccessType::Read);
++    auto output = rtOutput.m_finalOutput.view(Resources::AccessType::Write);
++    if (!isActive() || !dispatchImages(renderContext, barriers, input,
++          rtOutput.m_downscaled.primaryScreenSpaceMotionVector.view, rtOutput.m_downscaled.primaryDepth.view,
++          output, camera, resetHistory, deltaTimeMs)) {
++      RtxContext::blitImageHelper(renderContext, input->image(), output->image(), VK_FILTER_LINEAR);
+     }
++  }
+ 
+-    // Initialize FSR if needed
++  bool DxvkFSR::dispatchImages(Rc<DxvkContext> renderContext, DxvkBarrierSet& barriers,
++                               Rc<DxvkImageView> colorView, Rc<DxvkImageView> motionView, Rc<DxvkImageView> depthView,
++                               Rc<DxvkImageView> outputView, RtCamera& camera, bool resetHistory, float deltaTimeMs,
++                               Rc<DxvkImageView> reactive) {
++    if (!isEnabled()) return false;
+     if (m_recreate || !m_initialized) {
+-      VkExtent3D targetExtent;
+-      if (m_fsrOutputSize.width > 0 && m_fsrOutputSize.height > 0) {
+-        targetExtent = { 
+-          m_fsrOutputSize.width,
+-          m_fsrOutputSize.height,
+-          1
+-        };
+-      } else {
+-        targetExtent = { 
+-          rtOutput.m_finalOutput.resource(Resources::AccessType::Write).image->info().extent.width,
+-          rtOutput.m_finalOutput.resource(Resources::AccessType::Write).image->info().extent.height,
+-          1
+-        };
+-      }
+-      initialize(renderContext, targetExtent);
++      initialize(renderContext, outputView->imageInfo().extent);
+       m_recreate = false;
+     }
+-
+-    if (!m_initialized || !m_upscalingContext) {
+-      // Fallback: just copy input to output
+-      renderContext->copyImage(
+-        rtOutput.m_finalOutput.resource(Resources::AccessType::Write).image,
+-        { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+-        { 0, 0, 0 },
+-        rtOutput.m_downscaled.compositeOutput.image(Resources::AccessType::Read),
+-        { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+-        { 0, 0, 0 },
+-        rtOutput.m_downscaled.compositeOutputExtent);
+-      return;
+-    }
+-
+-    // Set up image barriers for FSR inputs and outputs
+-    auto colorView = rtOutput.m_downscaled.compositeOutput.view(Resources::AccessType::Read);
+-    auto motionView = rtOutput.m_downscaled.primaryScreenSpaceMotionVector.view;
+-    auto depthView = rtOutput.m_downscaled.primaryDepth.view;
+-    auto outputView = rtOutput.m_finalOutput.view(Resources::AccessType::Write);
++    if (!m_initialized || !m_upscalingContext) return false;
+ 
+     // Input barriers
+     barriers.accessImage(
+@@ -409,6 +377,13 @@ namespace dxvk {
+       VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+       VK_ACCESS_SHADER_READ_BIT);
+ 
++    if (reactive != nullptr) {
++      const auto& info = reactive->imageInfo();
++      barriers.accessImage(reactive->image(), reactive->imageSubresources(), info.layout, info.stages,
++        info.access, info.layout, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
++      renderContext->getCommandList()->trackResource<DxvkAccess::None>(reactive);
++      renderContext->getCommandList()->trackResource<DxvkAccess::Read>(reactive->image());
++    }
+     // Output barrier
+     barriers.accessImage(
+       outputView->image(),
+@@ -429,8 +404,8 @@ namespace dxvk {
+     m_jitterY = jitterOffset[1];
+ 
+     // Get resolution info
+-    uint32_t renderWidth = m_inputSize.width > 0 ? m_inputSize.width : rtOutput.m_downscaled.compositeOutputExtent.width;
+-    uint32_t renderHeight = m_inputSize.height > 0 ? m_inputSize.height : rtOutput.m_downscaled.compositeOutputExtent.height;
++    uint32_t renderWidth = m_inputSize.width > 0 ? m_inputSize.width : colorView->imageInfo().extent.width;
++    uint32_t renderHeight = m_inputSize.height > 0 ? m_inputSize.height : colorView->imageInfo().extent.height;
+     uint32_t displayWidth = m_fsrOutputSize.width > 0 ? m_fsrOutputSize.width : outputView->imageInfo().extent.width;
+     uint32_t displayHeight = m_fsrOutputSize.height > 0 ? m_fsrOutputSize.height : outputView->imageInfo().extent.height;
+ 
+@@ -465,7 +440,7 @@ namespace dxvk {
+     dispatchDesc.depth = createFfxResource(depthView, FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ, FFX_API_RESOURCE_USAGE_READ_ONLY);
+     dispatchDesc.motionVectors = createFfxResource(motionView, FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ, FFX_API_RESOURCE_USAGE_READ_ONLY);
+     dispatchDesc.exposure = {}; // Auto-exposure
+-    dispatchDesc.reactive = {}; // No reactive mask
++    if (reactive != nullptr) dispatchDesc.reactive = createFfxResource(reactive, FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ);
+     dispatchDesc.transparencyAndComposition = {}; // No T&C mask
+     // Output is written as UAV - use UNORDERED_ACCESS state so FFX leaves it ready for subsequent reads
+     dispatchDesc.output = createFfxResource(outputView, FFX_API_RESOURCE_STATE_UNORDERED_ACCESS, FFX_API_RESOURCE_USAGE_UAV);
+@@ -505,19 +480,17 @@ namespace dxvk {
+     // Execute FSR
+     ffx::ReturnCode retCode = ffx::Dispatch(m_upscalingContext, dispatchDesc);
+     
++    barriers.accessImage(outputView->image(), outputView->imageSubresources(), VK_IMAGE_LAYOUT_GENERAL,
++      VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT, outputView->imageInfo().layout,
++      outputView->imageInfo().stages, outputView->imageInfo().access);
++    barriers.recordCommands(renderContext->getCommandList());
++    renderContext->getCommandList()->trackResource<DxvkAccess::None>(outputView);
++    renderContext->getCommandList()->trackResource<DxvkAccess::Write>(outputView->image());
+     if (retCode != ffx::ReturnCode::Ok) {
+       Logger::warn(str::format("FSR3: Dispatch failed: ", static_cast<uint32_t>(retCode)));
+-      
+-      // Fallback to simple copy on failure
+-      renderContext->copyImage(
+-        rtOutput.m_finalOutput.resource(Resources::AccessType::Write).image,
+-        { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+-        { 0, 0, 0 },
+-        rtOutput.m_downscaled.compositeOutput.image(Resources::AccessType::Read),
+-        { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+-        { 0, 0, 0 },
+-        rtOutput.m_downscaled.compositeOutputExtent);
++      return false;
+     }
++    return true;
+   }
+ 
+   // ---------------------------------------------------------------------------
+diff --git a/src/dxvk/rtx_render/rtx_fork_fsr.h b/src/dxvk/rtx_render/rtx_fork_fsr.h
+index cb0f7771c..f6a45db9c 100644
+--- a/src/dxvk/rtx_render/rtx_fork_fsr.h
++++ b/src/dxvk/rtx_render/rtx_fork_fsr.h
+@@ -104,6 +104,12 @@ namespace dxvk {
+       bool resetHistory,
+       float deltaTimeMs);
+ 
++    // The path tracer and the game renderer provide different images to the same FidelityFX context.
++    bool dispatchImages(Rc<DxvkContext> renderContext, DxvkBarrierSet& barriers,
++                        Rc<DxvkImageView> colorView, Rc<DxvkImageView> motionView, Rc<DxvkImageView> depthView,
++                        Rc<DxvkImageView> outputView, RtCamera& camera, bool resetHistory, float deltaTimeMs,
++                        Rc<DxvkImageView> reactive = nullptr);
++
+     // Public methods needed by RTX context
+     void setSetting(const uint32_t displaySize[2], const FSRPreset preset, uint32_t outRenderSize[2]);
+     void getInputSize(uint32_t& width, uint32_t& height) const;
+diff --git a/src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp b/src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp
+index 0db73757e..5a6a5d345 100644
+--- a/src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp
++++ b/src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp
+@@ -21,6 +21,7 @@
+ */
+ 
+ #include "rtx_fork_fsr_framegen.h"
++#include "rtx_gmod_raster.h"
+ #include "rtx_fork_hooks.h"
+ #include "rtx_context.h"
+ #include "rtx_scene_manager.h"
+@@ -239,7 +240,10 @@ namespace dxvk {
+       }
+     }
+ 
+-    return ffxDispatch(&ctx, &params->header);
++    const auto result = ffxDispatch(&ctx, &params->header);
++    if (result == FFX_API_RETURN_OK) GmodRaster::interpolated(GmodRaster::Generator::Fsr,
++      uint32_t(params->frameID), params->numGeneratedFrames, hasPathTracedOverride);
++    return result;
+   }
+ 
+   DxvkFSRFrameGen::DxvkFSRFrameGen(DxvkDevice* device)
+@@ -808,7 +812,8 @@ namespace dxvk {
+     bool viewModelActive,
+     bool resetHistory,
+     uint64_t frameId,
+-    float deltaTimeMs)
++    float deltaTimeMs,
++    bool unjitteredMotion)
+   {
+     if (!m_frameGenContextCreated) {
+       return;
+@@ -904,7 +909,8 @@ namespace dxvk {
+     prepareDesc.frameID = fgFrameId;
+     prepareDesc.flags = 0;
+     prepareDesc.renderSize = { renderWidth, renderHeight };
+-    prepareDesc.jitterOffset = viewModelActive
++    // Source's velocities already exclude sample offsets. Cancelling them again makes the image swim.
++    prepareDesc.jitterOffset = (viewModelActive || unjitteredMotion)
+       ? decltype(prepareDesc.jitterOffset){ 0.0f, 0.0f }
+       : decltype(prepareDesc.jitterOffset){ jitter[0], jitter[1] };  // Same jitter as FSR upscaler
+     // View-model motion is often from a different camera and can cause severe FG reprojection trails.
+diff --git a/src/dxvk/rtx_render/rtx_fork_fsr_framegen.h b/src/dxvk/rtx_render/rtx_fork_fsr_framegen.h
+index 25ff77c5d..7b47df1ad 100644
+--- a/src/dxvk/rtx_render/rtx_fork_fsr_framegen.h
++++ b/src/dxvk/rtx_render/rtx_fork_fsr_framegen.h
+@@ -119,7 +119,8 @@ namespace dxvk {
+       bool viewModelActive,
+       bool resetHistory,
+       uint64_t frameId,
+-      float deltaTimeMs);
++      float deltaTimeMs,
++      bool unjitteredMotion = false);
+ 
+     /**
+      * \brief Ends FidelityFX's presenter threads, until the next frame is prepared
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.cpp b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+new file mode 100644
+index 000000000..3d97badf1
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+@@ -0,0 +1,507 @@
++// Copyright (c) 2026 native-loader contributors.
++// SPDX-License-Identifier: MIT
++
++// The single-player renderer switch is transient. No Remix option layer or game file records it.
++#include "rtx_gmod_raster.h"
++#include "rtx_context.h"
++#include "rtx_gmod_raster_images.h"
++#include "rtx_dlfg.h"
++#include "rtx_dlss.h"
++#include "rtx_fork_fsr.h"
++#include "rtx_fork_fsr_framegen.h"
++#include "rtx_fork_hooks.h"
++#include "rtx_fork_water_surface.h"
++#include "rtx_matrix_helpers.h"
++#include "rtx_shader_manager.h"
++#include "rtx_options.h"
++#include "../dxvk_device.h"
++#include "../dxvk_util.h"
++#include "../util/util_global_time.h"
++#include "rtx/pass/gmod_raster/gmod_raster.h"
++#include <rtx_shaders/gmod_raster_prepare.h>
++#include <rtx_shaders/gmod_raster_output.h>
++#include <rtx_shaders/gmod_raster_water.h>
++
++namespace dxvk {
++  namespace {
++    static_assert(sizeof(GmodWaterArgs) <= 128 && sizeof(GmodRasterArgs) <= 128,
++                  "Raster constants must fit Vulkan's minimum push constant range");
++    std::atomic<bool> s_request{ false };
++    std::atomic<bool> s_preferRaster{ false };
++    std::atomic<bool> s_exclusive{ false };
++    // Interpolation finishes on a presenter thread. Match an actual successful dispatch to the
++    // submitted raster frame, instead of calling a selected option or a fallback copy frame generation.
++    constexpr uint32_t kHistory = 32;
++    std::array<std::atomic<uint64_t>, kHistory> s_submitted{};
++    std::atomic<uint64_t> s_confirmed{ 0 };
++    std::atomic<uint32_t> s_count{ 0 };
++    std::atomic<uint64_t> s_status{ 0 };
++    constexpr uint64_t kActive = 1, kDlss = 2, kFsr = 4, kDlfg = 8, kFsrFg = 16;
++    constexpr uint64_t kRequested = 32, kPreferRaster = 64;
++
++    class GmodRasterPrepare : public ManagedShader {
++      SHADER_SOURCE(GmodRasterPrepare, VK_SHADER_STAGE_COMPUTE_BIT, gmod_raster_prepare)
++      PUSH_CONSTANTS(GmodRasterArgs)
++      BEGIN_PARAMETER()
++        TEXTURE2D(GMOD_RASTER_Z)
++        TEXTURE2D(GMOD_RASTER_COLOR)
++        RW_TEXTURE2D(GMOD_RASTER_DEPTH)
++        RW_TEXTURE2D(GMOD_RASTER_REVERSE_Z)
++        RW_TEXTURE2D(GMOD_RASTER_MOTION)
++        RW_TEXTURE2D(GMOD_RASTER_LINEAR)
++        RW_TEXTURE2D(GMOD_RASTER_EXPOSURE)
++        TEXTURE2D(GMOD_RASTER_PREVIOUS)
++        RW_TEXTURE2D(GMOD_RASTER_CURRENT)
++        RW_TEXTURE2D(GMOD_RASTER_REACTIVE)
++      END_PARAMETER()
++    };
++
++    class GmodRasterWater : public ManagedShader {
++      SHADER_SOURCE(GmodRasterWater, VK_SHADER_STAGE_COMPUTE_BIT, gmod_raster_water)
++      PUSH_CONSTANTS(GmodWaterArgs)
++      BEGIN_PARAMETER()
++        TEXTURE2D(GMOD_WATER_DEPTH)
++        TEXTURE2D(GMOD_WATER_COLOR)
++        STRUCTURED_BUFFER(GMOD_WATER_TILES)
++        RW_TEXTURE2D(GMOD_WATER_SCENE)
++      END_PARAMETER()
++    };
++
++    class GmodRasterOutput : public ManagedShader {
++      SHADER_SOURCE(GmodRasterOutput, VK_SHADER_STAGE_COMPUTE_BIT, gmod_raster_output)
++      PUSH_CONSTANTS(GmodRasterOutputArgs)
++      BEGIN_PARAMETER()
++        TEXTURE2D(GMOD_RASTER_RESOLVED)
++        RW_TEXTURE2D(GMOD_RASTER_OUTPUT)
++      END_PARAMETER()
++    };
++
++    void copyScene(RtxContext& ctx, const GmodRasterFrame& frame, const Rc<DxvkImage>& dest) {
++      // Copy only the rendered rectangle. The rest of the back buffer can still contain the previous HUD.
++      const VkImageSubresourceLayers layers = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
++      VkImageBlit region = {};
++      region.srcSubresource = region.dstSubresource = layers;
++      region.srcOffsets[1] = region.dstOffsets[1] = { int32_t(frame.input.width), int32_t(frame.input.height), 1 };
++      ctx.blitImage(dest, {}, frame.color, {}, region, VK_FILTER_NEAREST);
++    }
++
++    Resources::Resource makeDepthCopy(RtxContext& ctx, const VkExtent3D& size, VkFormat format) {
++      DxvkImageCreateInfo desc = {};
++      desc.type = VK_IMAGE_TYPE_2D;
++      desc.format = format;
++      desc.sampleCount = VK_SAMPLE_COUNT_1_BIT;
++      desc.extent = size;
++      desc.numLayers = desc.mipLevels = 1;
++      desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
++      desc.stages = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT |
++                    VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
++      desc.access = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT |
++                    VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
++      desc.tiling = VK_IMAGE_TILING_OPTIMAL;
++      desc.layout = VK_IMAGE_LAYOUT_UNDEFINED;
++      auto image = ctx.getDevice()->createImage(desc, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
++        DxvkMemoryStats::Category::RTXRenderTarget, "Source raster depth copy");
++      ctx.changeImageLayout(image, VK_IMAGE_LAYOUT_GENERAL);
++      DxvkImageViewCreateInfo view = {};
++      view.type = VK_IMAGE_VIEW_TYPE_2D;
++      view.format = format;
++      view.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
++      view.aspect = VK_IMAGE_ASPECT_DEPTH_BIT;
++      view.numLevels = view.numLayers = 1;
++      return { image, ctx.getDevice()->createImageView(image, view) };
++    }
++  }
++
++  // No caller-supplied memory. 0 reads, 1 requests RTX, 2 requests Source and 3 leaves
++  // a map. The menu needs the original renderer, but the next map inherits the session choice.
++  // Bits 0..6 report the render path, bits 16..31 and 32..47 the real input size.
++  extern "C" uint64_t __cdecl NativeLoaderRasterV1(uint32_t action) {
++    if (action == 1 || action == 2) {
++      const bool want = action == 2 && !s_exclusive.load();
++      s_preferRaster.store(want);
++      s_request.store(want);
++    } else if (action == 3) {
++      s_request.store(false);
++    }
++    return s_status.load() | (s_request.load() ? kRequested : 0) | (s_preferRaster.load() ? kPreferRaster : 0);
++  }
++
++  bool GmodRaster::requested() {
++    return s_request.load(std::memory_order_relaxed);
++  }
++
++  void GmodRaster::exclusiveView(bool inUse) {
++    s_exclusive.store(inUse, std::memory_order_relaxed);
++    if (inUse) s_request.store(false);
++  }
++
++  void GmodRaster::interpolated(Generator generator, uint32_t frame, uint32_t count, bool hudless) {
++    const uint64_t kind = generator == Generator::Dlss ? kDlfg : kFsrFg;
++    const uint64_t ticket = (uint64_t(frame) << 8) | kind;
++    if (!count || s_submitted[frame % kHistory].load() != ticket) return;
++    s_confirmed.store(ticket);
++    if (s_count.fetch_add(count) == 0) {
++      Logger::info(str::format("[Source raster] ", generator == Generator::Dlss ? "DLSS-G" : "FSR FG",
++        " interpolation confirmed at frame ", frame,
++        generator == Generator::Dlss ? (hudless ? " (HUD-less input)" : " (back buffer)") :
++          (hudless ? " (explicit image)" : " (FidelityFX swapchain)")));
++    }
++  }
++
++  void GmodRaster::setActive(RtxContext& ctx, bool raster) {
++    const uint32_t count = s_count.exchange(0);
++    if (!raster && count) Logger::info(str::format("[Source raster] successful interpolated frames: ", count));
++    for (auto& slot : s_submitted) slot.store(0);
++    s_confirmed.store(0);
++    ctx.m_gmodRaster = raster;
++    ctx.m_resetHistory = true;
++    s_status.store(raster ? kActive : 0);
++    Logger::info(str::format("[Source raster] ", raster ? "active" : "returned to RTX",
++      " at frame ", ctx.getDevice()->getCurrentFrameId()));
++  }
++
++  struct GmodRaster::State {
++    struct Slot {
++      Resources::Resource depth;
++      Resources::Resource motion;
++    };
++    std::array<Slot, kDLFGMaxGPUFramesInFlight> slots;
++    Resources::Resource raw, depthCopy, inverted, linear, exposure, resolved, encoded, water;
++    // Take the immutable map coverage before the client releases its traced water meshes.
++    // No native water or no mapped planes simply leaves the map's own surface.
++    std::shared_ptr<const water_surface::Surface> surface = water_surface::getSurface();
++    water_surface::Window window;
++    Rc<DxvkBuffer> tiles;
++    float windowHeight = 0.f;
++    float seconds = 0.f;
++    Resources::Resource reactive, historyRead, historyWrite;
++    Vector2 previousJitter{ 0.f, 0.f };
++    RtCamera camera;
++    uint32_t previous = UINT32_MAX;
++    uint32_t slotIndex = 0;
++    uint64_t lastStatus = 0;
++    bool history = false;
++    uint64_t failed = 0;
++
++    bool waterInView(RtxContext& ctx, const GmodRasterFrame& frame) {
++      if (!surface || surface->tiles.empty()) return false;
++      const auto eye = inverseAffine(frame.view)[3];
++      if (!std::isfinite(eye.x) || !std::isfinite(eye.y) || !std::isfinite(eye.z) ||
++          std::abs(eye.x) > 1.e6f || std::abs(eye.y) > 1.e6f) return false;
++      // Reuse the tile mask while the player moves within a 512-unit square.
++      const auto origin = [](float position) {
++        return int32_t(std::floor(position / (8.f * WATER_TILE_SIZE))) * 8 - WATER_TILE_WINDOW / 2;
++      };
++      const int32_t x = origin(eye.x), y = origin(eye.y);
++      if (window.words.empty() || x != window.originX || y != window.originY ||
++          (surface->hasStackedTiles && std::abs(eye.z - windowHeight) > 16.f)) {
++        water_surface::buildWindow(*surface, x, y, eye.z, window);
++        windowHeight = eye.z;
++        if (window.hasWater) {
++          const size_t bytes = window.words.size() * sizeof(uint32_t);
++          if (tiles == nullptr || tiles->info().size < bytes) {
++            DxvkBufferCreateInfo info = {};
++            info.size = bytes;
++            info.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
++            info.stages = VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
++            info.access = VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT;
++            tiles = ctx.getDevice()->createBuffer(info, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
++              DxvkMemoryStats::Category::RTXBuffer, "Source raster map water");
++          }
++          ctx.updateBuffer(tiles, 0, bytes, window.words.data());
++        }
++      }
++      return window.hasWater;
++    }
++
++    void reflectWater(RtxContext& ctx, const GmodRasterFrame& frame) {
++      if (!water.isValid()) {
++        Rc<DxvkContext> gpu(&ctx);
++        water = Resources::createImageResource(gpu, "Source raster water", frame.input, VK_FORMAT_R8G8B8A8_UNORM);
++      }
++      GmodWaterArgs args = {};
++      const auto toWorld = camera.getViewToWorld() * camera.getProjectionToView();
++      const auto up = (camera.getViewToProjection() * camera.getWorldToView())[2];
++      const auto eye = camera.getPosition(false);
++      for (int row = 0; row < 4; ++row) {
++        args.toWorld[row].x = float(toWorld[0][row]);
++        args.toWorld[row].y = float(toWorld[1][row]);
++        args.toWorld[row].z = float(toWorld[2][row]);
++        args.toWorld[row].w = float(toWorld[3][row]);
++      }
++      args.worldUp.x = float(up.x);
++      args.worldUp.y = float(up.y);
++      args.worldUp.w = float(up.w);
++      args.resolution.x = float(frame.input.width);
++      args.resolution.y = float(frame.input.height);
++      args.viewportOffset.x = frame.jitter.x + (0.5f - 1.f / 128.f);
++      args.viewportOffset.y = frame.jitter.y + (0.5f - 1.f / 128.f);
++      args.waterArgs.tileOriginX = window.originX;
++      args.waterArgs.tileOriginY = window.originY;
++      args.eyeAndTime.x = eye.x;
++      args.eyeAndTime.y = eye.y;
++      args.eyeAndTime.z = eye.z;
++      seconds = std::fmod(seconds + std::min(float(GlobalTime::get().deltaTimeMs()) * 0.001f, 0.1f), 62.831853f);
++      args.eyeAndTime.w = seconds;
++      ctx.setPushConstantBank(DxvkPushConstantBank::RTX);
++      ctx.bindResourceView(GMOD_WATER_DEPTH, depthCopy.view, nullptr);
++      ctx.bindResourceView(GMOD_WATER_COLOR, raw.view, nullptr);
++      ctx.bindResourceBuffer(GMOD_WATER_TILES, DxvkBufferSlice(tiles));
++      ctx.bindResourceView(GMOD_WATER_SCENE, water.view, nullptr);
++      ctx.bindShader(VK_SHADER_STAGE_COMPUTE_BIT, GmodRasterWater::getShader());
++      ctx.pushConstants(0, sizeof(args), &args);
++      auto blocks = util::computeBlockCount(frame.input, VkExtent3D{ 16, 16, 1 });
++      ctx.dispatch(blocks.width, blocks.height, 1);
++      ctx.setPushConstantBank(DxvkPushConstantBank::D3D9);
++    }
++
++    bool allocate(RtxContext& ctx, const GmodRasterFrame& frame, bool upscale, bool interpolate) {
++      const auto input = frame.input;
++      const auto output = frame.color->info().extent;
++      const bool changed = !raw.isValid() || raw.image->info().extent != input ||
++                           depthCopy.image->info().format != frame.depth->info().format;
++      Rc<DxvkContext> gpu(&ctx);
++      if (changed) {
++        water.reset();
++        raw = Resources::createImageResource(gpu, "Source raster input", input, VK_FORMAT_R8G8B8A8_UNORM);
++        depthCopy = makeDepthCopy(ctx, input, frame.depth->info().format);
++        inverted.reset();
++        linear.reset();
++        for (auto& slot : slots) slot = {};
++      }
++      if (!(upscale || interpolate)) {
++        for (auto& slot : slots) slot = {};
++        inverted.reset();
++        linear.reset();
++        exposure.reset();
++        reactive.reset();
++        historyRead.reset();
++        historyWrite.reset();
++      } else if (!linear.isValid()) {
++        inverted = Resources::createImageResource(gpu, "Source raster reversed Z", input, VK_FORMAT_R32_SFLOAT);
++        linear = Resources::createImageResource(gpu, "Source raster linear", input, VK_FORMAT_R16G16B16A16_SFLOAT);
++        exposure = Resources::createImageResource(gpu, "Source raster exposure", { 1, 1, 1 }, VK_FORMAT_R32_SFLOAT);
++        reactive = Resources::createImageResource(gpu, "Source raster reactive", input, VK_FORMAT_R8_UNORM);
++        historyRead = Resources::createImageResource(gpu, "Source raster history 0", input, VK_FORMAT_R16G16_SFLOAT);
++        historyWrite = Resources::createImageResource(gpu, "Source raster history 1", input, VK_FORMAT_R16G16_SFLOAT);
++      }
++      if (!upscale) {
++        resolved.reset();
++        encoded.reset();
++      } else if (!encoded.isValid() || encoded.image->info().extent != output) {
++        resolved = Resources::createImageResource(gpu, "Source raster reconstructed", output, VK_FORMAT_R16G16B16A16_SFLOAT);
++        encoded = Resources::createImageResource(gpu, "Source raster display", output, VK_FORMAT_R8G8B8A8_UNORM);
++        return true;
++      }
++      return changed;
++    }
++
++    Slot& prepare(RtxContext& ctx, const GmodRasterFrame& frame, const Resources::Resource& scene, bool reset) {
++      // The asynchronous NVIDIA presenter holds its own views across application frames.
++      Slot& slot = slots[ctx.isDLFGEnabled() ? slotIndex++ % slots.size() : 0];
++      if (!slot.motion.isValid()) {
++        Rc<DxvkContext> gpu(&ctx);
++        slot.depth = Resources::createImageResource(gpu, "Source raster Z", frame.input, VK_FORMAT_R32_SFLOAT);
++        slot.motion = Resources::createImageResource(gpu, "Source raster motion", frame.input, VK_FORMAT_R16G16_SFLOAT);
++      }
++      GmodRasterArgs args = {};
++      args.resolution.x = frame.input.width;
++      args.resolution.y = frame.input.height;
++      args.jitter.x = frame.jitter.x + (0.5f - 1.f / 128.f);
++      args.jitter.y = frame.jitter.y + (0.5f - 1.f / 128.f);
++      args.previousMinusCurrentJitter = previousJitter - frame.jitter;
++      previousJitter = frame.jitter;
++      args.reset = reset;
++      args.viewModelMaxZ = 0.1f;
++      if (!reset) {
++        const auto reprojection = camera.getPreviousViewToProjection() * camera.getPreviousWorldToView() *
++                                  camera.getViewToWorld() * camera.getProjectionToView();
++        for (int row = 0; row < 4; ++row) {
++          args.reprojection[row].x = float(reprojection[0][row]);
++          args.reprojection[row].y = float(reprojection[1][row]);
++          args.reprojection[row].z = float(reprojection[2][row]);
++          args.reprojection[row].w = float(reprojection[3][row]);
++        }
++      }
++      ctx.setPushConstantBank(DxvkPushConstantBank::RTX);
++      ctx.bindResourceView(GMOD_RASTER_Z, depthCopy.view, nullptr);
++      ctx.bindResourceView(GMOD_RASTER_COLOR, scene.view, nullptr);
++      ctx.bindResourceView(GMOD_RASTER_DEPTH, slot.depth.view, nullptr);
++      ctx.bindResourceView(GMOD_RASTER_REVERSE_Z, inverted.view, nullptr);
++      ctx.bindResourceView(GMOD_RASTER_MOTION, slot.motion.view, nullptr);
++      ctx.bindResourceView(GMOD_RASTER_LINEAR, linear.view, nullptr);
++      ctx.bindResourceView(GMOD_RASTER_EXPOSURE, exposure.view, nullptr);
++      ctx.bindResourceView(GMOD_RASTER_PREVIOUS, historyRead.view, nullptr);
++      ctx.bindResourceView(GMOD_RASTER_CURRENT, historyWrite.view, nullptr);
++      ctx.bindResourceView(GMOD_RASTER_REACTIVE, reactive.view, nullptr);
++      ctx.bindShader(VK_SHADER_STAGE_COMPUTE_BIT, GmodRasterPrepare::getShader());
++      ctx.pushConstants(0, sizeof(args), &args);
++      auto blocks = util::computeBlockCount(frame.input, VkExtent3D{ 16, 16, 1 });
++      ctx.dispatch(blocks.width, blocks.height, 1);
++      ctx.setPushConstantBank(DxvkPushConstantBank::D3D9);
++      std::swap(historyRead, historyWrite);
++      return slot;
++    }
++
++    void convertForDisplay(RtxContext& ctx, const VkExtent3D& output) {
++      GmodRasterOutputArgs args = {};
++      args.resolution.x = output.width;
++      args.resolution.y = output.height;
++      ctx.setPushConstantBank(DxvkPushConstantBank::RTX);
++      ctx.bindResourceView(GMOD_RASTER_RESOLVED, resolved.view, nullptr);
++      ctx.bindResourceView(GMOD_RASTER_OUTPUT, encoded.view, nullptr);
++      ctx.bindShader(VK_SHADER_STAGE_COMPUTE_BIT, GmodRasterOutput::getShader());
++      ctx.pushConstants(0, sizeof(args), &args);
++      auto blocks = util::computeBlockCount(output, VkExtent3D{ 16, 16, 1 });
++      ctx.dispatch(blocks.width, blocks.height, 1);
++      ctx.setPushConstantBank(DxvkPushConstantBank::D3D9);
++    }
++  };
++
++  GmodRaster::GmodRaster() : m_state(std::make_unique<State>()) {
++    m_state->camera.setCameraType(CameraType::Main);
++  }
++
++  GmodRaster::~GmodRaster() = default;
++
++  void GmodRaster::render(RtxContext& ctx, const GmodRasterFrame& frame) {
++    auto& state = *m_state;
++    auto* device = ctx.getDevice().ptr();
++    auto* common = device->getCommon();
++    const auto output = frame.color->info().extent;
++    const uint32_t display[] = { output.width, output.height };
++    const uint32_t input[] = { frame.input.width, frame.input.height };
++    const uint32_t id = device->getCurrentFrameId();
++    uint64_t status = kActive | (uint64_t(input[0]) << 16) | (uint64_t(input[1]) << 32);
++    auto& dlss = common->metaDLSS();
++    auto& fsr = common->metaFSR();
++    const bool wantDlss = RtxOptions::isDLSSOrRayReconstructionEnabled() &&
++      common->metaNGXContext().isInitializationComplete() && dlss.supportsDLSS();
++    const bool wantFsr = RtxOptions::isFSREnabled() && fork_hooks::fsrRuntimeAvailable();
++    const bool dlfg = ctx.isDLFGEnabled();
++    const bool fsrFg = fork_hooks::isFsrFrameGenEnabled(device) && common->metaFSRFrameGen().isInitialized();
++    uint32_t desired[2] = {};
++    if (wantDlss) dlss.setSetting(display, RtxOptions::qualityDLSS(), desired);
++    if (wantFsr) fsr.setSetting(display, DxvkFSR::FSROptions::preset(), desired);
++    // Retry a failed reconstruction only on a real settings change, or when re-entering this mode.
++    const uint64_t choice = (uint64_t(desired[0]) << 32) | (uint64_t(desired[1]) << 16) |
++                            (wantDlss ? kDlss : wantFsr ? kFsr : 0);
++    if (choice != state.failed) state.failed = 0;
++    GmodRasterSize plan = {};
++    if (!state.failed && desired[0] && desired[0] <= display[0] && desired[1] && desired[1] <= display[1]) {
++      plan = { uint16_t(display[0]), uint16_t(display[1]), uint16_t(desired[0]), uint16_t(desired[1]) };
++    }
++    m_size.store(plan, std::memory_order_relaxed);
++
++    const bool upscale = frame.temporal && input[0] == plan.inputWidth && input[1] == plan.inputHeight;
++    const bool water = state.waterInView(ctx, frame);
++    if (!frame.temporal && !dlfg && !fsrFg && !water) {
++      state.history = false;
++      s_status.store(status);
++      return;
++    }
++
++    ctx.commitGraphicsState<true, false>();
++    const bool resized = state.allocate(ctx, frame, upscale, dlfg || fsrFg);
++    copyScene(ctx, frame, state.raw.image);
++
++    DecomposeProjectionParams params = {};
++    decomposeProjection(frame.projection, params);
++    if (!std::isfinite(params.aspectRatio) || params.aspectRatio <= 0.f ||
++        !std::isfinite(params.fov) || params.fov <= 0.f || params.isReverseZ ||
++        !std::isfinite(params.nearPlane) || params.nearPlane <= 0.f || !std::isfinite(params.farPlane) ||
++        params.farPlane <= params.nearPlane) {
++      if (frame.temporal) RtxContext::blitImageHelper(&ctx, state.raw.image, frame.color, VK_FILTER_LINEAR);
++      state.history = false;
++      s_status.store(status);
++      return;
++    }
++    auto& camera = state.camera;
++    camera.setResolution(input, display);
++    const bool cut = camera.update(id, frame.view, frame.projection, params.fov, params.aspectRatio,
++      params.nearPlane, params.farPlane, params.isLHS, 0, &frame.jitter);
++    const uint64_t requestedPath = (upscale ? (wantDlss ? kDlss : kFsr) : 0) |
++      (dlfg ? kDlfg : 0) | (fsrFg ? kFsrFg : 0);
++    const bool reset = !state.history || resized || cut || state.previous + 1 != id ||
++      (state.lastStatus & (kDlss | kFsr | kDlfg | kFsrFg)) != requestedPath;
++    const VkImageSubresourceLayers layers = { imageFormatInfo(frame.depth->info().format)->aspectMask, 0, 0, 1 };
++    ctx.copyImage(state.depthCopy.image, layers, {}, frame.depth, layers, {}, frame.input);
++    if (water) state.reflectWater(ctx, frame);
++    const auto& scene = water ? state.water : state.raw;
++    if (!frame.temporal && water) RtxContext::blitImageHelper(&ctx, scene.image, frame.color, VK_FILTER_NEAREST);
++    if (!upscale && !dlfg && !fsrFg) {
++      if (frame.temporal) RtxContext::blitImageHelper(&ctx, scene.image, frame.color, VK_FILTER_LINEAR);
++      state.history = false;
++      s_status.store(status);
++      return;
++    }
++    auto& slot = state.prepare(ctx, frame, scene, reset);
++    bool reconstructed = false;
++    if (upscale && wantDlss) {
++      const GmodRasterImages images = { state.linear, slot.motion, slot.depth, state.exposure,
++                                       state.reactive, state.resolved, camera, reset };
++      reconstructed = dlss.dispatchRaster(&ctx, ctx.m_execBarriers, images);
++      if (reconstructed) status |= kDlss;
++    } else if (upscale && wantFsr) {
++      reconstructed = fsr.dispatchImages(&ctx, ctx.m_execBarriers, state.linear.view, slot.motion.view,
++        state.inverted.view, state.resolved.view, camera, reset, GlobalTime::get().deltaTimeMs(), state.reactive.view);
++      if (reconstructed) status |= kFsr;
++    }
++    if (reconstructed) {
++      state.convertForDisplay(ctx, output);
++      RtxContext::blitImageHelper(&ctx, state.encoded.image, frame.color, VK_FILTER_NEAREST);
++    } else if (frame.temporal) {
++      // A resolution change can strand one queued sub-rectangle at the old size. Never show it as a corner.
++      RtxContext::blitImageHelper(&ctx, scene.image, frame.color, VK_FILTER_LINEAR);
++      if (upscale && !state.failed) {
++        Logger::warn("[Source raster] Reconstruction unavailable. Drawing at display size.");
++        state.failed = choice;
++        m_size.store(GmodRasterSize{});
++      }
++    }
++
++    if ((dlfg || fsrFg) && RtxOptions::enableVsyncState != EnableVsync::Off) {
++      RtxOptions::enableVsync.setDeferred(EnableVsync::Off);
++      RtxOptions::enableVsyncState = EnableVsync::Off;
++    }
++    if (requestedPath != (state.lastStatus & (kDlss | kFsr | kDlfg | kFsrFg))) s_confirmed.store(0);
++    if (dlfg || fsrFg) s_submitted[id % kHistory].store((uint64_t(id) << 8) | (dlfg ? kDlfg : kFsrFg));
++    if (dlfg) {
++      auto& fg = common->metaDLFG();
++      auto& handoff = fg.hudless();
++      uint64_t generation = 0;
++      const auto hudless = handoff.source(generation);
++      if (hudless != nullptr && hudless->info().extent == output && hudless->info().format == frame.color->info().format) {
++        RtxContext::blitImageHelper(&ctx, frame.color, hudless, VK_FILTER_NEAREST);
++        handoff.mark(id, generation);
++        DxvkFrameInterpolationInfo interpolation = {
++          id, camera, slot.motion.view, slot.motion.image->info().layout,
++          slot.depth.view, slot.depth.image->info().layout, reset, fg.getInterpolatedFrameCount()
++        };
++        device->setupFrameInterpolation(interpolation);
++        status |= kDlfg;
++      }
++    } else if (fsrFg) {
++      auto& fg = common->metaFSRFrameGen();
++      fg.setFrameGenerationPresentColorSource(fg.copyHudless(ctx, frame.color));
++      device->lockSubmission();
++      fg.prepareFrameGeneration(&ctx, ctx.m_execBarriers, camera, slot.motion.view, state.inverted.view,
++        false, reset, id, GlobalTime::get().deltaTimeMs(), true);
++      device->unlockSubmission();
++      status |= kFsrFg;
++    }
++    state.history = true;
++    state.previous = id;
++    if (status != state.lastStatus) {
++      Logger::info(str::format("[Source raster] frame ", id, " input ", input[0], "x", input[1], " -> ",
++        output.width, "x", output.height, " upscaler=", (status & kDlss) ? "DLSS" : (status & kFsr) ? "FSR" : "none",
++        " interpolation=", dlfg ? "DLSS-G" : fsrFg ? "FSR" : "none"));
++    }
++    state.lastStatus = status;
++    const uint64_t confirmed = s_confirmed.load();
++    if (id - uint32_t(confirmed >> 8) >= kHistory || !(status & confirmed & (kDlfg | kFsrFg))) {
++      status &= ~(kDlfg | kFsrFg);
++    }
++    s_status.store(status);
++  }
++}
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.h b/src/dxvk/rtx_render/rtx_gmod_raster.h
+new file mode 100644
+index 000000000..3d2e0d66e
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.h
+@@ -0,0 +1,51 @@
++// Copyright (c) 2026 native-loader contributors.
++// SPDX-License-Identifier: MIT
++
++#pragma once
++
++#include "../dxvk_image.h"
++#include "../../util/util_matrix.h"
++
++#include <atomic>
++#include <memory>
++
++namespace dxvk {
++  class RtxContext;
++
++  // Only the requested switch and the next viewport cross threads. All GPU resources and the camera
++  // belong to the command stream. A queued scene carries the exact extent and sample it was drawn with.
++  struct GmodRasterSize {
++    uint16_t outputWidth = 0, outputHeight = 0;
++    uint16_t inputWidth = 0, inputHeight = 0;
++  };
++
++  struct GmodRasterFrame {
++    Rc<DxvkImage> color;
++    Rc<DxvkImage> depth;
++    VkExtent3D input = {};
++    Matrix4 view;
++    Matrix4 projection;
++    Vector2 jitter{ 0.f, 0.f };
++    bool temporal = false;
++  };
++
++  class GmodRaster {
++  public:
++    GmodRaster();
++    ~GmodRaster();
++
++    static bool requested();
++    static void exclusiveView(bool inUse);
++    enum class Generator { Dlss, Fsr };
++    static void interpolated(Generator generator, uint32_t frame, uint32_t count, bool hudless);
++    static void setActive(RtxContext& ctx, bool raster);
++    GmodRasterSize size() const { return m_size.load(std::memory_order_relaxed); }
++
++    void render(RtxContext& ctx, const GmodRasterFrame& frame);
++
++  private:
++    struct State;
++    std::unique_ptr<State> m_state;
++    std::atomic<GmodRasterSize> m_size{ GmodRasterSize{} };
++  };
++}
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster_images.h b/src/dxvk/rtx_render/rtx_gmod_raster_images.h
+new file mode 100644
+index 000000000..6aece773c
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_gmod_raster_images.h
+@@ -0,0 +1,20 @@
++// Copyright (c) 2026 native-loader contributors.
++// SPDX-License-Identifier: MIT
++
++#pragma once
++
++#include "rtx_resources.h"
++
++namespace dxvk {
++  // Unlike ray reconstruction, super resolution only needs these inputs.
++  struct GmodRasterImages {
++    const Resources::Resource& color;
++    const Resources::Resource& motion;
++    const Resources::Resource& depth;
++    const Resources::Resource& exposure;
++    const Resources::Resource& reactive;
++    const Resources::Resource& output;
++    const RtCamera& camera;
++    bool reset;
++  };
++}
+diff --git a/src/dxvk/rtx_render/rtx_poster.cpp b/src/dxvk/rtx_render/rtx_poster.cpp
+index f9f21434f..b23c1c7c2 100644
+--- a/src/dxvk/rtx_render/rtx_poster.cpp
++++ b/src/dxvk/rtx_render/rtx_poster.cpp
+@@ -10,6 +10,7 @@
+ #include <filesystem>
+ #include <thread>
+ #include "rtx_poster.h"
++#include "rtx_gmod_raster.h"
+ #include "rtx_poster_instance.h"
+ #include "rtx_poster_png.h"
+ #include "rtx_context.h"
+@@ -110,7 +111,7 @@ namespace dxvk {
+     if (length == 0 || length + 16 > RTXPOSTER_PATH_CHARS) { return RTXPOSTER_E_ARGUMENT; }  // room for ".part"
+     if (m_device->getCommon()->metaVr().hasWork()) { return RTXPOSTER_E_VR; }
+     std::lock_guard lock(m_mutex);
+-    if (m_requested) { return RTXPOSTER_E_BUSY; }
++    if (m_requested || GmodRaster::requested()) { return RTXPOSTER_E_BUSY; }
+     if (m_job) {
+       std::lock_guard jobLock(m_job->mutex);
+       if (m_job->state == RTXPOSTER_STATE_RENDERING || m_job->state == RTXPOSTER_STATE_WRITING) { return RTXPOSTER_E_BUSY; }
+diff --git a/src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster.h b/src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster.h
+new file mode 100644
+index 000000000..f0175ef5b
+--- /dev/null
++++ b/src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster.h
+@@ -0,0 +1,52 @@
++// Copyright (c) 2026 native-loader contributors.
++// SPDX-License-Identifier: MIT
++
++#pragma once
++
++#include "rtx/utility/shader_types.h"
++
++#define GMOD_RASTER_Z          0
++#define GMOD_RASTER_COLOR      1
++#define GMOD_RASTER_DEPTH      2
++#define GMOD_RASTER_REVERSE_Z  3
++#define GMOD_RASTER_MOTION     4
++#define GMOD_RASTER_LINEAR     5
++#define GMOD_RASTER_EXPOSURE   6
++#define GMOD_RASTER_PREVIOUS   7
++#define GMOD_RASTER_CURRENT    8
++#define GMOD_RASTER_REACTIVE   9
++
++struct GmodRasterArgs {
++  vec4 reprojection[4];
++  uvec2 resolution;
++  vec2 jitter;
++  vec2 previousMinusCurrentJitter;
++  float viewModelMaxZ;
++  uint reset;
++};
++
++#define GMOD_WATER_DEPTH 0
++#define GMOD_WATER_COLOR 1
++#define GMOD_WATER_TILES 2
++#define GMOD_WATER_SCENE 3
++
++struct GmodWaterOrigin {
++  int tileOriginX;
++  int tileOriginY;
++};
++
++struct GmodWaterArgs {
++  vec4 toWorld[4];
++  vec4 worldUp;
++  vec2 resolution;
++  vec2 viewportOffset;
++  vec4 eyeAndTime;
++  GmodWaterOrigin waterArgs;
++};
++
++#define GMOD_RASTER_RESOLVED   0
++#define GMOD_RASTER_OUTPUT     1
++
++struct GmodRasterOutputArgs {
++  uvec2 resolution;
++};
+diff --git a/src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster_output.comp.slang b/src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster_output.comp.slang
+new file mode 100644
+index 000000000..23c9ab178
+--- /dev/null
++++ b/src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster_output.comp.slang
+@@ -0,0 +1,16 @@
++// Copyright (c) 2026 native-loader contributors.
++// SPDX-License-Identifier: MIT
++
++#include "rtx/pass/gmod_raster/gmod_raster.h"
++
++layout(binding = GMOD_RASTER_RESOLVED) Texture2D<vec4> resolved;
++layout(binding = GMOD_RASTER_OUTPUT) RWTexture2D<vec4> outputColor;
++layout(push_constant) ConstantBuffer<GmodRasterOutputArgs> cb;
++
++[shader("compute")]
++[numthreads(16, 16, 1)]
++void main(uint2 pixel : SV_DispatchThreadID) {
++  if (any(pixel >= cb.resolution)) return;
++  float3 rgb = saturate(resolved.Load(int3(pixel, 0)).rgb);
++  outputColor[pixel] = float4(pow(rgb, 1.0 / 2.2), 1.0);
++}
+diff --git a/src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster_prepare.comp.slang b/src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster_prepare.comp.slang
+new file mode 100644
+index 000000000..f34bae408
+--- /dev/null
++++ b/src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster_prepare.comp.slang
+@@ -0,0 +1,70 @@
++// Copyright (c) 2026 native-loader contributors.
++// SPDX-License-Identifier: MIT
++
++// The game owns this projection and these pixels, including the view model and the map sky.
++// Motion is previous minus current in render pixels, with +Y down, before temporal jitter.
++#include "rtx/pass/gmod_raster/gmod_raster.h"
++
++layout(binding = GMOD_RASTER_Z) Texture2D<float> gameDepth;
++layout(binding = GMOD_RASTER_COLOR) Texture2D<vec4> gameColor;
++layout(binding = GMOD_RASTER_DEPTH) RWTexture2D<float> depth;
++layout(binding = GMOD_RASTER_REVERSE_Z) RWTexture2D<float> reverseDepth;
++layout(binding = GMOD_RASTER_MOTION) RWTexture2D<vec2> motion;
++layout(binding = GMOD_RASTER_LINEAR) RWTexture2D<vec4> scene;
++layout(binding = GMOD_RASTER_EXPOSURE) RWTexture2D<float> exposure;
++layout(binding = GMOD_RASTER_PREVIOUS) Texture2D<float2> lastFrame;
++layout(binding = GMOD_RASTER_CURRENT) RWTexture2D<float2> currentFrame;
++layout(binding = GMOD_RASTER_REACTIVE) RWTexture2D<float> reactive;
++layout(push_constant) ConstantBuffer<GmodRasterArgs> cb;
++
++[shader("compute")]
++[numthreads(16, 16, 1)]
++void main(uint2 pixel : SV_DispatchThreadID) {
++  if (any(pixel >= cb.resolution)) return;
++  float z = gameDepth.Load(int3(pixel, 0));
++  depth[pixel] = z;
++  reverseDepth[pixel] = 1.0 - z;
++  if (all(pixel == 0)) exposure[uint2(0, 0)] = 1.0;
++  float3 rgb = saturate(gameColor.Load(int3(pixel, 0)).rgb);
++  scene[pixel] = float4(pow(rgb, 2.2), 1.0);
++
++  float2 size = float2(cb.resolution);
++  float2 uv = (float2(pixel) + 0.5 - cb.jitter) / size;
++  float2 ndc = uv * float2(2, -2) + float2(-1, 1);
++  float2 delta = 0;
++  float previousZ = z;
++  // Source compresses the weapon into the nearest slice of the depth range. Its camera is
++  // head-relative, so turning the world must not sweep the weapon across the screen.
++  if (cb.reset == 0 && z > cb.viewModelMaxZ) {
++    float4 p = float4(ndc, z, 1);
++    float w = dot(cb.reprojection[3], p);
++    if (w > 1e-5) {
++      float2 last = float2(dot(cb.reprojection[0], p), dot(cb.reprojection[1], p)) / w;
++      delta = clamp((last - ndc) * float2(0.5, -0.5) * size, -size, size);
++      previousZ = saturate(dot(cb.reprojection[2], p) / w);
++    }
++  }
++  motion[pixel] = delta;
++
++  // Source supplies no velocity for a moving prop or an animated limb. When the camera's
++  // prediction disagrees with the actual surface, prefer fresh colour over a trail. Test
++  // all four enclosing pixels so a subpixel camera sample alone does not erase fine detail.
++  float luma = dot(rgb, float3(0.2126, 0.7152, 0.0722));
++  currentFrame[pixel] = float2(luma, log2(max(1.0 - z, 1e-7)));
++  float reject = 0;
++  if (cb.reset == 0) {
++    int2 prev = int2(floor(float2(pixel) + delta + cb.previousMinusCurrentJitter));
++    float predicted = log2(max(1.0 - previousZ, 1e-7));
++    reject = 1;
++    [unroll]
++    for (int i = 0; i < 4; ++i) {
++      int2 samplePos = prev + int2(i & 1, i >> 1);
++      if (any(samplePos < 0) || any(samplePos >= int2(cb.resolution))) continue;
++      float2 history = lastFrame.Load(int3(samplePos, 0));
++      float depthChange = smoothstep(0.055, 0.28, abs(predicted - history.y));
++      float colorChange = smoothstep(0.14, 0.46, abs(luma - history.x));
++      reject = min(reject, max(depthChange, colorChange));
++    }
++  }
++  reactive[pixel] = 0.9 * reject;
++}
+diff --git a/src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster_water.comp.slang b/src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster_water.comp.slang
+new file mode 100644
+index 000000000..f0c1749e6
+--- /dev/null
++++ b/src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster_water.comp.slang
+@@ -0,0 +1,126 @@
++// Copyright (c) 2026 native-loader contributors.
++// SPDX-License-Identifier: MIT
++
++// Source's fixed-function Water_DX60 has no reflection or refraction pass. Reflect the
++// original game scene only where the map reports water AND the game drew that plane.
++#include "rtx/pass/gmod_raster/gmod_raster.h"
++
++layout(binding = GMOD_WATER_DEPTH) Texture2D<float> gameDepth;
++layout(binding = GMOD_WATER_COLOR) Texture2D<vec4> gameColor;
++layout(binding = GMOD_WATER_TILES) StructuredBuffer<uint> WaterTiles;
++layout(binding = GMOD_WATER_SCENE) RWTexture2D<vec4> outputColor;
++layout(push_constant) ConstantBuffer<GmodWaterArgs> cb;
++
++#include "rtx/pass/water/water_surface_tiles.slangh"
++
++float2 reflectUV(float t, float2 ndc, float distance, float3 offset) {
++  float2 reflected = (ndc * distance + offset.xy * t) / max(distance + offset.z * t, 1e-4);
++  return reflected * float2(0.5, -0.5) + 0.5;
++}
++
++// Move along the reflected view ray in projective coordinates. At parameter t the
++// reflected point is (1 / (1 - t)) times as far along the original line of sight.
++float3 reflection(float2 ndc, float viewZ, float3 offset, float2 wave, float3 fallback) {
++  float2 uv = 0;
++  float start = 0;
++  float end = 1.0;
++  float hit = 0;
++  for (int step = 1; step <= 16; ++step) {
++    float t = float(step) / 16.0;
++    float w = viewZ + offset.z * t;
++    if (w <= 0) break;
++    uv = reflectUV(t, ndc, viewZ, offset);
++    if (uv.y <= 0 || uv.y >= 1 || w < viewZ * 0.025) break;
++    int2 point = int2(clamp(uv * cb.resolution + cb.viewportOffset, 0.0, cb.resolution - 1.0));
++    float z = gameDepth.Load(int3(point, 0));
++    float invSceneZ = z >= 1.0 ? 0.0 : dot(cb.toWorld[3], float4(0, 0, z, 1));
++    if (invSceneZ * w >= 1.0 - t) {
++      end = t;
++      hit = 1;
++      break;
++    }
++    start = t;
++  }
++  if (hit == 0) return fallback;
++
++  // Bisect to keep the shoreline smooth even for steep views down into the water.
++  for (int refine = 0; refine < 4; ++refine) {
++    float t = (start + end) * 0.5;
++    uv = reflectUV(t, ndc, viewZ, offset);
++    int2 point = int2(clamp(uv * cb.resolution + cb.viewportOffset, 0.0, cb.resolution - 1.0));
++    float z = gameDepth.Load(int3(point, 0));
++    float invSceneZ = z >= 1.0 ? 0.0 : dot(cb.toWorld[3], float4(0, 0, z, 1));
++    if (invSceneZ * (viewZ + offset.z * t) >= 1.0 - t) end = t;
++    else start = t;
++  }
++  uv = reflectUV(end, ndc, viewZ, offset) + wave;
++  // Fade over the top edge where the reflected ray leaves the view. Limit horizontal
++  // stretch on the small strip revealed at either side by looking down.
++  float border = min(uv.y, 1.0 - uv.y);
++  uv.x = clamp(uv.x, 0.0, 1.0);
++  float2 center = clamp(uv * cb.resolution + cb.viewportOffset - 0.5, 0.0, cb.resolution - 1.0);
++  int2 a = int2(center);
++  int2 b = min(a + 1, int2(cb.resolution) - 1);
++  float2 f = frac(center);
++  float3 reflected = lerp(
++    lerp(gameColor.Load(int3(a, 0)).rgb, gameColor.Load(int3(b.x, a.y, 0)).rgb, f.x),
++    lerp(gameColor.Load(int3(a.x, b.y, 0)).rgb, gameColor.Load(int3(b, 0)).rgb, f.x), f.y);
++  return lerp(fallback, reflected, smoothstep(0.0, 0.045, border));
++}
++
++[shader("compute")]
++[numthreads(16, 16, 1)]
++void main(uint2 pixel : SV_DispatchThreadID) {
++  if (any(pixel >= uint2(cb.resolution))) return;
++  float4 color = gameColor.Load(int3(pixel, 0));
++  outputColor[pixel] = color;
++  float depth = gameDepth.Load(int3(pixel, 0));
++  if (depth <= 0.1 || depth >= 1) return;
++
++  float2 ndc = (float2(pixel) + 0.5 - cb.viewportOffset) / cb.resolution * float2(2, -2) + float2(-1, 1);
++  float4 clip = float4(ndc, depth, 1);
++  float w = dot(cb.toWorld[3], clip);
++  if (w <= 1e-6) return;
++  float viewZ = rcp(w);
++  float3 world = float3(dot(cb.toWorld[0], clip), dot(cb.toWorld[1], clip), dot(cb.toWorld[2], clip)) * viewZ;
++  // Exclude invalid projections before converting world coordinates to integer tile indices.
++  if (!all(isfinite(world)) || any(abs(world) > 1.e6)) return;
++  float level;
++  if (!waterLoadPlane(world.xy, level) || abs(world.z - level) > min(1.5, 0.2 + viewZ * 0.0003)) return;
++  float height = cb.eyeAndTime.z - level;
++  if (height < 0.5) return;
++
++  // Short ripples in world space. Dampen detail near the horizon to avoid subpixel sparkle.
++  float time = cb.eyeAndTime.w;
++  float2 p = world.xy;
++  float a = sin(dot(p, float2(0.044, 0.083)) + time * 1.2);
++  float b = sin(dot(p, float2(-0.126, 0.053)) - time * 1.7 + 0.8 * a);
++  float c = sin(dot(p, float2(0.27, 0.34)) + time * 2.8 + 1.4 * b);
++  float ripple = saturate(800.0 / viewZ);
++  float2 wave = float2(b + 0.6 * c, a + 0.7 * b + 0.3 * c) * float2(0.0024, 0.0045) * ripple;
++  float3 offset = 2.0 * height * cb.worldUp.xyw;
++  float cosine = saturate(height / max(length(world - cb.eyeAndTime.xyz), 1.0));
++  float fresnel = pow(1.0 - cosine, 5.0);
++  float3 base = saturate(color.rgb * float3(0.8, 0.67, 0.47) + float3(0.022, 0.115, 0.091));
++  // Off-screen detail is unknown. Estimate the ambient colour of the upper view as a whole.
++  // Stretching its top row would turn every rooftop into a vertical streak on the water.
++  float3 ambient = 0;
++  float weight = 0;
++  float skySamples = 0;
++  [unroll]
++  for (int i = 0; i < 12; ++i) {
++    int2 high = int2(cb.resolution * float2((i + 0.5) / 12.0, 0.018 + (i % 3) * 0.022));
++    float3 c = gameColor.Load(int3(high, 0)).rgb;
++    float visible = gameDepth.Load(int3(high, 0)) >= 1 ? 1 : 0;
++    float brightness = dot(c, float3(0.2126, 0.7152, 0.0722));
++    float k = 0.015 + visible * brightness * brightness;
++    ambient += k * c;
++    weight += k;
++    skySamples += visible;
++  }
++  float3 sky = lerp(base, ambient / weight, lerp(0.42, 0.9, saturate(skySamples * 0.25)));
++  float3 light = reflection(ndc, viewZ, offset, wave, sky);
++  float3 result = lerp(base, light, 0.255 + 0.545 * fresnel);
++  float farRipple = sin(dot(p, float2(0.024, -0.052)) + time * 0.6 + 0.45 * b);
++  outputColor[pixel] = float4(result + (0.004 * (a + b) + 0.006 * farRipple) * ripple, color.a);
++}

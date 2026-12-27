@@ -333,6 +333,7 @@ local function OwnLight(ply)
     return own and own.active
 end
 hook.Add("Think", "RTXFlashlight_EngineLight", function()
+    if NativeLoaderRasterActive == true then return end
     local ply = LocalPlayer()
     if engineLightHidden or not OwnLight(ply) or not ply:IsEffectActive(EF_DIMLIGHT) then return end
     ply:RemoveEffects(EF_DIMLIGHT)
@@ -477,6 +478,7 @@ hook.Add("PreRender", "RTXFlashlight_Update", function(origin, angles, fov)
     
     local localPly = LocalPlayer()
     ShowEngineLight(localPly)
+    if NativeLoaderRasterActive == true then return end
     TellRenderer(cachedSettings.auto and OwnLight(localPly))
     local useCamera = IsValid(localPly) and not localPly:ShouldDrawLocalPlayer()
 

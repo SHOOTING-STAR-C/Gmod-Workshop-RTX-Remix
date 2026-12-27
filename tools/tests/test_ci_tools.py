@@ -320,7 +320,14 @@ class CiToolTests(unittest.TestCase):
                 before = git('write-tree')
                 self.assertIn(git('rev-parse', f'{before}:source'),
                               ('743f46b018f19a6b5f8b4507b789ce5f7f4ee7c2', '76069afc485c2063690d68bec68e748971dd2865'))
+            if Path(patch).name == 'raster-lighting.patch':
+                before = git('write-tree')
+                self.assertEqual(git('rev-parse', f'{before}:source'), 'a14a41c3f413880abd684ccca8b2580a16681b45')
             git('apply', '--cached', *include, str(REPO / patch))
+            if Path(patch).name == 'raster-lighting.patch':
+                supplied = (REPO / patch).parent / 'source/prop_fixes.cpp'
+                self.assertEqual(git('rev-parse', ':source/prop_fixes.cpp'),
+                                 git('hash-object', '--path=source/prop_fixes.cpp', str(supplied)))
         tree = git('write-tree')
         self.assertEqual({path: git('rev-parse', f'{tree}:{path}') for path in fixes['patched_tree']}, fixes['patched_tree'])
         git('restore', f'--source={fixes["rtxwater_commit"]}', '--staged', '--', 'source/rtx_water')

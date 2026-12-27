@@ -1,0 +1,15 @@
+# renderer_switch_probe.lua
+
+An in-game check for the [renderer switch](../../companion/nativeloader/lua/autorun/client/nativeloader_renderer.lua).
+Use the [PoC session driver](../poc_session.py.md) on the test desktop, under the shared PoC lock, with
+a fresh, allowlisted package on Sandbox's `gm_construct`. Add
+`--lua tools/qa/renderer_switch_probe.lua --lua-shots 120 --hide-hud --addons`. The test expects a
+single-player start with RTX on. It uses the actual Start here and Common Remix settings controls,
+four rapid changes, both console commands and a real spawn icon rebuild. The icon may enter the game's
+usual thumbnail cache. The script uses the current upscaler and frame generation choices unchanged.
+
+The script logs `NL_RASTER` samples and eight `NL_SHOT` requests. Require `NL_RASTER_PASS`,
+`NL_SHOT_DONE`, normal exit, restored settings and no Lua error. `NL_RASTER_FAIL`, a missing marker or
+a timeout is a failure even when the driver exits zero. The script itself has no process exit code.
+It finishes with RTX on. Review the screenshots and correlate generated frames with `[Source raster]`
+in `remix-dxvk.log`.

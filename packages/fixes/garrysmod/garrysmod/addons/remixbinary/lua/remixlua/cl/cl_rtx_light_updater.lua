@@ -1852,6 +1852,7 @@ end
 
 -- Per-frame rendering of helper models
 local function RenderLightUpdaters(bDrawingDepth, bDrawingSkybox)
+	if NativeLoaderRasterActive == true then return end
     if bDrawingDepth or bDrawingSkybox then return end
     if not updatelights:GetBool() or not known_lights then return end
     -- Ensure lights are initialized
@@ -2121,6 +2122,7 @@ local function DrawMissingLightsDebug()
 end
 
 local function RTXLightUpdater()
+	if NativeLoaderRasterActive == true then return end
 	MovetoPositions()
 end
 

@@ -1,5 +1,11 @@
 # Components
 
+The [renderer controller](../companion/nativeloader/lua/autorun/client/nativeloader_renderer.lua.md)
+connects the two spawn-menu panels to the [engine guard](../engine_guard/README.md). The runtime
+owns the frame boundary, depth and motion inputs, and the session preference. The
+[studio lighting patch](../packages/fixes/licenses/oversized-skinning/raster-lighting/README.md)
+lets Source light its props during those frames. [ADR 0597](decisions/0597-in-game-renderer-switch.md).
+
 The night-sky [calibration tool](../tools/sky/calibrate_enhanced_night.py.md) measures the packaged
 galaxy band and NUMOS's Gaia background in the same linear-light units. The Enhanced runtime shares
 Standard's cached image textures and uses that calibration for the editor. [Task NR report](handover/sky-enhanced-NR-report.md)

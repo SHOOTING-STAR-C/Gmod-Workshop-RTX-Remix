@@ -27,233 +27,233 @@ msgstr ""
 msgid "Effect categories: %d observed materials"
 msgstr "Категории эффектов: обнаружено материалов — %d"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1562
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1573
 msgid "Clear"
 msgstr "Ясно"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1562
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1573
 msgid "Partly cloudy"
 msgstr "Переменная облачность"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1562
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1573
 msgid "Overcast"
 msgstr "Пасмурно"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1563
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1574
 msgid "Hazy"
 msgstr "Дымка"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1563
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1574
 msgid "Foggy"
 msgstr "Туман"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1563
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1574
 msgid "Drizzle"
 msgstr "Морось"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1563
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1574
 msgid "Rain"
 msgstr "Дождь"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1564
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1575
 msgid "Thunderstorm"
 msgstr "Гроза"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1564
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1575
 msgid "Snow"
 msgstr "Снег"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1564
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1575
 msgid "Blizzard"
 msgstr "Метель"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1565
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1576
 msgid "Sandstorm"
 msgstr "Песчаная буря"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1565
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1576
 msgid "Smog"
 msgstr "Смог"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1567
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1578
 msgid "Spring"
 msgstr "Весна"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1567
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1578
 msgid "Summer"
 msgstr "Лето"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1567
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1578
 msgid "Autumn"
 msgstr "Осень"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1567
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1578
 msgid "Winter"
 msgstr "Зима"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1568
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1579
 msgid "New moon"
 msgstr "Новолуние"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1568
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1579
 msgid "Waxing crescent"
 msgstr "Растущий серп"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1569
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1580
 msgid "First quarter"
 msgstr "Первая четверть"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1569
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1580
 msgid "Waxing gibbous"
 msgstr "Растущая луна"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1569
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1580
 msgid "Full moon"
 msgstr "Полнолуние"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1570
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1581
 msgid "Waning gibbous"
 msgstr "Убывающая луна"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1570
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1581
 msgid "Last quarter"
 msgstr "Последняя четверть"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1571
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1582
 msgid "Waning crescent"
 msgstr "Убывающий серп"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1572
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1583
 msgid "No eclipse"
 msgstr "Без затмения"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1572
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1583
 msgid "Lunar eclipse"
 msgstr "Лунное затмение"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1572
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1583
 msgid "Solar eclipse"
 msgstr "Солнечное затмение"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1573
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1574
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1722
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1584
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1585
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1733
 msgid "Night sky image"
 msgstr "Изображение ночного неба"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1573
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1735
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1584
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1746
 msgid "Simulated stars"
 msgstr "Процедурные звёзды"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1574
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1585
 msgid "Real stars"
 msgstr "Настоящие звёзды"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1576
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1587
 msgid "Sunrise"
 msgstr "Рассвет"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1576
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1587
 msgid "Morning"
 msgstr "Утро"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1576
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1587
 msgid "Noon"
 msgstr "Полдень"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1577
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1588
 msgid "Sunset"
 msgstr "Закат"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1577
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1588
 msgid "Night"
 msgstr "Ночь"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1587
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1711
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:312
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1598
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1722
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:347
 msgid "The Remix API is not available in this session, so these settings cannot be applied. Run nativeloader_status for details."
 msgstr "Remix API недоступен в этой сессии, поэтому эти настройки нельзя применить. Выполните nativeloader_status, чтобы узнать подробности."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1591
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1602
 #, c-format
 msgid "On this map %s keeps a sky of its own, such as space, that no time of day or weather fits. It keeps that sky until a setting here is changed; your settings then replace it until the next map."
 msgstr "На этой карте %s сохраняет собственное небо, например космос, к которому не подходят ни время суток, ни погода. Это небо сохраняется, пока здесь не изменена какая-либо настройка; после этого его до следующей карты заменяют ваши настройки."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1593
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1604
 #, c-format
 msgid "On this map %s also sets the sky. It keeps its sky while Follow the map's sun is ticked and nothing here is changed; otherwise your settings here replace it."
 msgstr "На этой карте небо также настраивает %s. Его небо сохраняется, пока включена настройка «Солнце как на карте» и здесь ничего не изменено; иначе его заменяют ваши настройки в этом разделе."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1601
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1612
 #: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:133
 msgid "Enhanced sky is unavailable in VR. The RTX sky uses Standard."
 msgstr "В VR улучшенное небо недоступно. Небо RTX отображается в обычном режиме."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1626
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1637
 msgid "This map"
 msgstr "Эта карта"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1630
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1641
 msgid "Remembered for this map. Automatic shows the sky of the map's RTX version where it has one, else the choice under Other maps."
 msgstr "Запоминается для этой карты. «Автоматически» показывает небо RTX-версии карты, если оно есть, иначе выбор в пункте «Другие карты»."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1631
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1642
 msgid "This map has no sky of its own to switch to."
 msgstr "У этой карты нет собственного неба, на которое можно переключиться."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1632
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1643
 msgid "Other maps"
 msgstr "Другие карты"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1633
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1644
 #: nativeloader/lua/nativeloader/map_sky.lua:222
 msgid "RTX sky"
 msgstr "Небо RTX"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1634
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1645
 msgid "Their own sky"
 msgstr "Их собственное небо"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1635
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1646
 msgid "The RTX sky has a sun, clouds, stars and a moon, and lights the map from them. A map's own sky shows its sky textures and, where it has one, its 3D skybox."
 msgstr "У неба RTX есть солнце, облака, звёзды и луна, и они освещают карту. Собственное небо карты показывает её текстуры неба и, если он есть, её 3D-скайбокс."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1636
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1647
 msgid "Say which sky shows"
 msgstr "Сообщать, какое небо показано"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1637
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1648
 msgid "A chat line at each map's start says which sky shows and how to switch."
 msgstr "При запуске каждой карты строка в чате сообщает, какое небо показано и как его переключить."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1638
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1649
 msgid "Sky quality"
 msgstr "Качество неба"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1638
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1649
 msgid "Standard"
 msgstr "Обычное"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1638
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1649
 msgid "Enhanced"
 msgstr "Улучшенное"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1639
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1650
 msgid "Enhanced, the default, adds denser clouds, sun rays and lit mist. Both skies use the Night sky editor for image layers and shooting stars."
 msgstr "Улучшенное небо включено по умолчанию. Оно добавляет плотные облака, солнечные лучи и подсвеченную дымку. Слои изображения и падающие звёзды для обоих вариантов настраиваются в редакторе ночного неба."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1640
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1651
 msgid "Enhanced detail"
 msgstr "Детализация"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1641
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1652
 #: nativeloader/lua/nativeloader/map_sky.lua:222
 msgid "Automatic"
 msgstr "Автоматически"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1641
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1652
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:81
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:257
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:280
@@ -262,13 +262,13 @@ msgstr "Автоматически"
 msgid "High"
 msgstr "Высокий"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1641
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1652
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:81
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:257
 msgid "Medium"
 msgstr "Средний"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1641
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1652
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:81
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:257
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:314
@@ -276,287 +276,287 @@ msgstr "Средний"
 msgid "Low"
 msgstr "Низкий"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1642
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1653
 msgid "Automatic uses the loader's performance tier for clouds and mist."
 msgstr "В автоматическом режиме качество облаков и дымки зависит от уровня производительности, выбранного загрузчиком."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1643
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1654
 msgid "Shape clouds, air and light in the Enhanced sky editor. Set the Moon's size, brightness and glow in the Night sky editor for either sky."
 msgstr "Облака, воздух и освещение настраиваются в редакторе улучшенного неба. Размер и яркость Луны, а также ореол вокруг неё для обоих вариантов задаются в редакторе ночного неба."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1648
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1659
 msgid "Time of day, weather and the night sky are the RTX sky's. On a map that shows another sky, changing one of them shows the RTX sky until the next map starts."
 msgstr "Время суток, погода и ночное небо относятся к небу RTX. На карте с другим небом изменение любого из них показывает небо RTX до запуска следующей карты."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1649
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1660
 msgid "No horizon"
 msgstr "Без горизонта"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1650
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1661
 msgid "For maps that float in the sky or in space: below the horizon the sky goes on, with clouds, the stars and the moon, instead of the haze of a ground."
 msgstr "Для карт, парящих в небе или в космосе: ниже горизонта вместо дымки над землёй продолжается небо с облаками, звёздами и луной."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1651
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1662
 msgid "Follow the map's sun"
 msgstr "Солнце как на карте"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1652
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1663
 msgid "Puts the sun where the map's own sun is; on a map whose add-on sets its own sky, such as Modern House RTX, keeps that sky. Moving Time of day or Sun direction turns this off."
 msgstr "Размещает солнце там, где находится собственное солнце карты; если дополнение карты, например Modern House RTX, задаёт своё небо, сохраняет это небо. Изменение параметров «Время суток» или «Азимут солнца» отключает эту настройку."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1653
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1664
 msgid "Time of day"
 msgstr "Время суток"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1657
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1668
 #, c-format
 msgid "Now %s"
 msgstr "Сейчас %s"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1671
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1682
 msgid "Sun direction"
 msgstr "Азимут солнца"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1672
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1683
 msgid "Turns the sun's path around the sky."
 msgstr "Поворачивает траекторию солнца по горизонтали."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1673
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1715
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1684
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1726
 msgid "Time passes"
 msgstr "Время идёт"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1674
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1685
 msgid "Day length (min)"
 msgstr "Длина суток (мин)"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1675
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1686
 msgid "Time passes is on by default. A whole day takes 20 real minutes; untick Time passes to stop the clock."
 msgstr "«Время идёт» включено по умолчанию. Сутки длятся 20 реальных минут; снимите этот флажок, чтобы остановить часы."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1676
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1687
 msgid "Sky update interval (s)"
 msgstr "Обновление неба (с)"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1677
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1688
 msgid "How often the sun, moon, stars and weather move, in seconds: 0.02 is 50 times a second, 0 is every frame. A longer interval costs a little less frame time, but the sky moves in steps."
 msgstr "Как часто сдвигаются солнце, луна, звёзды и погода, в секундах: 0.02 — 50 раз в секунду, 0 — каждый кадр. Больший интервал немного сокращает время обработки кадра, но небо движется рывками."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1678
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1689
 msgid "Season"
 msgstr "Время года"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1679
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1741
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1690
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1752
 msgid "Moon"
 msgstr "Луна"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1680
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1691
 msgid "Moon by day"
 msgstr "Луна днём"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1681
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1692
 msgid "How bright the moon is while the sun is up. At 1 it is as bright as the real Moon: a pale disc over the blue sky, a quarter clear in the afternoon, a crescent faint near the sun. Higher makes it stand out; 0 hides it by day."
 msgstr "Яркость луны, пока солнце над горизонтом. При 1 она так же ярка, как настоящая Луна: бледный диск на голубом небе, первая четверть хорошо видна после полудня, серп едва заметен рядом с солнцем. Большие значения делают её заметнее; 0 скрывает её днём."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1682
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1693
 msgid "Eclipse"
 msgstr "Затмение"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1683
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1694
 msgid "Eclipse progress"
 msgstr "Ход затмения"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1684
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1695
 msgid "At 0 the eclipse begins. Lunar totality starts at 70. At 90 a solar eclipse is total or leaves a ring if the Moon looks smaller than the Sun. At 100 the discs are centred. Choosing an eclipse sets the phase and moves the clock if needed."
 msgstr "При 0 затмение начинается. Полная фаза лунного затмения начинается при 70. При 90 солнечное затмение полное или кольцеобразное, если Луна выглядит меньше Солнца. При 100 центры дисков совпадают. При выборе затмения меняется фаза Луны и при необходимости время суток."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1685
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1719
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1696
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1730
 msgid "Night sky"
 msgstr "Ночное небо"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1686
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1697
 msgid "This choice sets the stars in Standard. For Enhanced, use Stars in the Night sky editor."
 msgstr "Здесь выбираются звёзды для обычного неба. Для улучшенного используйте пункт «Звёзды» в редакторе ночного неба."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1687
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1698
 msgid "The Night sky editor, next to this page, sets how each part of the night sky looks."
 msgstr "«Редактор ночного неба» рядом с этой страницей задаёт вид каждой части ночного неба."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1688
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1699
 msgid "Weather"
 msgstr "Погода"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1689
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:321
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:325
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1700
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:356
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:360
 #: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:186
 msgid "(leave to Remix)"
 msgstr "(на усмотрение Remix)"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1694
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1705
 msgid "Clouds, haze, fog, rain and snow. The Enhanced sky editor's Preset weather is the same setting: choosing a weather fills the editor with its settings and turns My own look off."
 msgstr "Облака, дымка, туман, дождь и снег. Это та же настройка, что «Готовая погода» в редакторе улучшенного неба: выбор погоды заполняет редактор её значениями и выключает «Свой облик неба»."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1695
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1706
 msgid "Weather change (s)"
 msgstr "Смена погоды (с)"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1696
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1707
 msgid "How long a change of weather takes."
 msgstr "Сколько длится смена погоды."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1697
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1708
 msgid "Reset the sky and weather"
 msgstr "Сбросить небо и погоду"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1713
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1724
 msgid "How each part of the night sky looks. Brightness: 1 is as drawn, 0 hides it. Colour: 0 is grey, 1 as drawn, 2 stronger. Look up at the night sky while you drag."
 msgstr "Как выглядит каждая часть ночного неба. Яркость: 1 — как нарисовано, 0 — скрыто. Цвет: 0 — серый, 1 — как нарисовано, 2 — насыщеннее. Смотрите на ночное небо, пока двигаете ползунки."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1714
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1725
 msgid "Go to night"
 msgstr "Перейти к ночи"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1716
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1727
 msgid "Untick Time passes to keep the night while you edit."
 msgstr "Снимите флажок «Время идёт», чтобы ночь не кончалась, пока вы настраиваете небо."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1717
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1724
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1728
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1735
 msgid "Stars"
 msgstr "Звёзды"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1718
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1729
 msgid "For Enhanced, choose Night sky image for the four editable layers or Real stars for the star catalogue and Milky Way."
 msgstr "Для улучшенного неба выберите «Изображение ночного неба», чтобы настроить четыре слоя, или «Настоящие звёзды», чтобы увидеть звёзды из каталога и Млечный Путь."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1720
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1731
 msgid "Standard uses this choice for its night sky image or simulated stars."
 msgstr "Здесь для обычного неба выбирается изображение ночного неба или процедурные звёзды."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1723
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1734
 msgid "All layers"
 msgstr "Все слои"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1725
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1736
 msgid "Star colour"
 msgstr "Цвет звёзд"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1726
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1737
 msgid "Constellations"
 msgstr "Созвездия"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1727
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1738
 msgid "Constellation colour"
 msgstr "Цвет созвездий"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1728
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1739
 msgid "The constellations' bright blue and violet stars. They come out with the first stars at dusk; the Milky Way and the nebulae wait for full darkness."
 msgstr "Яркие голубые и фиолетовые звёзды созвездий. Они появляются вместе с первыми звёздами в сумерках, а Млечный Путь и туманности — только в полной темноте."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1729
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1740
 msgid "Milky Way"
 msgstr "Млечный Путь"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1730
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1741
 msgid "Milky Way colour"
 msgstr "Цвет Млечного Пути"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1731
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1742
 msgid "Nebulae"
 msgstr "Туманности"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1732
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1743
 msgid "Nebula colour"
 msgstr "Цвет туманностей"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1733
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1744
 msgid "Set a layer's brightness to 0 to hide it. Standard also releases its texture from video memory."
 msgstr "Чтобы скрыть слой, установите его яркость на 0. В обычном режиме его текстура также выгружается из видеопамяти."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1736
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1747
 msgid "These sliders change Standard's simulated stars. For real stars in Enhanced, use Starlight and Star twinkle in the Enhanced sky editor."
 msgstr "Эти ползунки настраивают процедурные звёзды обычного неба. Для настоящих звёзд используйте «Свет звёзд» и «Мерцание звёзд» в редакторе улучшенного неба."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1737
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1742
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1752
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1756
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1748
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1753
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1763
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1767
 msgid "Brightness"
 msgstr "Яркость"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1738
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1749
 msgid "Density"
 msgstr "Плотность"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1739
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1750
 msgid "Twinkle"
 msgstr "Мерцание"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1743
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1754
 msgid "Brightness changes the lunar disc in both skies and its light on the map in Standard. In Enhanced, use Moonlight in the Enhanced sky editor for light on the ground."
 msgstr "Яркость меняет вид лунного диска в обоих вариантах, а в обычном режиме ещё и освещение карты. В улучшенном режиме свет на земле регулирует «Лунный свет» в редакторе улучшенного неба."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1744
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1755
 msgid "Size (degrees)"
 msgstr "Размер (градусы)"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1745
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1756
 msgid "How wide the moon looks: the real Moon is about 0.5 degrees. Its light on the map stays the same. A larger moon passes further from Earth's shadow, so it moves a little in the sky; eclipses follow its size."
 msgstr "Видимый размер луны: настоящая Луна — около 0,5 градуса. Её свет на карте не меняется. Большая луна проходит дальше от тени Земли, поэтому немного смещается на небе; затмения подстраиваются под размер."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1746
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1757
 msgid "Glow"
 msgstr "Ореол"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1747
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1758
 msgid "Earthshine"
 msgstr "Пепельный свет"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1748
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1759
 msgid "Glow surrounds the Moon in both skies. Earthshine adjusts its dark side in Standard. Enhanced calculates earthshine from the Moon's phase."
 msgstr "Ореол окружает Луну в обоих вариантах. «Пепельный свет» регулирует её тёмную сторону в обычном режиме. В улучшенном режиме он рассчитывается по фазе Луны."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1750
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1761
 msgid "Shooting stars"
 msgstr "Падающие звёзды"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1751
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1762
 msgid "Per minute"
 msgstr "В минуту"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1753
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1764
 msgid "Shooting stars work with either star source in both skies. Set the rate to 0 to turn them off."
 msgstr "Падающие звёзды видны в обоих вариантах при любом выборе звёзд. Задайте частоту 0, чтобы их выключить."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1755
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1766
 msgid "Night glow"
 msgstr "Свечение неба"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1757
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1768
 msgid "Night glow changes Standard's airglow between the stars. Enhanced keeps its physical airglow and zodiacal light."
 msgstr "«Свечение неба» меняет свечение воздуха между звёздами в обычном режиме. В улучшенном режиме свечение атмосферы и зодиакальный свет по-прежнему рассчитываются по физической модели."
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1758
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1769
 msgid "Reset the night sky"
 msgstr "Сбросить ночное небо"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1770
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1770
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1771
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1773
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1781
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1781
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1782
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1784
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
 #: nativeloader/lua/nativeloader/guide_pages.lua:178
 msgid "Sky and weather"
 msgstr "Небо и погода"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1771
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1782
 msgid "Night sky editor"
 msgstr "Редактор ночного неба"
 
-#: nativeloader/lua/autorun/nativeloader_sky.lua:1773
+#: nativeloader/lua/autorun/nativeloader_sky.lua:1784
 msgid "Enhanced sky editor"
 msgstr "Редактор улучшенного неба"
 
@@ -734,10 +734,10 @@ msgstr "Динамический экран тулгана"
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:20
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:189
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:411
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:412
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:413
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:414
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:446
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:447
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:448
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:449
 #: nativeloader/lua/nativeloader/guide_pages.lua:197
 msgid "Rendering"
 msgstr "Рендеринг"
@@ -820,14 +820,14 @@ msgstr "Новые эффекты"
 
 #: nativeloader/lua/autorun/client/nativeloader_effects.lua:207
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:409
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:409
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:444
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:444
 #: nativeloader/lua/nativeloader/guide_pages.lua:157
 msgid "Start here"
 msgstr "С чего начать"
 
 #: nativeloader/lua/autorun/client/nativeloader_eye_whites.lua:506
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:396
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:431
 msgid "Choose eye-white materials"
 msgstr "Выбрать материалы белков глаз"
 
@@ -1023,7 +1023,7 @@ msgid "Water and glass"
 msgstr "Вода и стекло"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:410
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:445
 #: nativeloader/lua/nativeloader/guide_pages.lua:168
 msgid "Remix settings"
 msgstr "Настройки Remix"
@@ -1096,7 +1096,7 @@ msgid "Frame generation"
 msgstr "Генерация кадров"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:89
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:327
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:362
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:326
 #: nativeloader/lua/nativeloader/enhanced_editor_panel.lua:46
 msgid "Off"
@@ -1236,186 +1236,202 @@ msgstr "Рекомендуемый"
 msgid "Memory profile: %s (%s MiB VRAM, %s MiB RAM). Characters a dedicated server keeps ready for an instant spawn: %s; in a game you host, every character loads when first used. To change it, set remix.memory_profile in native-loader\\config.json to auto, minimum, recommended or high, then restart Garry's Mod."
 msgstr "Профиль памяти: %s (%s МиБ видеопамяти, %s МиБ ОЗУ). Персонажей, которых выделенный сервер держит готовыми к мгновенному появлению: %s; в игре, которую вы размещаете сами, каждый персонаж загружается при первом использовании. Чтобы изменить его, задайте remix.memory_profile значение auto, minimum, recommended или high в native-loader\\config.json и перезапустите Garry's Mod."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:290
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:292
+msgid "RTX path tracing"
+msgstr "Трассировка пути RTX"
+
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:293
+msgid "Switching can pause the game briefly. With RTX off, the map uses Source lighting. DLSS, FSR and frame generation stay available."
+msgstr "При переключении игра может ненадолго приостановиться. При выключенном RTX карта использует освещение Source. DLSS, FSR и генерация кадров остаются доступны."
+
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:304
+msgid "Switching renderer..."
+msgstr "Смена рендерера…"
+
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:306
+msgid "Source lighting"
+msgstr "Освещение Source"
+
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:324
 msgid "RTX Remix is running in this session. Every setting of the RTX package is in this tab, in the groups on the left."
 msgstr "В этом сеансе RTX Remix работает. Все настройки пакета RTX находятся на этой вкладке, в группах слева."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:296
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:330
 msgid "Open the RTX Remix guide"
 msgstr "Открыть руководство по RTX Remix"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:297
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:331
 msgid "Performance and memory guide"
 msgstr "Руководство по производительности и памяти"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:298
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:332
 #: nativeloader/lua/nativeloader/guide_pages.lua:450
 msgid "Print the loader's status to the console"
 msgstr "Вывести состояние загрузчика в консоль"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:299
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:333
 msgid "When RTX first ran, the RTX add-ons took the settings of the original RTX install, except for settings you had already changed. This button applies all of them again, also over your own changes."
 msgstr "При первом запуске RTX дополнения RTX взяли настройки оригинальной установки RTX, кроме тех, которые вы уже изменили. Эта кнопка снова применяет их все, в том числе поверх ваших изменений."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:300
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:334
 msgid "Use the classic RTX settings"
 msgstr "Применить классические настройки RTX"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:301
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:335
 msgid "RTX session guard"
 msgstr "Защита сеанса RTX"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:302
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:336
 msgid "Stops other add-ons from undoing RTX settings or drawing post-processing over the picture. Turn it off only to test an add-on that misbehaves."
 msgstr "Не даёт другим дополнениям отменять настройки RTX или накладывать постобработку на изображение. Отключайте только для проверки некорректно работающего дополнения."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:303
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:337
 msgid "Remix's own menu: press Alt+X, and save your changes there to keep them. Before you change single settings, set Graphics Preset, or DLSS Preset for the DLSS settings, to Custom; the guide shows how."
 msgstr "Собственное меню Remix: нажмите Alt+X и сохраните там изменения, чтобы они остались. Перед изменением отдельных настроек выберите «Пользовательский» в поле «Пресет графики» или, для настроек DLSS, в поле «Пресет DLSS»; в руководстве показано, как это сделать."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:304
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:338
 msgid "Language"
 msgstr "Язык"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:305
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:339
 msgid "Same as Garry's Mod"
 msgstr "Как в Garry's Mod"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:307
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:341
 msgid "Language of this tab and the guide"
 msgstr "Язык вкладки и руководства"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:314
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:349
 msgid "Changes here apply at once, for this session. To keep them, press Alt+X and save them there. The values shown are this panel's own choices, not a live reading of Remix."
 msgstr "Изменения здесь применяются сразу и действуют в текущем сеансе. Чтобы сохранить их, нажмите Alt+X и сохраните их там. Показаны выбранные на этой панели значения, а не текущие значения Remix."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:315
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:350
 msgid "Reapply these overrides at every launch"
 msgstr "Применять эти переопределения при каждом запуске"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:316
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:351
 msgid "Off (the default), Remix starts with its own saved settings. On, this panel applies its choices at every start, over those settings."
 msgstr "Если отключено (по умолчанию), Remix запускается со своими сохранёнными настройками. Если включено, эта панель при каждом запуске применяет выбранные на ней значения поверх этих настроек."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:326
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:361
 msgid "On"
 msgstr "Вкл."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:330
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:365
 #, c-format
 msgid "Set %s here"
 msgstr "Задать «%s» здесь"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:356
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:391
 #: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:10
 msgid "Show upscaling and frame generation hint at startup"
 msgstr "Подсказка о масштабировании и генерации кадров при запуске"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:359
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:394
 msgid "A number is used only while the box above it, Set ... here, is ticked. Zero is a valid value for sky brightness and colour purity."
 msgstr "Число используется, только когда отмечено поле «Задать ... здесь» над ним. Ноль допустим для яркости неба и чистоты цвета."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:360
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:395
 msgid "Clear this panel's overrides"
 msgstr "Очистить переопределения этой панели"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:364
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:399
 msgid "Local player shadow"
 msgstr "Тень своего персонажа"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:365
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:400
 msgid "Shows the shadow and reflection of your own body while you play in first person. Other players and ragdolls are not affected."
 msgstr "Показывает тень и отражение вашего тела при игре от первого лица. Другие игроки и рэгдоллы не затрагиваются."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:366
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:401
 msgid "Body height offset (units)"
 msgstr "Смещение тела по высоте (ед.)"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:367
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:402
 msgid "Raises (positive) or lowers (negative) only that body. Your view and your collisions stay where they are."
 msgstr "Поднимает (положительное значение) или опускает (отрицательное) только это тело. Камера и коллизия остаются на месте."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:371
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:406
 msgid "Keep toolgun text sharp"
 msgstr "Чёткий текст на экране тулгана"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:372
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:407
 msgid "Draws the toolgun's screen at full resolution after DLSS or another upscaler, so its text stays readable. Animated and custom screens keep working."
 msgstr "Отрисовывает экран тулгана в полном разрешении после DLSS или другого апскейлера, чтобы текст оставался читаемым. Анимированные и пользовательские экраны продолжают работать."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:376
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:411
 msgid "Hide outline meshes"
 msgstr "Скрыть меши обводки"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:377
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:412
 msgid "Hides the outline shells that many anime models have: path tracing draws them as a dark layer over the model. The model's other materials are not changed."
 msgstr "Скрывает оболочки обводки, которые есть у многих аниме-моделей: трассировка пути рисует их тёмным слоем поверх модели. Остальные материалы модели не меняются."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:378
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:413
 msgid "Imported game PBR"
 msgstr "PBR импортированных моделей"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:379
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:414
 msgid "Uses the game's own maps for characters imported from Wuthering Waves, Endfield and Silver Palace. Skin and faces stay as they are. Off restores the original materials."
 msgstr "Использует собственные карты игры для персонажей, импортированных из Wuthering Waves, Endfield и Silver Palace. Кожа и лица не меняются. При отключении возвращаются исходные материалы."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:380
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:415
 msgid "Hide painted shadows"
 msgstr "Скрыть нарисованные тени"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:381
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:416
 msgid "Leaves out the shadows that imported characters have painted over their eyes, under their fringe and on their faces: path tracing casts real shadows there. Their bodygroups and saves do not change."
 msgstr "Скрывает тени, нарисованные поверх глаз, под чёлкой и на лицах импортированных персонажей: трассировка пути создаёт там настоящие тени. Бодигруппы и сохранения не меняются."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:382
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:417
 msgid "Solid hair"
 msgstr "Непрозрачные волосы"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:383
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:418
 msgid "Draws an imported character's hair solid when its texture is mostly opaque but the alpha test would cut holes into it, as in hair from Endfield. Hair cut out of its texture strand by strand keeps its cutouts."
 msgstr "Отрисовывает волосы импортированного персонажа непрозрачными, если их текстура в основном непрозрачна, но альфа-тест вырезал бы в них дыры, как у волос из Endfield. Если волосы вырезаны из текстуры по прядям, их вырезы сохраняются."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:385
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:420
 msgid "Recalculate normals for RTX"
 msgstr "Пересчитывать нормали для RTX"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:386
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:421
 msgid "Only turn this on if an imported character or prop looks too dark, blotchy or faceted in RTX Remix. Imported models then use normals calculated from their mesh instead of their own. The imported files do not change."
 msgstr "Включайте, только если импортированный персонаж или предмет выглядит в RTX Remix слишком тёмным, пятнистым или гранёным. Тогда импортированные модели используют нормали, рассчитанные по их сетке, вместо собственных. Импортированные файлы не изменяются."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:392
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:427
 msgid "Steady eye whites for imported characters"
 msgstr "Стабильная яркость белков глаз импортированных персонажей"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:393
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:428
 msgid "Keeps the whites of imported characters' eyes clean and bright. It finds them by their material names; if it misses one, choose them yourself below. Characters with a PBR pack keep its materials."
 msgstr "Сохраняет белки глаз импортированных персонажей чистыми и яркими. Находит их по названиям материалов; если что-то пропущено, выберите их сами ниже. Персонажи с PBR-пакетом сохраняют его материалы."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:394
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:429
 msgid "Eye-white brightness"
 msgstr "Яркость белков глаз"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:395
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:430
 msgid "In percent; 100 is the tuned default. A change applies at once, to steady eye whites and to the eye glow of PBR packs that follows the scene's light; 0 removes that glow."
 msgstr "В процентах; 100 — настроенное значение по умолчанию. Изменение применяется сразу к стабильной яркости белков глаз и к свечению глаз в PBR-пакетах, которое следует за освещением сцены; 0 убирает это свечение."
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:410
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:445
 msgid "Common Remix settings"
 msgstr "Основные опции Remix"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:411
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:446
 msgid "Player models"
 msgstr "Модели игроков"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:412
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:447
 msgid "Toolgun screen"
 msgstr "Экран тулгана"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:413
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:448
 msgid "Model outlines"
 msgstr "Контуры моделей"
 
-#: nativeloader/lua/autorun/client/nativeloader_menu.lua:414
+#: nativeloader/lua/autorun/client/nativeloader_menu.lua:449
 #: nativeloader/lua/nativeloader/guide_pages.lua:365
 msgid "Eye whites"
 msgstr "Белки глаз"

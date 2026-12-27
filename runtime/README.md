@@ -5,6 +5,14 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## The in-game renderer switch, 27 December 2026 UTC
+
+[Patch 0209](patches/0209-Switch-GMod-to-Source-lighting-with-temporal-upscali.patch) keeps the
+D3D9 device and switches the main game view between batches. `NativeLoaderRasterV1` is a transient
+request and status word. The Source path uses the game's depth, a jittered scene viewport and a
+full-sized HUD. It uses the existing DLSS and FidelityFX presenters and reports successful generation
+separately from the settings. [ADR 0597](../docs/decisions/0597-in-game-renderer-switch.md).
+
 ## Workshop enhancement readers (0205–0208)
 
 Patch 0205 adds `NativeLoaderMountEnhancementsV1`, read-only sections for checked Workshop
