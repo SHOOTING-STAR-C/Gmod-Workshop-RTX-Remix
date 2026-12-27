@@ -7,6 +7,13 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-27 UTC · Codex · [Source SM3 field test](source-sm3-report.md#field-test)**.
+  The owner requested the merge to `main` from `codex/source-sm3` and local installation of
+  `eeaf2406`, with Workshop publication held. Generation 232 selects that exact local package
+  with loader 1.1.1. All 4,282 tracked files verified. Generation 231 remains the Workshop
+  rollback. Backups and receipts are in `out/sm3/field` in the primary checkout. Keep the GMA
+  at its recorded location and the hold in place until the owner requests publication.
+
 - **2026-12-27 UTC · Codex · [Source SM3 continuation](source-sm3-report.md)**.
   Local `codex/source-sm3` in `out/worktrees/rt28`, package inputs `0d35b17a6`, guard
   `0977175e0`, runtime fork `d4761993e` in `out/r53` (patches 0210–0213). The corrected

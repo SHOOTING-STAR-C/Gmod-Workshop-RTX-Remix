@@ -1,5 +1,8 @@
 # Roadmap
 
+**2026-12-27 UTC · [SM3 in the field game](handover/source-sm3-report.md#field-test).**
+The owner is testing build `eeaf2406` as a local override. Workshop uploads are on hold.
+
 **2026-12-27 UTC · [Source shader families on the live device](handover/source-sm3-report.md).**
 The package switches between native DX9 materials and fixed-function capture in a running map.
 The menu confirms an observed 3.0 shader pair. Level 90 retains native HDR lighting. DLSS,

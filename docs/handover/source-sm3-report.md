@@ -2,8 +2,8 @@
 
 27 December 2026 UTC · Codex · Local branch `codex/source-sm3` in `out/worktrees/rt28`,
 package inputs at `0d35b17a6` based on `cd86009b8`. The [runtime fork](../../runtime/README.md)
-is on the same branch in `out/r53`. This work made no changes to the signed 1.1.1
-loader, Steam settings, the field installation, GitHub or Workshop item 3829070317.
+is on the same branch in `out/r53`. The [field test](#field-test) uses the same archive verified below.
+The signed 1.1.1 bootstrap and Workshop item are unchanged.
 
 [Design](../decisions/0599-source-materials-on-the-live-device.md) ·
 [Measurements](../RESEARCH.md#source-shader-families-on-one-device-27-december-2026-utc) ·
@@ -175,9 +175,26 @@ initial handoff and public transcript are preserved privately under `out/sm3`.
 - One early gallery verifier confused capture names with module paths after exit. The
   corrected verifier checks them independently. The rows above use fresh runs.
 
-## Next step
+## Field test
 
-The archive is ready for local evaluation. The 4K trial in the original handoff used an earlier build. The Workshop item still carries the earlier
-switch. Keep the field game and distribution unchanged pending owner evaluation. For further iteration use the focused Lua harness and one affected scene first.
-Reuse the receipts above for unchanged inputs. Reserve the full suite, branch checks
-and archive scans for the distribution candidate.
+On 27 December 2026 the owner requested this build in their main game, a merge to
+`main` and no Workshop upload. A shared [publication hold](../decisions/0362-a-hold-keeps-the-workshop-item-as-it-is.md)
+is in place. Keep it until the owner explicitly requests publication.
+
+The only config change was to append the verified GMA to `allow.local`. The Workshop
+subscription and the existing local package remain. Loader 1.1.1 applied generation
+232 with 28 root replacements, two removed water overrides and a new payload.
+All 30 changed hashes matched. `nlctl status --verify` checked 4,282 files with no
+drift, `activation` selected `eeaf2406` and the next dry run was unchanged. All 53
+other decisions and 47 enhancement archive mounts were retained. The game was left
+closed for the owner to launch.
+
+The main checkout's `out/sm3/field` contains the original config, journal, changed
+files, older rollback data and `verified.json`. Keep the GMA in `out/sm3/verified/package`
+during the test. Generation 231 is the prior Workshop deployment. On a requested
+return to Workshop, remove only this candidate from the local list, preserve any
+later edits and check the planned source before applying.
+
+The 4K trial used an earlier build. For further iteration run the affected check first.
+Reuse evidence for unchanged inputs and reserve the full suite and scans for the
+distribution candidate.
