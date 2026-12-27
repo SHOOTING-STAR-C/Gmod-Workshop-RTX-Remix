@@ -7,6 +7,15 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-27 UTC · Codex · Issue 28 field deployment** on local `codex/issue28-switch`.
+  The owner requested a field test with no Workshop upload. Applied the [tested package](renderer-switch-report.md#verified-package)
+  through loader 1.1.1 as a local override, generation 230. All 4,284 tracked files verified,
+  34 candidate hashes matched and the next deployment is unchanged. Workshop generation 229
+  remains available for rollback. Evidence and backups are in `out/rt28/field` in the primary checkout.
+  Keep the archive in `out/rt28/package` while testing. To return to Workshop when requested, remove
+  only this candidate from `allow.local` and verify the plan before applying it. Leave the other
+  local package and subscriptions in place. Await the player's test.
+
 - **2026-12-27 UTC · Codex · [Renderer switch for issue 28](renderer-switch-report.md)**.
   Local `codex/issue28-switch` in `out/worktrees/rt28`, runtime patch 0209. Reproduce the
   [panel check](../../tools/qa/renderer_switch_probe.lua.md) before distribution. Evidence under
