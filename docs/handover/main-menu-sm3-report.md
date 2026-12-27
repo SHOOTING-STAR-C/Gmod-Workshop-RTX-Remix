@@ -44,6 +44,11 @@ Evidence below is relative to the primary checkout's `out/sm3`.
   All 2,698 payloads verified. Only `gmsv_nlengineguard_win64.dll` changed
   from `f3abc78e`. Defender cleared the archive and 2,700 unpacked files.
   Keep the local archive and `menu-release/deployment` backups.
+- The local install selected generation 238 over generation 237. Only
+  the menu guard was replaced. Activation selected `d99c0767`, all 4,282
+  files matched and the next dry run was unchanged. See
+  `menu-release/deployment/verified.json` and `main-menu/git-main/verified.json`.
+  No game was started for this deployment.
 
 ## Next check
 
