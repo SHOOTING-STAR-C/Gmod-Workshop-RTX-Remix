@@ -24,3 +24,7 @@ then verify one fresh decision after closing; changing both features to on durin
 The migration harness rejects queued console writes, ensuring values change synchronously before
 the sky starts. It never launches a game, writes a real file or needs a GPU. Output `PASS <scenario>`;
 exit 0 when assertions pass, otherwise LuaJIT's nonzero exit with the failed assertion.
+
+The renderer-news case checks the bound spawn-menu key, deferred display, missing panels,
+one mark after visible paint, no repeat after reconnect or restart and a separate local player.
+The normal frame-generation hint waits until the update panel closes.

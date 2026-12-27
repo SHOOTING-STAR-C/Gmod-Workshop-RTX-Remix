@@ -16,3 +16,7 @@ while the single-player client and listen host still do.
 The first-run guide and other menus defer the decision; closing them reads the current settings.
 Writes no file; captures subprocess output with a 20-second timeout. No game/Steam/network side
 effects. Exit 0 when tests pass (or LuaJIT is absent and they skip); otherwise unittest's nonzero exit.
+
+The renderer-news case checks the bound spawn-menu key, deferred display, missing panels,
+one mark after visible paint, no repeat after reconnect or restart and a separate local player.
+The normal frame-generation hint waits until the update panel closes.

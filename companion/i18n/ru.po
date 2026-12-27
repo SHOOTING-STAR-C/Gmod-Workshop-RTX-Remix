@@ -822,6 +822,7 @@ msgstr "Новые эффекты"
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:444
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:444
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:122
 #: nativeloader/lua/nativeloader/guide_pages.lua:157
 msgid "Start here"
 msgstr "С чего начать"
@@ -1237,6 +1238,7 @@ msgid "Memory profile: %s (%s MiB VRAM, %s MiB RAM). Characters a dedicated serv
 msgstr "Профиль памяти: %s (%s МиБ видеопамяти, %s МиБ ОЗУ). Персонажей, которых выделенный сервер держит готовыми к мгновенному появлению: %s; в игре, которую вы размещаете сами, каждый персонаж загружается при первом использовании. Чтобы изменить его, задайте remix.memory_profile значение auto, minimum, recommended или high в native-loader\\config.json и перезапустите Garry's Mod."
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:292
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:122
 msgid "RTX path tracing"
 msgstr "Трассировка пути RTX"
 
@@ -1508,6 +1510,23 @@ msgstr ""
 "Генерация кадров отключена.\n"
 "RTX Remix > Настройки Remix, или Alt+X:\n"
 "Выберите Генерация кадров: FSR 3."
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:121
+#, c-format
+msgid "Hold %s and open RTX Remix > %s > %s to switch RTX on or off without reloading the map."
+msgstr "Удерживайте %s и откройте RTX Remix > %s > %s, чтобы включить или выключить RTX без перезагрузки карты."
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:124
+msgid "With RTX off, the map uses Source lighting and shadows. You can still use DLSS, FSR and frame generation on supported hardware."
+msgstr "При выключенном RTX освещение и тени на карте создаёт движок Source. На совместимом оборудовании по-прежнему доступны DLSS, FSR и генерация кадров."
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:125
+msgid "Your choice carries across maps until you quit."
+msgstr "Ваш выбор сохраняется при смене карты до выхода из игры."
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:126
+msgid "New in RTX Remix"
+msgstr "Новое в RTX Remix"
 
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:11
 msgid "Health"

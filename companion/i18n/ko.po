@@ -822,6 +822,7 @@ msgstr "새 효과"
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:444
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:444
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:122
 #: nativeloader/lua/nativeloader/guide_pages.lua:157
 msgid "Start here"
 msgstr "시작하기"
@@ -1237,6 +1238,7 @@ msgid "Memory profile: %s (%s MiB VRAM, %s MiB RAM). Characters a dedicated serv
 msgstr "메모리 프로필: %s(VRAM %s MiB, RAM %s MiB). 전용 서버에서 바로 스폰할 수 있게 준비해 두는 캐릭터: %s개, 직접 호스트하는 게임에서는 모든 캐릭터를 처음 사용할 때 불러옵니다. 변경하려면 native-loader\\config.json의 remix.memory_profile을 auto, minimum, recommended, high 중 하나로 설정한 뒤 Garry's Mod를 다시 시작하세요."
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:292
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:122
 msgid "RTX path tracing"
 msgstr "RTX 경로 추적"
 
@@ -1508,6 +1510,23 @@ msgstr ""
 "프레임 생성이 꺼져 있습니다.\n"
 "RTX Remix > Remix 설정 또는 Alt+X:\n"
 "선택: 프레임 생성: FSR 3."
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:121
+#, c-format
+msgid "Hold %s and open RTX Remix > %s > %s to switch RTX on or off without reloading the map."
+msgstr "%s 키를 누른 채 RTX Remix > %s > %s 로 이동하면 맵을 다시 불러오지 않고 RTX를 켜거나 끌 수 있습니다."
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:124
+msgid "With RTX off, the map uses Source lighting and shadows. You can still use DLSS, FSR and frame generation on supported hardware."
+msgstr "RTX를 끄면 맵에 Source 엔진의 조명과 그림자가 적용됩니다. 지원되는 하드웨어에서는 DLSS, FSR 및 프레임 생성을 계속 사용할 수 있습니다."
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:125
+msgid "Your choice carries across maps until you quit."
+msgstr "게임을 종료할 때까지 맵을 바꿔도 설정이 유지됩니다."
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:126
+msgid "New in RTX Remix"
+msgstr "RTX Remix 새 소식"
 
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:11
 msgid "Health"

@@ -102,12 +102,51 @@ local function uiBusy()
     return false
 end
 
+-- One announcement for this feature per local player, across maps, restarts and package hotfixes.
+-- Do not claim the screen during the first-run guide or overlap the ordinary GPU advice.
+local updatePanel, checkedUpdate
+local function switchUpdate()
+    if updatePanel and IsValid(updatePanel) then return true end
+    if checkedUpdate or not NativeLoaderRenderer or not cookie then return false end
+    local player = LocalPlayer()
+    if not IsValid(player) then return true end
+    local id = player:SteamID64()
+    if not id or id == "" then return true end
+    local key = "nativeloader_renderer_switch_1_" .. util.CRC(id)
+    if cookie.GetString(key, "") == "seen" then checkedUpdate = true return false end
+    if NLVR or not system.HasFocus() then return true end
+
+    local binding = input.LookupBinding("+menu", true)
+    local button = binding and binding ~= "" and string.upper(binding) or "Q"
+    local intro = string.format(L("Hold %s and open RTX Remix > %s > %s to switch RTX on or off without reloading the map."),
+        button, L("Start here"), L("RTX path tracing"))
+    local body = intro .. "\n\n" ..
+        L("With RTX off, the map uses Source lighting and shadows. You can still use DLSS, FSR and frame generation on supported hardware.") ..
+        "\n\n" .. L("Your choice carries across maps until you quit.")
+    local panel = include("nativeloader/notice.lua").Show(body, { title = L("New in RTX Remix"), seconds = 22 })
+    checkedUpdate = true
+    if not IsValid(panel) then return false end
+    updatePanel = panel
+    panel.nativeloaderRendererUpdate = true
+    -- Construction can succeed even when a loading screen hides the panel. Wait for visible paint.
+    local paint = panel.Paint
+    panel.Paint = function(self, w, h)
+        paint(self, w, h)
+        if self:GetAlpha() < 192 or uiBusy() or not system.HasFocus() then return end
+        self.Paint = paint
+        cookie.Set(key, "seen")
+    end
+    return true
+end
+
 local function check()
     if finished then return end
     -- The first-run guide opens after eight seconds. Stock notifications sit behind it, so wait
     -- for an unobstructed map before reading/consuming the decision. Read again after the UI closes,
     -- rather than queuing stale "off" advice while the player changes settings in a menu.
     if uiBusy() then return end
+    local ok, showing = pcall(switchUpdate)
+    if ok and showing then return end
     attempts = attempts + 1
     local activation, token = status()
     if activation then

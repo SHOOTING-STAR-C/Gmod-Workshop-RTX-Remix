@@ -822,6 +822,7 @@ msgstr "新效果"
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:444
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:444
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:122
 #: nativeloader/lua/nativeloader/guide_pages.lua:157
 msgid "Start here"
 msgstr "从这里开始"
@@ -1237,6 +1238,7 @@ msgid "Memory profile: %s (%s MiB VRAM, %s MiB RAM). Characters a dedicated serv
 msgstr "内存档位：%s（%s MiB 显存，%s MiB 内存）。专用服务器保持就绪、可立即生成的角色：%s 个；在您自己主持的游戏中，每个角色都在首次使用时加载。如需更改，请在 native-loader\\config.json 中将 remix.memory_profile 设为 auto、minimum、recommended 或 high，然后重启 Garry's Mod。"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:292
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:122
 msgid "RTX path tracing"
 msgstr "RTX 路径追踪"
 
@@ -1508,6 +1510,23 @@ msgstr ""
 "帧生成已关闭。\n"
 "RTX Remix > Remix 设置，或按 Alt+X：\n"
 "选择帧生成: FSR 3。"
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:121
+#, c-format
+msgid "Hold %s and open RTX Remix > %s > %s to switch RTX on or off without reloading the map."
+msgstr "按住 %s，打开 RTX Remix > %s > %s，即可开启或关闭 RTX，无需重新加载地图。"
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:124
+msgid "With RTX off, the map uses Source lighting and shadows. You can still use DLSS, FSR and frame generation on supported hardware."
+msgstr "关闭 RTX 后，地图将使用 Source 引擎的光照和阴影。硬件支持的情况下，仍可使用 DLSS、FSR 和帧生成。"
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:125
+msgid "Your choice carries across maps until you quit."
+msgstr "切换地图时会保留你的选择，直到退出游戏。"
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:126
+msgid "New in RTX Remix"
+msgstr "RTX Remix 更新内容"
 
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:11
 msgid "Health"

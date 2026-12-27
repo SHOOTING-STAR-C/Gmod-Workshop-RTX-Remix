@@ -252,6 +252,84 @@ elseif scenario == "notice" or scenario == "notice-hints-off" or scenario == "no
         advance(0.2) assert(notice.removed, "gone after fifteen seconds")
         checkHint(sandbox) -- the sandbox hint, if any, is unchanged and shown once
     end
+elseif scenario == "renderer-news" then
+    local account, focus, writes, visible = "account-a", false, 0, {}
+    local player = {SteamID64 = function() return account end}
+    local saved, panels, refused = {}, {}, false
+    NativeLoaderRenderer = {}
+    system = {HasFocus = function() return focus end}
+    function LocalPlayer() return player end
+    function IsValid(item) return item and not item.removed end
+    input = {LookupBinding = function(command) assert(command == "+menu") return "f4" end}
+    util.CRC = function(s) return s end
+    cookie = {
+        GetString = function(key, fallback) return saved[key] or fallback end,
+        Set = function(key, value) saved[key], writes = value, writes + 1 end,
+    }
+    local fallback = include
+    function include(path)
+        if path ~= "nativeloader/notice.lua" then return fallback(path) end
+        return {Show = function(text, opts)
+            if not opts then return end
+            if refused then return nil end
+            local panel = {body = text, options = opts, alpha = 0}
+            function panel:GetAlpha() return self.alpha end
+            function panel:Paint() visible[#visible + 1] = self.alpha end
+            panels[#panels + 1] = panel
+            return panel
+        end}
+    end
+    local function join()
+        hooks, jobs = {}, {}
+        boot()
+        advance(12.1)
+    end
+    join()
+    assert(#panels == 0 and writes == 0, "unfocused game")
+    focus, cursorBusy = true, true
+    advance(4)
+    assert(#panels == 0 and writes == 0, "guide is open")
+    cursorBusy = false
+    advance(2)
+    local first = assert(panels[1])
+    assert(first.options.title == "New in RTX Remix" and first.options.seconds == 22)
+    assert(first.body:find("F4", 1, true) and first.body:find("RTX Remix > Start here > RTX path tracing", 1, true))
+    assert(first.body:find("DLSS, FSR and frame generation", 1, true))
+    first:Paint()
+    first.alpha, gameMenuBusy = 255, true
+    first:Paint()
+    assert(writes == 0, "covered or still transparent")
+    first.removed, gameMenuBusy = true, false
+    refused = true
+    join()
+    assert(writes == 0, "VGUI failed to open")
+    checkHint(1) -- the underlying GPU advice still ran when there was no update panel
+    hints, sounds = {}, {}
+    refused = false
+    archive.nativeloader_upscaling_hint = "0"
+    join()
+    local second = assert(panels[2])
+    second.alpha = 255
+    second:Paint() second:Paint()
+    assert(writes == 1 and #visible == 4, "one visible paint records it, the panel keeps drawing")
+    advance(6) checkHint(0)
+    second.removed = true
+    advance(3)
+    join()
+    status.process_id, status.utc = 5555, "2026-12-27T12:00:00Z"
+    join()
+    assert(#panels == 2 and writes == 1, "no repeat on map change or restart")
+    account = "account-b"
+    status.process_id, status.utc = 6666, "2026-12-27T13:00:00Z"
+    archive.nativeloader_upscaling_hint = "1"
+    join()
+    local third = assert(panels[3])
+    third.alpha = 255
+    third:Paint()
+    advance(3) checkHint(0)
+    third.removed = true
+    advance(3) checkHint(1)
+    assert(writes == 2, "a second local player gets an independent notice")
 elseif scenario == "defaults-route" then
     local commands, sent = {}, {}
     concommand.Add = function(name, fn) commands[name] = fn end

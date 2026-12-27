@@ -820,6 +820,7 @@ msgstr ""
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:444
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:444
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:122
 #: nativeloader/lua/nativeloader/guide_pages.lua:157
 msgid "Start here"
 msgstr ""
@@ -1235,6 +1236,7 @@ msgid "Memory profile: %s (%s MiB VRAM, %s MiB RAM). Characters a dedicated serv
 msgstr ""
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:292
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:122
 msgid "RTX path tracing"
 msgstr ""
 
@@ -1490,6 +1492,23 @@ msgid ""
 "Frame generation is off.\n"
 "RTX Remix > Remix settings, or Alt+X:\n"
 "Choose Frame generation: FSR 3."
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:121
+#, c-format
+msgid "Hold %s and open RTX Remix > %s > %s to switch RTX on or off without reloading the map."
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:124
+msgid "With RTX off, the map uses Source lighting and shadows. You can still use DLSS, FSR and frame generation on supported hardware."
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:125
+msgid "Your choice carries across maps until you quit."
+msgstr ""
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:126
+msgid "New in RTX Remix"
 msgstr ""
 
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:11

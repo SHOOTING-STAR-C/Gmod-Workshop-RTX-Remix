@@ -81,3 +81,15 @@ The original unrelated-write defect and its corrected acceptance are in the inte
 never trust an unready snapshot.
 
 Only in this machine's RTX starts ([ADR 0206](../../../../../docs/decisions/0206-rtx-a-removed-loader-left-removes-itself.md)): its first line of code returns when `NativeLoaderRTXStart()`, set by `!!!!nativeloader_engine_guard.lua`, says the loader did not activate RTX (a start through an off switch, a removed loader, files a loader left behind).
+
+## Renderer switch update
+
+On clients with the renderer switch, the first unobstructed map after this feature arrives
+also shows a translated 22-second notice. It uses the current spawn-menu binding, explains
+Source lighting and upscaling, and tells the player how long their choice lasts. The notice
+never takes keyboard focus. It waits for an active game window, a valid local player and the
+first-run guide to close. The GPU hint remains independent and waits until this panel closes.
+
+The notice records one local cookie on visible paint, keyed to the renderer-switch announcement
+and a checksum of the player's Steam ID. It survives new maps, restarts and package hotfixes.
+No settings, account information or acknowledgement are sent to a server.

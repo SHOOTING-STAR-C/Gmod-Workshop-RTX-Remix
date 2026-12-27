@@ -65,6 +65,9 @@ class CompanionQoLTests(unittest.TestCase):
             with self.subTest(mode=mode):
                 self.run_case('ui', mode)
 
+    def test_renderer_summary_waits_for_visible_paint_and_only_shows_once_per_player(self):
+        self.run_case("renderer-news")
+
     def test_top_right_notice_beside_the_hint_for_fifteen_seconds(self):
         # R22: the hint also shows at the top right, below the Hotloader's notice, scaled for 4K.
         for size in (("1920", "1080"), ("3840", "2160"), ("1280", "720")):

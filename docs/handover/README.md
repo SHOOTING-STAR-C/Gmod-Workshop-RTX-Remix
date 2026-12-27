@@ -7,6 +7,12 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-27 UTC · Codex · RTX switch rollout** from `codex/issue28-switch`.
+  The owner requested the GitHub merge, Workshop update and return to Workshop in the field game.
+  [ADR 0598](../decisions/0598-renderer-update-notice.md) covers the one-time announcement.
+  The release checks and receipt live in `out/rt28/release` in the primary checkout.
+  [Implementation and verification](renderer-switch-report.md).
+
 - **2026-12-27 UTC · Codex · Issue 28 field deployment** on local `codex/issue28-switch`.
   The owner requested a field test with no Workshop upload. Applied the [tested package](renderer-switch-report.md#verified-package)
   through loader 1.1.1 as a local override, generation 230. All 4,284 tracked files verified,

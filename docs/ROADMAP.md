@@ -1,5 +1,8 @@
 # Roadmap
 
+**2026-12-27 UTC · [Renderer update notice](decisions/0598-renderer-update-notice.md).**
+The Workshop rollout includes a one-time introduction to the switch in all seven languages.
+
 **2026-12-27 UTC · [The in-game renderer switch](decisions/0597-in-game-renderer-switch.md).**
 Local package candidate for [issue 28](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/28).
 Switch the current view to Source lighting without recreating the game, with independent upscaling

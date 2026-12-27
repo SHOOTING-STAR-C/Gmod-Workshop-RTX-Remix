@@ -8,6 +8,9 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Switch RTX in the current map
 
+- A one-time message on your first map after this update shows where to find the switch
+  and explains which graphics features stay available with RTX off.
+
 - **Turn path tracing off and back on while you play.** Open Q, then **RTX Remix** and
   **Start here**. Untick **RTX path tracing** for Source lighting. The same switch is in
   **Common Remix settings**. Switching may pause the picture briefly. Your map, props and

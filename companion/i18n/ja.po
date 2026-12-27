@@ -822,6 +822,7 @@ msgstr "新しいエフェクト"
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:25
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:444
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:444
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:122
 #: nativeloader/lua/nativeloader/guide_pages.lua:157
 msgid "Start here"
 msgstr "はじめに"
@@ -1237,6 +1238,7 @@ msgid "Memory profile: %s (%s MiB VRAM, %s MiB RAM). Characters a dedicated serv
 msgstr "メモリプロファイル：%s（VRAM %s MiB、RAM %s MiB）。専用サーバーですぐにスポーンできるよう準備しておくキャラクター：%s 体。自分でホストするゲームでは、すべてのキャラクターが初めて使うときに読み込まれます。変更するには native-loader\\config.json の remix.memory_profile を auto・minimum・recommended・high のいずれかに設定し、Garry's Mod を再起動してください。"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:292
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:122
 msgid "RTX path tracing"
 msgstr "RTX パストレーシング"
 
@@ -1508,6 +1510,23 @@ msgstr ""
 "フレーム生成がオフです。\n"
 "RTX Remix > Remix 設定、または Alt+X：\n"
 "選択：フレーム生成: FSR 3。"
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:121
+#, c-format
+msgid "Hold %s and open RTX Remix > %s > %s to switch RTX on or off without reloading the map."
+msgstr "%s を押しながら RTX Remix > %s > %s を開くと、マップを再読み込みせずに RTX のオンとオフを切り替えられます。"
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:124
+msgid "With RTX off, the map uses Source lighting and shadows. You can still use DLSS, FSR and frame generation on supported hardware."
+msgstr "RTX をオフにすると、マップの照明と影は Source エンジンが描画します。対応するハードウェアでは、DLSS、FSR、フレーム生成を引き続き利用できます。"
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:125
+msgid "Your choice carries across maps until you quit."
+msgstr "マップを変更しても、ゲームを終了するまで設定は維持されます。"
+
+#: nativeloader/lua/autorun/client/nativeloader_upscaling_hint.lua:126
+msgid "New in RTX Remix"
+msgstr "RTX Remix の新機能"
 
 #: nativeloader/lua/autorun/client/nativeloader_vr.lua:11
 msgid "Health"
