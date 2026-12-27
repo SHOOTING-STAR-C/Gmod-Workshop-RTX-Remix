@@ -5,8 +5,9 @@ local active, requested, calls, syncs = false, false, 0, 0
 local hooks, commands, callbacks, variables, events, pending = {}, {}, {}, {}, {}, {}
 local poster
 local hasShaders = scenario == "sm3" or scenario == "reversed" or scenario == "reenter" or
-    scenario == "turnaround" or scenario == "timings" or scenario == "leaving"
+    scenario == "turnaround" or scenario == "timings" or scenario == "dx9" or scenario == "leaving"
 local source, submitted, selected = false, false, {}
+local observed = scenario ~= "dx9"
 local presentationPeriod, shaderPeriod, awaitingReturn = 1, 1, false
 
 local function variable(key, value, engine)
@@ -65,7 +66,7 @@ if hasShaders then
     nlengineguard.SourceShadersV1 = function(want)
         if want then assert(active and requested and NativeLoaderRasterActive) end
         if want ~= nil then submitted = want end
-        return source
+        return source, source and observed
     end
 end
 if scenario == "old" then nlengineguard.RasterV1 = nil end
@@ -112,7 +113,8 @@ local function step(count, frozen)
 end
 local function checkOriginals()
     for k, v in pairs(originals) do assert(variables[k].value == v, k .. " should be " .. v) end
-    assert(not NativeLoaderRasterActive and not active and not requested)
+    assert(not NativeLoaderRasterActive and not NativeLoaderDX9Active and not NativeLoaderSM3Active)
+    assert(not active and not requested)
 end
 step(40)
 assert(calls == 0)
@@ -163,7 +165,14 @@ elseif hasShaders then
         assert(active and requested and not NativeLoaderRasterActive, "tracing resumed before queued restores ran")
     else
         step(25)
-        assert(NativeLoaderSM3Active and source and variables.r_shadows:GetBool())
+        assert(NativeLoaderDX9Active and source and variables.r_shadows:GetBool())
+        if scenario == "dx9" then
+            assert(not NativeLoaderSM3Active, "the family alone does not prove a 3.0 draw")
+            observed = true
+            step(5)
+            assert(#selected == 1, "the first SM3 draw cannot trigger another material reload")
+        end
+        assert(NativeLoaderSM3Active)
         assert(variables.r_WaterDrawReflection:GetBool() and variables.r_WaterDrawRefraction:GetBool())
         assert(not variables.mat_softwareskin:GetBool() and not variables.mat_disable_bloom:GetBool())
         assert(variables.mat_bumpmap:GetBool() and variables.mat_specular:GetBool())

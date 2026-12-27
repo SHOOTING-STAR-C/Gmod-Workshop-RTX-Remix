@@ -18,3 +18,8 @@ The probe checks both the installed shader family and the real shader names retu
 wall and drum. In Source it checks DX9 water and the normal textures on concrete, metal and water.
 Allow time for material refresh on each pass. Compare with `world draw with VS 3.0 and PS 3.0`
 in the runtime log. Hardware capabilities alone cannot establish which shaders drew the frame.
+
+On the default profile every settled Source sample must have both `programmable`
+and `observed_sm3` true. Both must be false on each settled RTX sample. This probe
+targets level 95. A lower level explicitly selected by the player can legitimately
+use DX9 shaders without an SM3 pair.

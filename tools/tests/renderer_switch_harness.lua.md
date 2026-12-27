@@ -20,3 +20,6 @@ thread to verify that another Source reload waits for an acknowledged RTX frame.
 seven presentation cadences. The shader acknowledgement and clock can advance at
 different rates. Every one of the 4,368 schedules must settle in SM3 and then
 restore the original renderer and settings.
+
+The `dx9` scenario activates effects with the native family, delays the observed
+3.0 pair and checks that reporting the first pair does not reload materials.

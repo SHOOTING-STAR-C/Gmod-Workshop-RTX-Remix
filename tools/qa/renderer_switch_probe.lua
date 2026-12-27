@@ -52,16 +52,18 @@ local function verify(label, expected)
     local wall = Material("brick/brickwall001a"):GetShader()
     local model = Material("models/props_c17/oil_drum001a"):GetShader()
     local water = Material("nature/water_canals_city"):GetShader()
-    local family = nlengineguard.SourceShadersV1 and nlengineguard.SourceShadersV1()
+    local family, observed
+    if nlengineguard.SourceShadersV1 then family, observed = nlengineguard.SourceShadersV1() end
     print("NL_RASTER " .. util.TableToJSON({
         label = label, active = active, requested = requested, width = width, height = height,
-        programmable = family, wall = wall, model = model, water = water,
+        programmable = family, observed_sm3 = observed, wall = wall, model = model, water = water,
         upscaler = upscaler, generator = generator, output_width = ScrW(), output_height = ScrH()
     }))
     assert(active == expected and requested == active and cv:GetBool() ~= active, label .. " renderer")
     if active then
-        assert(family and NativeLoaderSM3Active and wall == "LightmappedGeneric" and model == "VertexLitGeneric",
+        assert(family and NativeLoaderDX9Active and wall == "LightmappedGeneric" and model == "VertexLitGeneric",
             label .. " Source shaders not bound")
+        assert(observed and NativeLoaderSM3Active, label .. " missing paired SM3 world draw")
         assert(water:find("Water_DX9", 1, true) == 1, label .. " Source water not bound")
         for name, slot in pairs({ ["models/props_c17/oil_drum001a"] = "$bumpmap",
             ["concrete/concretefloor001a"] = "$bumpmap", ["nature/water_canals_city"] = "$normalmap" }) do
@@ -73,7 +75,7 @@ local function verify(label, expected)
         assert(NativeLoaderRasterActive and width > 0 and height > 0, label .. " missing scene")
         assert(not RTXWater or not RTXWater.running, label .. " water still active")
     else
-        assert(family == false and wall == "LightmappedGeneric_DX6" and model == "VertexLitGeneric_DX7",
+        assert(family == false and observed == false and wall == "LightmappedGeneric_DX6" and model == "VertexLitGeneric_DX7",
             label .. " fixed-function shaders not bound")
         for key, old in pairs(before) do
             assert(GetConVar(key):GetString() == old, label .. " changed " .. key)

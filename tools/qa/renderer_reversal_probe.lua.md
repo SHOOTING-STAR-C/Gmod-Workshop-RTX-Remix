@@ -15,3 +15,6 @@ Require ten `NL_REVERSAL_SOURCE` and ten `NL_REVERSAL_FIXED` lines, `NL_REVERSAL
 and `NL_SHOT_DONE`, a normal exit, restored settings and no Lua error. Confirm paired SM3
 draws on each visit in the runtime log. A missing marker or `NL_REVERSAL_FAIL` is a failure
 even when the process returned zero. The Lua file has no process exit code of its own.
+
+Each visit also checks the second result from `SourceShadersV1` for an observed
+3.0 pair. The observation must clear on every return to RTX.

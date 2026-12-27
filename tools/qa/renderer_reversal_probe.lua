@@ -46,9 +46,9 @@ end)
 local function sample()
     if SysTime() - timerStart > 25 then finish(false, "timed out waiting for a renderer") return end
     local active, requested, w, h = guard.RasterV1()
-    local programmable = guard.SourceShadersV1()
+    local programmable, observed = guard.SourceShadersV1()
     if waiting then
-        if active or requested or programmable or NativeLoaderRasterActive then return end
+        if active or requested or programmable or observed or NativeLoaderRasterActive then return end
         if not acknowledged then
             acknowledged = true
             print("NL_REVERSAL_FIXED", passes, FrameNumber())
@@ -61,7 +61,7 @@ local function sample()
         end
         return
     end
-    if not (active and requested and programmable and NativeLoaderSM3Active and w > 0 and h > 0) then return end
+    if not (active and requested and programmable and observed and NativeLoaderSM3Active and w > 0 and h > 0) then return end
     if not GetConVar("r_shadows"):GetBool() or (RTXWater and RTXWater.running) then return end
     if Material("models/props_c17/oil_drum001a"):GetShader() ~= "VertexLitGeneric" or
         not Material("nature/water_canals_city"):GetShader():find("Water_DX9", 1, true) then

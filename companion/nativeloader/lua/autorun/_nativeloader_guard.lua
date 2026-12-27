@@ -2537,7 +2537,7 @@ do
             state.model_preview.suppressed = suppressed
             state.model_preview.requested = frame and frame.previewSuppressed or false
             state.model_preview.overridden = policy.modelOverride ~= nil
-            if NativeLoaderSM3Active or policy.previewBusy or not (active() and frame and frame.event == "PostRender" and
+            if NativeLoaderDX9Active or policy.previewBusy or not (active() and frame and frame.event == "PostRender" and
                 (suppressed or frame.previewSuppressed) and
                 policy.modelOverride == nil and entity and entity.GetMaterials and entity.GetSubMaterial) then
                 return model(data, entity, ...)
@@ -3240,13 +3240,13 @@ local function installPost()
     for _, name in ipairs(postprocess) do
         local original = _G[name]
         if type(original) == "function" and original ~= wrappedPost[name] then
-            local wrapper = function(...) if NativeLoaderSM3Active or not active() then return original(...) end end
+            local wrapper = function(...) if NativeLoaderDX9Active or not active() then return original(...) end end
             wrappedPost[name], _G[name] = wrapper, wrapper
         end
     end
     if halo and type(halo.Render) == "function" and halo.Render ~= wrappedPost.halo then
         local original = halo.Render
-        local wrapper = function(...) if NativeLoaderSM3Active or not active() then return original(...) end end
+        local wrapper = function(...) if NativeLoaderDX9Active or not active() then return original(...) end end
         wrappedPost.halo, halo.Render = wrapper, wrapper
     end
 end

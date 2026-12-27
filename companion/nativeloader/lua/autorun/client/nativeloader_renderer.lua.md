@@ -18,9 +18,11 @@ changes no graphics preset and has no process exit code.
 
 ## Shader families
 
-The optional `nlengineguard.SourceShadersV1` returns the family actually installed. Enter Source
-lighting first, stop the traced water meshes, then request Source materials. Only after the native
-refresh does the controller set `NativeLoaderSM3Active` and send `NativeLoaderShaderChanged`.
+The optional `nlengineguard.SourceShadersV1` reports the installed family and whether this
+Source visit has submitted a world draw using both 3.0 programs. After the native refresh the
+controller sets `NativeLoaderDX9Active` and sends `NativeLoaderShaderChanged`. This permits
+DX9 screen effects at the player's chosen level. `NativeLoaderSM3Active` additionally needs
+the observed pair. Both flags clear when the return starts.
 When returning, restore fixed-function materials before the sky, water and path tracer. A reversal
 can precede a queued console command, so its saved value follows the change in that same queue.
 On entry the water and skinning settings get a frame to take effect before the material request.

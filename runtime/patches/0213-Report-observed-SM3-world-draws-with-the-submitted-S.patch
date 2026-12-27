@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 03:26:18 -0700
+Subject: [PATCH] Report observed SM3 world draws with the submitted Source
+ view
+
+Report a paired vertex and pixel shader 3.0 observation through the existing presentation status word. The bit starts clear on each visit and clears on return to tracing. Other status fields retain their meaning.
+---
+ src/d3d9/d3d9_rtx.cpp                   | 3 +++
+ src/dxvk/rtx_render/rtx_gmod_raster.cpp | 3 ++-
+ src/dxvk/rtx_render/rtx_gmod_raster.h   | 2 ++
+ 3 files changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/src/d3d9/d3d9_rtx.cpp b/src/d3d9/d3d9_rtx.cpp
+index 467451dcf..5e85c8c3b 100644
+--- a/src/d3d9/d3d9_rtx.cpp
++++ b/src/d3d9/d3d9_rtx.cpp
+@@ -227,6 +227,9 @@ namespace dxvk {
+     auto& batch = *m_gmodRaster;
+     if (batch.finished || batch.frame.color == nullptr) return;
+     batch.finished = true;
++    // The observation travels with this scene. Returning to RTX discards the batch
++    // so the next visit cannot inherit the previous scene's shader level.
++    batch.frame.observedSm3 = batch.reportedSM3;
+     m_parent->EmitCs([pass = batch.pass, frame = std::move(batch.frame)](DxvkContext* ctx) {
+       pass->render(*static_cast<RtxContext*>(ctx), frame);
+     });
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.cpp b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+index 6ab381385..f1f1a9e13 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.cpp
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+@@ -37,7 +37,7 @@ namespace dxvk {
+     std::atomic<uint32_t> s_count{ 0 };
+     std::atomic<uint64_t> s_status{ 0 };
+     constexpr uint64_t kActive = 1, kDlss = 2, kFsr = 4, kDlfg = 8, kFsrFg = 16;
+-    constexpr uint64_t kRequested = 32, kPreferRaster = 64;
++    constexpr uint64_t kRequested = 32, kPreferRaster = 64, kObservedSm3 = 128;
+ 
+     class GmodRasterPrepare : public ManagedShader {
+       SHADER_SOURCE(GmodRasterPrepare, VK_SHADER_STAGE_COMPUTE_BIT, gmod_raster_prepare)
+@@ -374,6 +374,7 @@ namespace dxvk {
+     const uint32_t input[] = { frame.input.width, frame.input.height };
+     const uint32_t id = device->getCurrentFrameId();
+     uint64_t status = kActive | (uint64_t(input[0]) << 16) | (uint64_t(input[1]) << 32);
++    if (frame.observedSm3) status |= kObservedSm3;
+     auto& dlss = common->metaDLSS();
+     auto& fsr = common->metaFSR();
+     const bool wantDlss = RtxOptions::isDLSSOrRayReconstructionEnabled() &&
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.h b/src/dxvk/rtx_render/rtx_gmod_raster.h
+index f02f04221..079fd5049 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.h
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.h
+@@ -28,6 +28,8 @@ namespace dxvk {
+     Vector2 jitter{ 0.f, 0.f };
+     bool temporal = false;
+     bool programmable = false;
++    // Set only after a primary depth-writing draw used both SM3 programs on this visit.
++    bool observedSm3 = false;
+   };
+ 
+   class GmodRaster {

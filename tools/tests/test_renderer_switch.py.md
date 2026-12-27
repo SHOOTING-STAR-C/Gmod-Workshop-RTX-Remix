@@ -11,3 +11,6 @@ request or its cancellation. It checks the frame that applies the queued water s
 a reversal during material restoration and a second reversal while the runtime is still
 presenting the preceding Source view.
 The timing sweep also checks 4,368 delayed and stalled presentation schedules.
+
+A separate DX9 scenario checks the distinction between shader selection and
+an actual SM3 draw.

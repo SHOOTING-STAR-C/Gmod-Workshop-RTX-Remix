@@ -25,6 +25,12 @@ temporarily transitions the inputs to the layouts advertised to FidelityFX and r
 them for reuse. `test_source_camera` checks context and frame-ID isolation, slot reuse,
 SDK resets and the layout changes for upscaling and generation.
 
+[Patch 0213](patches/0213-Report-observed-SM3-world-draws-with-the-submitted-S.patch)
+carries a paired 3.0 world draw from the current Source visit with the submitted
+scene. Bit 7 in `NativeLoaderRasterV1` reports the observation. The engine guard
+exposes it as the second result of `SourceShadersV1`. A return to tracing clears
+the observation. The next visit must supply its own draw.
+
 ## The in-game renderer switch, 27 December 2026 UTC
 
 [Patch 0209](patches/0209-Switch-GMod-to-Source-lighting-with-temporal-upscali.patch) keeps the

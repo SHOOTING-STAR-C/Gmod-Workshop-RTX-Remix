@@ -447,3 +447,6 @@ rejected textures and command guards remain. Accepted local material overrides o
 model are readable by slot for its studio draw, since its networked name can be empty. The built-in
 postprocessing and halo entry points run in the active Source view. The fixed preview workaround
 applies only on the traced side. There is no new general shader or native command API.
+
+The stock DX9 family enables screen effects and previews at the player's selected
+level. The version indicator is independent of these capabilities.

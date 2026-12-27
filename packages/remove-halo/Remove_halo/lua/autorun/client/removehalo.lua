@@ -2,5 +2,5 @@
 if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
 local submit = halo.Add
 halo.Add = function(...)
-    if NativeLoaderSM3Active and submit then return submit(...) end
+    if NativeLoaderDX9Active and submit then return submit(...) end
 end

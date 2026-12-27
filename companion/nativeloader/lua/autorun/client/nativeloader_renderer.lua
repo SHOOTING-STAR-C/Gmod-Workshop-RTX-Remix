@@ -88,7 +88,7 @@ local function restore()
     for _, setting in ipairs(settings) do set(setting[1], saved[setting[1]]) end
     saved, queued = nil, {}
     sync()
-    NativeLoaderSM3Active = false
+    NativeLoaderDX9Active, NativeLoaderSM3Active = false, false
     NativeLoaderRasterActive = false
     if not leaving then hook.Run("NativeLoaderRendererChanged", true) end
 end
@@ -127,9 +127,13 @@ local function update()
             -- Let Source apply the reflection and skinning settings and finish
             -- releasing the traced water before asking for a new vertex layout.
             if FrameNumber() == enterFrame then return end
-            if not shaders(true) then return end
-            if not NativeLoaderSM3Active then
-                NativeLoaderSM3Active = true
+            local installed, observed = shaders(true)
+            if not installed then return end
+            -- Screen effects need the stock DX9 family. A particular material
+            -- can use an older shader even on a device that supports model 3.
+            NativeLoaderSM3Active = observed == true
+            if not NativeLoaderDX9Active then
+                NativeLoaderDX9Active = true
                 shadowsAt, shadowsFrame = now + 0.55, FrameNumber() + 4
                 hook.Run("NativeLoaderShaderChanged", true)
             end
@@ -145,7 +149,8 @@ local function update()
                     returning = true
                     -- Lua can render another screen effect between the native
                     -- change and the next poll. Stop those draws before the change.
-                    wasSource, NativeLoaderSM3Active = NativeLoaderSM3Active, false
+                    wasSource = NativeLoaderDX9Active
+                    NativeLoaderDX9Active, NativeLoaderSM3Active = false, false
                     if saved.r_shadows == "0" then RunConsoleCommand("r_shadows", "0") end
                 end
                 if shaders(false) then return end
