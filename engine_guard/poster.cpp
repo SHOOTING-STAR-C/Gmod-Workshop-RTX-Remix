@@ -2,6 +2,7 @@
 #include "poster.h"
 
 #include "game_root.h"
+#include "raster_mode.h"
 
 #include <windows.h>
 
@@ -163,6 +164,19 @@ void command_hook(const void* command) {
   if (what.kind == Plan::Kind::too_large) {
     if (msg) msg("Cannot create a poster of %i times the window with RTX: at most 16, and 16384 x 16384.\n", what.multiplier);
     return;
+  }
+  namespace raster = nl::engine_guard::raster;
+  if (const auto mode = raster::control()) {
+    const auto state = mode(raster::read);
+    if (bool(state & raster::active) != bool(state & raster::requested)) {
+      if (msg) msg("The renderer is switching. Try poster again in a moment.\n");
+      return;
+    }
+    // Source can render its own off-centre views. Only the traced path needs the Remix tiler.
+    if (state & raster::active) {
+      if (original) original(command);
+      return;
+    }
   }
   const auto& garrysmod = garrysmod_folder();  // take_command checked this copy's path before installing
   const std::time_t now = std::time(nullptr);

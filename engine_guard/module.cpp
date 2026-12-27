@@ -58,6 +58,7 @@
 #include "poster.h"
 #include "packed_reader.h"
 #include "queue_check.h"
+#include "raster_mode.h"
 #include "render_recipes.h"
 #include "reshade_settings.h"
 #include "threaded_cancel.h"
@@ -66,6 +67,7 @@
 #include <GarrysMod/Lua/LuaInterface.h>
 #include <GarrysMod/Lua/LuaShared.h>
 #include <windows.h>
+#include <cstdint>
 #include <string>
 
 #ifndef NL_ENGINE_GUARD_MENU
@@ -425,6 +427,23 @@ bool menu_realm(GarrysMod::Lua::ILuaBase* LUA) {
 #else
 bool menu_realm(GarrysMod::Lua::ILuaBase*) { return false; }  // gmcl_: never the menu's
 
+// A local, process-only choice. No names, addresses or configuration strings cross Lua.
+LUA_FUNCTION_STATIC(RasterV1) {
+  namespace mode = nl::engine_guard::raster;
+  const auto control = mode::control();
+  if (!control) return 0;
+  const auto status = control(LUA->IsType(1, GarrysMod::Lua::Type::Bool)
+                                  ? (LUA->GetBool(1) ? mode::request_source : mode::request_rtx)
+                                  : mode::read);
+  LUA->PushBool((status & mode::active) != 0);
+  LUA->PushBool((status & mode::requested) != 0);
+  LUA->PushNumber(static_cast<double>((status >> 16U) & 0xffffU));
+  LUA->PushNumber(static_cast<double>((status >> 32U) & 0xffffU));
+  LUA->PushString((status & mode::dlss) ? "DLSS" : ((status & mode::fsr) ? "FSR" : ""));
+  LUA->PushString((status & mode::dlfg) ? "DLSS-G" : ((status & mode::fsr_fg) ? "FSR" : ""));
+  return 6;
+}
+
 // nlengineguard.PosterStatus() -> {state = "idle"|"starting"|"rendering"|"writing"|"done"|"failed", generation =,
 // error =, why =, width =, height =, columns =, rows =, done =, frame =, frames =, path =}, or nil without the
 // runtime's poster (ADR 0226). Read only: the companion's sky holds its clock while a poster renders. Any client Lua,
@@ -600,6 +619,10 @@ GMOD_MODULE_OPEN() {
       LUA->PushCFunction(ReadDdsV1);
       LUA->SetField(-2, "ReadDdsV1");
     }
+    if (nl::engine_guard::raster::control()) {
+      LUA->PushCFunction(RasterV1);
+      LUA->SetField(-2, "RasterV1");
+    }
     // The client realm (ADR 0226): GMod's poster command, when this start's runtime renders posters.
     poster = nl::engine_guard::poster::take_command();
     LUA->PushString(poster.reason.c_str());
@@ -616,4 +639,10 @@ GMOD_MODULE_OPEN() {
   return 0;
 }
 
-GMOD_MODULE_CLOSE() { return 0; }
+GMOD_MODULE_CLOSE() {
+#if !NL_ENGINE_GUARD_MENU
+  // Client Lua is going away. Do not carry a map's renderer over to the menu or another server.
+  if (const auto control = nl::engine_guard::raster::control()) control(nl::engine_guard::raster::request_rtx);
+#endif
+  return 0;
+}
