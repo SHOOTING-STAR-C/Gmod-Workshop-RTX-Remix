@@ -24,6 +24,45 @@ for _, key in ipairs({ "r_shadows", "r_3dsky", "r_novis", "r_radiosity", "r_frus
     if item then before[key] = item:GetString() end
 end
 
+-- The engine can report the correct shader and still have lost the VGUI
+-- brush or a remaster's actual texture bindings during ReloadMaterials.
+local function textureName(material, slot)
+    local tex = Material(material):GetTexture(slot)
+    return tex and not tex:IsError() and tex:GetName() or nil
+end
+local function countTags()
+    local count = 0
+    for material, slots in pairs(CFRTX.tagData.materials or {}) do
+        for slot, expected in pairs(slots) do
+            if textureName(material, slot) == expected then count = count + 1 end
+        end
+    end
+    return count
+end
+local checkMap = CFRTX and CFRTX.map == game.GetMap() and CFRTX.tagData and not CFRTX.stock
+local originalTags = checkMap and countTags()
+local remaining = checkMap and timer.TimeLeft("CFRTX_Settings")
+local guiFix = GetConVar("rtx_fixgui")
+local function verifyMaterials(label, active)
+    if not active and guiFix and guiFix:GetBool() then
+        for _, name in ipairs({ "vgui/white", "!VGUI_White" }) do
+            assert(textureName(name, "$basetexture") == "vgui/white", label .. " missing UI brush " .. name)
+        end
+    end
+    if not checkMap then return end
+    assert(originalTags > 0, "remaster has no bound texture tags at startup")
+    if active then
+        assert(CFRTX.stock and countTags() == 0, label .. " remaster still active")
+        assert(GetConVar("r_3dsky"):GetBool() and not GetConVar("rtx_patch_vis_pas"):GetBool(),
+            label .. " Source visibility was overridden")
+    else
+        assert(not CFRTX.stock and countTags() >= originalTags, label .. " remaster textures not restored")
+        if remaining and remaining > 0 then
+            assert((timer.TimeLeft("CFRTX_Settings") or 0) >= 0, label .. " remaster timer left paused")
+        end
+    end
+end
+
 local function open(page)
     if gui.IsGameUIVisible() then gui.HideGameUI() end
     g_SpawnMenu:Open()
@@ -60,6 +99,7 @@ local function verify(label, expected)
         upscaler = upscaler, generator = generator, output_width = ScrW(), output_height = ScrH()
     }))
     assert(active == expected and requested == active and cv:GetBool() ~= active, label .. " renderer")
+    verifyMaterials(label, active)
     if active then
         assert(family and NativeLoaderDX9Active and wall == "LightmappedGeneric" and model == "VertexLitGeneric",
             label .. " Source shaders not bound")

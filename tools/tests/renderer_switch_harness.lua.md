@@ -9,6 +9,10 @@ The Agency cases simulate the remaster reapplying its sky and visibility setting
 each frame. They check handoff, exit, a prior stock choice, an unrelated map,
 a replacement instance and a changed flag.
 
+The `tags` cases simulate the Construct and Flatgrass remasters and check binding
+order, repeated visits, a timer whose pause returns no value, an already paused
+timer, an expired timer, a foreign hook, an error and map shutdown.
+
 Run `luajit tools/tests/renderer_switch_harness.lua <controller.lua> <case>`. The Python test names the
 cases. Inputs are those arguments and the controller source. It prints `PASS` and exits zero on success,
 or raises a Lua error and exits nonzero. No game, network or disk writes.

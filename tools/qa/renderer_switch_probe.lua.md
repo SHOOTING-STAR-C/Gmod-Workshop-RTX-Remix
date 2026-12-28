@@ -25,3 +25,9 @@ On the default profile every settled Source sample must have both `programmable`
 and `observed_sm3` true. Both must be false on each settled RTX sample. This probe
 targets level 95. A lower level explicitly selected by the player can legitimately
 use DX9 shaders without an SM3 pair.
+
+On RTX samples the probe reads both solid VGUI brush textures if `rtx_fixgui`
+is on. On Construct and Flatgrass with the remaster mounted, it checks the
+actual texture slots, sky visibility and map timer on both sides of the switch.
+For the separate console overlay check, open the console without Q underneath
+and inspect the output pane with [the console pixel check](renderer_menu_pixels.py.md).

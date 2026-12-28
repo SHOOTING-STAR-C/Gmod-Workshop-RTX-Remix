@@ -384,6 +384,16 @@ do
     end
 end
 
+-- The first shader-family change reloads materials after the menu has
+-- already created its dynamic image. Request the next image once the
+-- fixed family is live, instead of leaving a blue background for 30 s.
+if guard and isfunction(guard.SourceShadersV1) and isfunction(ChangeBackground) then
+    timer.Simple(1, function()
+        if IsInGame() or IsInLoading() or not IsValid(pnlMainMenu) then return end
+        if guard.SourceShadersV1() == false then pcall(ChangeBackground) end
+    end)
+end
+
 NativeLoaderLoadStatus = { loads = 0, Eta = Eta }
 local answeredAtStart = 0 -- the load accelerator's count when this load began (R26, load_accel.lua)
 

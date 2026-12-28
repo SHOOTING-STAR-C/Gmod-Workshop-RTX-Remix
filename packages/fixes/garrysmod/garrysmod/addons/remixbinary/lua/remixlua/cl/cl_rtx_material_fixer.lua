@@ -98,3 +98,10 @@ local function RTXLoadMaterialFixer()
 end
 
 hook.Add( "InitPostEntity", "RTXReady_MaterialFixer", RTXLoadMaterialFixer)  
+
+-- Source reloads these materials when it changes shader families. The solid
+-- VGUI brushes then have no texture on the fixed path, leaving just the text.
+-- Use the same switch as startup and leave the directory scans out of the transition.
+hook.Add("NativeLoaderRendererChanged", "RTXReady_GuiMaterialRestore", function(traced)
+    if traced and GetConVar("rtx_fixgui"):GetBool() then GUIFixups() end
+end)

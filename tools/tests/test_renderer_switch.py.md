@@ -17,3 +17,7 @@ an actual SM3 draw.
 
 The Agency scenarios exercise the remaster with both renderer choices and verify
 that the stock-mode flag is restored only when the controller still owns it.
+
+The Construct and Flatgrass cases cover texture bindings and the timer that can
+overwrite them. A separate LuaJIT run checks that returning to RTX repairs the
+console brushes when enabled and never repeats the full particle and effect scans.

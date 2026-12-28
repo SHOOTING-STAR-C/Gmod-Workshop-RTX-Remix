@@ -1,5 +1,11 @@
 # loading_status.lua
 
+On a switchable renderer the initial shader change can invalidate the dynamic
+background that the game has just created. One second after loading the menu
+guard, the script requests the next background if the fixed family and menu
+are ready. It leaves the original slideshow, game settings and files intact.
+See [ADR 0622](../../../../../docs/decisions/0622-source-switch-recovery.md).
+
 R24 ([ADR 0134](../../../../../docs/decisions/0134-what-a-map-load-is-doing.md)): what the game is doing while a map
 loads. Garry's Mod's loading screen says only "Loading resources" or "Starting Lua", and during a blocking phase such
 as the Lua start the engine does not repaint it at all. Since [ADR 0214](../../../../../docs/decisions/0214-after-ready-to-play-the-overlay-stays-until-the-game-runs.md)

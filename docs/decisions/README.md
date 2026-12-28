@@ -6,6 +6,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0622](0622-source-switch-recovery.md) | Restore map materials and VGUI on return to RTX, prime DLSS-G with real frames | Field branch only, 2026-12-28 |
 | [0621](0621-release-check-for-native-glass.md) | Verify tempered glass in the renderer that draws it | Accepted 2026-12-28 |
 | [0620](0620-returned-gaze.md) | Count a return glance when the server sends its target | Accepted 2026-12-28 |
 | [0619](0619-life-crowd-priority.md) | Give the selected character priority in a crowd | Accepted 2026-12-28 |

@@ -443,6 +443,12 @@ class StepRunTests(unittest.TestCase):
         self.assertEqual(sent, ps.client_lua_lines('lua1', code) + ['nl_shot_taken 1', 'nl_shot_taken 2', 'quit'])
         self.assertFalse((self.root / 'garrysmod' / 'data').exists())
 
+    def test_lua_ack_can_share_a_line_with_an_addon(self):
+        text = ('NL_SESSION_LUA 1[Light2RTX] Cleared all RTX lights\r\n'
+                'NL_SESSION_LUA 12\nNL_SESSION_LUA 3 \r\n'
+                'print("NL_SESSION_LUA 4")\nNL_SESSION_LUA 50x\n')
+        self.assertEqual(ps.LUA_MARKER.findall(text), ['1', '12', '3'])
+
     def test_a_partial_first_mount_waits_for_a_remount_for_a_while(self):
         # R3-013: "Mounted 3 of 755" first, then the remount: the map waits for the second mount. A
         # partial first mount that no remount follows counts once PARTIAL_MOUNT_GRACE has passed.

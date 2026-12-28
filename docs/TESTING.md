@@ -1,5 +1,16 @@
 # Testing
 
+## Renderer field checks, 28 December 2026 UTC
+
+Check the startup menu with the console hidden. Then open the console over the
+scene as well as over Q. Its letters can survive a missing background.
+Use [the pixel checks](../tools/qa/renderer_menu_pixels.py.md) for both. Move
+the player to the Construct mirror for a native reflection check. Moving just
+the camera does not put the mirror in the player's visibility set. Check the
+remaster bindings and timer after the first and second returns, including
+after the timer expires. The [field report](handover/sm3-field-28-report.md)
+includes the separate launch, switch and presentation evidence.
+
 Before the first map, hide the console and check that the main menu has
 visible navigation links, the GMod logo and the bottom toolbar. The rotating
 background and a loaded Chromium document can appear even if none of the

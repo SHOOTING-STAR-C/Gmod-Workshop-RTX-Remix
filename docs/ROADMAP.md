@@ -1,5 +1,10 @@
 # Roadmap
 
+**2026-12-28 UTC · [SM3 field follow-up](handover/sm3-field-28-report.md).**
+The private branch adds a DLSS-G startup check, restores console and remaster
+materials after switching and keeps the current Life changes. Construct,
+Flatgrass and Agency passed the 4K field checks. No main or Workshop rollout.
+
 **2026-12-27 UTC · [SM3 held for more testing](handover/main-menu-sm3-report.md).**
 The owner requested a revert on GitHub and continued local SM3 use. Development
 stays on `codex/agency-sm3`. The startup menu fix is in local build `d99c0767`.

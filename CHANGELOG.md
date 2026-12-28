@@ -8,6 +8,12 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Source shaders with RTX off
 
+- Returning to RTX restores solid console and HUD backgrounds and brings back the
+  remastered textures on Construct and Flatgrass. Their native skyboxes are used
+  while Source lighting is selected.
+- The opening slideshow can draw as soon as the main menu is ready. DLSS Frame
+  Generation waits for consecutive scene frames before it starts, so the first
+  frames are rendered normally.
 - The main menu shows the navigation buttons and footer over the background again on startup.
 - The spawn menu keeps its text, icons and prop thumbnails when switching renderers.
   At 4K, Agency's city stays outside the office and below the helipad. Source uses

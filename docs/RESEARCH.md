@@ -1,5 +1,45 @@
 # Research notes
 
+## The 4K renderer switch, 28 December 2026 UTC
+
+Evidence in the primary checkout's `out/sm3/field-28/runs`.
+
+- `construct02` recorded a quiet machine and `VK_ERROR_DEVICE_LOST` on
+  `gm_construct`. The first traced view and first HUD-less DLSS-G log entry
+  were frame 3463. The memory report was frame 3464, about 6.0 GB of a
+  32.9 GB local budget, no allocation failures. The driver logged event 13,
+  `SKEDCHECK05_LOCAL_MEMORY_TOTAL_SIZE failed` at 08:49:57 UTC. The first
+  renderer switch had not been requested. Two older device-loss reports had
+  the same driver message, one on the fixed-only profile. Without matching
+  quiet-machine evidence those older reports are inconclusive.
+- In the fork's `src/dxvk/rtx_render/rtx_dlfg.cpp`, the queue accepted an
+  interpolation request even if the matching HUD-less copy was unavailable.
+  [Patch 0215](../runtime/patches/0215-Require-consecutive-scene-copies-before-generating-G.patch)
+  checks the frame IDs on enqueue and the current copy again on consumption.
+  In `construct03`, the first scene was frame 3723, the swapchain was recreated
+  and interpolation began at 3728. In `flat02`, `mirror02` and `agency03`
+  the first pairs of frame IDs were 3810/3812, 3861/3863 and 3827/3829.
+  This order is observable. It does not identify a faulty driver instruction.
+- The Construct and Flatgrass remasters' `cl_main.lua` calls `BindTags` at
+  map load and three times on a 20-second timer. Their `PreRender` reapplies
+  visibility unless stock mode is active. In `switch01`, the timer rebound 234
+  slots during Source. The return to RTX removed all 234, with every recorded
+  convar restored. `mirror01` exposed a further error. A successful timer pause
+  returned no value and left `TimeLeft` negative. In `flat02` the remaining
+  time changed from −3.01 seconds in Source to +1.32 seconds on return and
+  the timer subsequently completed.
+- The [material fixer](../packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_material_fixer.lua)
+  originally bound the solid VGUI brush only at startup. `flat01` reported
+  `error` as the base texture for `vgui/white` and `!VGUI_White` after returning.
+  In `mirror01` only 4.14% of the checked console pane was in its dominant
+  dark band. After reapplying the GUI fix alone, the corresponding `mirror02`
+  shot reached 92.28%. The real mirror also depends on the player's visibility
+  set. Moving the test camera alone had shown a brick wall. With the player
+  physically in the room the Source entity was active and it became dormant
+  again in RTX. The mounted Invisible Physgun add-on was left enabled.
+
+See [the field report](handover/sm3-field-28-report.md) and [ADR 0622](decisions/0622-source-switch-recovery.md).
+
 ## Main menu on startup, 27 December 2026 UTC
 
 GMod's `lua/menu/mainmenu.lua` draws the background separately from its DHTML

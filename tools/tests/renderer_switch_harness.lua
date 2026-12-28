@@ -5,7 +5,8 @@ local active, requested, calls, syncs = false, false, 0, 0
 local hooks, commands, callbacks, variables, events, pending = {}, {}, {}, {}, {}, {}
 local poster
 local agencyCase = scenario:match("^agency") ~= nil
-local hasShaders = agencyCase or scenario == "sm3" or scenario == "reversed" or scenario == "reenter" or
+local tagsCase = scenario:match("^tags") ~= nil
+local hasShaders = agencyCase or tagsCase or scenario == "sm3" or scenario == "reversed" or scenario == "reenter" or
     scenario == "turnaround" or scenario == "timings" or scenario == "dx9" or scenario == "leaving"
 local source, submitted, selected = false, false, {}
 local observed = scenario ~= "dx9"
@@ -85,12 +86,14 @@ if scenario == "own" then
 end
 for k, v in pairs(originals) do variable(k, v, k:sub(1, 4) ~= "rtx_") end
 local remaster, initialStock
+local tagCalls, syncCalls, timeLeft, messages = 0, 0, 12, 0
 if agencyCase then
     game = { GetMap = function() return scenario == "agency-other" and "gm_construct" or "gm_csgoagency" end }
     if scenario == "agency-leave" then initialStock = false end
     if scenario == "agency-stock" then initialStock = true end
     remaster = {
         stock = initialStock,
+        scopedSaved = {},
         RestoreEngineSettings = function() error("the remaster owns its saved settings") end,
         ApplyEngineSettings = function()
             if not remaster.stock and game.GetMap() == "gm_csgoagency" then
@@ -99,6 +102,41 @@ if agencyCase then
         end,
     }
     AGRTX = remaster
+    hook.GetTable = function() return { PreRender = { AGRTX_EngineSettings = remaster.ApplyEngineSettings } } end
+elseif tagsCase then
+    local level = scenario == "tags-flat" and "gm_flatgrass" or "gm_construct"
+    game = { GetMap = function() return level end }
+    if scenario == "tags-expired" then timeLeft = nil end
+    if scenario == "tags-paused" then timeLeft = -12 end
+    timer = {
+        TimeLeft = function(id) assert(id == "CFRTX_Settings") return timeLeft end,
+        Pause = function()
+            assert(timeLeft > 0)
+            timeLeft = -timeLeft
+            if scenario ~= "tags" then return true end
+        end,
+        UnPause = function() assert(timeLeft < 0) timeLeft = -timeLeft return true end
+    }
+    function MsgN() messages = messages + 1 end
+    remaster = {
+        map = level, started = true, tagData = {}, scopedSaved = {},
+        ApplyEngineSettings = function()
+            if not remaster.stock and scenario ~= "tags-unrelated" then
+                variables.r_3dsky.value, variables.rtx_patch_vis_pas.value = "0", "1"
+            end
+        end,
+        RestoreEngineSettings = function() error("unwound the whole map") end,
+        BindTags = function()
+            tagCalls = tagCalls + 1
+            assert(not source and active and requested and not remaster.stock)
+            if scenario == "tags-error" then error("missing asset") end
+        end,
+        SyncTagCategories = function() syncCalls = syncCalls + 1 end
+    }
+    CFRTX = remaster
+    local fn = remaster.ApplyEngineSettings
+    if scenario == "tags-unrelated" then fn = function() end end
+    hook.GetTable = function() return { PreRender = { CFRTX_EngineSettings = fn } } end
 end
 dofile(script)
 if scenario == "old" or scenario == "vanilla" then
@@ -142,7 +180,34 @@ step(41)
 assert(calls == 0)
 step(19)
 
-if agencyCase then
+if tagsCase then
+    local original = timeLeft
+    for i = 1, 2 do
+        switch()
+        step(32)
+        assert(source and variables.r_3dsky:GetBool() and not variables.rtx_patch_vis_pas:GetBool())
+        if scenario == "tags-unrelated" then
+            assert(not remaster.stock and timeLeft == original)
+        else
+            assert(remaster.stock and (not timeLeft or timeLeft < 0))
+        end
+        if scenario == "tags-leave" then
+            hooks.ShutDown()
+            step(20)
+            checkOriginals()
+            assert(not remaster.stock and tagCalls == 0)
+            break
+        end
+        switch()
+        step(32)
+        checkOriginals()
+        assert(not remaster.stock and timeLeft == original)
+        local expected = scenario == "tags-unrelated" and 0 or i
+        assert(tagCalls == expected)
+        assert(syncCalls == (scenario == "tags-error" and 0 or expected))
+        assert(messages == (scenario == "tags-error" and i or 0))
+    end
+elseif agencyCase then
     assert(remaster.stock == initialStock)
     switch()
     step(32)

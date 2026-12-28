@@ -2109,6 +2109,26 @@
     "dirty": true
    },
    "imported": "2026-12-27T07:54:07+00:00"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_material_fixer.lua": {
+   "source": "<repo>\\out\\sm3\\field-28\\cl_rtx_material_fixer.lua",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "d26dd55647479b040c651fb63b4fd3b63b8c4f0f",
+    "dirty": false
+   },
+   "imported": "2026-12-28T09:24:19+00:00"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_material_fixer.lua.md": {
+   "source": "<repo>\\out\\sm3\\field-28\\cl_rtx_material_fixer.lua.md",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "d26dd55647479b040c651fb63b4fd3b63b8c4f0f",
+    "dirty": false
+   },
+   "imported": "2026-12-28T09:24:19+00:00"
   }
  },
  "files": {
@@ -2747,9 +2767,15 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_material_fixer.lua": {
-   "size": 3614,
-   "sha256": "fcb6c0e31dfd11470f3928e01b184e5312963f6ac0585365729707ff3bbeb972",
-   "mtime_ns": 1792912213855383700,
+   "size": 4033,
+   "sha256": "f33d62524128eeeed2e3b65aa486386ebdac2b51713750ffb1a896c4f8becb68",
+   "mtime_ns": 1798449859025998700,
+   "stored": "plain"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_material_fixer.lua.md": {
+   "size": 665,
+   "sha256": "c591b1af9b26e951df526b0d13bf9b8db092b361cc6a77ecbc1b0446dc61b290",
+   "mtime_ns": 1798449859025998700,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_misc.lua": {

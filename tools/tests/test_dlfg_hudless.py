@@ -13,8 +13,10 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[2]
 PATCHES = sorted((REPO / 'runtime' / 'patches').glob('0094-*.patch'))
+HISTORY_PATCHES = sorted((REPO / 'runtime' / 'patches').glob('0215-*.patch'))
 VS = Path(os.environ.get('ProgramFiles(x86)', 'C:/Program Files (x86)')) / 'Microsoft Visual Studio/2022/BuildTools'
 HANDOFF = 'src/dxvk/rtx_render/rtx_dlfg_hudless.h'
+HISTORY = 'src/dxvk/rtx_render/rtx_gmod_dlfg_history.h'
 TEST = 'tests/rtx/unit/test_dlfg_hudless.cpp'
 
 
@@ -71,7 +73,16 @@ class HudlessTests(unittest.TestCase):
             for path in (HANDOFF, TEST):
                 file = root / path
                 file.parent.mkdir(parents=True, exist_ok=True)
-                file.write_text(postimage(patch, path), encoding='utf-8')
+                file.write_bytes(postimage(patch, path).encode('utf-8'))
+            # Replay the same follow-up that changes the standalone test.
+            # Keep Git inside this scratch directory, away from the checkout.
+            self.assertEqual(len(HISTORY_PATCHES), 1)
+            subprocess.run(['git', 'init', '--quiet'], cwd=root, check=True)
+            replay = subprocess.run(['git', '-c', 'core.autocrlf=false', 'apply', '--include=' + HISTORY,
+                                     '--include=' + TEST, str(HISTORY_PATCHES[0])],
+                                    cwd=root, capture_output=True, text=True)
+            self.assertEqual(replay.returncode, 0, replay.stderr)
+            self.assertIn('testGmodHistory();', (root / TEST).read_text(encoding='utf-8'))
             script = root / 'run.ps1'
             script.write_text(SCRIPT, encoding='utf-8')
             result = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script),
@@ -79,6 +90,17 @@ class HudlessTests(unittest.TestCase):
                                     capture_output=True, text=True, timeout=300)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertRegex(result.stdout, r'PASS dlfg hudless: \d+ checks')
+
+    def test_first_scene_and_missing_hudless_copies_use_the_rendered_frame(self):
+        self.assertEqual(len(HISTORY_PATCHES), 1)
+        changes = added_lines(HISTORY_PATCHES[0].read_text(encoding='utf-8'),
+                              'src/dxvk/rtx_render/rtx_dlfg.cpp')
+        self.assertIn('queued.valid() && env::isGarrysMod()', changes)
+        self.assertIn('gmodDlfgStep<kDLFGMaxGPUFramesInFlight>(handoff, queued.frameId)', changes)
+        self.assertLess(changes.index('queued.reset();'), changes.index('m_lastPresentFrameCount = queued.'))
+        self.assertIn('queued.resetHistory = true;', changes)
+        self.assertIn('!dlfg.hudless().has(present.frameInterpolation.frameId)', changes)
+        self.assertIn('present.frameInterpolation.reset();', changes)
 
     def test_the_handoff_forgets_a_replaced_copy(self):
         handoff = postimage(patch_text(), HANDOFF)

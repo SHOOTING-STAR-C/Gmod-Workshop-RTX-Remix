@@ -1,4 +1,4 @@
-"""Catch empty tool pages and missing prop thumbnails in renderer switch captures."""
+"""Check menu content or the console's text and solid backdrop in renderer switch captures."""
 import argparse
 import json
 from pathlib import Path
@@ -47,19 +47,40 @@ def measure(path):
                 prop_edges=round(icons, 4), passed=white >= 0.40 and labels >= 0.02 and icons >= 0.02)
 
 
+def measure_console(path, bounds):
+    """A populated console must contain both lettering and a mostly uniform dark field."""
+    from PIL import Image
+
+    with Image.open(path, formats=['PNG']) as image:
+        x, y, width, height = bounds
+        if x < 0 or y < 0 or width < 32 or height < 32 or x + width > image.width or y + height > image.height:
+            raise ValueError(f'Invalid console region for {path.name}')
+        histogram = image.crop((x, y, x + width, y + height)).convert('L').histogram()
+    total = width * height
+    # Both the fixed and programmable paths can dither the background.
+    backdrop = max(sum(histogram[i:i + 7]) for i in range(16, 110)) / total
+    lettering = sum(histogram[150:]) / total
+    return dict(shot=path.name, backdrop=round(backdrop, 4), lettering=round(lettering, 4),
+                passed=backdrop >= 0.55 and lettering >= 0.001)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--console', type=int, nargs=4, metavar=('X', 'Y', 'WIDTH', 'HEIGHT'),
+                        help='check an interior region of the populated console in each given PNG')
     parser.add_argument('captures', nargs='+', type=Path,
                         help='renderer_switch_probe session directory or individual open-menu PNGs')
     args = parser.parse_args(argv)
     shots = []
     for path in args.captures:
         if path.is_dir():
+            if args.console:
+                parser.error('give individual console PNGs')
             shots.extend(path / f'shot-{i:02d}-{label}.png' for i, label in enumerate(MENU_STEPS, 1))
         else:
             shots.append(path)
     try:
-        results = [measure(path) for path in shots]
+        results = [measure_console(path, args.console) if args.console else measure(path) for path in shots]
     except (ImportError, ValueError, OSError) as problem:
         print(problem, file=sys.stderr)
         return 2

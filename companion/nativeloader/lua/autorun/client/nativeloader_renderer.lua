@@ -69,20 +69,66 @@ local function sync()
     if type(RTX_SyncPatches) == "function" then pcall(RTX_SyncPatches) end
 end
 
+-- A remaster's PreRender can immediately undo Source's sky and visibility
+-- settings. Match the active hook to its owner, not an arbitrary table left
+-- over from a previous map. The older Backrooms script has no stock mode.
+local function suspendMap()
+    if not hook.GetTable then return end
+    local before = hook.GetTable().PreRender or {}
+    for id, callback in pairs(before) do
+        local name = type(id) == "string" and id:match("^([A-Z0-9]+RTX)_EngineSettings$")
+        local map = name and name ~= "BRRTX" and rawget(_G, name)
+        if type(map) == "table" and type(callback) == "function" and rawget(map, "ApplyEngineSettings") == callback
+            and type(rawget(map, "RestoreEngineSettings")) == "function" and type(rawget(map, "scopedSaved")) == "table"
+            and not map.stock and (not map.map or map.map == game.GetMap())
+            and (name ~= "AGRTX" or game.GetMap() == "gm_csgoagency") then
+            local savedMap = { name = name, owner = map, stock = map.stock }
+            map.stock = true
+            -- Construct and Flatgrass bind tagged textures and UVs on load
+            -- and three more times. The timer ignores stock mode and can
+            -- overwrite native materials in the middle of a Source visit.
+            if name == "CFRTX" and (map.map == "gm_construct" or map.map == "gm_flatgrass")
+                and map.started and map.tagData and type(map.BindTags) == "function" then
+                savedMap.bind = map.BindTags
+                local task = name .. "_Settings"
+                if (timer.TimeLeft(task) or 0) > 0 then
+                    -- Pause can change the timer without returning true.
+                    -- A negative remaining time is the engine's acknowledgement.
+                    timer.Pause(task)
+                    if (timer.TimeLeft(task) or 0) < 0 then savedMap.timer = task end
+                end
+            end
+            return savedMap
+        end
+    end
+end
+
+local function resumeMap(state)
+    if not state or rawget(_G, state.name) ~= state.owner then return end
+    local map = state.owner
+    local owned = map.stock == true
+    if owned then map.stock = state.stock end
+    if leaving then return end
+    if state.timer and (timer.TimeLeft(state.timer) or 0) < 0 then timer.UnPause(state.timer) end
+    -- ReloadMaterials discarded the live bindings. Restore them only after
+    -- fixed materials are back and before the first traced frame. Never
+    -- modify world materials while disconnecting.
+    if owned and state.bind and map.started and map.BindTags == state.bind then
+        local ok, problem = pcall(state.bind)
+        if not ok then
+            MsgN("[nativeloader] Unable to restore map textures: " .. tostring(problem))
+        elseif type(map.SyncTagCategories) == "function" then
+            pcall(map.SyncTagCategories)
+        end
+    end
+end
+
 local function enter()
     enterFrame = FrameNumber()
     saved = { r_shadows = value("r_shadows") }
     NativeLoaderRasterActive = true
     for _, setting in ipairs(settings) do saved[setting[1]] = value(setting[1]) end
-    -- Agency draws its full-size skyline for Remix. Its PreRender would also
-    -- turn off Source's sky camera and force PAS visibility on every frame.
-    -- Use the remaster's own stock mode before changing either setting.
-    local agency = AGRTX
-    if type(agency) == "table" and not agency.stock and game.GetMap() == "gm_csgoagency"
-        and type(agency.ApplyEngineSettings) == "function" and type(agency.RestoreEngineSettings) == "function" then
-        saved.agency, saved.agencyStock = agency, agency.stock
-        agency.stock = true
-    end
+    saved.remaster = suspendMap()
     for _, setting in ipairs(settings) do set(setting[1], setting[2]) end
     sync()
     -- Enabling shadows in the same frame as the visibility change can terminate the Source renderer.
@@ -95,9 +141,7 @@ local function restore()
     if not saved then return end
     if saved.r_shadows then RunConsoleCommand("r_shadows", saved.r_shadows) end
     for _, setting in ipairs(settings) do set(setting[1], saved[setting[1]]) end
-    if saved.agency and saved.agency == AGRTX and saved.agency.stock == true then
-        saved.agency.stock = saved.agencyStock
-    end
+    resumeMap(saved.remaster)
     saved, queued = nil, {}
     sync()
     NativeLoaderDX9Active, NativeLoaderSM3Active = false, false

@@ -39,3 +39,10 @@ visibility choices in `PreRender`. When the remaster is present, the controller
 selects its stock mode before applying the Source settings. On return or map
 exit it releases only the flag it set on the same instance. The remaster keeps
 its saved settings and meshes throughout. See [ADR 0600](../../../../../docs/decisions/0600-agency-renderer-handoff.md).
+
+The same handoff recognises remasters through their live `PreRender`
+registration. On Construct and Flatgrass, an active settings timer is paused
+for Source. The controller checks the timer's remaining time because the game's
+pause function can return no value. The return to RTX rebinds map textures
+and categories before tracing resumes. Exit skips all material edits.
+[ADR 0622](../../../../../docs/decisions/0622-source-switch-recovery.md).

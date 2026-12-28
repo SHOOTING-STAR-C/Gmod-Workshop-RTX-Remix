@@ -7,6 +7,15 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-28 UTC · Codex · [4K field switch](sm3-field-28-report.md)**.
+  Keep SM3 on `codex/sm3-field-28` in `out/worktrees/rt28`, off main and the Workshop.
+  The branch includes the current Life release. Runtime `eedc37893` in `out/r53`,
+  local build `67fdb797`, generation 244. Four complete round trips on the final
+  build across three maps. A quiet first-frame device loss on the earlier build
+  did not recur in eight later starts. The underlying driver cause is unconfirmed.
+  See `out/sm3/field-28` in the main checkout. Keep the candidate and the rollback
+  folder. The next check is normal play and any new startup failure report.
+
 - **2026-12-27 UTC · Codex · [Main menu and SM3 hold](main-menu-sm3-report.md)**.
   The owner requested that SM3 stay local. GitHub `main` at revert `9a81092ee`
   has the exact tree of `cd86009b8`. Continue in `out/worktrees/rt28` on

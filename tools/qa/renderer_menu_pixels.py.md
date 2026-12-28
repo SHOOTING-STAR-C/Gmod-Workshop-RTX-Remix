@@ -16,3 +16,12 @@ Exit 0 means all captures passed, 1 means a visual check failed and 2 means the
 input or setup could not be checked. A failure calls for looking at the screenshot.
 This test measures contrast in known regions. It cannot read the words or verify
 the world outside the menu.
+
+For a populated console use `--console X Y WIDTH HEIGHT` before individual PNG
+paths. Pick a region inside the output pane, away from the title and input
+bar. In the 4K field layout the values were `1218 98 2042 1372`. At least 55%
+of that region must be in one narrow dark luminance band and at least 0.1%
+must contain bright pixels. This catches a missing backdrop even when all
+the letters are still present. Use the standard dark console with several
+lines of output. Custom themes, a cleared console and other panel positions
+need separate inspection.

@@ -33,8 +33,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "ac66e5178075bea57eb90f6fd8aa69d9bd1cc8c8897a5fb56557842c0debb060",
-  "built_from": "HEAD -> codex/agency-sm3 28fd064b2 (with what the rest of this record names)",
+  "d3d9.dll": "1dce6924fc5f82cf269c476859d3b351c9194f30b0f3ee87a18f638f97a03c38",
+  "built_from": "HEAD -> codex/sm3-field-28 eedc37893 (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -273,6 +273,7 @@
    "patches/0212-Reset-Source-FSR-interpolation-at-shader-switches-an.patch": "1135fbbfc526ca81049429e8909031ef69bbbb0c71387418333e80d16b3537e5",
    "patches/0213-Report-observed-SM3-world-draws-with-the-submitted-S.patch": "c5435d00fb3c1161cef3c659910f9a8a5b66f8fda9f1db4b88866e2a3309568e",
    "patches/0214-Restore-GMod-menu-vertices-and-trace-past-the-4K-ref.patch": "b40ed7591f37a6f860fb1de5368860aa5c9ebdb9b17f80058804abcade6d7481",
+   "patches/0215-Require-consecutive-scene-copies-before-generating-G.patch": "32ab8ee3d29d873524619292c451ca1e953584600bd16ccb0f4631725031e0ff",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

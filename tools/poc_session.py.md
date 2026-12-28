@@ -69,6 +69,10 @@ dropped, so before a save or the camera the script waits until `console.log` has
 (at most 90 s), and it sends the camera Lua again until that Lua prints its `NL_SESSION_EYE` line
 (three tries).
 
+The driver accepts a Lua startup acknowledgement followed immediately by
+another add-on's bracketed log tag. This prevents an already running UI probe
+from being launched twice. It still ignores quoted examples and partial IDs.
+
 ## The user's settings in Steam Cloud
 
 GMod keeps `cfg\config.cfg` in Steam Cloud (`Steam\userdata\<account>\4000\remote\cfg\config.cfg`),

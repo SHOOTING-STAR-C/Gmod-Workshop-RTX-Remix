@@ -5,6 +5,14 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## Continuous GMod scene copies, 28 December 2026 UTC
+
+[Patch 0215](patches/0215-Require-consecutive-scene-copies-before-generating-G.patch)
+keeps the first real frames on the normal presentation path and resets
+DLSS-G history on resumption. The check is specific to GMod. The extended
+[`test_dlfg_hudless` replay](../tools/tests/test_dlfg_hudless.py.md) covers
+missing, replaced and consecutive scene copies. [ADR 0622](../docs/decisions/0622-source-switch-recovery.md).
+
 ## Agency and the spawn menu, 27 December 2026 UTC
 
 [Patch 0214](patches/0214-Restore-GMod-menu-vertices-and-trace-past-the-4K-ref.patch)

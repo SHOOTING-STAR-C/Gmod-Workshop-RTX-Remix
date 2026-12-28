@@ -19,3 +19,8 @@ python -m unittest tools.tests.test_dlfg_hudless
 | the HUD and the menu draw into the back buffer | runtime patch 0096: the HUD and the Remix menu (`ImGui_ImplDxvk::RenderDrawData`) bind no target of their own and draw into the one the last blit leaves bound, so the patch takes the back buffer's blit away from before the HUD-less copy's and puts it after that block, before the HUD (0094 had the copy's blit last: with frame generation on, Alt+X took the input and the menu went into the copy, which is never shown) |
 
 Writes only a scratch folder under `out\tmp`, removed afterwards. Exit 0 when every test passes.
+
+The standalone build replays patch 0215 over 0094 in a temporary Git repository.
+It tests the first scene, continuity, missing copies, replacement, frame counter
+wraparound and steady playback. The presenter checks also cover the request
+count after a skipped frame and a copy retired between enqueue and display.
