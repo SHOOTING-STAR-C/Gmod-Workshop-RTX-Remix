@@ -2,6 +2,17 @@
 
 ## Life and Feelings recovery, 28 December 2026 UTC
 
+In `d6e5f67a0`, `life_model.lua:1010` and `life_server.lua:1272` could
+queue two looks for the same server turn. A captured example chose a
+friend at 11.05 seconds, immediately replaced that look with a place and
+advanced the partner cooldown. Both the release and evaluation exhibited
+this collision. It is distinct from choosing a long natural pause. Of
+30,000 instrumented two-character scenes with fresh groups of 2,000,
+one release scene and three earlier evaluation scenes missed the original
+22-second bound. Testing the two deadlines directly reproduced the lost
+target in 24 of 24 runs in each. Checking the published target after
+[decision 0620](decisions/0620-returned-gaze.md) resolved all 24 cases.
+
 At `54a6745c2`, reducing an active movement limit used the distance
 comparison alone in `life_last.lua:431`. A separate replay switched focus
 across six characters and lowered the overall or passive limit to one,

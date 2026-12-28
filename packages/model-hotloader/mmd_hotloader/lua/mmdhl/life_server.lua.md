@@ -234,3 +234,9 @@ priority only if it needs a new slot.
 When a reduction in the movement or passive limit displaces active
 contacts, the controller ranks them using the current aim. A stable
 limit causes no extra aim sampling.
+
+An actor already bringing a hand up can finish the associated glance before
+returning a neighbor's look. The server acknowledges that exchange only
+when the actual entity target survives the turn. A following nod belongs
+to that reply. A protected look, manual pose or removed partner is recorded
+in a local gaze trace when tracing is enabled.

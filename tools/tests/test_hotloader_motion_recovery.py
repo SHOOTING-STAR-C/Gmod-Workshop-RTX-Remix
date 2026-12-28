@@ -53,6 +53,9 @@ class MotionRecoveryTests(unittest.TestCase):
     def test_direct_hits_and_automatic_pulses_respect_their_limits(self):
         self.run_cases('priority', 'budget', 'crowd', 'retire', 'reclassify')
 
+    def test_return_glance_waits_for_the_hand_and_keeps_manual_gaze(self):
+        self.run_cases('return_glance')
+
     def test_witnesses_use_the_nearest_and_rotate_eligible_peers(self):
         self.run_cases('observers')
 

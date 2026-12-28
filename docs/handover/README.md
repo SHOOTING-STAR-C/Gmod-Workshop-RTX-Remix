@@ -7,6 +7,12 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-28 UTC · Codex · [Return glances](../decisions/0620-returned-gaze.md)**.
+  On `codex/alive-recovery` a delayed hand gesture no longer cancels a
+  nearby character's social response on the same turn. A 24-run fixture
+  reproduced the failure and verifies the correction. Recheck the packed
+  server, original timing bounds and a real pair in the private lab.
+
 - **2026-12-28 UTC · Codex · [Changing movement limits](../decisions/0619-life-crowd-priority.md)**.
   The same direct-contact priority now applies to an active limit reduction
   on `codex/alive-recovery`. All 48 independent reductions kept the selected

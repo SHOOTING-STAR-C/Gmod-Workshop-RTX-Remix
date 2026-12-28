@@ -2,6 +2,11 @@
 
 ## Life and Feelings recovery, 28 December 2026 UTC
 
+For reciprocal gaze keep the original `pair` timing and direction checks.
+The `motion_return_glance` case places the return and the hand gesture on
+one turn and verifies the target that clients can actually receive. It also
+checks an explicitly aimed look and removal of the other character.
+
 Use `motion_observers` and `motion_direct_view` for the damage callback,
 blocked witnesses, late turns, contested motion and a change of target.
 The `priority` voice scenario uses the bank's distance function and actual

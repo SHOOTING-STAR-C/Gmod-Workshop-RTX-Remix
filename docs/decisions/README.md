@@ -6,6 +6,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0620](0620-returned-gaze.md) | Count a return glance when the server sends its target | Local evaluation 2026-12-28 |
 | [0619](0619-life-crowd-priority.md) | Give the selected character priority in a crowd | Local evaluation 2026-12-28 |
 | [0618](0618-native-life-capabilities.md) | Check stage motion and face controls separately | Local evaluation 2026-12-28 |
 | [0617](0617-voiced-mouth-shapes.md) | Keep the selected expression through a voice and support closing mouth shapes | Local evaluation 2026-12-28 |

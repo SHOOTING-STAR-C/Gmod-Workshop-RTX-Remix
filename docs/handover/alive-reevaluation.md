@@ -156,3 +156,10 @@ The ranking pass used to compare only distance when an active cap was
 lowered. It now uses the same ordering as contact admission. A new focus
 query runs only when the existing slots exceed the new limit and several
 actors still compete. The synthetic check changes aim before each reduction.
+
+## Return glances
+
+An occasional failure in the ordinary social test led to separate queue
+traces and a deterministic collision test. [Decision 0620](../decisions/0620-returned-gaze.md)
+explains the resulting server-only correction. A hand gesture and return
+look both remain visible. A manually controlled gaze still wins.

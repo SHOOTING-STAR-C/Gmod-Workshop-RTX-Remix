@@ -26,3 +26,8 @@ Both scenarios use the existing stand-ins and write no extra files.
 The `trim_focus` scenario changes the target between six active contacts
 and a reduction of either budget to one. It checks all six positions and
 verifies the aim query stops when there is no further contention.
+
+`motion_return_glance` overlaps two legal gaze deadlines and checks both
+the resulting networked target and the timing of acknowledgement. The same
+fixture covers manual gaze and a removed companion. It retains the original
+pair test and its bounds.

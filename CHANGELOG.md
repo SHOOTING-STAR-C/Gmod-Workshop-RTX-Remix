@@ -8,6 +8,10 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Life and Feelings · local evaluation
 
+- Nearby characters can finish a brief glance toward a hand before looking
+  back at one another. A queued look respects manual gaze and a partner
+  who has left. The response is counted only after the target is sent.
+
 - If you lower a movement limit during several simultaneous reactions,
   the character you are looking at keeps priority among those contacts.
 

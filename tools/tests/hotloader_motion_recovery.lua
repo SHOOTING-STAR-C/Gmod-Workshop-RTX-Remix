@@ -318,6 +318,60 @@ function S.motion_crowd()
  check(not Life.going and #Life.movers==0,'no active slots remain')
 end
 
+-- A reciprocal look and a hand glance can share a server turn.
+function S.motion_return_glance()
+ local Life=serverSide({voices={List=function() return {} end,Clip=function() end}})
+ local me=you({pos=Vector(130,20,0)})
+ local a=E.new('npc_citizen',{rig=rig,pos=Vector(0,0,0)})
+ local b=E.new('npc_citizen',{rig=rig,pos=Vector(0,45,0)})
+ comes(a,'npc') comes(b,'npc') pass(.35)
+ local p,q=Life.cast[a],Life.cast[b]
+ -- Two real, legal intervals: a delayed glance at a hand and a return glance.
+ -- Both are originally due on the same 50 ms server turn, the return first.
+ local function conflict()
+  for _,who in ipairs({p,q}) do
+   K.Drop(who.m)
+   who.nextAt,who.nextStep,who.m.nextIdle=0,0,clock+15
+   who.m.look,who.m.lookAgain,who.mates=nil,clock+10,{}
+   who.m.distress,who.m.pain=0,0
+   who.m.warm=.8
+  end
+  p.mates[b],q.mates[a]=false,false
+  p.pairAt,q.pairAt=0,clock+5
+  K.Do(q.m,clock+.55,{look={pos=Vector(45,55,25),kind='place',interest=.55,key='place'},seconds=.65,tag='idle'})
+  local old=math.Rand
+  math.Rand=function(lo,hi) if lo==.45 and hi==1 then return .48 end return old(lo,hi) end
+  pass(.10,.05)
+  math.Rand=old
+  local offered
+  for _,act in ipairs(q.m.queue) do if act.mate==a then offered=act end end
+  check(offered,'a genuine return glance was queued')
+  return offered
+ end
+ local function sent()
+  local k,n=K.UnpackLook(b:GetNW2Int(Life.LOOK,0))
+  return k==1 and n==a:EntIndex()
+ end
+ local reply=conflict()
+ pass(.55,.05)
+ check(q.m.look and q.m.look.kind=='place','let the scheduled hand glance show')
+ check(not q.mates[a] and not sent(),'an unpublished return was counted as completed')
+ pass(1.05,.05)
+ check(sent() and q.mates[a] and Life.LooksAt(b)==a,'the partner must receive the published look')
+ -- Explicit tool control during the wait must not be taken back.
+ reply=conflict()
+ local commanded=Vector(260,77,70)
+ check(Life.Look(b,'manual',commanded,.8,4),'manual target accepted')
+ pass(1.65,.05)
+ check(Life.LooksAt(b)==commanded and not q.mates[a],'manual target lost to a stale social gesture')
+ -- Another look in the same frame, a removed carrier or a reused address
+ -- cannot create a successful encounter with the old actor.
+ reply=conflict()
+ goes(a)
+ pass(1.65,.05)
+ check(not q.mates[a] and not sent(),'removed actor was marked acknowledged')
+end
+
 -- Exercise the actual server damage callback, including its deferred hit flush.
 function S.motion_observers()
  local Life=serverSide({times=true})

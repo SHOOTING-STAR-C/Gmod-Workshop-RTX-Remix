@@ -463,7 +463,7 @@ local function look(p,l,seconds,now)
  local m=p.m
  if l.ent and not IsValid(l.ent) and l.ent~=nil and not l.pos then return end
  if l.kind=='wound' and not l.bone then return end
- K.LookAt(m,now,seconds,{ent=l.ent,pos=l.pos,bone=l.bone,kind=l.kind,interest=l.interest,key=l.key})
+ return K.LookAt(m,now,seconds,{ent=l.ent,pos=l.pos,bone=l.bone,kind=l.kind,interest=l.interest,key=l.key})
 end
 -- Count the nearby company once per second. Explicit interactions take precedence
 -- over idle cooldowns. The host can adjust the crowd limit or remove it entirely.
@@ -658,10 +658,21 @@ local function show(p,act,now)
   if stuck and stuck[limb..(act.left==false and 'R' or 'L')] and not stuck[limb..(act.left==false and 'L' or 'R')] then act.left=act.left==false end
  end
  if act.shows then act.bone=SHOWS[act.shows][act.left==false and 2 or 1] end
+ -- A delayed nod belongs to the exchange the client could see.
+ if act.answer and not act.answer.published then return end
  if act.look then
-  look(p,act.look,act.seconds or 1.5,now)
-  -- (Looked back at a friend who stands with her: pair.)
-  if act.mate and p.mates and m.look then p.mates[act.mate]=true p.pairAt=now+K.Span(m,26,.5) m.nextIdle=max(m.nextIdle,m.look.untill+.3) end
+  if act.mate or act.tag=='idle' and act.look.kind=='place' then
+   local held=m.look
+   local claimed=held and held.untill>now and (held.kind=='said' or held.kind=='threat' or held.strong)
+   local unavailable=p.still or p.dancing or p.posedEyes or p.posedFace or m.state~='awake'
+   local missing=act.mate and (not IsValid(act.mate) or cast[act.mate]~=act.look.key)
+   if claimed or unavailable or missing then
+    if Life.Trace then Life.Trace(p.ent,'gaze',act.look.kind,claimed and 'claimed' or missing and 'gone' or 'unavailable') end
+    return
+   end
+  end
+  local chosen=look(p,act.look,act.seconds or 1.5,now)
+  if chosen and act.mate then chosen.reply=act.look end
  end
  local v,ev=act.v,act.ev
  -- One who stands puts a hand on the place that hurts (the natives reach for it); a ragdoll's muscles do it (Life.Pose).
@@ -867,6 +878,14 @@ local function publish(p,now)
   end
  end
  if v~=p.sentLook then ent:SetNW2Int(Life.LOOK,v) p.sentLook=v end
+ -- Several actions can be due in one turn. Only acknowledge the reply
+ -- that survived to the outgoing look, never a superseded selection.
+ if l and l.reply and v~=0 and p.mates and cast[l.ent]==l.key then
+  l.reply.published=true l.reply=nil
+  p.mates[l.ent]=true p.pairAt=now+K.Span(m,26,.5)
+  m.nextIdle=max(m.nextIdle,l.untill+.3)
+  if Life.Trace then Life.Trace(p.ent,'gaze','friend','published') end
+ end
 end
 
 -- The facts ----------------------------------------------------------------------------------------------------------------
@@ -1267,11 +1286,19 @@ local function pair(p,now)
  if m.warm>.4 then K.Do(m,t+math.Rand(.3,.7),{ev=math.random()<.6 and 'nod' or 'tilt',s=.4,v=math.random()<.45 and 'hum' or nil,vs=.25,own=true,tag='idle'}) end
  -- She looks back, unless the other stands behind her. (If something comes between, she thinks of it herself a little later.)
  local off=offFront(q,p.head) if off>Life.BESIDE then return end
+ -- A hand may already be moving. Let its brief downward glance finish
+ -- before looking back, including when both would land on the same tick.
+ for _,act in ipairs(q.m.queue) do
+  if act.tag=='idle' and act.look and act.look.kind=='place' then
+   t=max(t,act.at+(act.seconds or 1.5))
+  end
+ end
+ local reply={ent=p.ent,kind='friend',interest=.68,key=p}
+ if not K.Do(q.m,t,{look=reply,seconds=K.Span(q.m,off>80 and 1.3 or 2),mate=p.ent,tag='idle'}) then return end
  if not q.mates then q.mates=setmetatable({},{__mode='k'}) end
  q.mates[p.ent]=q.mates[p.ent] or false q.pairAt=now+4
- K.Do(q.m,t,{look={ent=p.ent,kind='friend',interest=.68,key=p},seconds=K.Span(q.m,off>80 and 1.3 or 2),mate=p.ent,tag='idle'})
  q.m.joyUp=min(1,q.m.joyUp+.12+.22*q.m.warm)
- if q.m.warm>.4 then K.Do(q.m,t+math.Rand(.7,1.3),{ev=math.random()<.5 and 'nod' or 'tilt',s=.4,v=math.random()<.4 and 'yes' or nil,vs=.25,own=true,tag='idle'}) end
+ if q.m.warm>.4 then K.Do(q.m,t+math.Rand(.7,1.3),{ev=math.random()<.5 and 'nod' or 'tilt',s=.4,v=math.random()<.4 and 'yes' or nil,vs=.25,own=true,tag='idle',answer=reply}) end
 end
 local function busy(p)
  local m=p.m
