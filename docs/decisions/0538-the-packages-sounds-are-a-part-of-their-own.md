@@ -1,6 +1,6 @@
 # 0538. The package's sounds are a part of their own, with one way to ask for one
 
-- **Status** Accepted 2026-12-24, in the round "alive", for which the user asked for better water and glass and for
+- **Status** Revised 2026-12-28 from the decision of 2026-12-24, in the round "alive", for which the user asked for better water and glass and for
   characters that are alive, "with the enhancement to EEER we made like the sounds". Open until the user says so:
   whether the recordings may lie in the public repository.
 - **Scope** The new part [`sounds`](../../packages/sounds/README.md) (add-on `nlsounds`), `tools/sound`,
@@ -45,21 +45,26 @@
    test `test_lua_engine_calls.py` holds this for all shipped Lua.
 7. **The recordings stay out of the public repository** until the user has decided. A test holds that too.
 
-## Consequences
 
-- After the second round of the day: 5,897 clips, 103.8 MB.
+## Recording selection and consequences
 
-- At the end of the day: 6,067 clips, 106.6 MB.
-- 101 MB more in the item. A change of one group sends one archive again, not all.
-- The package workflow on GitHub ([0106](0106-the-rtx-package-built-on-github.md)) cannot build this part while the
-  archives are not in the repository; builds on this computer can.
-- What a sound is like was measured, not heard, by whoever made it. A listening page is how a person decides, and what
-  they mark there is taken out of the archives by a script.
-- A sound that nobody hears does not use up the clip that was handed over, and the first take is the same on every
-  computer.
+The current five archives contain 7,577 recordings totaling 137,468,025 bytes. The roster
+includes 6,032 voice, breath and air files. Use the same listening and technical criteria
+across voices. Retain the end of an eligible reaction. Multiple takes in a recording can
+be separated at the actual performance boundaries. Review noise, clipping, intelligibility,
+identity, timing and repetition. A transcription can flag a take for listening. It does not
+decide the outcome by itself. See [0539](0539-imported-characters-are-heard.md) and [0613](0613-nonverbal-reactions.md).
+
+The owner chose nonverbal custom recordings for this release. The 176 prototype phrases
+remain in the source collection. Preserve original in-game speech under the separate stock
+voice settings. The selected voice paths use `nlsounds/v2/` to keep an older bank from
+supplying a different recording with the same number.
+
+Keep the recording inputs outside Git. The local package build includes the five verified
+archives. A clean checkout without them cannot build this part. The package's
+[recording notice](../../packages/sounds/licenses/SOUNDS-LICENSE.txt) travels with it.
 
 ## Alternatives considered
 
 - **Reading clips in the background**: it halved the first plays and was taken out (decision 6).
-- **Words**: 176 phrases were cut and are in no archive; characters make sounds, they do not speak.
 - **A sound started ahead of the blow**, to hide the engine's 30 to 60 ms: a wrong guess would be heard as a ghost.

@@ -15,6 +15,39 @@ includes the existing signed 1.1.1 update files omitted from the private build.
 There is no new loader release. Only the five reviewed nonverbal archives go
 into the RTX package. All sound recordings stay outside this repository.
 
+## Corrected decisions
+
+On 28 December the owner explicitly requested direct corrections to the earlier records,
+including the rules attributed to the owner without supporting instructions. The records
+below replace those rules in place. This exception applies to the listed records for this
+round. The index retains its original historical descriptions and marks the corrected
+behavior in the status column. Follow the linked records for current behavior.
+
+| Record | Current decision |
+|---|---|
+| [0531](../decisions/0531-life-and-feelings-of-imported-characters.md) | Duration and expression are player choices |
+| [0535](../decisions/0535-active-ragdolls-tell-the-life-layer-what-happens.md) | Life receives controls from Active Ragdoll |
+| [0537](../decisions/0537-the-life-of-a-character-is-made-in-the-natives.md) | Profile and pose ownership apply |
+| [0538](../decisions/0538-the-packages-sounds-are-a-part-of-their-own.md) | 7,577 recordings in five archives |
+| [0539](../decisions/0539-imported-characters-are-heard.md) | Original speech stays on by default. Injury replacement is separate |
+| [0563](../decisions/0563-hostile-means-hostile-and-whoever-is-stood-on-gets-free.md) | Hostility and facial composure are separate |
+| [0564](../decisions/0564-the-last-moments-and-what-is-left-of-a-body.md) | Movement options and budgets are adjustable |
+| [0566](../decisions/0566-a-breath-one-can-see-and-a-body-that-is-no-doll.md) | Visible and audible breath are independent |
+| [0569](../decisions/0569-breath-is-heard-close-by-only.md) | Quiet breathing with separate reaction levels |
+| [0576](../decisions/0576-four-stages-from-life-to-death.md) | Four stages requested. Durations are adjustable defaults |
+| [0577](../decisions/0577-what-strikes-the-dead-shows.md) | Full response slider and gradual air recovery |
+| [0582](../decisions/0582-faces-that-answer-a-blow-and-finer-holes.md) | Contact and fit determine movement |
+| [0586](../decisions/0586-live-face-snapshots.md) | Oversized overlays use a fit test |
+| [0588](../decisions/0588-faint-and-settle.md) | Contact priority and the passive threshold are independent |
+| [0590](../decisions/0590-expression-through-a-fall.md) | Hit refresh, lip timing and jaw support |
+| [0591](../decisions/0591-impact-and-rest.md) | Adjustable movement and interruption |
+
+The owner requested quiet breathing, independent reactions, a longer four-stage
+sequence and nonverbal recordings for this release. The previous universal volume
+limit, exclusions based on the type of voice, short duration rule and expression
+prescriptions were implementation choices. Rig geometry, manual ownership, available
+audio, performance budgets and physical support still affect what can be seen or heard.
+
 ## Scope
 
 The comparison starts at `9a81092ee`. The full source tree matches `cd86009b8`,
@@ -133,11 +166,12 @@ older absence fixture now reads the real rig resolver. The hand fixture publishe
 a physical actor identity, stage and body independently of the weapon's hand code.
 All of its timing and pose assertions remain in force.
 
-Both a new standalone configuration and the test profile leave the extra idle
-contractions and the optional upright stumble off. Their two effect inventory
-entries document those inherited defaults. The existing dynamic controller,
-ordinary muscle impulses and movement while running are separate. The two
-switches, availability, titles, reset paths and previous opt-ins remain tested.
+The local trial inherited disabled resting contractions and upright stumbling.
+For distribution the owner selected On for both, alongside brief tension before
+an ordinary fall. Only the two Life default values changed. The settings remain
+independent and explicit player choices take precedence. The standalone EEER
+source defaults still identify which older preferences should transfer. The
+game measurements above predate this final change.
 
 The physical-content and listening tests are separate. The joint test matrix
 with the revised standalone add-on checks 96 ownership and availability cases.

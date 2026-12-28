@@ -5,7 +5,7 @@
 ## What the player asked for
 
 Keep breathing quiet and let injury, fear, surprise, strain and social reactions have their own
-levels and variety. The latest instruction for this evaluation is to leave spoken recordings out.
+levels and variety. The owner chose nonverbal custom recordings for this release.
 Ordinary game dialogue and player speech must remain available.
 
 ## Decision
@@ -30,14 +30,14 @@ independent of the unvoiced breathing strokes.
 
 ## Stock voices and listeners
 
-This revises the blanket suppression described in [0539](0539-imported-characters-are-heard.md).
+Use the separate policies in the revised decision [0539](0539-imported-characters-are-heard.md).
 Keep ordinary lines by default. The host can select a different policy for recognized pain and
 speech. Never substitute an unknown line. A replacement needs a recognizable original, a willing
 actor and suitable local resources. Preserve the original for guests without the bank. An eligible
 replacement uses a checked local sound channel. Restore the original if playback fails. Player voice
 chat and ordinary speech still use their own lip drivers.
 
-This also revises the source selection in [0538](0538-the-packages-sounds-are-a-part-of-their-own.md).
+Follow the recording selection in [0538](0538-the-packages-sounds-are-a-part-of-their-own.md).
 Count a take once, by its source and interval. Distinguish alternate performances from the set of
 published paths. Validate the bank probes and index alongside the packed bytes. The recordings and
 review samples remain outside Git.

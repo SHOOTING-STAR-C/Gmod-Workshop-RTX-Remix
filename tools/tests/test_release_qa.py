@@ -144,6 +144,25 @@ class RuleTests(unittest.TestCase):
         # The probe as it was until 2026-11-24 (Glass-Rewrite-Remix's entities) prints nothing these rules accept.
         self.assertProblem('map-glass', STALE_MAP_GLASS_CONSOLE, 'no setup line')
 
+    def test_tempered_window_requires_its_own_visible_debris(self):
+        sheet = dict(id=7, lying=13043, squares=73, draw_ms=.65, refused=0, near=8, nearest=68.1)
+        def with_sheet(s):
+            return replaced(MAP_GLASS_CONSOLE, 'break', pieces=0, draws=0, near=0, native_sheet=s)
+        self.assertEqual(qa.check_probe('map-glass', with_sheet(sheet)), [])
+        for field, value, why in (
+                ('id', 17, 'targeted window'), ('lying', 0, 'no new grains'),
+                ('squares', 0, 'no confirmed native'), ('refused', 1, 'no confirmed native'),
+                ('refused', None, 'no confirmed native'), ('draw_ms', 0, 'no confirmed native'),
+                ('near', 0, 'no native grain impact'), ('nearest', 513, 'no native grain impact'),
+                ('nearest', None, 'no native grain impact')):
+            with self.subTest(field=field, value=value):
+                self.assertProblem('map-glass', with_sheet(dict(sheet, **{field: value})), why)
+        self.assertProblem('map-glass', with_sheet(False), 'targeted window')
+        self.assertProblem('map-glass', replaced(with_sheet(sheet), 'break', open=False), 'did not break')
+        self.assertProblem('map-glass', replaced(with_sheet(sheet), 'break', backend='none'), 'no Jolt')
+        self.assertProblem('spawned-glass', replaced(SPAWNED_GLASS_CONSOLE, 'break', pieces=0,
+                                                      native_sheet=sheet), 'spawned pane broke into no pieces')
+
     def test_spawned_glass_rules_count_what_the_player_sees_of_g1(self):
         self.assertEqual(qa.check_probe('spawned-glass', SPAWNED_GLASS_CONSOLE), [])
         for step, fields, words in (

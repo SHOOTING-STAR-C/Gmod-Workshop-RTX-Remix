@@ -8,6 +8,10 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Life and Feelings · expressions, movement and nonverbal voices
 
+- Occasional muscle reflexes, brief tension before an ordinary fall and stumbling
+  before falling now all start on. You can switch each off separately. Life keeps
+  your saved choices.
+
 - Nearby characters can finish a brief glance toward a hand before looking
   back at one another. A queued look respects manual gaze and a partner
   who has left. The response is counted only after the target is sent.
@@ -72,6 +76,11 @@ Versions follow the loader's CMake project version once it ships; until then eve
 - Added local, opt-in diagnostics for expression ownership, reactions, playback,
   limits and effective settings. A concurrently opened texture can now be read when
   its cache entry becomes available.
+
+- The updated decision records explain which reactions you can change, how the
+  quiet breathing mix works and how each model uses its available expressions.
+  The release checks now verify both tempered and ordinary glass on their own
+  rendering paths.
 
 ### Switch RTX in the current map
 

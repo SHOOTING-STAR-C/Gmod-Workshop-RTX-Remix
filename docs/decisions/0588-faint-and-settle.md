@@ -1,6 +1,6 @@
 # 0588. Fainting, passive reactions and nearby help share the character clock
 
-Accepted for the local Alive 5 build on 2026-12-25. Package only.
+Revised 28 December 2026 from the Alive 5 evaluation of 25 December 2026. Package only.
 
 ## Why
 
@@ -30,7 +30,9 @@ do not start a post-death reaction. A direct shot or an actual landing can still
 
 ## Consequences
 
-The life settings still govern each effect. The timing varies with the character and the event. The closest
-bodies get the full joint simulation. Once activity ends the body can rest. This extends
+The life settings still govern each effect. The timing varies with the character and the event. Current contact, deliberate selection and
+distance determine which bodies receive the available joint work ([0619](0619-life-crowd-priority.md)). A frozen
+body releases its movement slot. The optional passive damage threshold is distinct from
+fainting and mortality ([0611](0611-movement-and-damage.md)). Once activity ends the body can rest. This extends
 [ADR 0576](0576-four-stages-from-life-to-death.md) and
 [ADR 0577](0577-what-strikes-the-dead-shows.md).

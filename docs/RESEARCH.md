@@ -1,5 +1,39 @@
 # Research notes
 
+## Life and EEER distribution checks, 28 December 2026
+
+The package at `c18a4abb5` contains 2,702 payloads. All 2,698 corresponding files in
+the private trial were identical. The other four match the existing signed 1.1.1
+updater. The standalone package contains 51 mounted files from `8d0ffdb`.
+The Release gate passed 64 native cases. Of 3,951 Python cases, 3,946 passed
+and five skipped. The separate EEER suite passed 318 cases. Defender found no
+threat in either archive or the corresponding unpacked tree.
+
+On dev build 27327625 a line in the first console log joined the weapon name and
+the render guard report. Both the dev and public copies migrated seven water
+settings from version 2 to 3 under [0540](decisions/0540-rtx-water-starts-with-its-own-defaults.md).
+The dev rerun passed with the original session probe. Its guard reported zero
+errors and the toolgun recorded 651 draws.
+
+On Modern House the previous Workshop build and the recovery both opened window
+37 with zero Lua piece IDs. The earlier package produced 13,043 settled native
+grains. With the [native observations](decisions/0621-release-check-for-native-glass.md)
+the recovery reported 12,981 settled grains, 300 mesh regions, ten impact events
+within 512 units and zero new renderer refusals. This is a physical QA check,
+not a benchmark.
+
+All four public-branch game cases on the rerun loaded RTX and both add-ons, logged
+zero Lua errors and quit normally. The aggregate settings check flagged seven
+shared video registry changes during an overlapping external game launch. The
+first public run and both dev runs had identical before and after video snapshots.
+No one attributed the shared change to the package. Both test installations
+passed depot verification after cleanup, with 2,902 public and 2,861 dev files.
+
+The owner then enabled the two default-off Life options in `life.lua` alongside
+the already enabled ordinary fall tension. The earlier gameplay and suite results
+apply to the pre-change defaults. The final package receives an archive comparison
+and the release scan. No further long-duration or performance runs were requested.
+
 ## Life and Feelings recovery, 28 December 2026 UTC
 
 The [evaluation results](handover/alive-reevaluation.md#results-from-the-isolated-evaluation)

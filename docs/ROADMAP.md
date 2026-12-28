@@ -1,5 +1,9 @@
 # Roadmap
 
+**2026-12-28 UTC · [Life release settings](handover/alive-reevaluation.md#corrected-decisions).**
+The owner chose default-on reflexes, ordinary fall tension and stumbling.
+Sixteen earlier decision records now give the revised behavior in place.
+
 **2026-12-28 UTC · [Life and Feelings approved for distribution](handover/alive-reevaluation.md#distribution).**
 The owner approved the nonverbal recovery and standalone EEER after the field
 installation. Keep the existing renderer and loader. Publish the two add-ons

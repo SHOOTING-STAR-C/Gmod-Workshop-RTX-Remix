@@ -11,8 +11,6 @@ needs no list that somebody would have to keep: **a new setting without a contro
 
 `python -m unittest tools.tests.test_effect_settings`, or as part of `tools\test.ps1`.
 
-The two additional opt-in switches preserve the defaults of EEER’s standing
-death movement and extra resting contraction controllers. Both are off on the
-reference configuration. A player who enabled either can retain the choice.
-The ordinary step continuation, muscle control and spontaneous twitches remain
-separate. The existing page, reset, label and default checks apply to both.
+The effects inventory expects resting reflexes, ordinary fall tension and upright
+stumbling to start on in Life. The standalone EEER migration table still uses its
+own source defaults to identify saved choices.

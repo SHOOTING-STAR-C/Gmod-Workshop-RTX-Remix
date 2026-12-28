@@ -44,3 +44,19 @@ The follow-up shots are reported, not judged: a round lands on a piece only when
 
 Side effects: the map state of that session only (a broken window, debris, the player's place and weapon).
 Exit codes: none.
+
+## Native tempered glass
+
+[ADR 0568](../../docs/decisions/0568-loose-glass-gives-way.md) sends a tempered
+sheet to the native renderer. Its grains have no individual Lua debris IDs.
+During the first shot the probe observes the target's actual handoff through
+`NLGlassDebris.Sheet` and the positions of native events dispatched to
+`NLGlass.Sounds.Spray`. It forwards each call once, retains its return value and
+leaves the normal event queue intact. Completion, cancellation, a guarded error
+or a ten-second timeout releases the observers without overwriting a later owner.
+
+For that target only, `break.native_sheet` reports the pane ID, changes in settled
+grains, mesh regions and refused submissions, the native mesh update time, and
+the number and nearest distance of impact events within 512 units. These are
+world counters and event positions. They do not give an ID or position for every
+grain. Old modules and ordinary panes retain the rigid-fragment observations.

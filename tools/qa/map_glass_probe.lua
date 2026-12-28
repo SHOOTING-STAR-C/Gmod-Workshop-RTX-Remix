@@ -19,9 +19,61 @@ local function out(step, fields)
 end
 local function round(x) return math.Round(x, 1) end
 local function vec(v) return {round(v.x), round(v.y), round(v.z)} end
+-- Tempered panes (ADR 0568) go directly to the native grain renderer. Observe
+-- the target's handoff and the positions reported by the native impact events.
+-- Never drain ReadGrains here. The ordinary sound adapter must receive its events.
+local detach
+local function stopObserving()
+    if detach then detach() detach = nil end
+end
+local function observeSheet()
+    local audio = NLGlass.Sounds
+    if not (D.Sheet and audio and audio.Spray) then return end
+    local stats = D.Stats()
+    if not (stats.grains and stats.native) then return end
+    local prior = stats.native
+    local lying, squares, refused = prior.grains_lying, prior.grain_squares, prior.grain_refused
+    if not (lying and squares and refused) then return end
+    local sheet, spray = D.Sheet, audio.Spray
+    local sample = {near = 0}
+    local function handoff(r, impact)
+        local result = sheet(r, impact)
+        if result and r.id == target.id and r.state.def.kind == "tempered" then sample.id = r.id end
+        return result
+    end
+    local function contact(at, n, ...)
+        if sample.id and n > 0 then
+            local distance = at:Distance(target.center)
+            if distance <= 512 then
+                sample.near = sample.near + 1
+                sample.nearest = math.min(sample.nearest or math.huge, distance)
+            end
+        end
+        return spray(at, n, ...)
+    end
+    detach = function()
+        if D.Sheet == handoff then D.Sheet = sheet end
+        if audio.Spray == contact then audio.Spray = spray end
+    end
+    D.Sheet, audio.Spray = handoff, contact
+    -- Also release the two observers if an interrupted shot never calls back.
+    local restore = detach
+    timer.Simple(10, function() if detach == restore then stopObserving() end end)
+    return function()
+        stopObserving()
+        if not sample.id then return end
+        local after = D.Stats().native or {}
+        sample.lying = (after.grains_lying or 0) - lying
+        sample.squares = (after.grain_squares or 0) - squares
+        sample.refused = after.grain_refused and after.grain_refused - refused
+        sample.draw_ms = after.grain_draw_ms
+        return sample
+    end
+end
 local function finish(fields)
     if finished then return end
     finished = true
+    stopObserving()
     hook.Remove("PostRender", "nl_qa_glass")
     if NLQAGlassProbe == probe then NLQAGlassProbe = nil end
     out("done", fields)
@@ -36,7 +88,7 @@ local function guard(fn)
     end
 end
 local function later(seconds, fn) timer.Simple(seconds, guard(fn)) end
-probe.Cancel = function() finished = true hook.Remove("PostRender", "nl_qa_glass") end
+probe.Cancel = function() finished = true stopObserving() hook.Remove("PostRender", "nl_qa_glass") end
 
 local function isGlass(ent)
     if not IsValid(ent) or not ent.GetBrushSurfaces then return false end
@@ -156,6 +208,7 @@ steps[1] = function()
 end
 steps[2] = function()
     local before = counters()
+    local sheet = observeSheet()
     fire(1, function()
         watch(2.5, target.center, function(seen)
             local left = glassLeft(target.id)
@@ -163,7 +216,8 @@ steps[2] = function()
             out("break", {pane_valid = IsValid(target.ent), glass_left = math.Round(left, 3),
                 open = not IsValid(target.ent) or left < 0.999, pieces = D.Count() - before.count,
                 live = D.Stats().live, backend = D.Backend(), draws = seen.draws, drawn_frames = seen.drawn,
-                frames = seen.frames, read = seen.read, near = seen.near, nearest = seen.nearest})
+                frames = seen.frames, read = seen.read, near = seen.near, nearest = seen.nearest,
+                native_sheet = sheet and sheet()})
             print("NL_SHOT after_first_shot")
         end)
     end)

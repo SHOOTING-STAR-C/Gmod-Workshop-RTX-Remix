@@ -158,3 +158,10 @@ Switches and named choices remain immediate.
 `Life.MotionTargets` consults player aim only at the movement limit.
 The server checks the current viewers. A local body uses this client's aim.
 The temporary target table has weak keys and contains no account details.
+
+## Movement defaults
+
+Occasional muscle reflexes (`mmdhl_life_reflex`), brief tension before an ordinary fall
+(`mmdhl_life_death_stiff`) and stumbling before a fall (`mmdhl_life_death_motion`)
+start enabled. Each can be switched off independently. The shared table drives new
+profiles and resets. Saved settings take precedence. See [0611](0611-movement-and-damage.md).

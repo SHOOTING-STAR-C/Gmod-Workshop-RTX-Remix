@@ -1,6 +1,6 @@
 # 0590. One expression through a fall
 
-Accepted for the local Alive 6 trial on 25 December 2026. Package only.
+Revised 28 December 2026 from the Alive 6 evaluation of 25 December 2026. Package only.
 
 ## Why
 
@@ -20,11 +20,18 @@ incoming moods. Fast intakes and occasional catches give way to smaller, less fr
 glance at a visitor eases the squint. An effort to move tightens it. A free, conscious character
 resting face down can turn once toward the nearer cheek using the existing neck and torso joints.
 
-Some imported characters have a pair of authored mouth shapes for pain. They must be lip-panel vertex
-morphs, move the same area as the vowels and stay within the measured range. Otherwise the native
-layer uses the model's own vowels, lid closure and brow travel. Opening shapes share one limit and
-update together even at a distance. A posed face retains control. The [snapshot](0586-live-face-snapshots.md)
-includes the new keys when present.
+
+Use authored pain shapes when their actual vertices fit the model's mouth. The automatic
+fitter checks the lip region and travel. Compatible vowels, lids and brows can carry an
+expression on a rig with fewer shapes. Honor model mappings and deliberately disabled
+channels. A closing correction can borrow the model's own opening within one combined
+range. If the reference is unavailable, identify that dependency in the editor. Keep
+a voiced clench visibly distinct from an open shout where the rig permits it. Manual
+regions retain control ([0586](0586-live-face-snapshots.md), [0612](0612-expression-profiles.md), [0617](0617-voiced-mouth-shapes.md)).
+
+Use the host's refresh window and maximum extension for repeated hits. They start at
+600 and 1,500 milliseconds. Zero refresh allows a fresh choice for each hit. A new
+injury can deepen a current expression without stacking incompatible mouth shapes.
 
 The [voice](../../packages/model-hotloader/mmd_hotloader/lua/mmdhl/life_voice.lua.md) asks for the
 duration of each active stroke independently of the pause that follows. Older clients keep the original
@@ -34,5 +41,5 @@ voice and lip track, even at zero volume. The last exhale and air displaced by c
 ## Consequences
 
 The existing breath, voice, facial and motion controls remain separate. Idle breathing keeps its previous
-scale. This uses the existing recordings. A test that observes a playback request cannot assess the mix
+scale. The current nonverbal roster is described in [0613](0613-nonverbal-reactions.md). A test that observes a playback request cannot assess the mix
 at a player's actual listening volume.

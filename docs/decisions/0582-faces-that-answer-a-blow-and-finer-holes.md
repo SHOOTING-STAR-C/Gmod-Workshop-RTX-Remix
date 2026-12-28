@@ -1,38 +1,43 @@
-# 0582. Faces that answer a blow, and finer holes
+# 0582. Facial responses to contact and bullet hole resolution
 
-- **Status** Accepted 2026-12-24: the user's "hitting them could still make expression change" and "Set the default
-  bullet hole resolution to 1024, allow down to 512 and up to 2048".
-- **Scope** The Model Hotloader's natives (`life.cpp`, `damage.cpp`). Package only. Extends
-  [0566](0566-a-breath-one-can-see-and-a-body-that-is-no-doll.md); the thumbs that were repaired in the same build are
-  [0585](0585-which-way-a-finger-bends-is-said-once.md)'s.
-
-## Context
-
-- A hit on the dead changed the face by a tenth of an iris and crept there; from two metres nobody saw it, and eyes
-  that were shut never answered.
-- Masks for holes were 1,024 texels wide at most.
+Revised 28 December 2026. The owner requested visible facial changes after a hit and selectable
+bullet hole resolution. The previous categorical exclusion of particular facial shapes was
+an implementation preference. Judge a response by the rig, contact, stage and player's choices.
+Keep the separate graphics decision.
 
 ## Decision
 
-1. **Nine springs a character**: the jaw, a lid, a cheek and a brow on each side, the eyes' two angles. A blow, a fall
-   or a foot gives them speed, never a place, by where it lands (the head 1, the chest 0.8, a thigh 0.36, a hand
-   0.15), how hard and from which side, and shifts their rests a little: no two answers and no two rests are alike. It
-   is over in 0.3 to 1.5 s and stays within the model's own expressions: no brow of pain, no smile.
-2. **The air a blow presses out opens the mouth and lowers the chest** for as long as one hears it
-   ([0577](0577-what-strikes-the-dead-shows.md)).
-3. **A body can be out** (`LifeBody(i, 'out', ...)`): alive, with lids half shut over eyes that follow nothing.
-4. **Masks may be 2,048 wide** (runtime patch 0197). Where there is no room, or a renderer does not know the size, a
-   part gets the next smaller one instead of no hole.
+1. **Respond on the parts the model can move.** Combine the initial impulse and a retained
+   pose. Jaw, eyelids, cheeks, brows and eye direction can respond asymmetrically. Contact
+   point, direction, strength, support and current posture determine travel and release.
+   A harder impact can take over. A nearby surface can limit jaw movement while a brow,
+   eyelid or lip still moves. See [0591](0591-impact-and-rest.md). A name or the emotion ascribed to a shape is
+   insufficient reason to exclude it from every model.
+2. **Distinguish voluntary expression from physical response.** Involuntary and passive
+   stages use contact-driven motion. A brow or lip can move without waking the character.
+   A change in facial shape does not itself create a new intention, voice or life stage.
+   Conscious expression selection and mouth mapping use the measured model profile ([0612](0612-expression-profiles.md),
+   [0617](0617-voiced-mouth-shapes.md)). Manual control keeps its region.
+3. **Keep the controls effective.** `mmdhl_life_passive_face` controls contact-driven facial
+   motion. The weak and strong mouth settings start at 50 and 95 percent. The final eye
+   setting offers Off, Natural, Up, Freeze, Neutral, Random and Closed. Minimum opening,
+   upward travel, settling time, displacement and hold are independent. Respect measured
+   eye travel, available morphs and support. A rig need not implement every channel.
+4. A blow can displace air and move the chest and mouth together ([0577](0577-what-strikes-the-dead-shows.md)). A muted or
+   depleted sound leaves the mechanical impact available. The `out` state has its own
+   breathing and involuntary movement. It can have a different endpoint from a dead body.
+5. Use 512, 1,024 or 2,048 texels per side for a bullet hole mask. Keep the fallback to
+   a smaller supported texture when resources or the renderer require it. The automatic
+   preset selection and manual override are documented in [0583](0583-how-fine-bullet-holes-are-goes-by-the-graphics.md). The thumb correction
+   in the same original build is recorded in [0585](0585-which-way-a-finger-bends-is-said-once.md).
 
-## Consequences
+## Measurements from the original build
 
-- A blow changes 22,000 to 31,000 pixels of a face from 60 cm, where it had changed 4,500 to 5,100, and 9,900 to
-  20,000 from two metres instead of 380 to 450 (offline, four blows, the size of a 3840x2160 picture, the chest in it
-  from two metres).
-- A torn part takes 1.3, 5.3 or 21 MB of video memory at 512, 1,024 or 2,048 texels a side, and its first hole some
-  2.5, 5 or 8 ms (offline, without the renderer's part). At most 160 MB of the natives' memory a character.
+The original four-impact offline comparison at 3840 × 2160 measured 22,000–31,000 changed
+facial pixels at 60 cm and 9,900–20,000 at two metres. These were observations of specific
+models and views. Use the [current results](../handover/alive-reevaluation.md#results-from-the-isolated-evaluation)
+to assess the revised controls.
 
-## Alternatives considered
-
-- **Larger numbers for the old creeping shift**: it reads as a face that wakes. **A set of recorded grimaces**: they
-  feel something.
+The original mask measurements were 1.3, 5.3 and 21 MB for a torn part at successive
+resolutions. First-hole preparation took approximately 2.5, 5 and 8 ms before rendering.
+The native memory limit was 160 MB per character.

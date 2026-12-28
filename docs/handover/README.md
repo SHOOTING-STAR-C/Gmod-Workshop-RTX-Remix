@@ -7,6 +7,13 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-28 UTC · Codex · [Life settings and corrections](alive-reevaluation.md#corrected-decisions)** on
+  `codex/alive-publication`. The owner requested direct corrections to the original records
+  and enabled resting reflexes and stumbling alongside ordinary fall tension. The Release gate
+  passed before the two final default changes. The [public and dev checks](../RESEARCH.md#life-and-eeer-distribution-checks-28-december-2026)
+  record the shared video setting change separately. The [glass probe](../decisions/0621-release-check-for-native-glass.md)
+  now checks native tempered sheets. Use the package receipts to identify the installed versions.
+
 - **2026-12-28 UTC · Codex · [Life and Feelings distribution](alive-reevaluation.md#distribution)**
   on `codex/alive-publication`, following `codex/alive-recovery`. The owner approved the merge
   and publication of the nonverbal build and its separate EEER companion. The earlier trial

@@ -34,8 +34,10 @@ release its slot. A sleeping body need not make up missed motions when it return
 ## Consequences
 
 Wound reaches, injury grips, organic motion, brief stiffness, passive contact, spontaneous contractions
-and movement during a standing fall have distinct switches. The last two start off. Weapon grips and
-bracing still work when the player disables a reaction. An isolated client corpse has no authoritative
+and movement during a standing fall have distinct switches. The owner selected On for
+occasional muscle reflexes, brief tension before an ordinary fall and stumbling before
+falling. Preserve any saved Off choice. Weapon grips and bracing still work when the
+player disables a reaction. An isolated client corpse has no authoritative
 damage history. Its movement continues to use the shared stage plan and physical contact.
 
 [Motion regression cases](../../tools/tests/test_hotloader_motion_recovery.py.md) cover the different

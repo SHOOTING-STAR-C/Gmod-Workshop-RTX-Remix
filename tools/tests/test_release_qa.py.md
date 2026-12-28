@@ -36,3 +36,8 @@ Covers:
   exits in `qa-summary.json`, prints the explicit failure reasons, and returns 1.
 
 Side effects: the temporary folders, removed afterwards. Exit code: unittest's (0 when all pass).
+
+The tempered window case requires matching pane identity, new settled grains and
+mesh regions, a timed native draw, no rejected submissions and a nearby impact.
+It also exercises the unchanged opening and Jolt requirements. A spawned pane
+cannot use the native sheet result to pass its rigid-fragment checks.
