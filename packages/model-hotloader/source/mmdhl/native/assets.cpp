@@ -329,6 +329,28 @@ static std::pair<const Json&,const Json&> materialLists(const Json& manifest){
  for(auto& t:textures)if(!t.is_object())throw std::runtime_error("Cached material list mismatch");
  return {materials,textures};
 }
+// Another loader can publish a VTF as our worker starts reading it. Use the same
+// bounded shared open as other cache reads, and query the length on that handle.
+// Only the header is needed here. The archive builder streams the rest.
+static bool sourceTextureHeader(const fs::path& file,unsigned char (&header)[80],uint64_t& size){
+ const auto io=ioPath(file);
+#ifdef _WIN32
+ const HANDLE handle=openToRead(io);
+ if(handle==INVALID_HANDLE_VALUE){const auto error=GetLastError();fileFailure("Cannot read "+utf8(file.wstring()),file,error);}
+ struct Close {HANDLE h;~Close(){CloseHandle(h);}} close{handle};
+ LARGE_INTEGER length{};
+ if(!GetFileSizeEx(handle,&length)||length.QuadPart<80)return false;
+ size=uint64_t(length.QuadPart);
+ DWORD read=0;
+ return ReadFile(handle,header,sizeof header,&read,nullptr)&&read==sizeof header;
+#else
+ std::ifstream in(io,std::ios::binary|std::ios::ate);
+ if(!in||in.tellg()<std::streamoff(sizeof header))return false;
+ size=uint64_t(in.tellg());
+ in.seekg(0);
+ return bool(in.read(reinterpret_cast<char*>(header),sizeof header));
+#endif
+}
 // Source-readable derivatives allow normal IMaterial/VMT editor workflows.
 void prepareSourceMaterials(const fs::path& cache,const std::string& id){
  if(!validId(id))throw std::runtime_error("Invalid asset ID");
@@ -376,9 +398,9 @@ void prepareSourceMaterials(const fs::path& cache,const std::string& id,const Js
    }
    std::string path="materials/"+texturePath+".vtf";
    if(!files.contains(path)){
-    std::ifstream in(ioPath(derivative),std::ios::binary);unsigned char header[80]{};std::error_code ec;auto size=fs::file_size(ioPath(derivative),ec);
+    unsigned char header[80]{};uint64_t size=0;
     auto damaged=[&]{importFail("texture.derivative","The cached Source texture of "+placeText(at)+" is damaged ("+base.substr(0,16)+".vtf); delete it and import again",{{"where",Json::array({at})},{"texture",base},{"path",utf8(derivative.wstring())}});};
-    if(!in||!in.read(reinterpret_cast<char*>(header),80)||ec||std::memcmp(header,"VTF\0",4)!=0)damaged();
+    if(!sourceTextureHeader(derivative,header,size)||std::memcmp(header,"VTF\0",4)!=0)damaged();
     uint16_t width=0,height=0;std::memcpy(&width,header+16,2);std::memcpy(&height,header+18,2);uint64_t count=uint64_t(width)*height*4;
     if(!width||!height||count>size-80)damaged();
     files[path].file=derivative;

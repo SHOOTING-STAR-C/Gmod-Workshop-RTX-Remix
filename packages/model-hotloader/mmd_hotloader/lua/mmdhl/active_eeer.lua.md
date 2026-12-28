@@ -39,3 +39,5 @@ corpse of EEER's). EEER's code is not changed: its functions are global, and its
 
 Tested outside the game by [`tools/tests/hotloader_active_harness.lua`](../../../../../tools/tests/hotloader_active_harness.lua.md)
 (scenario `round5`, with EEER's functions as stand-ins that count what they are asked).
+
+When both adapters guard legacy EEER, Active updates its callbacks beneath Life and restores the outer callbacks before claiming bodies. Switching either controller repeatedly does not accumulate wrappers.

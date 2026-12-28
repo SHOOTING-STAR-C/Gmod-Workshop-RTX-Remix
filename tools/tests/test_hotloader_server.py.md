@@ -38,3 +38,7 @@ python -I -m unittest discover -s tools/tests -p test_hotloader_server.py    # f
 | `test_a_hotloader_server_is_told_the_choices_it_reads_without_a_request` | Review of 2026-12-07, ADR 0371: the client sends the Static Prop tool's collision, gravity and surface and the NPC health only to a server that pooled `mmdhl_player_settings`, after the join and after a change, never in single-player |
 
 LuaJIT is optional: without it (CI) the tests are skipped. Writes only its scratch file. Exit code 0 on success.
+
+The carrier identity slice starts at the function name. The optional client class
+argument saves another engine lookup. The server test keeps the real network
+read and all existing assertions about manual and living actors.

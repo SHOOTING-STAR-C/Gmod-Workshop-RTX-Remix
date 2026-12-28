@@ -46,9 +46,13 @@ server keeps the minds, a client only those of corpses no server knows. [life.lu
   drives the physical response in the natives, including after the last spontaneous movement.
 - **Delayed pulses** marked `autoPulse` expire in `K.Due` after half a second. A fresh hit takes priority for
   1.05 seconds. Both rules apply only to automatic pulses. An explicit hit, wake or hand release keeps its place.
-- **Her voice:** `K.MaySpeak`, `K.Spoke`, `K.Ongoing`: one sound at a time, a stronger one cuts a weaker one off. A small
-  sound nobody asked for (an act with `own`: she hums, sighs, yawns) comes once in 40 to 90 seconds at most; the answer to a
-  greeting gets rarer when the same is done again and again.
+- **Voice timing.** A stronger cue can interrupt a weaker cue after 0.12 seconds. Each moment has its own
+  minimum gap. At the default rate an unprompted sound reserves the next 40 to 90 seconds. A player can
+  set idle and sustained reaction rates independently. At zero, the ongoing voice stops and a physical
+  reaction still gets its turn. The repeated strain, fear, chill or weak injury multiplier is 1, 1, 0.6
+  and then 0.4 until a new category or a gap over 25 seconds. The per-event strength is quantized to
+  fifteenths and then shaped by the [client mix](life_voice.lua.md). `K.MaySpeak` also returns the reason
+  and any deadline when a sound has to wait. Changing the frequency rescales pending vocal pauses without advancing physical events. `K.Pitch` aligns the server's channel reservation with playback.
 - **The end:** `K.Die(m, now, sudden, seconds)`: her last seconds, less after a sudden death.
 - **The face of somebody who swims** (`f.swims`, `m.toils`): working and worried, beside her own strain and fear, so that it tires her no
   more, says nothing and is gone two seconds after she lies on land.
@@ -66,3 +70,15 @@ is bounded: 28 acts, 32 remembered people, 4 recent small acts.
 
 A temporary faint records who helped. A normal wake after that interaction can direct a short look toward the helper.
 An explicit revival releases the old speech reservation so the last exhale cannot suppress the first new breath.
+
+Enemy composure blends the earlier combat expression with the ordinary reaction. Account for the fear change applied in the target before blending the final display. This lets the full setting reproduce the 0.3 × 0.4 response while a midpoint preserves half the original difference in a steady scene. The test retains the former hostile contrast at 100 percent.
+
+The air reserve for a passive contact still recovers over three seconds. Its late capacity eases
+from 80 to 40 percent over seconds 160 to 200, removing the jump at three minutes. Keeping the
+fraction spent makes a resting body's reserve independent of the number of observations.
+
+`K.PLAYER_REACTIONS` enumerates seven social or quiet reactions whose player scope belongs to
+each listener. A low scheduling rank alone no longer decides that scope.
+
+`K.CanCare` applies the same awareness and pain conditions during witness
+selection and when the resulting action reaches the mind.

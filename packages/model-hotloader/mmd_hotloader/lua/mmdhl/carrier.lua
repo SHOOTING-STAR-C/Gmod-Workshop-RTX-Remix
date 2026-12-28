@@ -160,14 +160,89 @@ end
 -- On the client, networked strings change only while network updates are processed
 -- between frames, so each is read once per frame. Rendering asks for the asset and
 -- rig of every model dozens of times per frame through these helpers.
-local function networkedAsset(ent)
+-- On a repeated multiplayer spawn the engine can deliver the new generation but
+-- omit the unchanged NW2 asset, rig and body count. Publish them together, once
+-- the server has settled the actual binding. No name, file path or request.
+local BODY_ID='MMDHLBodyID'
+local function bodyModel(model,key)
+ return isstring(model) and model:match('^models/mmd/'..key:sub(1,16)..'/[^/]+%.mdl$')~=nil
+end
+if SERVER then
+ local function publish(ent,who)
+  if not IsValid(ent) or ent:GetClass()~='prop_ragdoll' or not ent.GetCreationID or game.SinglePlayer() then return end
+  local id,key,generation=who.asset,who.rig,who.generation
+  local created,n,model=ent:GetCreationID(),ent:GetPhysicsObjectCount(),ent:GetModel()
+  local text=''
+  if created>0 and generation>0 and n>0 and n<=32 and hexKey(id) and #id==64 and hexKey(key) and bodyModel(model,key)
+    and ent:GetNW2Int('MMDHLGeneration',0)==generation and ent:GetNW2String('MMDHLAsset','')==id and ent:GetNW2String('MMDHLRig','')==key then
+   text=created..':'..generation..':'..n..':'..util.CRC(model)..':'..id..':'..key
+  end
+  if text~=ent:GetNW2String(BODY_ID,'') then ent:SetNW2String(BODY_ID,text) end
+ end
+ hook.Add('MMDHLCharacterAppeared','MMDHL.BodyID',publish)
+ hook.Add('MMDHLCharacterChanged','MMDHL.BodyID',publish)
+ hook.Add('MMDHLCharacterGone','MMDHL.BodyID',function(ent)
+  if IsValid(ent) and ent:GetClass()=='prop_ragdoll' and ent:GetNW2String(BODY_ID,'')~='' then ent:SetNW2String(BODY_ID,'') end
+ end)
+end
+-- A client never writes networked data. A deliberate empty string is different
+-- from a value that never arrived. A new assignment always invalidates the record.
+local function bodyID(ent,class)
+ if SERVER or (class or ent:GetClass())~='prop_ragdoll' or ent:EntIndex()<=0 or not ent.GetCreationID then return end
+ local text=ent:GetNW2String(BODY_ID,'')
+ if not isstring(text) or #text<105 or #text>166 or game.SinglePlayer() then return end
+ local r=ent.MMDHLBodyIDRead
+ if not r or r.text~=text then
+  local c,g,n,m,id,key=text:match('^(%d+):(%d+):(%d+):(%d+):([a-f0-9]+):([a-f0-9]+)$')
+  if not id or #id~=64 or not hexKey(key) or #c>8 or #g>10 or #n>2 or #m>10 then return end
+  c,g,n=tonumber(c),tonumber(g),tonumber(n)
+  if c<1 or c>10000000 or g<1 or g>2147483647 or n<1 or n>32 then return end
+  r={text=text,created=c,generation=g,count=n,modelCRC=m,asset=id,key=key}
+  ent.MMDHLBodyIDRead=r
+ end
+ if ent:GetCreationID()~=r.created or ent:GetNW2Int('MMDHLGeneration',0)~=r.generation then return end
+ local model=ent:GetModel()
+ if not model then return end
+ if model~=r.model then
+  if not bodyModel(model,r.key) or util.CRC(model)~=r.modelCRC then return end
+  r.model=model
+ end
+ local rig=mmdhl.rigs[r.key] or mmdhl.rigsByModel[model]
+ if rig and (rig.key~=r.key or rig.model~=model or rig.asset~=r.asset) then return end
+ local id,key,n=ent:GetNW2String('MMDHLAsset','-'),ent:GetNW2String('MMDHLRig','-'),ent:GetNW2Int('MMDHLNativeBodyCount',-1)
+ if id~='-' and id~=r.asset or key~='-' and key~=r.key or n~=-1 and n~=r.count then return end
+ return r
+end
+function mmdhl.CarrierBodyCount(ent,otherwise)
+ local n=ent:GetNW2Int('MMDHLNativeBodyCount',-1)
+ if n>=0 then return n end
+ local r=bodyID(ent)
+ return r and r.count or otherwise or 0
+end
+function mmdhl.CarrierRigKey(ent)
+ local key=ent:GetNW2String('MMDHLRig','')
+ if key~='' or SERVER then return key end
+ local r=bodyID(ent)
+ return r and r.key or ''
+end
+local function networkedAsset(ent,class)
  if SERVER then return ent:GetNW2String('MMDHLAsset','') end
- local frame=FrameNumber() if ent.MMDHLAssetFrame~=frame then ent.MMDHLAssetFrame=frame ent.MMDHLAssetValue=ent:GetNW2String('MMDHLAsset','') end
+ local frame=FrameNumber()
+ if ent.MMDHLAssetFrame~=frame then
+  ent.MMDHLAssetFrame=frame
+  local id=ent:GetNW2String('MMDHLAsset','')
+  if id=='' and (not class or class=='prop_ragdoll') then
+   local r=bodyID(ent,class)
+   if r then id=r.asset ent.MMDHLRigFrame,ent.MMDHLRigValue=frame,r.key end
+  end
+  ent.MMDHLAssetValue=id
+ end
  return ent.MMDHLAssetValue
 end
 local function networkedRig(ent)
  if SERVER then return ent:GetNW2String('MMDHLRig','') end
- local frame=FrameNumber() if ent.MMDHLRigFrame~=frame then ent.MMDHLRigFrame=frame ent.MMDHLRigValue=ent:GetNW2String('MMDHLRig','') end
+ local frame=FrameNumber()
+ if ent.MMDHLRigFrame~=frame then ent.MMDHLRigFrame=frame ent.MMDHLRigValue=mmdhl.CarrierRigKey(ent) end
  return ent.MMDHLRigValue
 end
 function mmdhl.IsMMD(ent)
@@ -178,7 +253,7 @@ function mmdhl.IsMMD(ent)
  -- A bone follower is the hidden physics of an animated model, 18 of them for a
  -- prop_dynamic that wears a character, and bears its model's name.
  if class=='gmod_hands' or class=='viewmodel' or class=='phys_bone_follower' or ent.MMDHLHands then return false end
- return ent.MMDHLLocalAsset~=nil or ent.MMDHLPreviewRig~=nil or networkedAsset(ent)~='' or class=='mmdhl_ragdoll'
+ return ent.MMDHLLocalAsset~=nil or ent.MMDHLPreviewRig~=nil or networkedAsset(ent,class)~='' or class=='mmdhl_ragdoll'
 end
 -- Client-only entities (corpses from CreateClientsideRagdoll, editor previews)
 -- have entity index -1: the server cannot resolve them, so their edits apply
@@ -300,7 +375,7 @@ local function facts(ent)
  if not IsValid(ent) or removed[ent] or CLIENT and not ent.MMDHLClientInstance then return nil end
  local kind,of,hidden=mmdhl.CharacterKind(ent) if not kind then return nil end
  local asset=ent.MMDHLLocalAsset or ent:GetNW2String('MMDHLAsset','') if asset=='' then asset=mmdhl.GetAsset(ent) end
- return {ent=ent,kind=kind,of=of,hidden=hidden,asset=asset,rig=ent.MMDHLLocalRigKey or ent:GetNW2String('MMDHLRig',''),
+ return {ent=ent,kind=kind,of=of,hidden=hidden,asset=asset,rig=ent.MMDHLLocalRigKey or mmdhl.CarrierRigKey(ent),
   generation=ent:GetNW2Int('MMDHLGeneration',0),driven=ent:GetNW2Bool('MMDHLActiveDriven',false),
   dancing=ent:GetNW2Bool('MMDVMDNPCDancing',false),instance=ent.MMDHLClientInstance}
 end
@@ -427,13 +502,13 @@ end)
 -- the host too, before the value changes. Another hook may read the old value before the
 -- setter returns, so keep checking the entity for half a second.
 -- The networked values that tell who somebody is, and whether anything of them is shown (mmdhl.CharacterKind).
-local telling={MMDHLAsset=true,MMDHLRig=true,MMDHLGeneration=true,MMDHLFormerGeneration=true,MMDHLFormerActor=true,MMDHLNoDraw=true,
+local telling={[BODY_ID]=CLIENT,MMDHLAsset=true,MMDHLRig=true,MMDHLGeneration=true,MMDHLFormerGeneration=true,MMDHLFormerActor=true,MMDHLNoDraw=true,
  MMDHLActiveKind=true,MMDHLActiveDriven=true,MMDHLActiveTaken=true,MMDVMDNPCDancing=true}
 hook.Add('EntityNetworkedVarChanged','MMDHL.CarrierCandidates',function(e,name)
  if not telling[name] or not IsValid(e) then return end
  -- (On a client nobody is here without a native instance, and what gives one notes it.)
  if SERVER or people[e] then mmdhl.NoteCharacter(e) end
- if name~='MMDHLAsset' then return end
+ if name~='MMDHLAsset' and name~=BODY_ID then return end
  freshen(e,.5)
  if not candidates[e] then pendingCandidates[e]=true end
  if CLIENT then entityListFrame=nil else entityFrame=nil end
@@ -901,11 +976,11 @@ end
 
 net.Receive('mmdhl_collision_mesh',function()
  local ent=net.ReadEntity() local key=net.ReadString() local count=net.ReadUInt(16) local decoded=util.JSONToTable(util.Decompress(net.ReadData(count)) or '')
- if IsValid(ent) and key==ent:GetNW2String('MMDHLRig','') and istable(decoded) then ent.MMDHLActualCollision=decoded ent.MMDHLActualCollisionKey=key end
+ if IsValid(ent) and key==mmdhl.CarrierRigKey(ent) and istable(decoded) then ent.MMDHLActualCollision=decoded ent.MMDHLActualCollisionKey=key end
 end)
 -- A ragdoll rebound to another carrier asks again: its collision changed with the key.
 function mmdhl.RequestCollisionMesh(ent)
- if not IsValid(ent) or (ent.MMDHLActualCollision and ent.MMDHLActualCollisionKey==ent:GetNW2String('MMDHLRig','')) or (ent.MMDHLMeshRequestAt or 0)>RealTime() then return end
+ if not IsValid(ent) or (ent.MMDHLActualCollision and ent.MMDHLActualCollisionKey==mmdhl.CarrierRigKey(ent)) or (ent.MMDHLMeshRequestAt or 0)>RealTime() then return end
  ent.MMDHLMeshRequestAt=RealTime()+2 net.Start('mmdhl_collision_mesh') net.WriteEntity(ent) net.SendToServer()
 end
 include('mmdhl/native_render.lua')

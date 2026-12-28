@@ -1,6 +1,7 @@
 -- A native handle belongs to this client; it is never an entity network ID.
 local native=mmdhl.native
 local L=mmdhl.L
+local rigKey=mmdhl.CarrierRigKey or function(ent) return ent:GetNW2String('MMDHLRig','') end
 local mounted,attached={},setmetatable({},{__mode='k'})
 function mmdhl.ShadowKey(ent,instance) return ent:EntIndex()>=0 and ent:EntIndex() or 1048576+instance end
 local function removeFallback(ent) if IsValid(ent.MMDHLFallback) then ent.MMDHLFallback:Remove() end ent.MMDHLFallback=nil end
@@ -122,7 +123,7 @@ function mmdhl.AttachPresentation(ent)
  local available,renderError=mmdhl.RenderAvailable()
  if not available then return false,renderError end
  local id=mmdhl.GetAsset(ent) local rig=mmdhl.GetRig(ent)
- if not rig then if mmdhl.RequestSharedRig then mmdhl.RequestSharedRig(ent:GetNW2String('MMDHLRig',''),nil,ent) end return false,L'instances.waiting_metadata',mmdhl.HostsServer() or 'files' end
+ if not rig then if mmdhl.RequestSharedRig then mmdhl.RequestSharedRig(rigKey(ent),nil,ent) end return false,L'instances.waiting_metadata',mmdhl.HostsServer() or 'files' end
  if rig.role=='arms' or ent:GetClass()=='gmod_hands' or ent:GetClass()=='viewmodel' then
   ent.MMDHLHands=true if ent.MMDHLClientInstance then release(ent) end
   return true
@@ -358,7 +359,7 @@ end
 function mmdhl.ComingLabel(ent)
  local rig=mmdhl.actorRegistrations and mmdhl.actorRegistrations[ent:GetModel() or ''] local shared=mmdhl.sharedAssets and mmdhl.sharedAssets[mmdhl.GetAsset(ent)]
  local name=rig and rig.rig.name or shared and shared.name or L'instances.loading_label'
- local key=ent:GetNW2String('MMDHLRig','') local state,much=nil,nil if mmdhl.ShareOf then state,much=mmdhl.ShareOf(key) end
+ local key=rigKey(ent) local state,much=nil,nil if mmdhl.ShareOf then state,much=mmdhl.ShareOf(key) end
  if state=='refused' then return name,L('share.label.refused',{reason=tostring(much or '')}) end
  if state=='fetching' then return name,nil,math.Clamp(tonumber(much) or 0,0,1) end
  -- (All of it is here: the game takes it up.)

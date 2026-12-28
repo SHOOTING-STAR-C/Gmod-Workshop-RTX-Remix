@@ -1,43 +1,35 @@
-# 0577. What strikes the dead shows, and is heard
+# 0577. Passive motion and air displaced by contact
 
-- **Status** Accepted 2026-12-24: the user's "ragdoll could still react minorly after dead if they take further
-  damage. (like hitting them could still make expression change and some sound by pushing air through from physics)".
-- **Scope** The Model Hotloader's `mmdhl/life_last.lua`, `life_server.lua`, `life_client.lua`, `life_voice.lua`, its
-  natives and the part `sounds`. Package only. Extends [0564](0564-the-last-moments-and-what-is-left-of-a-body.md) and
-  [0566](0566-a-breath-one-can-see-and-a-body-that-is-no-doll.md).
-
-## Context
-
-Every link was there, and nobody could have seen it: a rifle bullet moved mouth and brow by a twentieth of an iris,
-eyes that were shut showed nothing, a limb went a few centimetres on a heavy body, and there was no sound.
-
-The part that a hit struck was taken from the nearest joint, and the collarbone is an arm's: of shots at the chest of
-somebody standing 12 in 100 were known as the chest, of shots at the belly 26. No air was pressed out, the hand went
-to the wrong place, the face did less.
+Revised 28 December 2026. The owner requested a visible response to later hits and the sound
+of displaced air. Subtle defaults leave the amount under player control.
 
 ## Decision
 
-1. **The answer goes by the blow and the slider**, not by what the body's weight lets through, for as long as the body
-   lies there; what a limb gives sinks to two fifths when its nerves are gone. The user's "minorly" stays the measure:
-   arms and legs were made stronger, head and trunk were not.
-2. **The lungs of somebody without a will have a filling.** A blow on chest or belly takes 35 to 70 % of what is
-   there, a foot half, a fall up to 55 %, a head a tenth, a limb nothing. It comes back within seconds, less for the
-   dead, little after three minutes. Under water it is bubbles.
-3. **It is air, no voice**: a short soft breath, a harder one at a hard blow, a slow sigh under a foot, a puff when
-   somebody comes down. Three metres away a pistol's hit gives -32 LUFS, the hardest blow -26, a step -38.
-4. **Face and body answer at once, the air a quarter of a second after the last hit of a volley** (0.3 s after a hard
-   one): begun with the shot it is covered by it and nobody hears it. A volley is one breath, and it counts from where
-   the body lay before its first bullet.
-5. **Where a bullet struck is told by the game's own trace** along it, against that body alone, and where that says
-   nothing by the nearest limb, from joint to joint and as thick as it is there; never by the nearest joint. This
-   layer's word counts before the active ragdoll's. Nobody far away costs a trace.
-6. **Others hear of it** by the hook `MMDHLLifeBlow(ent, stage, kind, part, s, dir, air, left)`.
-7. **A slider**: `mmdhl_life_reactions`, 0 to 200 percent. It was a switch.
+1. Apply `mmdhl_life_reactions` over its full 0–200 percent range, including the difference
+   between 160 and 200. Start with the contacted region, direction, support and strength.
+   Joint travel, torque and available motion constrain the result. Holding or freezing
+   the body must not accumulate a delayed response ([0611](0611-movement-and-damage.md), [0591](0591-impact-and-rest.md)).
+2. Account for the air available at the moment of contact. In `life_model.lua` a hit
+   to the chest or belly uses 35–70 percent of the reserve. A head hit uses one tenth.
+   A limb alone uses none. Pressure and landing have separate shares. Recovery is
+   exponential with a three-second time constant. After death, capacity changes smoothly
+   from 0.8 to 0.4 between 160 and 200 seconds. Preserve the fraction already spent.
+   Recompute on contact so a resting body needs no new timer.
+3. Treat displaced air as a physical sound with its own level. Select a puff, pressed
+   breath or sigh for the contact. A conscious vocal response, a breath cycle and a
+   final exhale have their own triggers and controls ([0539](0539-imported-characters-are-heard.md), [0569](0569-breath-is-heard-close-by-only.md)).
+4. Move the face and body immediately. Group rapid hits into one pending air sound,
+   normally 0.25 seconds after the last hit or 0.30 for a hard one, with a 0.60 second
+   limit. A stronger qualifying hit can revise the sound. Keep air spent by intervening
+   pressure or landing spent. Preserve distinct events across the deadline.
+5. Use the game trace on the struck body, then the nearest limb segment when needed.
+   Keep `MMDHLLifeBlow(ent, stage, kind, part, s, dir, air, left)` available to observers.
+   The face and eye controls in [0582](0582-faces-that-answer-a-blow-and-finer-holes.md) remain independent.
 
-## Consequences
+## Evidence
 
-- On 3,334 shots at the surface of a body that stands, lies on its back or on its side the chest is known in 99 of
-  100, the belly in 90 to 93, the head in 93 to 98 (offline, by the limbs alone). In the game, with a player's own
-  aim, the trace told it right 7 of 7 and 17 of 17 times.
-- Nine moments more for every voice in the part `sounds`, five to seven takes each
-  ([0538](0538-the-packages-sounds-are-a-part-of-their-own.md)).
+Original offline localization covered 3,334 surface hits. The original in-game trace
+identified 7 of 7 and 17 of 17 aimed contacts in two samples. The revised
+[motion cases](../../tools/tests/test_hotloader_motion_recovery.py.md) cover the
+response range and interrupted actions. The [voice checks](../../tools/tests/test_voice_recovery.py.md)
+cover dispatch and playback. Distinguish a queued cue from a sound the listener heard.

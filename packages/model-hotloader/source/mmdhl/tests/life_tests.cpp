@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <iostream>
 #include "face_fixture.hpp"
 #include "wide_main.hpp"
@@ -68,6 +69,523 @@ int wmain(int argc, wchar_t** argv) { try {
     check(!bodyNamed("") && !moodNamed("Pain") && !eventNamed("hits") && moodNamed("awake") == Awake && voiceNamed("voice") == Voice::Speech && gripNamed("support") == Grip::Support, "a word that is no name has a meaning");
     { Settings s; check(s.set("feeling", 150) && s.feeling == 1.5f && s.set("resting", 99) && s.resting == 32 && s.set("on", -3) && s.on == 0 && !s.set("speed", 1), "a setting leaves its range");
       check(s.set("breath", 150) && s.breath == 1.5f && s.set("breath", 999) && s.breath == 2 && s.set("breath", -1) && s.breath == 0, "the size of a breath is not a percentage from 0 to 200"); }
+    // Active ragdoll preferences reach the current owner. Every choice must affect
+    // a measured channel, including on a fallback model without an authored jaw.
+    {
+        const auto model = parse(FaceFixture{}.bytes());
+        Settings p;
+        check(p.set("hit_refresh", 5000) && p.refresh == 1.5f && p.set("hit_extend", -23) && !p.extend &&
+              p.set("face_pain", 50) && p.pain == .5f && p.set("eye_moveback", -1) && p.moveBack == -.25f &&
+              !p.set("eye_speed", std::numeric_limits<double>::quiet_NaN()), "recovery setting ranges");
+        constexpr const char* styles[] = {"wince", "grit", "gasp", "shout"};
+        std::array<std::array<float, KeyCount>, 4> poses{};
+        for (int k = 0; k < 4; ++k) {
+            Stage s(model, 391); auto& l = s.life();
+            check(shared().settings.set("face_hit_style", k + 1), "unknown forced hit style");
+            s.run(.38); l.happen(Event::Hit, .7f, nullptr, 3, 29); s.run(.19);
+            const auto first = l.info(true).at("acts").at(0);
+            check(first.at("selected") == styles[k] && first.at("style") == k, "forced hit replaced by dynamic");
+            poses[size_t(k)] = l.shown();
+            for (int j = 0; j < k; ++j) check(poses[size_t(j)] != poses[size_t(k)], "hit choices produced identical morphs");
+            s.run(.24); l.happen(Event::Hit, .84f, nullptr, 3, 44); s.show();
+            const auto next = l.info(true).at("acts").at(0);
+            check(next.at("age") > .4f && next.at("merged") == 1 && next.at("strength") > first.at("strength"),
+                  "a burst restarted its first frame");
+            s.run(.62); l.happen(Event::Hit, .71f, nullptr, 3, 9); s.show();
+            check(l.info(true).at("acts").at(0).at("age") < .02f, "a fresh hit was folded into a previous look");
+        }
+        {
+            Stage s(model, 43); auto& l = s.life(); s.show();
+            l.setProfile(3, 1, 1); shared().settings.set("face_hit_style", 1);
+            shared().settings.set("hit_hold", 0); shared().settings.set("hit_extend", 180);
+            l.happen(Event::Hit, .7f, nullptr, 3, 4);
+            const auto first = l.info(true).at("acts").at(0);
+            check(first.at("selected") == "gasp", "model hit style lost to default");
+            for (int i = 0; i < 4; ++i) { s.run(.075); l.happen(Event::Hit, .51f, nullptr, 3, 4 + i); }
+            const float duration = first.at("length").get<float>();
+            const auto last = l.info(true).at("acts").at(0);
+            check(last.at("merged") == 4 && std::fabs(last.at("length").get<float>() - duration - .18f) < .002f,
+                  "repeated hits moved the extension deadline");
+            shared().settings.set("hit_refresh", 0); shared().settings.set("hit_hold", 2);
+            l.happen(Event::Hit, .7f, nullptr, 3, 4);
+            const auto fresh = l.info(true).at("acts").at(0);
+            check(fresh.at("merged") == 0 && fresh.at("length").get<float>() > duration + 1.99f, "hold and refresh coupled");
+            for (int count = 0; count < 100; ++count) {
+                l.setProfile(0, 1, 1); l.happen(Event::Hit, .7f, nullptr, 3, count);
+                const auto hit = l.info(true).at("acts").at(0);
+                check(hit.at("requested") == 0 && hit.at("style") < 4, "invalid dynamic selection");
+            }
+        }
+        auto effect = [&](const char* name, Mood mood, int stage, float amount) {
+            Stage s(model, 223); auto& l = s.life(); l.setProfile(-1, 1, stage);
+            // Breathing has a separate control. A startled face can still draw
+            // breath through parted lips when its fear expression is muted.
+            shared().settings.breath = 0;
+            shared().settings.set(name, amount);
+            l.setMood(mood, .70f); s.run(.18);
+            const auto& w = l.shown();
+            return w[KeyWorry] + w[KeyAngry] + w[KeyDown] + w[KeyI] + w[KeyA] + w[KeyCornerDown];
+        };
+        for (auto [name, mood] : {std::pair{"face_pain", Pain}, {"face_strain", Strain}, {"face_fear", Fear},
+                                  {"face_effort", Effort}, {"face_dying", Pain}, {"face_strength", Pain}, {"face", Pain}}) {
+            const bool dying = std::string_view(name) == "face_dying";
+            const float zero = effect(name, mood, dying ? 2 : 1, 0), full = effect(name, mood, dying ? 2 : 1, 100);
+            check(zero < .005f && full > .20f, std::string("no independent expression setting for ") + name + ": off " + std::to_string(zero) + " full " + std::to_string(full));
+            if (dying) check(effect(name, mood, 1, 0) > .2f, "last expression also muted the living");
+        }
+        {
+            Stage s(model); auto& l = s.life(); l.setMood(Pain, .71f); s.run(.5);
+            auto held = s.p->morphWeights; l.face(held); s.p->morphWeights = held;
+            l.setBody(How::Living, PartHands | PartBreath, .3f);
+            l.happen(Event::Hit, 1, nullptr, 3, 79);
+            for (int i = 0; i < 64; ++i) {
+                s.show(); auto actual = held; l.face(actual); check(actual == held, "an impact wrote over a manual snapshot");
+            }
+            std::fill(s.p->morphWeights.begin(), s.p->morphWeights.end(), 0.f);
+            l.setBody(How::Living, PartAll, .3f); s.run(.45);
+            check(l.shown()[KeyWorry] + l.shown()[KeyAngry] > .2f, "resume kept the snapshot's anti-flicker timeout");
+        }
+        // The saved longest recovery and four extra seconds at the crest are
+        // independent controls. Holding a pose longer must not prevent release.
+        {
+            Stage s(model, 17); auto& l = s.life(); s.show();
+            shared().settings.set("pain_time", 45); shared().settings.set("hit_hold", 4);
+            shared().settings.set("face_hit_style", 1);
+            l.happen(Event::Hit, .75f, nullptr, 3, 19); s.run(4.6, 1. / 60);
+            check(l.shown()[KeyWorry] > .5f, "long hold lost before the crest ended");
+            s.run(7, 1. / 60); check(l.shown()[KeyWorry] > .10f, "long soreness setting disappeared");
+            s.run(47, 1. / 60); check(l.shown()[KeyWorry] < .02f, "long soreness never released");
+        }
+        for (auto body : {How::Out, How::Dead}) {
+            Stage s(model, 114); auto& l = s.life();
+            l.setBody(body, partsOf(body), .1f); l.setMood(Awake, 0);
+            shared().settings.set("passive_face", 0); shared().settings.set("breath", 0);
+            s.run(20, 1. / 60);
+            const auto hit = [&](float air) {
+                l.happen(Event::Hit, .9f, nullptr, l.anatomy().bones.head, 22, air, .5f);
+                s.run(.18, 1. / 60);
+                return l.info(true);
+            };
+            const float jaw = l.info().at("gape").get<float>();
+            const auto quiet = hit(0);
+            check(quiet.at("settling") == 0 && std::fabs(quiet.at("gape").get<float>() - jaw) < .01f,
+                  "the passive face opt-out still applied an impact");
+            check(hit(.7f).at("gape").get<float>() > jaw + .1f, "muting impact expressions also muted displaced air");
+            s.run(2.5); shared().settings.set("passive_face", 1);
+            check(hit(0).at("settling").get<float>() > .5f, "a re-enabled face ignored an impact");
+            shared().settings.set("passive_face", 0); s.run(1.2, 1. / 60);
+            check(l.info().at("settling").get<float>() < .01f, "a muted pose came back after disabling reactions");
+        }
+        for (float distance : {0.f, 5000.f}) {
+            Stage s(model, 15); auto& l = s.life(); shared().eyeKnown = true;
+            shared().eye.setValue(distance, 0, 45); s.run(.5);
+            l.speak(std::string(90, char(255)), 30, 5, Voice::Cry, 0);
+            float last = 0;
+            for (int k = 1; k <= 480; ++k) {
+                s.show();
+                if (l.info().at("mouth") > .01f) last = float(k) / 120.f;
+            }
+            check(last > 2.78f && last < 3.14f, "a long envelope ended at " + std::to_string(last));
+            l.speak(std::string(90, char(255)), 30, 4, Voice::Cry, 2.8f);
+            s.run(.42); check(l.info().at("mouth") == 0.f, "a resumed track ignored its starting age");
+        }
+        {
+            Stage s(model, 71); auto& l = s.life(); const auto& a = l.anatomy();
+            shared().settings.set("eye_speed", 6); shared().settings.set("head_yaw", 0);
+            shared().settings.set("head_pitch", 0); shared().settings.set("body_follow", 0);
+            s.show(); InstanceLife::Look look; look.kind = InstanceLife::Look::Point;
+            look.point = a.eyes + a.forward * 50 + a.left * 76; look.interest = 1; l.setLook(look);
+            float previous = 0;
+            for (int k = 0; k < 40; ++k) {
+                s.show(); const auto info = l.info(); const float yaw = info.at("eyeYaw").get<float>();
+                check(std::fabs(yaw - previous) <= 6.01f / 120 && info.at("yaw") == 0 && info.at("pitch") == 0,
+                      "setting a slower gaze made a head jump");
+                previous = yaw;
+            }
+            check(previous > 1.2f, "a moving gaze did not respond");
+            l.setBody(How::Dead, partsOf(How::Dead), .1f);
+            shared().settings.set("passive_eyes", 2); shared().settings.set("passive_up", 70);
+            shared().settings.set("passive_open", 48); s.run(18, 1. / 60);
+            check(l.info().at("lids") < .59f && l.info().at("eyePitch") < -.5f && l.info().at("quiet") == true,
+                  "manual eye opening did not settle");
+            shared().settings.set("passive_eyes", 6); s.run(6, 1. / 60);
+            check(l.info().at("lids") > .96f, "a changed lid target did not wake a sleeping face");
+        }
+    }
+    // The same cry must follow the selected articulation on a measured face.
+    // A simultaneous sound must not turn a clench or a gasp into the open shout.
+    {
+        FaceFixture shape; shape.extra = true; shape.painMouth = FaceFixture::PainMouth::Lips;
+        const auto model = parse(shape.bytes());
+        auto voice = [&](int style, float amplitude, Voice kind = Voice::Cry, float gain = 100.f) {
+            Stage s(model, 391); auto& l = s.life();
+            shared().settings.set("face_pain", gain);
+            l.setProfile(style, 1, 1);
+            s.run(.55);
+            l.setMood(Pain, .72f);
+            l.happen(Event::Hit, .77f, nullptr, 3, 29);
+            l.speak(std::string(30, char(int(amplitude * 255.f))), 30, 11, kind, 0);
+            s.run(.28);
+            return l.shown();
+        };
+        const auto shout = voice(4, .75f), grit = voice(2, .75f), wince = voice(1, .75f), gasp = voice(3, .75f);
+        auto opened = [](const auto& w) { return w[KeyA] + w[KeyO] + w[KeyE]; };
+        check(grit[KeyTeeth] > grit[KeyA] && opened(grit) < .55f * opened(shout), "cry erased clench");
+        check(gasp[KeyO] > gasp[KeyA] && gasp[KeyO] > shout[KeyO], "cry erased rounded mouth");
+        check(wince[KeyAche] > 0 && opened(wince) < opened(shout), "cry erased a wince");
+        check(opened(voice(2, .95f)) > opened(voice(2, .12f)) + .03f, "clenched voice stopped moving");
+        check(!voice(2, .75f, Voice::Cry, 0.f)[KeyTeeth], "zero pain still affected the cry");
+        const auto speech = voice(2, .75f, Voice::Lips);
+        check(speech[KeyTeeth] < grit[KeyTeeth], "automatic clench overrode a shaped track");
+        shape.extra = false; shape.painMouth = FaceFixture::PainMouth::None;
+        {
+            Stage s(parse(shape.bytes()), 120); auto& l = s.life();
+            l.setProfile(2, 1, 1); s.run(.5); l.happen(Event::Hit, .9f, nullptr, 3, 13);
+            l.speak(std::string(60, char(184)), 30, 3, Voice::Cry, 0); s.run(.27);
+            const auto w = l.shown();
+            check(!l.facial().has(KeyTeeth) && w[KeyI] > w[KeyA], "missing clench lost the narrow fallback");
+        }
+    }
+    // Some lip shapes close a different mouth that opens the jaw. Apply the
+    // complementary opening within the same budget, even after local remaps.
+    {
+        FaceFixture shape; shape.extra = true; shape.corrective = true;
+        shape.painMouth = FaceFixture::PainMouth::Lips;
+        const auto model = parse(shape.bytes());
+        for (int style : {1, 2}) {
+            Stage s(model, 391); auto& l = s.life(); l.setProfile(style, 1, 1);
+            s.run(.45); l.happen(Event::Hit, .8f, nullptr, 3, 24); s.run(.24);
+            bool used = false;
+            for (int step = 0; step < 3; ++step) {
+                if (step == 1) l.speak(std::string(12, char(213)), 30, 1, Voice::Cry, 0);
+                for (int tick = 0; tick < 36; ++tick) {
+                    s.show();
+                    const auto& w = l.shown();
+                    const float signedGap = w[KeyA] + w[KeyO] + .5f * w[KeyI] - .60f * w[KeyTeeth] - .65f * w[KeyAche];
+                    check(signedGap >= -.0001f, "a closing lip shape crossed the open jaw");
+                    used |= (style == 1 ? w[KeyAche] : w[KeyTeeth]) > .25f;
+                    check(w[KeyA] + w[KeyO] + w[KeyI] + w[KeyTeeth] + w[KeyAche] <= 1.0001f, "corrective over budget");
+                }
+            }
+            check(used, "authored clench or wince discarded");
+            check(l.info(true).contains("jawSupport"), "missing measured jaw diagnostic");
+            check(!l.setMouthMap(*model, {{KeyA, -1}}), "disabling the jaw reference failed");
+            s.run(.16);
+            check(!l.shown()[KeyA] && l.facial().jawBase == KeyO, "disabled vowel automatically returned");
+            const MouthMap narrow{{KeyA, -1}, {KeyO, -1}};
+            check(!l.setMouthMap(*model, narrow), "disabling both broad vowels failed");
+            s.run(.19);
+            check(!l.shown()[KeyA] && !l.shown()[KeyO] && l.facial().jawBase == KeyI,
+                  "narrow reference did not keep both broad vowels off");
+            check(.5f * l.shown()[KeyI] + .0001f >= .6f * l.shown()[KeyTeeth] + .65f * l.shown()[KeyAche],
+                  "narrow reference did not support the jaw");
+            check(!l.setMouthMap(*model, {{KeyA, -1}, {KeyO, -1}, {KeyI, -1}, {KeyU, -1}, {KeyE, -1}}),
+                  "all opening channels can be turned off");
+            s.run(.16);
+            check(l.facial().jawBase == KeyCount && !l.info(true).contains("jawSupport"), "old correction survived a remap");
+            check(!l.shown()[KeyTeeth] && !l.shown()[KeyAche] && l.facial().omitted[KeyTeeth] == Omission::NeedsOpening &&
+                  l.facial().omitted[KeyAche] == Omission::NeedsOpening && l.facial().has(KeyAcheOpen),
+                  "lost an independent mouth, or applied an unsupported corrective");
+            check(!l.setMouthMap(*model, {}) && l.facial().has(KeyTeeth) && l.facial().has(KeyAche),
+                  "restoring a vowel did not restore complementary shapes");
+            check(l.anatomy().has(KeyTeeth) && l.anatomy().has(KeyAche), "changed the model's own selectable face");
+            const int teeth = l.anatomy().morph[KeyTeeth], ache = l.anatomy().morph[KeyAche];
+            check(l.setMouthMap(*model, {{KeyA, teeth}}) == KeyA && l.facial().has(KeyTeeth),
+                  "a known closing corrective became an opening vowel");
+            MouthMap swapped{{KeyTeeth, ache}, {KeyAche, teeth}};
+            check(!l.setMouthMap(*model, swapped) && l.facial().has(KeyTeeth) && l.facial().morph[KeyTeeth] == ache,
+                  "compatible swapped roles were rejected");
+            for (auto k : {KeyA, KeyI, KeyO, KeyE, KeyU}) swapped.emplace_back(k, -1);
+            check(!l.setMouthMap(*model, swapped) && !l.facial().has(KeyTeeth) && !l.facial().has(KeyAche)
+                  && l.facial().has(KeyAcheOpen), "swapping slots lost or misapplied the need for an opening");
+            check(!l.setMouthMap(*model, {}) && l.facial().jawBase == KeyA, "remapping was not reversible");
+        }
+    }
+    // Distinguish an authored blink, opening, tired lids, small valid graphics
+    // and a graphic whose endpoint is well outside the face.
+    {
+        FaceFixture fixture; fixture.extra = true;
+        const auto model = parse(fixture.bytes()); Stage s(model, 22); auto& l = s.life();
+        const auto& a = l.anatomy();
+        auto id = [&](std::string_view name) {
+            return int(std::find(model->morphNames.begin(), model->morphNames.end(), name) - model->morphNames.begin());
+        };
+        check(a.has(KeyWide) && a.has(KeyWeary) && a.has(KeyAcheCry) && a.has(KeyTeeth), "a useful measured variant was dropped");
+        check(a.has(KeyTears) && a.graphic[0] && !a.has(KeySweat), "graphic endpoint did not stay on this face");
+        check(l.info(true).at("omitted").at("sweat") == "overlay outside face", "no omission reason");
+        const auto ordinary = a.morph[KeyA];
+        check(!l.setMouthMap(*model, {{KeyA, id("custom")}}) && l.facial().morph[KeyA] == id("custom"), "local mapping failed");
+        check(l.setMouthMap(*model, {{KeyA, id("outside")}}) == KeyA && l.facial().morph[KeyA] == id("custom"), "bad map replaced a valid selection");
+        check(l.setMouthMap(*model, {{KeyA, id("custom")}, {KeyO, id("custom")}}) == KeyO, "duplicate assignment was accepted");
+        check(!l.setMouthMap(*model, {{KeyA, -1}}) && !l.facial().has(KeyA) && a.has(KeyA), "mapping wrote to shared geometry");
+        check(!l.setMouthMap(*model, {}) && l.facial().morph[KeyA] == ordinary, "mapping could not be cleared");
+        l.setMood(Tears, 1); s.run(.4); l.happen(Event::Blink, 1, nullptr, -1, 2); s.run(.32);
+        check(!l.shown()[KeyTears], "large graphic appeared without an opt-in");
+        l.setProfile(-1, 1, 1, true); s.run(.4);
+        check(l.shown()[KeyTears] == 1, "selected fitted graphic did not display");
+        l.setProfile(-1, 1, 1, false, 2u | (1u << 2) | (1u << 4)); s.run(.3);
+        check(l.shown()[KeyTears] == 1 && l.info(true).at("policy").at("effects").at("blush") == 1,
+              "switching off blush or sweat also switched off tears");
+        l.setProfile(-1, 1, 1, false, 1u | (2u << 2)); s.run(.3);
+        check(!l.shown()[KeyTears] && !l.shown()[KeySweat], "a setting bypassed invalid overlay geometry");
+        auto manual = s.p->morphWeights;
+        manual[size_t(a.morph[KeyTears])] = .68f; l.face(manual);
+        check(manual[size_t(a.morph[KeyTears])] == .68f, "the per-model opt-out took a manual choice");
+        l.setMood(Tired, .91f); s.run(.20); bool weary = false, wide = false;
+        for (int k = 0; k < 140; ++k) {
+            if (k == 12) l.happen(Event::Blink, 1, nullptr, -1, 5);
+            if (k == 83) l.happen(Event::Startle, 1, nullptr, -1, 3);
+            s.show(); const auto& w = l.shown();
+            weary |= w[KeyWeary] > .1f; wide |= w[KeyWide] > .01f;
+            check(l.info().at("lids") <= 1.02f && !(w[KeyWide] > 0 && w[KeyWeary] > 0), "contradictory lid shapes stacked");
+        }
+        check(weary && wide, "the measured eyelids were never used");
+    }
+    // Regressions from an independent run against the packed runtime. Use the
+    // measured lip excursion in the fixture, including authored alternatives.
+    {
+        FaceFixture fixture; fixture.extra = true; fixture.painMouth = FaceFixture::PainMouth::Lips;
+        const auto model = parse(fixture.bytes());
+        for (bool remap : {false, true}) {
+            Stage scene(model, 71); auto& life = scene.life(); shared().settings.set("breath", 0);
+            scene.run(.24); life.speak(std::string(60, char(0x1f)), 30, 5, Voice::Lips, 0); scene.run(.5);
+            check(life.shown()[KeyA] > .9f, "test did not start with an open vowel");
+            if (remap) {
+                check(!life.setMouthMap(*model, {{KeyA, -1}}), "a valid omission was refused");
+                check(life.shown()[KeyA] == 0, "an omitted vowel retained its previous weight");
+            }
+            life.hush(); life.setBody(How::Dead, partsOf(How::Dead), .1f);
+            life.setMood(Awake, 0); life.setProfile(-1, 1, 4); scene.run(22, 1. / 30);
+            const auto version = life.faceVersion();
+            for (int k = 0; k < 120; ++k) scene.show(1. / 60);
+            check(life.info().at("quiet") == true && life.faceVersion() == version,
+                  "an unused mouth mapping kept the face or uploads awake");
+        }
+        for (int speed : {5, 20, 55, 240}) {
+            Stage scene(model, 71); auto& life = scene.life(); auto& p = shared().settings;
+            p.set("eye_speed", speed); p.set("eye_horizontal", 1);
+            p.set("head_yaw", 0); p.set("head_pitch", 0); p.set("body_follow", 0);
+            const auto& a = life.anatomy(); scene.show();
+            InstanceLife::Look look; look.kind = InstanceLife::Look::Point;
+            look.point = a.eyes + a.forward * 50 + a.left * 76; look.interest = 1; life.setLook(look);
+            float yaw = 0; bool shut = false; int blinks = 0;
+            for (int k = 0; k < 360; ++k) {
+                scene.show(1. / 60);
+                const auto info = life.info();
+                const bool now = info.at("lids").get<float>() > .6f;
+                blinks += now && !shut; shut = now;
+                const float next = info.at("eyeYaw").get<float>();
+                check(std::fabs(next - yaw) <= float(speed) / 60 + .001f, "eye tracking exceeded the requested speed");
+                yaw = next;
+            }
+            check(yaw > 20 && blinks >= 1 && blinks <= 3, "one target triggered " + std::to_string(blinks) + " blinks");
+        }
+        for (const char* control : {"face", "face_strength", "face_dying"}) {
+            for (int amount : {0, 50, 100}) {
+                Stage scene(model, 45); auto& life = scene.life(); auto& p = shared().settings;
+                p.set(control, amount); p.set("feeling", 100); p.set("breath", 0); life.setProfile(-1, 1, 2);
+                life.setBody(How::Limp, partsOf(How::Limp), .1f);
+                life.setMood(Pain, 1); life.setMood(Sad, 1); life.setMood(Awake, .6f); life.setMood(Fading, .39f);
+                scene.run(.5);
+                const auto& w = life.shown();
+                const float voluntary = w[KeyWorry] + w[KeySmile] + w[KeyAche] + w[KeyAcheOpen] + w[KeySorrow];
+                check(amount ? voluntary > .1f : voluntary == 0, std::string("a fading face ignored ") + control);
+                check(life.info().at("jaw").get<float>() > .02f, "expression strength also controlled passive jaw weight");
+            }
+        }
+        float previous = 0;
+        for (int amount : {0, 10, 50, 100}) {
+            Stage scene(model, 114); auto& life = scene.life(); auto& p = shared().settings;
+            p.set("passive_mouth_min", amount); p.set("passive_mouth_max", amount); p.set("breath", 0);
+            life.setBody(How::Dead, partsOf(How::Dead), .1f);
+            life.setProfile(-1, 1, 4); life.setMood(Awake, 0); scene.run(18, 1. / 30);
+            auto excursion = [&]() {
+                const auto& w = life.shown();
+                return .10f * (w[KeyA] + w[KeyO]) + .065f * w[KeyAche] + .104f * w[KeyAcheOpen];
+            };
+            const float rest = excursion(), oldLid = life.info().at("lids").get<float>();
+            life.happen(Event::Hit, 1, nullptr, life.anatomy().bones.head, 22, 0, .5f);
+            scene.run(.22, 1. / 60);
+            const float peak = excursion();
+            check(peak > previous, "larger passive mouth strength reduced lip travel"); previous = peak;
+            check(life.info().at("lids").get<float>() < oldLid - .1f, "muting the jaw also muted eyelid recoil");
+            scene.run(1, 1. / 60);
+            if (amount == 0) {
+                check(std::fabs(peak - rest) < .001f && std::fabs(excursion() - rest) < .001f,
+                      "an authored lip key bypassed zero jaw displacement");
+                life.happen(Event::Press, 1, nullptr, life.anatomy().bones.head, 22, 0, .5f);
+                scene.run(.22, 1. / 60);
+                check(std::fabs(excursion() - rest) < .001f, "pressure bypassed zero passive jaw displacement");
+                life.happen(Event::Hit, 1, nullptr, life.anatomy().bones.head, 29, .8f, .5f);
+                scene.run(.18, 1. / 60);
+                check(excursion() > rest + .015f, "the jaw slider blocked expelled air");
+            }
+        }
+    }
+    // A local remap changes where the automatic voice writes, never the
+    // ownership of an authored controller that already has a manual weight.
+    {
+        FaceFixture fixture; fixture.extra = true; fixture.painMouth = FaceFixture::PainMouth::Lips;
+        const auto model = parse(fixture.bytes());
+        const int alternate = int(std::find(model->morphNames.begin(), model->morphNames.end(), "custom") - model->morphNames.begin());
+        for (int mode : {0, 1, 2}) {
+            Stage scene(model, 33); auto& life = scene.life();
+            const int original = life.anatomy().morph[KeyA];
+            if (mode) check(!life.setMouthMap(*model, {{KeyA, mode == 1 ? alternate : -1}}), "manual map setup");
+            shared().settings.set("breath", 0);
+            life.setBody(How::Living, PartAll & ~unsigned(PartMood), .3f);
+            scene.p->morphWeights[size_t(original)] = 1; scene.run(.3, 1. / 60);
+            life.speak(std::string(60, char(mode == 2 ? 0x5f : 0x1f)), 30, 5, Voice::Lips, 0);
+            scene.run(.5, 1. / 60);
+            auto visible = scene.p->morphWeights; life.face(visible);
+            check(life.info(true).at("regions").at("mouth") == 1 && visible[size_t(original)] == 1 &&
+                  visible[size_t(alternate)] == 0 && visible[size_t(life.anatomy().morph[KeyO])] == 0,
+                  "a remapped voice overrode the original manual vowel");
+        }
+        for (float seconds : {0.f, 2.f, 28.f}) {
+            Stage scene(model, 33); auto& life = scene.life(); auto& p = shared().settings;
+            p.set("pain_time", seconds); p.set("breath", 0); p.set("hit_hold", 0);
+            life.setMood(Awake, 1); scene.run(.3); life.setMood(Pain, .68f);
+            life.happen(Event::Hit, .6f, nullptr, 3, 123); scene.run(5, 1. / 60);
+            const float before = life.shown()[KeyWorry];
+            life.setMood(Pain, 0); scene.run(.15, 1. / 60); const float now = life.shown()[KeyWorry];
+            scene.run(1, 1. / 60);
+            check(seconds < 3 ? before == 0 && now == 0 && life.shown()[KeyWorry] == 0 :
+                  before > .3f && now <= before + .02f && life.shown()[KeyWorry] < now,
+                  "clearing an injury reactivated pain from the previous hit");
+            life.setMood(Pain, .86f); scene.run(.4);
+            check(life.shown()[KeyWorry] > .45f, "an independent injury inherited an expired timer");
+        }
+        // Explicit blinks still complete if they arrive as the eyes open again.
+        Stage scene(model, 19); auto& life = scene.life(); scene.show();
+        life.happen(Event::Blink, 0, nullptr, -1, 77); scene.run(.17, 1. / 120);
+        const float lid = life.info().at("lids").get<float>();
+        life.happen(Event::Blink, 0, nullptr, -1, 79); scene.show(1. / 240);
+        check(std::fabs(life.info().at("lids").get<float>() - lid) < .17f, "reversing a blink caused a jump");
+        float most = 0;
+        for (int k = 0; k < 40; ++k) { scene.show(); most = std::max(most, life.info().at("lids").get<float>()); }
+        check(most > .97f, "an explicit second blink never closed");
+    }
+    for (bool gazeOnly : {true, false}) {
+        FaceFixture fixture; fixture.gazeKeys = true; fixture.gazeOnly = gazeOnly;
+        const auto model = parse(fixture.bytes()); Stage s(model, 22); auto& l = s.life();
+        const auto& a = l.anatomy();
+        check(a.lookMorphs == gazeOnly && a.has(KeyLookL) && a.has(KeyLookR), "wrong gaze fixture");
+        shared().settings.set("head_yaw", 0); shared().settings.set("head_pitch", 0);
+        shared().settings.set("body_follow", 0);
+        s.show(); InstanceLife::Look look; look.kind = InstanceLife::Look::Point;
+        look.point = a.eyes + a.forward * 50 + a.left * 76; look.interest = 1; l.setLook(look);
+        s.run(1.25, 1. / 60);
+        if (gazeOnly) check(l.shown()[KeyLookL] > .3f, "gaze failed to reach the test target");
+        const size_t right = size_t(a.morph[KeyLookR]);
+        s.p->morphWeights[right] = 1; s.show();
+        auto visible = s.p->morphWeights; l.face(visible);
+        check(l.info(true).at("regions").at("posedEyes") == true && visible[right] == 1 &&
+              visible[size_t(a.morph[KeyLookL])] == 0 && !l.shown()[KeyLookD] && !l.shown()[KeyLookU],
+              "the gaze writer opposed a manual eye shape");
+        s.p->morphWeights[right] = 0; s.run(.4);
+        check(l.info(true).at("regions").at("posedEyes") == false && (!gazeOnly || l.shown()[KeyLookL] > .3f),
+              "a released eye shape never resumed tracking");
+    }
+    for (auto prior : {How::Dead, How::Out}) for (int hold : {0, 4}) {
+        FaceFixture fixture; fixture.extra = true;
+        const auto model = parse(fixture.bytes()); Stage s(model, 33); auto& l = s.life();
+        shared().settings.set("hit_hold", hold); shared().settings.set("face_hit_style", 4);
+        shared().settings.set("breath", 0);
+        s.run(.2, 1. / 60); l.happen(Event::Hit, 1, nullptr, 3, 33);
+        l.setBody(How::Driven, partsOf(How::Driven), .15f); s.run(.25, 1. / 60);
+        check(l.info().at("acts").at(0).at("kind") == "hit", "a normal takeover cancelled the hit");
+        if (prior == How::Dead) l.happen(Event::Death, .4f, nullptr, 3, 33);
+        l.setBody(prior, partsOf(prior), .15f); l.setMood(Awake, 0); s.run(1.75, 1. / 60);
+        l.setBody(How::Limp, partsOf(How::Limp), .15f); l.setMood(Awake, 1); s.run(1.6, 1. / 60);
+        check(l.info().at("acts").empty() && !l.shown()[KeyAcheCry] && l.shown()[KeyWorry] < .01f,
+              "an old shout came back after revival");
+    }
+
+    // A passive eye must wake for a changed global switch as well as its own
+    // settings. Long target changes must reach their endpoint before sleeping.
+    {
+        auto model = parse(FaceFixture{}.bytes());
+        for (const char* key : {"gaze", "face", "passive_eyes", "eye_moveback"}) {
+            Stage s(model, 114); auto& l = s.life(); auto& p = shared().settings;
+            auto watch = [&](int count) {
+                for (int k = 0; k < count; ++k) { l.see(s.pose, s.time += 1. / 60); l.step(*s.p, shared()); }
+            };
+            auto angle = [&] {
+                auto pose = s.pose; l.pose(pose); const auto eye = size_t(l.anatomy().bones.eye[0]);
+                return degrees(pose[eye].getBasis(), s.pose[eye].getBasis());
+            };
+            p.set("passive_eyes", 2); p.set("passive_up", 100); p.set("passive_open", 70); p.set("breath", 0);
+            l.setBody(How::Dead, partsOf(How::Dead), .15f); l.setMood(Awake, 0); l.setProfile(-1, 1, 4);
+            watch(25 * 60); check(l.info().at("quiet") == true && angle() > 1, "no settled eye before opt-out");
+            const auto revision = p.passiveRevision;
+            p.set(key, 0); watch(1);
+            check(p.passiveRevision != revision && l.info().at("quiet") == false, std::string("sleeping eye ignored ") + key);
+            watch(6 * 60);
+            if (std::string_view(key) != "eye_moveback") check(angle() < .05f, "eye was left rotated after disabling gaze");
+            check(l.info().at("quiet") == true, "a changed eye did not settle");
+            p.set(key, 0); watch(60);
+            check(l.info().at("quiet") == true && l.cost() == 0, "unchanged settings woke a sleeping body");
+        }
+        for (int ms : {50, 2500, 8000}) for (bool rested : {false, true}) {
+            Stage s(model, 114); auto& l = s.life(); auto& p = shared().settings;
+            auto watch = [&](int count) {
+                for (int k = 0; k < count; ++k) { l.see(s.pose, s.time += 1. / 60); l.step(*s.p, shared()); }
+            };
+            p.set("passive_settle", ms); p.set("breath", 0);
+            l.setBody(How::Dead, partsOf(How::Dead), .15f); l.setMood(Awake, 0); l.setProfile(-1, 1, 4);
+            if (rested) watch(22 * 60);
+            p.set("passive_eyes", 2); p.set("passive_up", 100);
+            watch(4 * 60);
+            if (ms == 8000) check(!l.info().at("quiet").get<bool>(), "a four-second update preempted an eight-second choice");
+            watch(18 * 60);
+            const float goal = -l.anatomy().raise, pitch = l.info().at("eyePitch").get<float>();
+            check(std::fabs(goal - pitch) < .05f && l.info().at("quiet") == true && l.cost() == 0,
+                  "eye did not reach its final resting place at " + std::to_string(ms) + " ms");
+        }
+    }
+
+    // A rapid loss of consciousness can leave the final voluntary expression
+    // visible for several frames. A new blow uses the reported stage immediately.
+    {
+        FaceFixture fixture; fixture.extra = true;
+        const auto model = parse(fixture.bytes());
+        for (int stage : {1, 2, 3, 4}) for (float awareness : {0.f, 1.f / 7, 6.f / 7, 1.f}) {
+            Stage s(model, 114); auto& l = s.life(); auto& pref = shared().settings;
+            pref.set("breath", 0); pref.set("face_hit_style", 4);
+            const auto body = stage <= 2 ? How::Limp : stage == 3 ? How::Out : How::Dead;
+            l.setBody(body, partsOf(body), .3f); l.setProfile(-1, 1, stage);
+            l.setMood(Awake, awareness); l.setMood(Fading, stage >= 3 ? .7f : 0.f); s.run(.20, 1. / 60);
+            const float before = l.info().at("moods").at("awake").get<float>();
+            l.happen(Event::Hit, 15.f / 31, nullptr, 3, 22, 8.f / 15, .35f);
+            s.run(.18, 1. / 60);
+            const auto info = l.info(true);
+            check(std::fabs(info.at("moods").at("awake").get<float>() - before) < .001f,
+                  "a new contact cut short the previous awareness curve");
+            if (stage >= 3 || awareness < .2f) {
+                check(info.at("acts").empty() && info.at("settling") > .35f && info.at("gape") > .20f,
+                      "a new impact during loss of awareness produced a voluntary expression");
+                check(l.shown()[KeyA] + l.shown()[KeyO] > .20f && !l.shown()[KeyAcheCry],
+                      "the mechanical displacement did not reach the mouth");
+            } else check(info.at("acts").size() == 1 && info.at("acts").at(0).at("selected") == "shout" &&
+                       info.at("settling") == 0, "a conscious character lost its selected reaction");
+        }
+        for (auto event : {Event::Hit, Event::Land, Event::Press}) for (bool enabled : {false, true}) {
+            Stage s(model, 114); auto& l = s.life(); auto& pref = shared().settings;
+            pref.set("gaze", 0); pref.set("breath", 0); pref.set("passive_face", enabled ? 1 : 0);
+            l.setBody(How::Out, partsOf(How::Out), .2f); l.setProfile(-1, 1, 3);
+            l.setMood(Awake, 1); l.setMood(Fading, .72f); s.run(.2, 1. / 60);
+            const float lid = l.info().at("lids").get<float>();
+            l.happen(event, .76f, nullptr, 3, 22, 0, 0); s.run(.18, 1. / 60);
+            const auto info = l.info();
+            check(enabled ? info.at("settling") > .10f && info.at("gape") > .03f &&
+                  std::fabs(info.at("lids").get<float>() - lid) > .04f : info.at("settling") == 0 && info.at("gape") == 0,
+                  "fading awareness bypassed the contact settings, eyelid motion or jaw response");
+            for (const auto& act : info.at("acts"))
+                check(act.at("kind") == "press", "a passive contact launched an active gesture");
+        }
+    }
+
     // What is measured on a face whose measures are known.
     {
         auto close = [](float a, float b, float e) { return std::fabs(a - b) <= e; };

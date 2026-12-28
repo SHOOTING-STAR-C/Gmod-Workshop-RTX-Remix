@@ -1,49 +1,54 @@
 # 0576. Four stages from life to death
 
-- **Status** Accepted 2026-12-24: the user's "Make the ragdoll hold much longer before completely went out. To make
-  analogy, there should be 4 stages: Living NPC -> ragdoll (laying down but havn't died) -> ragdoll without voluntary
-  actions -> passive ragdoll."
-- **Scope** The Model Hotloader's `mmdhl/life_last.lua`, `life.lua`, `life_server.lua`, `life_client.lua`, its
-  natives, and the active ragdoll, which asks. Package only. Extends
-  [0564](0564-the-last-moments-and-what-is-left-of-a-body.md).
-
-## Context
-
-- 0564 gave the last moments about seven seconds. In the game it was less: the hit that struck somebody down was
-  counted as a further hit upon them in the same moment.
-- Who was down, who was out and who was dead was known to the life layer alone, in words of its own.
+Revised 28 December 2026. The owner asked for a longer interval before the passive state and
+four distinguishable stages. The pace of individual gestures was an implementation choice.
+The previous fixed description of restrained movement did not come from the owner.
 
 ## Decision
 
-1. **Four stages, decided by one mind** (on a client for corpses of that game alone):
+1. A single state machine controls the character through the fall. The server owns networked
+   characters. A client handles a corpse that exists only in its game.
 
-   | Stage | Who | What one sees and hears | How long |
-   |---|---|---|---|
-   | 1 living | an NPC, or a ragdoll that is awake, asleep or has fainted | as before | |
-   | 2 down | struck by a deadly hit, not dead | still themselves: breath, eyes that look for whoever is there, a hand on the wound, a try to raise themselves, a little crawling, a hand held out; words few and quiet | about 45 s, 30 to 70 by the wound and the dice |
-   | 3 out | without a will of their own | breath with longer and longer gaps, a nerve now and then, one long breath at the end | about 35 s, 20 to 55 |
-   | 4 passive | dead | what strikes the body ([0577](0577-what-strikes-the-dead-shows.md)) | as long as it lies there |
+   | Stage | State | Behavior |
+   |---|---|---|
+   | 1 | Living | A character can be awake, asleep or temporarily faint. A recoverable faint has its own clock. |
+   | 2 | Down and conscious | A character can look toward someone, guard an injury, reach, turn, brace, crawl, breathe and vocalize. |
+   | 3 | Involuntary | Breathing, settling, local reflexes and responses to contact can continue. A fatal plan can end with a last exhale. |
+   | 4 | Passive | A resting body can respond to a new contact through its joints, face, eyes and available air ([0577](0577-what-strikes-the-dead-shows.md), [0582](0582-faces-that-answer-a-blow-and-finer-holes.md)). |
 
-2. **Everybody else asks**: `Life.Stage(ent)` answers 1 to 4, or nothing where the layer has nobody, and the hook
-   `MMDHLLifeStage(ent, stage, before)` tells each change, on both sides. The stages are the same for an NPC with the
-   active ragdoll on or off, for ragdolls of the library and for the drowned, whose own times stay.
-3. **Longer is calmer, not crueller**: about one movement a second for twelve seconds, then more and more time
-   between, but something every six seconds as long as somebody still lives.
-4. **A shot in the head that strikes somebody down takes the will, not the breath**: stage 3 at once, for 10 to 25 s.
-   A grenade close by does the same.
-5. **Every further hit takes its share of what is left**, of both stages alike; one of the burst that struck them down
-   a tenth of that. What they strike themselves against while they fall and crawl is no hit. Another shot in the head,
-   a blast or a hit as hard as a death ends stages 2 and 3 at once. Whoever is unconscious when they are shot dead
-   goes straight to stage 3.
-6. **Bodies are not taken away before stage 4.**
-7. **The limits of 0564 stay**: six bodies by muscles, four of them without a will. The others lie, breathe and come
-   to stage 4 in their own time.
-8. **Two sliders** in the section **After a deadly hit**: `mmdhl_life_dying` (0 to 180 s, 45) and `mmdhl_life_out` (0
-   to 120 s, 35). At 0 a stage is left out.
+2. Query `Life.Stage(ent)` and observe `MMDHLLifeStage(ent, stage, before)` on either side.
+   Preserve the state through a change of body. Drowning and rescue retain their own timing.
+   An optional accumulated damage threshold can stop voluntary actions without scheduling
+   death. A later mortal event can start a fatal plan separately ([0611](0611-movement-and-damage.md)).
+3. **Choose movement from the character's condition and surroundings.** Look, gesture,
+   small movement, breathing, voice and contact have separate clocks. The plan considers
+   injury, remaining strength, available limbs, support, posture and nearby people. The
+   current pace factor begins at one and increases after 14 seconds to at most two. It
+   scales selected intervals. There is no prescribed number of gestures per second or
+   guaranteed gesture every six seconds. A new impact can interrupt a settling movement.
+   `mmdhl_life_quiet_chance` defaults to 20 percent and `mmdhl_life_quiet_strength` to
+   75 percent. Both are adjustable from 0 to 100. A quieter sequence can still include a
+   shoulder lift or a crawl. The player can disable the variation or remove the reduction.
+4. A configured head reaction, a nearby blast or loss of consciousness can take the character
+   directly into stage 3. Sudden incapacitation uses a shorter interval. Setting stage 2 to
+   zero alone preserves the normal stage 3 calculation.
+5. Distinguish the initiating hit from additional damage. A follow-up can shorten or end a
+   fatal plan. A contact with the ground during the fall has its own physical response.
+6. Preserve the existing protection against automatic cleanup during a fatal sequence.
+   Respect deliberate cleanup, revival, poses and tool control. Discard expired movement
+   instead of storing a burst to play on release.
+7. The initial limits are six bodies under muscle control, four passive within that group
+   and four automatic nerve responses within the passive group. Each setting accepts 1–20.
+   Preserve the nested limits and favor current interaction when a limit falls. Stage time
+   continues outside the movement budget ([0619](0619-life-crowd-priority.md)).
+8. `mmdhl_life_dying` sets the conscious duration from 0 to 180 seconds, initially 45.
+   `mmdhl_life_out` sets the following duration from 0 to 120 seconds, initially 35.
+   Zero skips the corresponding timed stage. These are nominal lengths. Damage, character
+   variation, the fall and a handoff affect observed durations. Preserve existing choices.
 
-## Consequences
+## Verification
 
-- In the game an enemy was down for 54 s and then lay without a will to the end of 95 s; a friend was down for 39 s,
-  to be seen alive in every second of it (two films, the user's settings).
-- Somebody struck down needs a minute and more until the body is only a body. Whoever wants it quicker has the
-  sliders, a second shot and **Clean up**.
+Use the [motion cases](../../tools/tests/test_hotloader_motion_recovery.py.md) for zero,
+independent and long settings. The [game checks](../handover/alive-reevaluation.md#results-from-the-isolated-evaluation)
+include a short sequence and contact after settling. A short recording does not measure
+the longest selectable sequence.

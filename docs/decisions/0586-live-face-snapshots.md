@@ -1,6 +1,6 @@
 # 0586. Face Poser reads the expression rendered by the client
 
-Accepted for the local Alive 5 build on 2026-12-25. Package only.
+Revised 28 December 2026 from the Alive 5 evaluation of 25 December 2026. Package only.
 
 ## Why
 
@@ -22,9 +22,18 @@ The client sets the native sliders and the extra controls after confirmation. Th
 the sliders without overwriting that frame. Its Resume live expressions button releases the selection and
 restores the previous facial controls. Fingers and breath have independent owners.
 
-We cap the combined automatic vowel and corner weights. On rigs with a strong frown, stacking a full corner
-shape on the open jaw produced an angular mouth. Automatic expressions also omit tear, sweat or blush shapes
-that move geometry by more than two iris heights. The author can still choose those shapes manually.
+
+Combine automatic vowel and corner movement within the model's measured opening. Leave
+manual weights outside that budget. For tears, sweat and blush, travel beyond two iris
+heights triggers a fit check. An overlay can move a long distance from storage behind
+the face. The fitter checks the final vertices against the mouth and both eyes, checks
+depth and excludes collisions with eyelid vertices. A suitable independent vertex overlay
+can participate. Keep a separate preference for each effect on each model. An unsuitable
+automatic overlay remains available to the manual tools ([0612](0612-expression-profiles.md)).
+
+A capture transfers only the intended regions. Preserve a later manual edit when a delayed
+batch, handoff or cleanup arrives. Resume returns the current live state, including the
+active mouth and gaze preferences ([0610](0610-life-ownership.md), [0617](0617-voiced-mouth-shapes.md)).
 
 ## Consequences
 

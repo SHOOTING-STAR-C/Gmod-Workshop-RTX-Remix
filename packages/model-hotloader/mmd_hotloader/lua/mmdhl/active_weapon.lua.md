@@ -41,3 +41,5 @@ calls it, and nothing here runs by itself (no hook; one timer per weapon dropped
 
 Tested outside the game by [`tools/tests/hotloader_active_harness.lua`](../../../../../tools/tests/hotloader_active_harness.lua.md)
 (scenarios `weapons`, `hands`).
+
+Life controls for finger reactions affect the hit, shock and burn cues while the engine drives a body. The fingers can still brace a fall or retain a weapon.

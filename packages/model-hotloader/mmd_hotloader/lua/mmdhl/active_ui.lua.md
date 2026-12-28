@@ -43,3 +43,10 @@ Every text comes from the add-on's catalogs (`mmdhl.active.*`, `mmdhl.physics.su
 languages.
 
 The status line says that the engine is running only while it is (`MMDHLActiveAwake`): on, with nobody there, nothing is loaded yet.
+
+The expression group identifies Life as the current writer while it is enabled.
+**Use EEER facial settings** lets [Life](life_client.lua.md) read compatible local EEER
+mouth assignments for an exact carrier. With Life disabled, the Active Ragdoll controller
+can still yield to EEER between hits. These modes never activate two simultaneous writers.
+
+A client with older native modules sees a localized notice on the Life and Active pages explaining which facial settings require an update.

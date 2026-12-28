@@ -114,8 +114,7 @@ local function guardDamage(name)
 end
 -- Wraps what is not wrapped yet (EEER may load after the switch goes on, and may define its functions again on a
 -- reload). Returns whether EEER is there.
-function E.Wrap()
- if not E.Present() then return false end
+local function installGuards()
  for _,name in ipairs({'RPE_CanManageRagdollPersistentSupport','RPE_CanAffectRagdollWithoutBudget','RPE_ProcessBudgetAllowsEntity','RPE_QueueSpawnedRagdollSupport','RPE_ClearRagdollRuntimeSupport'}) do guard(_G,name,owns) end
  for _,name in ipairs({'can_affect','register_entity','on_damage','update'}) do guard(RPE_LIVING_BODY,name,owns,'body.'..name) end
  for _,name in ipairs({'acquire','allow_write'}) do guard(RPE_LIVING_FACE,name,faceOwned,'face.'..name) end
@@ -199,6 +198,20 @@ function E.Wrap()
   local w=function(ent,rag,...) if owns(rag) then return end return clamp(ent,rag,...) end
   held.clamp={clamp,w} hook.Add(E.CLAMP_EVENT,E.CLAMP_NAME,w)
  end
+end
+-- Keep legacy EEER under Active, with Life as the outermost owner even on reload.
+-- Restore Life's callbacks before invoking any add-on code for an actual character.
+local function changeGuards(fn)
+ local life=mmdhl.life and mmdhl.life.eeer
+ local resume=life and life.BeforeActive and life.BeforeActive()
+ if not resume then return fn() end
+ local ok,err=pcall(fn)
+ resume()
+ if not ok then error(err,0) end
+end
+function E.Wrap()
+ if not E.Present() then return false end
+ changeGuards(installGuards)
  if M.Driven then for ent in pairs(M.Driven()) do if owns(ent) then E.Claim(ent) end end end
  if M.Characters then for ent in pairs(M.Characters()) do
   if owns(ent) then E.Claim(ent) else E.Release(ent) end
@@ -206,8 +219,7 @@ function E.Wrap()
  return true
 end
 -- EEER's own functions back, where they are still the wrappers.
-function E.Unwrap()
- for ent in pairs(claimed) do E.Release(ent) end
+local function removeGuards()
  for id,g in pairs(guards) do
   if g.event then
    local t=hook.GetTable()[g.event]
@@ -225,6 +237,10 @@ function E.Unwrap()
   elseif _G[name]==pair[2] then _G[name]=pair[1] end
   held[name]=nil
  end
+end
+function E.Unwrap()
+ for ent in pairs(claimed) do E.Release(ent) end
+ changeGuards(removeGuards)
 end
 function E.Wrapped() local n=0 for _ in pairs(held) do n=n+1 end return n end
 -- A corpse the engine moves as it dies, before add-ons are told of it: EEER's own marks that its death motion, its

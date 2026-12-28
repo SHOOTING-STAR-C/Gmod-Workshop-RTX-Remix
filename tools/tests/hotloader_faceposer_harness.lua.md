@@ -24,3 +24,5 @@ finish several frames apart. If a captured value reverts to the stored pose duri
 repair the channel once before the stock tool reads it. Mouse and keyboard edits, other values, changing
 targets, a replaced model, Reset and Resume cancel recovery. The lateSliders test also checks that the
 temporary callbacks are removed.
+
+The isolated mask fixture supplies the owner-cache invalidation callback alongside its stub registry. It still checks all face, breathing and hand masks on capture and release.

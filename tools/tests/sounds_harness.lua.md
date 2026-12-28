@@ -14,4 +14,9 @@ Usage: `luajit tools/tests/sounds_harness.lua <scenario> <packages/sounds/nlsoun
 | `ahead` | the few clips that come first are handed over to the engine: one in a frame, twenty a second at most and for a hundredth of the time, so slower on a slow disk, nothing while the map loads or while something of ours sounds, each once, never through `file.AsyncRead`; the first play takes the one that was handed over; of a voice the eight its first dice mean; nothing runs once the list is empty |
 | `absent` | without the archives the game's own files still play, the rest answers `none`, and there are no voices; one of the three voice archives missing counts as all |
 
+The voices scenario uses an in-memory voice without recordings to exercise the fallback.
+The enlarged library can supply every first take directly, so requiring a missing take
+in production would reject a complete bank. Every real take is checked for the correct
+pitch, including the additional takes that complete a small rotation.
+
 Prints `PASS <scenario>`; a failed check raises `FAIL <scenario>: <why>` (exit code 1). Writes no file.

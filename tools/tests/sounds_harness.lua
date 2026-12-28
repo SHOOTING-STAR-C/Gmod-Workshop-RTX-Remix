@@ -100,6 +100,16 @@ elseif scenario == "choose" then
     local g = S.bank["water.body"] check(S.Loudness(g, 0) < S.Loudness(g, .5) and S.Loudness(g, .5) < S.Loudness(g, 1)) check(math.abs(S.Loudness(g, 1) - g.gain) < 1e-9)
 elseif scenario == "voices" then
     local L = S.Voices
+    -- Exercise an actual shortage even when every shipped voice has its own takes.
+    -- Insert the fixture before the lookup cache is populated, then remove it.
+    local all = L.List()
+    local absent = {id="missing_take_fixture", kin="sakura", timbre="airf", gender="female", hz=270, turn=107}
+    all[#all + 1] = absent
+    local fallback = L.Clip(absent.id, "hurt2", 0)
+    all[#all] = nil
+    check(fallback and fallback.path == L.Clip(absent.kin, "hurt2", 0).path, "nearest compatible voice on a missing cue")
+    same(fallback.pitch, absent.turn, "pitch of a borrowed take")
+    same(L.Clip(absent.id, "in1", 0).pitch, 100, "shared breath from this timbre")
     same(L.Clip("nobody", "hum", 1), nil) same(L.Clip("sakura", "no such moment", 1), nil)
     for n = 0, 300 do same(L.Clip("sakura", "hum", n), L.Clip("sakura", "hum", n)) end
     local count, seen = 0, {} for n = 0, 60 do local c = L.Clip("rin", "effort", n) if not seen[c] then seen[c] = true count = count + 1 end end
@@ -110,7 +120,17 @@ elseif scenario == "voices" then
     for _, n in ipairs({65535, -3, 2.7, 1e9}) do check(L.Clip("sakura", "hum", n), "dice " .. n) end
     -- hers first, air from her timbre, else from her nearest relative at her own height
     check(L.Clip("yui", "sigh", 1).path:find("/yui/", 1, true)) check(L.Clip("yui", "in1", 1).path:find("/airf/", 1, true)) check(L.Clip("daigo", "in1", 1).path:find("/airm/", 1, true))
-    local borrowed for _, v in ipairs(L.List()) do for moment in pairs(S.voiceData.kinds) do local c = L.Clip(v.id, moment, 0) if c.path:find("/" .. (v.kin or "-") .. "/", 1, true) then borrowed = true same(c.pitch, v.turn, v.id .. " " .. moment) else same(c.pitch, c.path:find("/" .. v.timbre .. "/", 1, true) and math.floor(L.Throat(v.id) * 100 + .5) or 100) end end end check(borrowed, "nobody borrows")
+    for _, v in ipairs(L.List()) do
+        for moment in pairs(S.voiceData.kinds) do
+            for _, c in ipairs(L.Takes(v.id, moment)) do
+                if c.path:find("/" .. (v.kin or "-") .. "/", 1, true) then
+                    same(c.pitch, v.turn, v.id .. " " .. moment)
+                else
+                    same(c.pitch, c.path:find("/" .. v.timbre .. "/", 1, true) and math.floor(L.Throat(v.id) * 100 + .5) or 100)
+                end
+            end
+        end
+    end
     check(L.Clip("hotaru", "last", 0).pitch > 110 and L.Clip("rin", "last", 0).pitch < 95, "air that all share comes from a throat of her size")
     -- all takes at once; a small throat is brighter, within bounds
     local takes = L.Takes("yui", "in2") check(#takes >= 8) for i = 1, #takes do same(L.Clip("yui", "in2", i - 1), takes[i]) end same(L.Takes("nobody", "in2"), nil) same(L.Takes("yui", "no such moment"), nil)

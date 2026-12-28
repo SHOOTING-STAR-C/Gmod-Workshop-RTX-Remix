@@ -10,7 +10,8 @@ Decision: ADR 0537.
 2. It lies over what is there, the animation's pose, the server's expressions, a dance, and writes into none of it:
    `GetMorphWeights`, flexes, saves and copies never see it, and nothing has to be put back.
 3. What somebody else shows on a face stays theirs: an expression of the lids, the brows or the mouth that a tool or a server
-   sets keeps that region, and for a second and a half after it is gone. The same for eyes and fingers a tool has posed.
+   sets keeps that region. The usual release delay is a second and a half. Explicit Resume skips the delay
+   for the snapshot, then blends in the live contribution. An independent edit to a region retains priority.
 4. An error in it ends the layer (`LifeInfo(instance).error`), never the character.
 5. Client only; fields of `mmdhl.native`. A wrong argument answers `nil, "why"`. Test with `native.SetLife ~= nil`.
 
@@ -32,9 +33,10 @@ material expression, which costs a draw of its own once it was used).
 
 | kind | for | the layer moves |
 |---|---|---|
-| `"living"` | an NPC or a player the game animates | everything: the head up to 36 degrees from the animation, the chest 9 |
+| `"living"` | an NPC or a player the game animates | head, eyes, hands, body and face with the host’s turn limits |
 | `"limp"` | a ragdoll the game's physics moves | face, eyes, hands, the head up to 8 degrees; ribs, belly and shoulders breathe without waking the hair |
 | `"driven"` | a body another engine moves | the same |
+| `"out"` | unconscious | gravity, breath and involuntary motion without deliberate attention |
 | `"dead"` | a corpse | nothing of her own after the last breath; what a push, a nerve or gravity moves |
 | `"dance"` | a dancer | a small breath: face and body are the motion's |
 | `"posed"` | what a tool holds or a hand has frozen | nothing |
@@ -82,7 +84,9 @@ wake death press nerve stiff gulp`. `press`: somebody stands on her, the chest g
 (one or two fingers close), a forearm (all of them a little), the head (a lid, a corner of the mouth); `stiff`: after a shot in the
 head both hands are drawn in for `strength` times five seconds; `gulp`: the last one under water, after which she is not awake.
 `direction`: where the push goes; `bone`: the carrier bone that was struck; `seed` 0 to 255: the variation, so that
-everybody sees the same. Moods do not change by an event: the lasting part is `LifeMood`'s.
+every viewer gets the same cue. The host maintains lasting feelings. Startle, effort and
+release also seed short surprise, effort and relief transitions in the client. Per-model overrides
+are local to each viewer.
 
 A body at rest follows gravity. A hit, a landing or pressure produces a quick recoil followed by a held pose
 that relaxes over several seconds. A volley shares one settling motion. Tool pickup and release leave a
@@ -95,6 +99,8 @@ returns true. `LifeInfo(instance).settling` reports the remaining movement after
 One byte a step, `rate` steps a second (5 to 120), at most 4,096; in the same moment as the sound, or `age` seconds after it.
 `kind` `"cry"` (default), `"grit"`, `"breath"`, `"voice"`: the bytes are loudness, 255 the loudest. `"lips"`: shapes, bits 0 to 3
 how far open, 4 to 6 which (0 rest, 1 a, 2 i, 3 u, 4 e, 5 o, 6 lips shut, 7 teeth). `LifeSpeak(instance)` ends it.
+The envelope runs from its own start time. A skipped or slow physics frame advances to the
+current sample. The reported mouth amplitude goes to zero when the track ends.
 
 ### Hands
 
@@ -118,6 +124,34 @@ Fingers: most of the game's animations say nothing of them and leave them some 3
 every one of them; the layer turns them from there. Fingers an animation keeps moving, or has put round a gun, are left to it. A living body's hand that a tool has posed must be said:
 `LifeHands(i, false, ...)`; in a body that does not move itself, fingers off their rest are taken for posed and left alone.
 
+### Local expression profiles in version 6
+
+`LifeProfile(instance, style, percent, stage[, fitted[, modes]])` applies a model’s settings on
+this screen. Use style -1 to follow the host, 0 for dynamic selection, 1 for a wince, 2 for
+gritted teeth, 3 for a gasp and 4 for a shout. The local expression gain ranges from 0 to 150%.
+The stage follows the existing replication, from 1 for a living character to 4 for a passive body.
+Changing the gain leaves the physical response, ordinary breathing and speech controls independent.
+
+The optional `modes` value contains two bits each for tears, sweat and blush, starting at bits
+0, 2 and 4. A zero uses the measured defaults. One disables that automatic effect. Two also
+permits a separate graphic if its final position fits this face. Three is invalid. Passing
+`fitted = true` selects 2 for all three effects. A fitted graphic is drawn only at its endpoint.
+Face Poser can always select the original shapes independently.
+
+`LifeMouthMap(instance, slot, index, ...)` replaces the local mouth map as one batch. Indexes
+are zero-based, as in `GetMorphWeight`. Use -1 to disable a channel. With only the instance,
+the function restores the original map. Supported slots are `mouth_a`, `mouth_i`, `mouth_u`,
+`mouth_e`, `mouth_o`, `mouth_clench`, `mouth_pain`, `mouth_pain_open` and `mouth_pain_cry`.
+A valid alternative is a lip-panel vertex morph with at least 90% of its movement on the
+model’s local vowel vertices. Travel is measured in iris heights. Invalid geometry or duplicate
+assignment returns `false` and the failing channel number, retaining the previous map.
+The shared model and its original morph list stay unchanged.
+
+The native writer combines eye opening, tired or tightened lids, sorrow and blinking in the
+same lid budget. A widened eye can use a measured opening shape, with a reverse blink as
+fallback. A verified pain key can supply a single phase of the mouth. The opening, teeth,
+vowels and voiced mouth shapes still share the one-mouth limit and update as one region.
+
 ### Face Poser
 
 `LifePose(instance)` in version 5 returns a sparse Lua table. Each key is the 1-based index of a mapped facial
@@ -127,6 +161,8 @@ unchanged. To capture the displayed face, the tool samples these weights once an
 While the player edits, the layer leaves the mouth, lids, gaze and facial expressions to the tool. **Resume live
 expressions** restores the preceding facial controls and detaches the tool. Bone-driven gaze is outside those
 sliders. The older `GetMorphWeights` continues to return the underlying pose.
+The snapshot also includes the current model’s selected mouth map. A physical pose or dance
+reserves all of the facial channels. No automatic expression is written back into a save or dupe.
 
 ### Reading
 
@@ -141,12 +177,45 @@ When a rig passes both mouth checks, `face.ache` and `face.acheOpen` give the di
 tests and pages; in it `shoulder`, `chest`, `belly`: how far these stand higher or further forward by the breath now (units), and
 `quiet`: she has come to rest and is not worked out any more. `LifeInfo()`: `{characters, resting, ms}`, ms the workers' time a frame for all of them.
 
+For a diagnostic snapshot, `LifeInfo(instance, true)` also returns the following fields.
+
+| Field | Contents |
+|---|---|
+| `policy` | Effective scale, stage, hit style, category strengths, refresh and hold, eye and effect choices |
+| `acts` | Each live hit includes the selected style name, requested mode, age, length and merged count |
+| `mapped`, `omitted` | Channel indexes, weight and measured travel, or the reason a channel is unavailable |
+| `regions` | Manual or animated control of the brows, eyelids, mouth and eyes |
+| `track`, `limits` | Envelope position and length, mouth limit, measured eye range and iris size |
+
+The ordinary count query and per-frame simulation do not build these diagnostic tables.
+
 ## All characters: `LifeSettings(name, value, ...)`
 
 `on` (1), `feeling` (100, percent: how strongly faces and bodies show things, to 150), `idle` (100, percent), `breath` (100,
 percent, to 200: how large a breath is; 0: nothing moves with it), `gaze hands lips` (1), `resting` (8: how many of those who lie still do more than blink at a time, the nearest), `near` (1200 inches: hands move
 at ease), `far` (3500 inches: beyond it the face alone, a few times a second). Out of sight nothing runs, and nothing of who is
 switched off, posed, or dead for a while.
+
+Version 6 also accepts the following settings. A call takes up to 32 name/value pairs.
+The client sends only changes and keeps these fields out of calls to earlier modules.
+
+| Native keys | Meaning |
+|---|---|
+| `face`, `face_strength` | Emotional expressions and tracking, then overall expression strength in percent |
+| `face_pain`, `face_fear`, `face_strain`, `face_effort`, `face_dying` | Independent facial strengths in percent. Dying applies in the conscious decline |
+| `face_hit_style`, `hit_hold`, `pain_time` | Style as above, extra hold in seconds, typical time for the softer expression after a nonfatal hit |
+| `hit_refresh`, `hit_extend` | Milliseconds since the previous hit to merge it with the current expression, and maximum added time from the first hit |
+| `eyes`, `eye_horizontal`, `eye_vertical`, `eye_speed`, `eye_moveback` | Tracking, travel, degrees per second and requested depth in Source units. The fitted depth corresponds to 0.06. The socket bounds the offset |
+| `head_yaw`, `head_pitch`, `look_speed`, `body_follow`, `attentive` | Turn limits in degrees, speed in degrees per second, share for the torso in percent, idle attention |
+| `grip` | Automatic finger reactions, independent of manual and weapon grips |
+| `passive_face` | Face recoil after a physical impact, independent of jaw weight, displaced air and limb motion |
+| `passive_eyes` | 0 off, 1 natural, 2 up, 3 keep the last direction, 4 neutral, 5 seeded variation, 6 closed |
+| `passive_open`, `passive_up`, `passive_settle` | Minimum opening and upward travel in percent, settling time in milliseconds. Floor contact can still close the eye |
+| `passive_roll`, `passive_hold` | Impact displacement in percent and its hold in milliseconds, subject to the lifetime of the physical response |
+| `passive_mouth_min`, `passive_mouth_max` | Jaw displacement on weak and strong contact. The original response uses 50 and 95 respectively. The mouth budget still applies |
+
+The host selects socially eligible targets using `eye_range`, `eye_hold` and `attention_arc`.
+These do not change the sound range or the characters that can notice an injury.
 
 Whatever moves is skinned, uploaded and traced anew. Who lies still therefore moves 22 times a second, not in every frame, unless
 something is happening to her or one would see the steps, and a turn or an iris is given out only when it moves something by a
@@ -177,3 +246,22 @@ or up to a height in the world; 0 dries her. False when the renderer cannot show
 frame and nothing is worked out), how wet it looks (0 to 1; what the renderer is told is multiplied by its power of 1.5; 1 with a
 renderer that has a setting of its own for it), and how long one takes to dry (5 to 600; 90 as made). `WetSettings()` tells the
 three.
+
+## Voiced hit styles and the opening direction
+
+The [articulation decision](../../../docs/decisions/0617-voiced-mouth-shapes.md)
+keeps a cry's original clock. A clench changes how far the jaw moves on a peak,
+and a gasp shifts the vowel toward O. Explicit tracks still drive their own
+phonemes. A closing corrective may need part of the model's opening vowel before
+it can be applied to a resting face. The optional `jawSupport` field in the
+detailed `LifeInfo` answer lists the measured ratios and reference channel.
+The render loop uses cached scalar values only. Neither the input model nor its
+Face Poser channels are modified by fitting.
+
+A closing corrective cannot itself serve as a vowel. The need for support
+follows the underlying morph across slot changes. If every compatible opening
+is turned off, `LifeInfo(instance, true).omitted` reports the dependent
+shape and the editor asks for an opening vowel. Its assignment is retained.
+The opening reference uses enabled A, O, I, E or U in that order. The fit
+adds part of the measured residual to keep the sides of the mouth apart.
+A shape that already opens normally has no such correction.

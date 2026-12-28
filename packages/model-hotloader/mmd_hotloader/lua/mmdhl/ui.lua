@@ -538,6 +538,9 @@ function PANEL:SaveTab()
  tabMemory[self.mode]={folder=self.folder,selected=self.selected,entity=self.entity,query=self.Search:GetText(),
   list=scrollOf(self.Models),tree=scrollOf(self.Folders)}
 end
+local function physicsHint(id)
+ return id=='life' and L'ui.status.life_tab' or L'ui.status.physics_tab'
+end
 function PANEL:SetMode(mode)
  -- Each tab gets back what it had when the player left it: folder, chosen model, search and scroll. The chosen model is
  -- set before Refresh, which selects its row and shows its details; the preview starts again from Think.
@@ -550,7 +553,7 @@ function PANEL:SetMode(mode)
  self.Search:SetText(m.query or '') self:Refresh()
  if mode~='physics' then if (m.list or 0)>0 then self:AllRows() end setScrollOf(self.Models,m.list) end
  if mode=='library' or mode=='static' then setScrollOf(self.Folders,m.tree) end
- self:SetStatus(mode=='physics' and L'ui.status.physics_tab' or mode=='scene' and L'ui.status.scene_tab'
+ self:SetStatus(mode=='physics' and physicsHint(self.physicsSub) or mode=='scene' and L'ui.status.scene_tab'
   or mode=='static' and L'ui.status.static_tab'
   or L'ui.status.library_tab')
 end
@@ -827,6 +830,7 @@ end
 function PANEL:ShowPhysicsSub(id)
  local page=self.PhysicsSettings if not IsValid(page) then return end
  self.physicsSub=id
+ if self.mode=='physics' then self:SetStatus(physicsHint(id)) end
  if id=='secondary' and not IsValid(page.Secondary) then page.Secondary=mmdhl.BuildPhysicsSettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Secondary) end
  if id=='ragdoll' and not IsValid(page.Ragdoll) and mmdhl.BuildAnatomySettings then page.Ragdoll=mmdhl.BuildAnatomySettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Ragdoll) end
  if id=='active' and not IsValid(page.Active) and mmdhl.BuildActiveSettings then page.Active=mmdhl.BuildActiveSettings(page,self.S,self.Fonts,styleChoices) ownScale(page.Active) end

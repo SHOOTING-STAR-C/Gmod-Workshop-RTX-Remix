@@ -65,3 +65,9 @@ it was refused (`mmdhl.ComingLabel`). For the host of a game all is as before.
 flex scale was smaller. In this case only the captured channels use the current Face Poser scale. The other
 weights still use the original scale. The mask is cached on the entity when its networked snapshot changes,
 including for guests who arrive later. There is no extra network read or allocation during frame synchronization.
+
+## Repeated bodies in multiplayer
+
+The shared-rig request and its progress label use the same resolved key as
+the visible instance. Repeated multiplayer spawns can therefore follow the
+existing approved-file path when a rig field was omitted.

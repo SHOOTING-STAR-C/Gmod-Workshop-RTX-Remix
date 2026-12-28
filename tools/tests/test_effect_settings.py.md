@@ -10,3 +10,7 @@ needs no list that somebody would have to keep: **a new setting without a contro
 `NO_CONTROL` with its reason, a switch that is off for a new player into `OFF` with its own (the large ones may not be). Needs LuaJIT, else it is skipped.
 
 `python -m unittest tools.tests.test_effect_settings`, or as part of `tools\test.ps1`.
+
+The effects inventory expects resting reflexes, ordinary fall tension and upright
+stumbling to start on in Life. The standalone EEER migration table still uses its
+own source defaults to identify saved choices.

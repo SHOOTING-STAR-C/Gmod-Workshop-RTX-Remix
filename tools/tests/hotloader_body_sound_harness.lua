@@ -23,10 +23,11 @@ local function get() local v=reading[reading.at] reading.at=reading.at+1 return 
 local net={Start=function(name,unreliable) open={name=name,unreliable=unreliable,at=1,bits=0} end,WriteUInt=put('uint'),WriteBool=put('bool'),WriteVector=put('vector'),
  SendPAS=function(at) if files_fail then files_fail=nil open=nil error('the net fails') end check(at and at.x,'no place') wire[#wire+1]=open open=nil end,SendToServer=function() open.toServer=true wire[#wire+1]=open open=nil end,Broadcast=function() wire[#wire+1]=open open=nil end,ReadUInt=get,ReadBool=get,ReadVector=get}
 local receivers={[true]={},[false]={}} -- the server's, a player's game's
-local function deliver() local n=#wire for i=1,n do local m=wire[i] reading=m local f=receivers[m.toServer==true][m.name] check(f,'nobody receives '..m.name) f(0,nil) check(m.at==#m+1,m.name..' was not read to its end') end for i=1,n do wire[i]=nil end return n end
+local function deliver() local n=#wire for i=1,n do local m=wire[i] reading=m local f=receivers[m.toServer==true][m.name] check(f,'nobody receives '..m.name) f(m.bits,nil) check(m.at==#m+1,m.name..' was not read to its end') end for i=1,n do wire[i]=nil end return n end
 local vars={}
 local function convar(name,value) vars[name]={value=value,callbacks={}} end
 local function set(name,value) vars[name].value=value for _,f in pairs(vars[name].callbacks) do f(name,nil,tostring(value)) end end
+convar('mmdhl_life_npcs',1) convar('mmdhl_life_ragdolls',1) convar('mmdhl_life_corpses',1)
 convar('mmdhl_life_body_sounds',1) convar('mmdhl_life_body_volume',100)
 local characters,landed,exists,files={},{},true,{}
 local entities={}
@@ -134,6 +135,110 @@ elseif scenario=='choose' then
  wire[1]=nil clock=clock+1 files_fail=true hit(e,0,300) check(not pcall(SV.settle)) same(#wire,0) clock=clock+1 hit(e,0,300) SV.settle() same(#wire,1,'the next one is heard')
  -- a body that is gone before the tick ends
  wire[1]=nil clock=clock+1 hit(e,0,300) e.valid=false SV.settle() same(#wire,0)
+elseif scenario=='handoff' then
+ -- A group's current owner changes even when the same physics objects remain.
+ local function serves(kind)
+  local key=kind=='ragdoll' and 'ragdolls' or kind=='corpse' and 'corpses' or 'npcs'
+  return vars['mmdhl_life_'..key].value~=0
+ end
+ SV.mmdhl.life.Serves=serves
+ for _,kind in ipairs({'ragdoll','body','corpse'}) do
+  local e=ragdoll(3) local who=come(e,kind)
+  local key=kind=='ragdoll' and 'ragdolls' or kind=='corpse' and 'corpses' or 'npcs'
+  local sound='physics/body/body_medium_impact_hard1.wav'
+  local function emit(name) return SV.run('EntityEmitSound',{Entity={valid=false},SoundName=name,Pos=e.bodies[0]:GetPos()}) end
+  local function owner(on)
+   set('mmdhl_life_'..key,on and 1 or 0)
+   SV.run('MMDHLLifeOwns',e,on)
+   SV.settle()
+   for i=#wire,1,-1 do wire[i]=nil end
+  end
+  same(e:told(),1,'owner on at spawn')
+  same(SV.run('EntityEmitSound',{SoundName='physics/body/body_medium_scrape_rough_loop1.wav',Entity=e}),nil,'undriven scrape')
+  clock=clock+1 hit(e,0,245)
+  same(emit(sound),false,'our own game thud')
+  for _,name in ipairs({'custom/physics/body/body_medium_impact_hard1.wav',
+    'physics/body/body_medium_impact_hard1.wav.ogg','physics/body/body_medium_impact_hard99.wav',
+    'physics/flesh/flesh_bloody_impact_hard1.wav','physics/flesh/flesh_squishy_impact_hard2.wav'}) do
+   same(emit(name),nil,'unrelated impact '..name)
+  end
+  same(emit('^Sound/Physics\\Body\\Body_Medium_Impact_Hard2.wav'),false,'prefixed stock impact')
+  owner(false)
+  same(e:told(),0,'disabled group released')
+  check(not SV.timers['MMDHL.BodySlide'] and not SV.hooks.EntityEmitSound,'group left no slide watcher or mute hook')
+  clock=clock+.02 hit(e,0,320) SV.settle() same(#wire,0,'no impact while a different owner controls the body')
+  SV.run('MMDHLCharacterChanged',e,who,{}) same(e:told(),0,'refresh cannot override disabled choice')
+  owner(true)
+  same(e:told(),1,'group resumes one callback') same(emit(sound),nil,'earlier binding cannot silence a new owner')
+  for i=1,8 do owner(false) owner(true) end
+  same(e:told(),1,'no stacked callbacks')
+  clock=clock+1 hit(e,0,320) SV.settle()
+  same(#wire,1,'one impact only') same(wire[1].name,B.NET_HIT)
+  for i=#wire,1,-1 do wire[i]=nil end
+  characters[e]=nil SV.run('MMDHLCharacterGone',e,who)
+ end
+ -- A new unreported guest must keep the original for every listener. Existing
+ -- players cannot hear the same hit a second time through the body packet.
+ local e=ragdoll(4) come(e,'ragdoll')
+ local function ply(host) return {valid=true,IsListenServerHost=function()return host end,EyePos=function()return vec() end} end
+ local host,guest=ply(true),ply(false)
+ files.players={host};clock=clock+2
+ same(B.Everybody(),true)
+ files.players[2]=guest;SV.run('PlayerInitialSpawn',guest)
+ same(B.Everybody(),false,'admission invalidated cached all-ready answer')
+ local before=#landed
+ hit(e,2,300) SV.settle()
+ same(#wire,0,'stock for everyone while a copy is missing')
+ same(#landed,before+1,'still passed to movement')
+ same(SV.run('EntityEmitSound',{Entity={valid=false},SoundName='physics/body/body_medium_impact_soft1.wav',Pos=e.bodies[2]:GetPos()}),nil)
+ receivers[true][B.NET_HERE](0,guest)
+ clock=clock+.15 hit(e,2,300) SV.settle()
+ same(#wire,1,'custom cue after confirmed availability') same(wire[1].name,B.NET_HIT)
+ wire[1]=nil
+ local late=ply(false) files.players[3]=late SV.run('PlayerInitialSpawn',late)
+ same(B.Everybody(),false)
+ files.players[3]=nil SV.run('PlayerDisconnected',late)
+ same(B.Everybody(),true,'departure invalidates cache')
+ characters[e]=nil SV.run('MMDHLCharacterGone',e)
+ check(not SV.hooks.EntityEmitSound and not SV.hooks.PlayerInitialSpawn and not SV.hooks.PlayerDisconnected and next(SV.timers)==nil,'no listener work while empty')
+elseif scenario=='clienthandoff' then
+ local CL=world(false) local heard,attempts=0,0
+ local accepting,loops=true,{}
+ CL.NLSounds={Open=function() return true end,Has=function()return true end,
+   Play=function() attempts=attempts+1 if accepting then heard=heard+1 return 1 end return nil,'busy' end,
+   Loop=function() if not accepting then return nil end local x={pitch=100} loops[#loops+1]=x
+    function x:Set(v,pitch)self.volume=v self.pitch=pitch end function x:Stop()self.gone=true end return x end}
+ local C=load(CL)
+ local function serves(kind) return vars['mmdhl_life_'..(kind=='corpse' and 'corpses' or 'npcs')].value~=0 end
+ SV.mmdhl.life.Serves=serves CL.mmdhl.life.Serves=serves
+ C.Shoes=function()return 'heel' end
+ local e=ragdoll(-1) e.class='class C_ClientRagdoll' function e:WaterLevel()return 0 end
+ local npc=ragdoll(8) function npc:GetVelocity()return vec(230,0,0)end
+ local function emit(name,ent) return CL.run('EntityEmitSound',{SoundName=name,Entity=ent}) end
+ local function mark(ent,kind) local who={ent=ent,kind=kind} characters[ent]=who CL.run('MMDHLCharacterAppeared',ent,who) end
+ mark(e,'corpse') mark(npc,'npc')
+ local step='player/footsteps/concrete1.wav'
+ same(emit(step,npc),false,'working footstep') same(heard,1)
+ same(emit('thirdparty/'..step,npc),nil,'foreign step not replaced') same(attempts,1)
+ accepting=false
+ same(emit(step,npc),nil,'a denied step keeps the game audio') same(heard,1)
+ local scrape='physics/body/body_medium_scrape_rough_loop1.wav'
+ local function rounds(n) local timer=CL.timers['MMDHL.BodySlide'] for i=1,n do clock=clock+timer.every timer.f() end end
+ local foot=e.bodies[0] foot.vel=vec(200,0,0) foot.friction={{ContactPoint=vec(),Normal=vec(0,0,1),NormalForce=3000,MaterialOther=1,Other={valid=false}}}
+ rounds(7) same(emit(scrape,e),nil,'no loop available')
+ accepting=true rounds(18) same(#loops,1,'only one live slide')
+ same(emit(scrape,e),false,'an actual loop owns its scrape')
+ same(emit('custom/'..scrape,e),nil,'an unrelated loop remains playable')
+ local function toggle(key,v)
+  set('mmdhl_life_'..key,v) SV.settle() deliver()
+ end
+ toggle('npcs',0) same(emit(step,npc),nil,'no custom step after handoff')
+ toggle('corpses',0)
+ same(e:told(),0,'client-only owner released')
+ check(loops[1].gone and not CL.hooks.EntityEmitSound and next(CL.timers)==nil,'no stale local slide or hook')
+ toggle('corpses',1) same(e:told(),1,'client-only owner resumed')
+ toggle('npcs',1) same(emit(step,npc),false,'step resumed')
+
 elseif scenario=='mute' then
  local e,other=ragdoll(3),ragdoll(4) come(e,'ragdoll')
  local function emit(name,at,ent) return SV.run('EntityEmitSound',{SoundName=name,Pos=at,Entity=ent or {valid=false}}) end
@@ -142,7 +247,7 @@ elseif scenario=='mute' then
  hit(e,2,75) -- slower than ours are heard, but the game's thud begins here
  same(emit(thud,vec(16,0,10)),false,'the thud where she struck') same(emit(thud,vec(16,0,10.8)),false) same(emit(thud,vec(16,0,12)),nil,'somebody else two units away') same(emit('physics/concrete/concrete_impact_hard1.wav',vec(16,0,10)),nil,'another sound')
  same(emit('physics/flesh/flesh_impact_bullet2.wav',vec(16,0,10)),nil,'a bullet') clock=clock+1.1 same(emit(thud,vec(16,0,10)),nil,'a second later')
- same(emit('physics/body/body_medium_scrape_rough_loop1.wav',nil,e),false,'her own scraping') same(emit(thud,vec(16,0,10),e),nil,'a kick by somebody else\'s add-on, that names her') same(emit('physics/body/body_medium_scrape_rough_loop1.wav',nil,other),nil,'not another ragdoll\'s')
+ same(emit('physics/body/body_medium_scrape_rough_loop1.wav',nil,e),nil,'no slide replacement started') same(emit(thud,vec(16,0,10),e),nil,'a kick by somebody else\'s add-on, that names her') same(emit('physics/body/body_medium_scrape_rough_loop1.wav',nil,other),nil,'not another ragdoll\'s')
  for i=1,200 do hit(e,i%18,100) end same(emit(thud,vec(16,0,10)),false,'many places are kept in a ring') same(#({}),0)
  -- thirty of them land in one tick
  local heap={} for i=1,30 do heap[i]=ragdoll(100+i) for k=0,17 do heap[i].bodies[k].pos=vec(k*8,i*50,10) end come(heap[i],'ragdoll') end clock=clock+2 for i=1,30 do for k=0,17 do hit(heap[i],k,200) end end SV.settle()
@@ -160,10 +265,10 @@ elseif scenario=='slide' then
  local function rounds(n) for _=1,n do clock=clock+t.every t.f() end end
  rounds(8) same(#wire,0,'at rest nothing is said')
  local function drag(speed,surface) for _,i in ipairs({0,2}) do local b=e.bodies[i] b.vel=vec(speed,0,0) b.friction=speed>0 and {{ContactPoint=vec(),Normal=vec(0,0,1),NormalForce=5*600,MaterialOther=surface or 1,Other={valid=false}}} or nil end end
- files.ear=vec(100,0,0) drag(200) rounds(4) same(#wire,1,'said once') local m=wire[1] same(m[1],5) same(m[2],B.MATERIAL_AT.concrete) check(m[3]>8,'strength '..m[3]) same(m[4],12)
+ files.ear=vec(100,0,0) drag(200) rounds(4) same(SV.run('EntityEmitSound',{SoundName='physics/body/body_medium_scrape_rough_loop1.wav',Entity=e}),false,'the game scrape while our loop plays') same(#wire,1,'said once') local m=wire[1] same(m[1],5) same(m[2],B.MATERIAL_AT.concrete) check(m[3]>8,'strength '..m[3]) same(m[4],12)
  rounds(8) same(#wire,1,'the same is not said again at once') rounds(8) same(#wire,2,'... but now and then')
  drag(200,2) rounds(4) same(wire[#wire][2],B.MATERIAL_AT.wood,'another ground') local n=#wire
- drag(0) rounds(8) same(#wire,n+1,'its end') same(wire[#wire][2],0) rounds(40) same(#wire,n+1,'and no more')
+ drag(0) rounds(8) same(SV.run('EntityEmitSound',{SoundName='physics/body/body_medium_scrape_rough_loop1.wav',Entity=e}),nil,'the game scrape once our loop ends') same(#wire,n+1,'its end') same(wire[#wire][2],0) rounds(40) same(#wire,n+1,'and no more')
  drag(200) e.bodies[0].asleep=true rounds(8) same(#wire,n+1,'asleep') e.bodies[0].asleep=false files.ear=vec(5000,0,0) clock=clock+1 rounds(8) same(#wire,n+1,'nobody near')
  -- (of a body that slides with all of its parts four are asked for their contacts)
  files.ear=vec() for i=0,17 do local b=e.bodies[i] b.vel=vec(200,0,0) b.friction={{ContactPoint=vec(),Normal=vec(0,0,1),NormalForce=5*600,MaterialOther=1,Other={valid=false}}} b.asked=0 b.GetFrictionSnapshot=function(self) self.asked=self.asked+1 return self.friction end end
@@ -206,7 +311,7 @@ elseif scenario=='small' then
  local CL=world(false) local set={} CL.NLSounds={Open=function() return true end,Loop=function() return {pitch=100,Set=function(_,v) set[#set+1]=v end,Stop=function() end} end} load(CL)
  for i=#wire,1,-1 do wire[i]=nil end files.ear=vec(60,0,40) clock=clock+1 heel.vel=vec(38,0,0) rounds(12) local sent=B.SlideLoud(1.6/(17*5+1.6),38) deliver() check(#set>0 and math.abs(set[#set]-sent)<.02,'heard '..tostring(set[#set])..' of '..sent)
 elseif scenario=='steps' then
- -- What an NPC says and how it walks. Its words are the server's to silence, its steps each player's own game makes.
+ -- The body hook never preempts the Life server's stock-voice decision. See voice_recovery.lua for both halves.
  local function person(index) local npc={valid=true,asset=('a'):rep(64),speed=240} function npc:GetPos() return vec() end function npc:GetVelocity() return vec(self.speed,0,0) end function npc:EntIndex() return index end function npc:GetClass() return 'npc_citizen' end function npc:GetModel() return 'models/mmd/0123456789abcdef/one.mdl' end entities[index]=npc return npc end
  local npc,stock=person(12),person(13)
  come(npc,'npc')
@@ -214,13 +319,13 @@ elseif scenario=='steps' then
  local said={} local Life=SV.mmdhl.life Life.Line=function(e,n) said[#said+1]={e,n} end
  same(emit('vo/npc/female01/hi01.wav',npc),nil,'her words are not ours while there are no voices')
  Life.active=true SV.NLSounds.Voices={List=function() return {{id='mio'}} end}
- same(emit('*vo/npc/male01/pain01.wav',npc),false,'a citizen does not die in her place') same(said[1][1],npc) same(said[1][2],'*vo/npc/male01/pain01.wav','the life layer hears the line')
+ same(emit('*vo/npc/male01/pain01.wav',npc),nil,'no speech hook in the body layer') same(#said,0,'a second handler must not trigger Life.Line')
  same(emit('*vo/npc/male01/pain01.wav',stock),nil,'... but for itself')
  -- a soldier's radio, pain and death: sentences
  local function sentence(name,ent,index) return SV.run('EntityEmitSound',{SoundName='invalid.wav',OriginalSoundName=name,SentenceIndex=index or 12,Entity=ent}) end
- same(sentence('COMBINE_DIE0',npc),false) same(said[#said][2],'sentence','the life layer hears that something was said') same(sentence('COMBINE_ALERT1',npc,0),false,'the first of all sentences') same(sentence('COMBINE_DIE0',stock),nil,'a soldier of the game') same(SV.run('EntityEmitSound',{SoundName='player/footsteps/concrete1.wav',Entity=npc,SentenceIndex=-1}),nil,'no sentence') same(emit('ambient/voices/m_scream1.wav',npc),nil) same(emit('npc/combine_soldier/vo/contact.wav',npc),false,'a radio') same(emit('npc/combine_soldier/gear3.wav',npc),nil,'gear is no speech')
- local voice Life.Person=function(e) check(e==npc) return {voice=voice} end voice='none' local n=#said same(emit('vo/npc/female01/hi01.wav',npc),nil,'no voice was chosen: the game\'s lines stay') voice=nil same(emit('vo/npc/female01/hi01.wav',npc),nil) same(#said,n) voice='mio' same(emit('vo/npc/female01/hi01.wav',npc),false) Life.Person=function() end same(emit('vo/npc/female01/hi01.wav',npc),nil,'nobody the life layer knows') Life.Person=nil
- characters[npc].hidden=true SV.run('MMDHLCharacterChanged',npc,characters[npc],{}) same(emit('*vo/npc/male01/pain02.wav',npc),false,'also while a body stands in for her')
+ same(sentence('COMBINE_DIE0',npc),nil) same(#said,0,'no double processing of sentences') same(sentence('COMBINE_ALERT1',npc,0),nil,'the first of all sentences') same(sentence('COMBINE_DIE0',stock),nil,'a soldier of the game') same(SV.run('EntityEmitSound',{SoundName='player/footsteps/concrete1.wav',Entity=npc,SentenceIndex=-1}),nil,'no sentence') same(emit('ambient/voices/m_scream1.wav',npc),nil) same(emit('npc/combine_soldier/vo/contact.wav',npc),nil,'a radio') same(emit('npc/combine_soldier/gear3.wav',npc),nil,'gear is no speech')
+ local voice Life.Person=function(e) check(e==npc) return {voice=voice} end voice='none' local n=#said same(emit('vo/npc/female01/hi01.wav',npc),nil,'no voice was chosen: the game\'s lines stay') voice=nil same(emit('vo/npc/female01/hi01.wav',npc),nil) same(#said,n) voice='mio' check(B.Speaks(npc),'a voice is assigned') same(emit('vo/npc/female01/hi01.wav',npc),nil,'only the Life server can replace it') Life.Person=function() end same(emit('vo/npc/female01/hi01.wav',npc),nil,'nobody the life layer knows') Life.Person=nil
+ characters[npc].hidden=true SV.run('MMDHLCharacterChanged',npc,characters[npc],{}) same(emit('*vo/npc/male01/pain02.wav',npc),nil,'also while a body stands in for her')
  characters[npc].hidden=false SV.run('MMDHLCharacterChanged',npc,characters[npc],{})
  same(emit('npc/footsteps/hardboot_generic1.wav',npc),nil,'steps are not the server\'s') same(#wire,0)
  -- The feet of a body the active ragdolls' engine moves: only its feet, only flat ground, one step at a time.
@@ -258,7 +363,7 @@ elseif scenario=='rest' then
  -- the setting ends the sounds alone: she still feels a landing, and her words are still her own
  local npc={valid=true,GetModel=function() return '' end} come(npc,'npc') SV.mmdhl.life.active=true SV.NLSounds.Voices={List=function() return {1} end} landed={}
  set('mmdhl_life_body_sounds',0) SV.settle() check(not SV.timers['MMDHL.BodySlide'] and not SV.hooks.OnEntityWaterLevelChanged,'switched off') same(wire[1] and wire[1].name,B.NET_HERE,'the players are told') wire[1]=nil same(e:told(),1) hit(e,0,300) same(SV.settle(),0) same(#wire,0) same(#landed,1,'the landing is told')
- same(SV.run('EntityEmitSound',{SoundName='physics/body/body_medium_impact_hard3.wav',Pos=vec(0,0,10),Entity={valid=false}}),nil,'the game\'s own thud') same(SV.run('EntityEmitSound',{SoundName='vo/npc/male01/pain01.wav',Entity=npc}),false,'not its words')
+ same(SV.run('EntityEmitSound',{SoundName='physics/body/body_medium_impact_hard3.wav',Pos=vec(0,0,10),Entity={valid=false}}),nil,'the game\'s own thud') same(SV.run('EntityEmitSound',{SoundName='vo/npc/male01/pain01.wav',Entity=npc}),nil,'body switch does not suppress speech')
  set('mmdhl_life_body_sounds',1) SV.settle() same(busy(),2,'and on again') same(wire[1] and wire[1][1],true) wire[1]=nil same(e:told(),1) hit(e,0,300) same(SV.settle(),1) check(#wire==1) wire[1]=nil characters[npc]=nil SV.run('MMDHLCharacterGone',npc,{})
  SV.mmdhl.life.active=false SV.mmdhl.life.parts[1].off() same(busy(),0,'the whole layer off') SV.mmdhl.life.active=true SV.mmdhl.life.parts[1].on() same(e:told(),1)
  characters[e]=nil SV.run('MMDHLCharacterGone',e,{ent=e}) same(busy(),0,'the last one is gone') same(e:told(),0)

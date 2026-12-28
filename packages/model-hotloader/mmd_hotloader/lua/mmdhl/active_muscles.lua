@@ -875,7 +875,7 @@ U.Lies,U.Read,U.Work=lies,read,work
 -- nothing when there is none or it lies under her.
 local function woundAt(st,o)
  local w=st.woundSpot
- if not w then return end
+ if not w or M.Acts and not M.Acts.Allows(st.ent,'guard_wound') then return end
  local i=w[4]
  local q,p,c=o.q[i],o.p[i],o.c[i]
  local x,y,z=qrot(q[1],q[2],q[3],q[4],w[1],w[2],w[3])

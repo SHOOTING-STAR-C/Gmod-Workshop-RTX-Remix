@@ -130,3 +130,7 @@ of a copy changes.
 The harness also checks native stepping under a level beam, one impulse per stock pistol hit, live leg-contact transfers, suspended fatigue, exclusive physgun selection and camera lock, face ownership, and restoration when the feature releases a body.
 
 The NPC scenario keeps a held corpse and a Face Poser target past their deadlines, then lets an unused selection expire.
+
+The Life handoff case changes group ownership twice at one timestamp, toggles eye tracking, and checks the driven neck target.
+
+The wound target test also checks reach and injury grip choices on a driven character. A disabled reach must not suppress the hit or release a weapon.

@@ -7,9 +7,9 @@ local MAX_KEYS=64
 local BASE='MMDHLFaceBase'
 local function finite(v) return isnumber(v) and v==v and math.abs(v)<math.huge end
 local function generation(ent) return ent:GetNW2Int('MMDHLGeneration',0) end
-local function rigKey(ent) return ent:GetNW2String('MMDHLRig','') end
+local rigKey=mmdhl.CarrierRigKey or function(ent) return ent:GetNW2String('MMDHLRig','') end
 local function touched(ent)
- if mmdhl.life and mmdhl.life.Touched then mmdhl.life.Touched(ent) end
+ if mmdhl.life and mmdhl.life.Touched then mmdhl.life.Touched(ent,true) end
 end
 local function current(ent,record)
  return mmdhl.IsMMD(ent) and generation(ent)==record.generation and rigKey(ent)==record.rig

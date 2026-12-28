@@ -20,6 +20,82 @@ Versions follow the loader's CMake project version once it ships; until then eve
 - Turning RTX back on restores the fixed-function materials used for path tracing. The map,
   props and characters stay in place. Rebuilding materials may pause the game for a few seconds.
 
+### Life and Feelings · expressions, movement and nonverbal voices
+
+- Occasional muscle reflexes, brief tension before an ordinary fall and stumbling
+  before falling now all start on. You can switch each off separately. Life keeps
+  your saved choices.
+
+- Nearby characters can finish a brief glance toward a hand before looking
+  back at one another. A queued look respects manual gaze and a partner
+  who has left. The response is counted only after the target is sent.
+
+- If you lower a movement limit during several simultaneous reactions,
+  the character you are looking at keeps priority among those contacts.
+
+- In a crowd, the character under your crosshair keeps priority for audible
+  reactions and movement. A distant impact no longer interrupts a nearby
+  direct response. Nearby witnesses notice first and others take turns.
+  A frozen character leaves room for someone who can react. The original
+  budgets and quiet breathing levels stay in effect.
+
+- An older animation bridge can still move a body when voluntary actions
+  stop, even if its version arrives as text. A client with expression
+  styles alone keeps those styles without an unusable mouth editor.
+
+- Choose Dynamic, Wince, Grit teeth, Gasp or Shout in Dynamic Active Ragdoll and see
+  the chosen reaction on the imported character. Strength, fear, pain, effort, strain,
+  gaze, timing and hand choices now reach the controller that animates the character.
+  Repeated hits can deepen one expression. You can set the refresh window and extension.
+- Open **Model expressions** beside a character to choose a model profile, adjust
+  individual mouth shapes and control tears, sweat and blush separately. Check the
+  result with Light hit, Startle or Comfort. These are live interactions. A manual
+  pose or dance keeps its place. Face Poser updates immediately on capture and Resume.
+  A voiced clench keeps the jaw braced. Models with closing-only expressions
+  use their own opening motion to keep the lips apart. If no suitable vowel
+  remains enabled, the editor explains how to restore the shape.
+- Keep the close, quiet breathing mix. Tune resting and exertion breaths separately
+  from injury, fear, effort, social sounds, contacts and displaced air. Compare
+  nonverbal performances on a selected character. The five archives contain 7,577
+  sounds, including restored endings, voiced effort and distinct cough variations.
+  The new recordings contain no dialogue.
+- The original game dialogue stays on by default. Pain and ordinary speech have
+  separate policies. Unknown and unavailable replacements leave the original sound
+  available. The same injury should sound once. Lip motion follows the actual take
+  and pitch. A voice or display change during live chat can pick speech back up.
+  Choose whether to hear quiet reactions from other players, yourself, both or neither.
+- Turning off a character group now hands its body sounds back too. Scrapes
+  keep playing until a replacement slide takes over. Guests without matching
+  body sounds keep the original thud without doubling it for other listeners.
+- Keep the four stages after a fatal injury. An optional damage threshold can stop
+  voluntary reactions separately from mortality. Adjust quieter sequences, wound
+  protection, injury grips, subtle movements, tension, stumbling and passive eye
+  and jaw responses. A comparison seed works on fresh spawns. Saved seeds still win.
+- Impacts start at the affected limb. Shoulder and hand movements release from
+  the current posture. Passive movement can use the full 0–200 percent range within
+  joint and force limits. Repeated contact spends a gradually recovering air supply.
+  Picking up, freezing or posing a body leaves expired reflexes behind.
+- Give nearby interactions priority in crowds. The movement, passive, nerve and
+  voice budgets remain adjustable. A direct hit can displace an incidental effect
+  even when the event list is full. Idle work stops when no eligible character remains.
+- Keep a character's model and controls on repeated multiplayer spawns, over a
+  handoff and when it comes back into view. Preserve the age of a client-side body
+  across display changes. Standalone EEER keeps ordinary characters and player controls.
+- A new one-percent setting now stays at one percent. Earlier Boolean saves still
+  migrate. The voice adapter respects No voice, full model paths and deliberate model
+  choices. A failed transfer can retry, and save failures are reported. Repeated
+  slider changes share a disk write while the live values update immediately.
+- The expression editor keeps its selection safely during live refreshes. The Chinese
+  guide uses the same heading as the Life page.
+- Added local, opt-in diagnostics for expression ownership, reactions, playback,
+  limits and effective settings. A concurrently opened texture can now be read when
+  its cache entry becomes available.
+
+- The updated decision records explain which reactions you can change, how the
+  quiet breathing mix works and how each model uses its available expressions.
+  The release checks now verify both tempered and ordinary glass on their own
+  rendering paths.
+
 ### Switch RTX in the current map
 
 - A one-time message on your first map after this update shows where to find the switch

@@ -34,7 +34,7 @@ have_lua = unittest.skipUnless(Path(LUA).is_file(), 'LuaJIT unavailable')
 WATER = 'drip drip_land plop foot hand limb body belly dive crate fallback rise wade under bubbles pop pour drag spit'.split()
 GLASS = 'crack strain break_small break_medium break_large body shatter pour tick ring burst settle step scrape kick plough spray frame curtain'.split()
 GROUND = 'concrete tile wood metal grate glass plastic drywall flesh dirt grass gravel sand mud water snow soft'.split()
-MOMENTS = ('hurt1 hurt2 hurt3 hurt4 startle fear effort strain drop land cold air cough shiver sigh tired yawn hum yes laugh oh last press gulp rattle '
+MOMENTS = ('hurt1 hurt2 hurt3 hurt4 startle fear effort strain drop land cold air cough shiver sigh tired winded yawn hum yes laugh oh last press gulp rattle '
            'in1 out1 in2 out2 in3 out3 in4 out4 puff1 puff2 puff3 sink1 sink2 sink3 slump1 slump2 slump3').split()
 
 
@@ -192,8 +192,8 @@ class BuilderTests(unittest.TestCase):
 
     def test_what_goes_where(self):
         files = {path: (archive, loop) for archive, path, _, loop in self.build().files}
-        self.assertEqual(files, {'nlsounds/v/anna/hum_01.wav': ('cries', False), 'nlsounds/v/anna/hum_02.wav': ('women', False), 'nlsounds/v/anna/hum_03.wav': ('women', False), 'nlsounds/v/otto/hum_01.wav': ('men', False),
-                                 'nlsounds/v/airf/in1_01.wav': ('men', False), 'nlsounds/b/cs/wood_01.wav': ('bodies', True), 'nlsounds/t/water/drip_1_01.wav': ('things', False), 'nlsounds/t/water/drip_2_01.wav': ('things', False)})
+        self.assertEqual(files, {'nlsounds/v2/anna/hum_01.wav': ('cries', False), 'nlsounds/v2/anna/hum_02.wav': ('women', False), 'nlsounds/v2/anna/hum_03.wav': ('women', False), 'nlsounds/v2/otto/hum_01.wav': ('men', False),
+                                 'nlsounds/v2/airf/in1_01.wav': ('men', False), 'nlsounds/b/cs/wood_01.wav': ('bodies', True), 'nlsounds/t/water/drip_1_01.wav': ('things', False), 'nlsounds/t/water/drip_2_01.wav': ('things', False)})
 
     @have_lua
     def test_the_same_clips_give_the_same_tables(self):

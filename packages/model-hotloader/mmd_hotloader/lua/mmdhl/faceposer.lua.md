@@ -38,3 +38,11 @@ finish several frames apart. If a captured value reverts to the stored pose duri
 repair the channel once before the stock tool reads it. Mouse and keyboard edits, other values, changing
 targets, a replaced model, Reset and Resume cancel recovery. The lateSliders test also checks that the
 temporary callbacks are removed.
+
+A completed capture or Resume tells Life to sample the restored face that same tick. A pre-existing manual pose remains in control. An ordinary touch keeps its cheaper cleanup check.
+
+## Repeated bodies in multiplayer
+
+Selection, confirmed captures and Resume compare `CarrierRigKey` together with
+the generation. A client missing the original string can use a matching server
+record. Changing the selected model still invalidates the pending operation.

@@ -14,7 +14,7 @@ ADDON = REPO / 'packages/model-hotloader/mmd_hotloader/lua'
 class HotloaderBodySoundTests(unittest.TestCase):
     @unittest.skipUnless(Path(LUA).is_file(), 'LuaJIT unavailable')
     def test_scenarios(self):
-        for scenario in ('surfaces', 'contact', 'choose', 'mute', 'slide', 'steps', 'splash', 'rest', 'client', 'corpse', 'voices', 'pushed', 'breath', 'small', 'off'):
+        for scenario in ('surfaces', 'contact', 'choose', 'mute', 'handoff', 'clienthandoff', 'slide', 'steps', 'splash', 'rest', 'client', 'corpse', 'voices', 'pushed', 'breath', 'small', 'off'):
             with self.subTest(scenario):
                 result = subprocess.run([LUA, str(REPO / 'tools/tests/hotloader_body_sound_harness.lua'), scenario, str(ADDON / 'mmdhl')],
                                         capture_output=True, text=True, encoding='utf-8', timeout=60)

@@ -1,56 +1,49 @@
 # 0531. Life and feelings of imported characters
 
-- **Status** Accepted 2026-12-24, in the round "alive": EEER, the user's own add-on for the game's models, built into
-  the package for the Model Hotloader's characters. What comes after a deadly hit is
-  [0564](0564-the-last-moments-and-what-is-left-of-a-body.md)'s, its stages
-  [0576](0576-four-stages-from-life-to-death.md)'s; under water [0565](0565-ragdolls-can-drown.md).
-- **Scope** The Model Hotloader's `mmdhl/life*.lua` (new), its settings page and right-click menu, the seven catalogs.
-  Package only. The motion is made in the natives ([0537](0537-the-life-of-a-character-is-made-in-the-natives.md)),
-  the sounds are [0539](0539-imported-characters-are-heard.md)'s, a ragdoll's muscles
-  [0532](0532-muscles-for-ragdolls-inside-the-dynamic-joints.md)'s.
+Revised 28 December 2026. The owner requested expressive, responsive characters and control over
+their reactions. The earlier seven-second limit and the preference for subdued reactions were
+implementation choices. They do not define the requested behavior.
 
-## Context
+## Scope
 
-- EEER (Enhanced Entity Animation and Expression Response) writes flexes and bones from the server, about 16 times a
-  second, guesses names of controls (wrong on a quarter of the user's characters) and uploads the whole body for each
-  changed weight.
-- An imported character's face is drawn by our natives, which know every model.
+Life coordinates imported characters across the Model Hotloader, Dynamic Active Ragdoll and
+standalone EEER. It uses the native animation system in [0537](0537-the-life-of-a-character-is-made-in-the-natives.md), the voice path in [0539](0539-imported-characters-are-heard.md) and
+the joint solver in [0532](0532-muscles-for-ragdolls-inside-the-dynamic-joints.md).
 
 ## Decision
 
-1. **Facts over the net, faces on the screen.** The server keeps one mind a character (`life_model.lua`) and tells
-   clients what happened and how the character feels; the natives of each client make the motion. Five networked
-   numbers a character, sent only when they change, and one message a tick for all events (at most 24 of 14 bytes).
-2. **A mind of arithmetic.** Pain that comes twice, fear by temper, starts that wear off, relief, drowsing, looks by
-   what is new, small acts that never repeat, one voice at a time, trust that is lost with a blow and comes back in
-   minutes. Two who stand together glance at each other, also side by side (up to 105 degrees off the front), the
-   first time some 5.5 s after they came to stand there. No call into the game, so tests run whole evenings of it. A
-   smile belongs to a look and goes with it. A sound nobody asked for comes once in 40 to 90 s at most, and never
-   where more than three are awake together.
-3. **One owner.** `mmdhl.life.Owns(ent)` answers for everybody else; the Workshop's EEER asks it (from its version of
-   this round on) or is asked for by wrappers round the functions it enters by. What concerns a player as a player
-   (death camera, steering the own dead body) stays EEER's.
-4. **One mind through every body**: NPC, the body that stands in for it, corpse; a player who comes back to life has a
-   new one. Copies and saves keep seed, temper, voice and whether a ragdoll sleeps.
-5. **On by default**, for everybody, with one switch; nothing exists of it while no character is there.
-6. **Respect**: pain is seen and passes; after a deadly hit a few quiet seconds at most (a slider, seven seconds
-   unless it is moved, 0 switches it off).
+1. The server tracks the character and sends changes in state and events. Clients animate the
+   visible character. Keep the shared messages and avoid sending per-frame facial weights.
+2. Pain, exertion, mood, trust and attention evolve with events and time. A short look toward a
+   hand can precede a return glance. Mark the reply complete once its target goes out. Respect
+   deliberate aim and a partner leaving. The idle and crowd schedules limit background work.
+   Give a direct interaction priority over incidental reactions ([0619](0619-life-crowd-priority.md), [0620](0620-returned-gaze.md)).
+3. Use `mmdhl.life.Owns(ent)` to select one writer. Apply the relevant Active Ragdoll controls
+   and compatible EEER mappings through that writer. Let manual poses, animation and weapon
+   grips keep the regions they control. Standalone EEER handles ordinary characters, the
+   player's death camera and steering ([0535](0535-active-ragdolls-tell-the-life-layer-what-happens.md), [0610](0610-life-ownership.md), [0612](0612-expression-profiles.md)).
+4. Carry the same state across the NPC, its active body and its corpse. A respawn begins a
+   new life. Preserve explicit model, seed, voice, temper and saved state through the supported
+   copy and restore paths. A body coming back into view keeps its age ([0616](0616-repeat-ragdoll-identity.md)).
+5. Life starts enabled. Honor the main switch and the choices for each kind of character.
+   Stop idle processing when there is no eligible character. Keep the host's authority over
+   shared settings and the listener's authority over local playback.
+6. **Let the stage settings and the injury determine duration.** Conscious movement, involuntary
+   movement and passive responses have separate rules. The two timed stages default to 45 and
+   35 seconds before variation. The host can set them independently or skip either. A quiet
+   sequence is an adjustable variation. The player can change its chance and strength. Pressure,
+   contact and later hits can still produce local responses after voluntary movement ends.
+   See [0564](0564-the-last-moments-and-what-is-left-of-a-body.md), [0576](0576-four-stages-from-life-to-death.md), [0577](0577-what-strikes-the-dead-shows.md) and [0611](0611-movement-and-damage.md). Water rescue has its own conditions ([0565](0565-ragdolls-can-drown.md)).
 
 ## Consequences
 
-- The importer's dances no longer switch EEER's settings off for the whole map when the dancer is ours.
-- A tool that poses a face, eyes, bones or freezes a ragdoll keeps it.
-- A character with a voice of its own does not say the game's lines: it answers with a small sound of its own by what
-  the line is about.
-- On a server the host and admins choose a model's voice and temper, a guest only those of a character they may touch.
-- New facts are added on the server alone (`Life.Happen(ent, kind, strength)`), new motion in the natives alone.
-- None of its settings is archived; what somebody changes is kept in files of its own, as the bullet holes' are
-  ([0453](0453-bullet-holes-before-anyone-turns-them-on.md)). A few that somebody had changed in EEER are taken over
-  once: floating, the reference mass, how long pain lasts.
-- Not taken from EEER: death motions, running on after death, head-shot sequences, stiffness after death, sway, its
-  editor.
+A character can react while keeping an authored pose on a different body region. An unavailable
+morph can use another compatible channel. The expression editor and Face Poser have different
+jobs. The first selects model mappings and the second holds a pose ([0586](0586-live-face-snapshots.md)).
 
-## Alternatives considered
+Keep the original game dialogue by default. Give recognized injury sounds their own replacement
+policy. The custom recordings are nonverbal by the owner's current choice ([0613](0613-nonverbal-reactions.md)).
 
-- **EEER's own files with a filter for imported characters**: the same flexes and bones from the server, with what the
-  context names.
+Preserve deliberate Life settings when compatible preferences are imported. A saved silent voice
+stays silent. A missing preference can use an applicable earlier setting. Do not treat a previous
+migration or an individual player's stage length as the default for everyone ([0614](0614-life-choices.md)).

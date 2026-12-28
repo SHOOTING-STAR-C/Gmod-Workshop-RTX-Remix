@@ -1,9 +1,9 @@
 -- Made by tools/sound/build_sounds.py from bank.json and voices.json beside it: change those, not this. How it is read: pick.lua.
 return {
 archives = {
-cries = {probe = "nlsounds/v/hikari/hurt1_01.wav", paths = {"addons/nlsounds/data_static/nlsounds/cries.gma"}},
-women = {probe = "nlsounds/v/hikari/air_01.wav", paths = {"addons/nlsounds/data_static/nlsounds/women.gma"}},
-men = {probe = "nlsounds/v/haruto/cold_01.wav", paths = {"addons/nlsounds/data_static/nlsounds/men.gma"}},
+cries = {probe = "nlsounds/v2/hikari/hurt1_01.wav", paths = {"addons/nlsounds/data_static/nlsounds/cries.gma"}},
+women = {probe = "nlsounds/v2/hikari/air_01.wav", paths = {"addons/nlsounds/data_static/nlsounds/women.gma"}},
+men = {probe = "nlsounds/v2/haruto/air_01.wav", paths = {"addons/nlsounds/data_static/nlsounds/men.gma"}},
 bodies = {probe = "nlsounds/b/b/concrete/arm_hard_01.wav", paths = {"addons/nlsounds/data_static/nlsounds/bodies.gma"}},
 things = {probe = "nlsounds/t/water/body_1_01.wav", paths = {"addons/nlsounds/data_static/nlsounds/things.gma"}},
 },

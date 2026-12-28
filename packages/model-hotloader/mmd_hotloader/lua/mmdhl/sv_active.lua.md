@@ -6,3 +6,7 @@ body back to Source. The server loads the controller locally. It never sends thi
 Its settings, inputs, state transitions and shutdown are described in the shared file's guide.
 
 The removal timer and crowd cleanup check both the actual held limb and the selected Face Poser target. A stored snapshot on its own cannot keep a corpse forever.
+
+The living NPC and the driven body release eye targets when Life takes over or tracking is switched off. The NPC ownership check retains its normal cadence between transitions.
+
+The shot request follows the Life wound setting on a managed body, including cancelling an existing native target. Hit force and the hand-target safety check remain in force.

@@ -128,6 +128,13 @@ end
 
 -- One ragdoll's muscles: layers (poses on their way), want (degrees) and share (0..1) by channel.
 function B.New() return {layers={},want={},share={},stiff={},over={},on=false,strength=1,was={}} end
+-- A body that lost its last place must not keep stale targets until somebody looks again.
+-- Keep the tables allocated. Do not wake the body or counteract its current velocity.
+function B.Rest(b)
+ for i=#b.layers,1,-1 do b.layers[i]=nil end
+ if b.head then b.head[4]=0 end
+ b.on,b.stands,b.twitch,b.nerved,b.again=false,false,nil,nil,nil
+end
 -- A wish that has not changed for this long (seconds) stands: the ragdoll may come to rest with it, and a body that sleeps keeps
 -- the pose the muscles gave it (anatomy.lua). It is woken when the wish changes.
 B.STANDS=1.2
@@ -158,15 +165,21 @@ function B.Play(b,now,name,o)
   -- in the new scale, so the angle is continuous where the two pulses meet.
   if o and o.echo and o.echo>0 then from=min(1,from/o.echo) end
  else
-  if #layers>=B.MOST_LAYERS then table.remove(layers,1) end
+  if #layers>=B.MOST_LAYERS then
+   if layers[1]==b.twitch then b.twitch=nil end
+   table.remove(layers,1)
+  end
   layer={name=name} layers[#layers+1]=layer b.stands=false
  end
+ -- A new impact can take over a layer that had become still. Process it on this tick.
+ if name=='jerk' or name=='pressed' or name=='shocked' then b.stands=false end
  layer.rise=(o and o.rise or pose.rise) layer.hold=(o and o.hold or pose.hold) layer.fall=(o and o.fall or pose.fall)
  -- (What is led needs no share of the strength of its own: its pace is its angles'.)
  layer.give=o and o.lead and min(1,o.give or 1) or pose.give*(o and o.give or 1)
  -- (A pose taken up again goes on from where it stood.)
  layer.at=now-layer.rise*unsmooth(from)
  layer.angles=angles layer.lead=o and o.lead and o.base~=nil or nil layer.base=(name=='flinch' or o and (o.angles or o.lead)) and o and o.base or nil
+ layer.leading=o and o.leading or nil
  layer.went,layer.wants,layer.recoil=0,o and o.wants or nil,o and o.recoil or nil
  layer.shake=o and o.shake or nil layer.back=o and o.back or nil layer.stiff=o and o.stiff or nil layer.over=o and o.over or nil
  b.on=true
@@ -195,6 +208,27 @@ function B.Let(b,now,name,seconds)
   local l=b.layers[i]
   if name==nil or l.name==name then local e=B.Envelope(l,now) l.rise,l.hold,l.fall=0,0,seconds or .3 l.at=now l.give=l.give*e end
  end
+end
+-- A second hit can cut a stage short before the normal release act. Let go from the
+-- last visible target, retaining the independent recoil and other involuntary motions.
+local REMAINS={flinch=true,jerk=true,pressed=true,shocked=true,nerve=true,stretch=true,
+ releasepose=true,roll=true,stiff=true,fence=true,sinks=true,pumped=true,cough=true}
+function B.ReleaseIntent(b,now)
+ for _,l in ipairs(b.layers) do
+  if not REMAINS[l.name] and (l.rise>0 or l.hold>0) then
+   if l.lead and now<l.at+l.rise then
+    local held={}
+    for name in pairs(l.angles) do
+     local i=B.AT[name]
+     held[name]=(b.share[i] or 0)>.004 and b.want[i] or l.base[i] or 0
+    end
+    l.angles,l.base,l.lead=held,nil,nil
+   end
+   B.Let(b,now,l.name,min(.28,max(0,l.at+l.rise+l.hold+l.fall-now)))
+  end
+ end
+ if b.head then b.head[4]=0 end
+ b.stands=false
 end
 -- A pose that is running goes on as it is.
 function B.Renew(b,now,name) for i=1,#b.layers do local l=b.layers[i] if l.name==name then l.at=min(l.at,now-l.rise) if now-l.at>l.rise+l.hold then l.at=now-l.rise-l.hold*.5 end return true end end return false end
@@ -341,11 +375,18 @@ function B.Step(b,now)
   else
    any=true
    local shake,hard=l.shake,l.stiff
+   -- A local recoil reaches the struck joints first. The rest starts two simulation ticks
+   -- later. All channels keep one envelope and one release deadline.
+   local following
+   if l.leading and now-l.at<l.rise+.03 then
+    following=smooth((now-l.at-.03)/max(.01,l.rise))
+   end
    for name,angle in pairs(l.angles) do
     local c=B.AT[name]
     if hard and hard>stiff[c] then stiff[c]=hard end
     if l.over and l.over>over[c] then over[c]=l.over end
-    local to=l.lead and (l.base[c] or 0)+(angle-(l.base[c] or 0))*far or l.base and (l.base[c] or 0)+angle*far or angle
+    local progress=following and not l.leading[name] and following or far
+    local to=l.lead and (l.base[c] or 0)+(angle-(l.base[c] or 0))*progress or l.base and (l.base[c] or 0)+angle*progress or angle
     if shake and SHAKES[c] then to=to+shake*SHAKES[c]*sin(now*B.SHAKE+c*2.1)*min(1,e*4) shakes=true end
     -- The stronger wish counts more: the mean, weighed by the square of each one's strength.
     local w=e*e

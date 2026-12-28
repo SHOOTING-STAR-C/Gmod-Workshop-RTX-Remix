@@ -160,13 +160,30 @@ def check_glass(name: str, console: str) -> list[str]:
     if not broke.get("open"):
         problems.append(f"the {what} did not break: entity valid {broke.get('pane_valid')}, "
                         f"{round(100 * number(broke.get('glass_left')))}% of its glass left")
-    if count(broke.get("pieces")) <= 0:
+    # A native tempered sheet has no rigid piece IDs. Only its own handoff can
+    # select this route. Require fresh settled grains, accepted meshes and local
+    # impact positions, never just a broken window or a nonempty global world.
+    sheet = broke.get("native_sheet") if name == "map-glass" else None
+    if sheet is not None:
+        if not isinstance(sheet, dict) or sheet.get("id") != setup.get("target"):
+            problems.append("native sheet did not match the targeted window")
+        else:
+            if count(sheet.get("lying")) <= 0:
+                problems.append("no new grains settled after the sheet broke")
+            if (count(sheet.get("squares")) <= 0 or number(sheet.get("draw_ms")) <= 0
+                    or isinstance(sheet.get("refused"), bool) or sheet.get("refused") != 0):
+                problems.append("no confirmed native glass meshes after the shot")
+            nearest = sheet.get("nearest")
+            if (count(sheet.get("near")) <= 0 or isinstance(nearest, bool)
+                    or not isinstance(nearest, (float, int)) or not 0 <= nearest <= 512):
+                problems.append("no native grain impact within 512 units of the window")
+    elif count(broke.get("pieces")) <= 0:
         problems.append(f"the {what} broke into no pieces")
     elif count(broke.get("draws")) <= 0:
         problems.append(f"no broken glass was drawn while the view rested on the {what} ({count(broke.get('frames'))} frames)")
     if broke.get("backend") != "jolt":
         problems.append(f"broken glass has no Jolt world after the shot: backend {broke.get('backend')}")
-    if name == "map-glass" and count(broke.get("pieces")) > 0 and not count(broke.get("near")):
+    if name == "map-glass" and sheet is None and count(broke.get("pieces")) > 0 and not count(broke.get("near")):
         problems.append(f"no broken piece lies within 512 units of the window: {count(broke.get('read'))} read, "
                         f"nearest {broke.get('nearest')}")
     return problems

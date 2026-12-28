@@ -1,6 +1,6 @@
 # 0537. The life of a character is made in the natives
 
-- **Status** Accepted 2026-12-24, in the round "alive". Extended by
+- **Status** Revised 2026-12-28 from the decision of 2026-12-24, in the round "alive". Extended by
   [0566](0566-a-breath-one-can-see-and-a-body-that-is-no-doll.md) (a breath one can see, wetness by places, bodies
   that change hands).
 - **Scope** The Model Hotloader's natives (`life.cpp`, `life_anatomy.cpp`, `life_face.cpp`, `life.hpp`), their
@@ -25,27 +25,30 @@ body.
    never see them. What somebody else shows on a region of the face keeps that region; a hand that a tool has posed is
    left (Lua says so for a living body), and so are the physical fingers and the hands that an aiming animation poses
    round a gun.
-3. **Faces are travel**, in heights of the iris, and each model is measured once by the thread that loads it:
-   expressions by whole original names, how far each goes, how much of the eye it shuts, which side it moves (the
-   names of left and right lie on one model in fourteen), and how far each iris may go before too little of it shows,
-   the white cuts it or it comes through a lid. What a file may ask for is counted.
-4. **One budget for the lids**: what a feeling holds, what follows the eyes and a blink together never shut an eye
-   past shut.
-5. **Feelings are blended by their squares**, so that two at once do not add up to mush; each has a face and a
-   bearing.
-6. **Who lies still has one clock**, 22 times a second, for all they do, unless something is just happening to them;
-   only the nearest eight do more than blink; breath swells the chest in the bone matrices alone, for hair wakes when
-   its anchors move. A turn, an iris and a weight are given out when they move something by a third of a pixel. Posed
-   by a tool, dead for a while or switched off: the step ends at once.
+
+3. Fit the available controls once when loading each model. Use the movement, side, eyelid
+   closure and eye travel of the measured rig. Allow automatic selection, an explicit compatible
+   mapping or Off for supported mouth slots. A disabled slot stays off. Earlier study lists
+   of expression names are not global exclusions. See [0612](0612-expression-profiles.md) and [0617](0617-voiced-mouth-shapes.md).
+4. Share eyelid travel among blinks, eye following and expression. Use one opening budget
+   for shapes that move the same mouth. Couple a closing corrective to an available opening.
+   A manual region takes priority. Independent tears, sweat and blush use the model fit ([0586](0586-live-face-snapshots.md)).
+5. Blend emotions with the player's strength, style and timing settings. Apply combat
+   composure independently of hostile behavior. A voice follows its playback clock while
+   preserving a braced jaw when the selected expression requires one.
+6. Retain the worker schedule, distance tiers, sleep and change thresholds. A slower update
+   must preserve elapsed lip time, the final eye target and a current handoff. Update the
+   visible pose when a real event or relevant setting changes. Release work at rest.
+
 7. **A standing foot that the game lets tremble is held**, and what carries the character takes the feet along. A hand
    laid on a wound stays where it was laid, on the bone it lies on.
 8. **An error ends the layer**, never the character.
 
 ## Consequences
 
-- The active ragdolls' own face writer and EEER's are silent for characters that have a life.
+- Life applies shared controls while it owns the face. Release other writers and retain their compatible inputs.
 - New facts need Lua only, new motion the natives only. The four native files have to be built together.
-- The lean after a hit is EEER's (the same author's), at the strength its author plays with.
+- Tune the hit through the controls of the current writer. A particular player's mix is not a universal limit.
 - A step takes 2 to 10 microseconds of a worker's time, a pose with it 2 to 3 more on the game's thread. In the game
   one to three characters took 0.026 to 0.036 ms a frame, all on workers. A standing character uploads what it did
   before.

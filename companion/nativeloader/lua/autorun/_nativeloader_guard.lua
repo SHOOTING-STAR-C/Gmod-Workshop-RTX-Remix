@@ -720,6 +720,7 @@ lua/mmdhl/life_eeer.lua
 lua/mmdhl/life_last.lua
 lua/mmdhl/life_model.lua
 lua/mmdhl/life_server.lua
+lua/mmdhl/life_trace.lua
 lua/mmdhl/life_ui.lua
 lua/mmdhl/life_voice.lua
 lua/mmdhl/materials.lua
@@ -832,6 +833,7 @@ lua/nlsounds/voices.lua
 lua/nlsounds/voices_1.lua
 lua/nlsounds/voices_2.lua
 lua/nlsounds/voices_3.lua
+lua/nlsounds/voices_4.lua
 lua/patcher/addons/cl_arc9.lua
 lua/patcher/addons/cl_arc9_camos.lua
 lua/patcher/addons/cl_mwbase.lua

@@ -16,6 +16,28 @@ The package switches between native DX9 materials and fixed-function capture in 
 The menu confirms an observed 3.0 shader pair. Level 90 retains native HDR lighting. DLSS,
 FSR and both frame generators passed local verification. No loader update or rollout.
 
+**2026-12-28 UTC · [Life release settings](handover/alive-reevaluation.md#corrected-decisions).**
+The owner chose default-on reflexes, ordinary fall tension and stumbling.
+Sixteen earlier decision records now give the revised behavior in place.
+
+**2026-12-28 UTC · [Life and Feelings approved for distribution](handover/alive-reevaluation.md#distribution).**
+The owner approved the nonverbal recovery and standalone EEER after the field
+installation. Keep the existing renderer and loader. Publish the two add-ons
+to their existing items, with the five recording archives in the RTX package only.
+
+**2026-12-28 UTC · [Private evaluation ready](handover/alive-reevaluation.md#results-from-the-isolated-evaluation).**
+The `codex/alive-recovery` product at `033ca8f06` and `codex/eeer-recovery`
+at `8d0ffdb10` have separate, reversible local packages. The owner retained
+the nonverbal mix. Publication, a future loader update and any installation
+outside the private test copies remain separate decisions.
+
+**2026-12-27 UTC · [Life and Feelings recovery](handover/alive-reevaluation.md).**
+Local evaluation on `codex/alive-recovery`. Reconnect expression controls, retain quiet
+breathing, restore nonverbal performances, separate physical responses from mortality,
+preserve saved choices and validate the joint behavior with standalone EEER.
+The [decision index](decisions/README.md) lists the package decisions.
+Integration and deployment remain separate decisions.
+
 **2026-12-27 UTC · [RTX switch published](handover/renderer-switch-report.md#distribution).**
 The signed 1.1.1 loader runs the new Workshop package. Steam delivery and the field installation were verified.
 

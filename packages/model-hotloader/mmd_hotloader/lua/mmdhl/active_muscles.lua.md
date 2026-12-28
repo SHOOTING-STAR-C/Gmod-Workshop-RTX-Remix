@@ -54,3 +54,5 @@ of the ticks it did before, a lying one in 13 %, a hanging one in 12 %.
 
 Tests: `tools/tests/test_hotloader_active.py` (scenarios `muscles`, `carried_struggle`, `dying_muscles`,
 `small_floor_writhe`).
+
+A disabled wound response also releases the arm of a prone Life character. Other poses still use contact and support.

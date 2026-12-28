@@ -35,7 +35,7 @@ local function summarize(now)
  result.lodFull=0 result.lodReduced=0 result.lodSuspended=0 result.lodReasons={}
  for _,ent in ipairs(mmdhl.Entities()) do
   if not ent.MMDHLPreviewRig and mmdhl.GetInstance(ent)>0 then
-   result.models=result.models+1 result.nativeBodies=result.nativeBodies+ent:GetNW2Int('MMDHLNativeBodyCount',ent:GetPhysicsObjectCount())
+   result.models=result.models+1 result.nativeBodies=result.nativeBodies+(mmdhl.CarrierBodyCount and mmdhl.CarrierBodyCount(ent,ent:GetPhysicsObjectCount()) or ent:GetNW2Int('MMDHLNativeBodyCount',ent:GetPhysicsObjectCount()))
    local lod=mmdhl.GetPhysicsLOD and mmdhl.GetPhysicsLOD(ent)
    if lod then
     local key=lod.suspended and 'lodSuspended' or lod.divisor==1 and 'lodFull' or 'lodReduced'

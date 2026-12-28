@@ -72,3 +72,12 @@ install:** only what the game itself does in a session (its logs, `config.cfg`).
 arguments.
 
 Tests: [`tests/test_release_qa.py`](../tests/test_release_qa.py.md).
+
+## Tempered windows
+
+The map probe reports `native_sheet` when the selected tempered pane transfers
+to the native renderer. Require the same pane ID, fresh settled grains, new
+mesh regions, a positive native draw time, zero new refusals and an observed
+impact within 512 units. Opening, map load, RTX, Jolt, errors, completion and
+quit checks still apply. Rigid fragments and the spawned-pane check keep their
+original count and draw requirements.

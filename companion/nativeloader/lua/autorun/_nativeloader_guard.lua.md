@@ -450,3 +450,6 @@ applies only on the traced side. There is no new general shader or native comman
 
 The stock DX9 family enables screen effects and previews at the player's selected
 level. The version indicator is independent of these capabilities.
+
+The packaged paths include the opt-in Life diagnostics and the recording index parts. Existing
+rendering rules and the exact-path checks are unchanged.

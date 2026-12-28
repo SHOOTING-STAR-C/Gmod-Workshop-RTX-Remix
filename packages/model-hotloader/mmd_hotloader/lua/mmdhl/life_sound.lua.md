@@ -27,12 +27,27 @@ Each listener also checks the 260-unit range for a light touch. Within that rang
 sounds slightly higher than a heel. Both use the soft recording for that surface at a lower level, without the
 low thud of a fall. A touch still requires real contact and never starts a landing reaction by itself.
 
-The server also silences the game's voice lines of NPCs that wear a character with a voice of its own and hands each to
-`mmdhl.life.Line(ent, name)`: a citizen's files (`vo/npc/`), and the sentences a soldier or a metrocop speaks, hurts and dies with (the hook gets
-those as `invalid.wav` with a `SentenceIndex`; `Line` is told `'sentence'`). Whose voice is switched off (`none`) keeps the game's.
+**Voice fallback.** The [Life server](life_server.lua.md) owns speech decisions.
+The body hook only handles thuds and scrapes. Clients report their body bank through
+`MMDHL.BodyHere` and verify voice archives separately through `MMDHL.BodyVoice`.
+The acknowledgement identifies version 2. A guest missing a voice bank or using an
+older index keeps the original for everyone. The probes and sound paths share the
+`sound/nlsounds/v2/` prefix, separate from earlier numbered recordings. The same applies when a
+listener cannot replay a numbered sentence. The release used the body check for both.
 
-On a server the game's sounds are silenced only while everybody there has the package's: a guest without them would hear nothing instead. Each
-game that has them says so once (`MMDHL.BodyHere`).
+On a recognized substitution, a reliable message to nearby listeners carries numeric IDs,
+the cue, take selection, actor indices, original mix and position. It carries no arbitrary
+paths. A client verifies that it can start the replacement. When a stock pain sound follows
+the corresponding injury, reuse requires a patch that is still playing. Otherwise it replays the
+original file or [sentence](https://wiki.facepunch.com/gmod/Global.EmitSentence) locally.
+This fallback is needed because a server sound need not call
+[EntityEmitSound](https://wiki.facepunch.com/gmod/GM:EntityEmitSound) on the listener.
+
+**Earlier choices.** `Before` reads EEER assignments, overrides and skin choices once.
+An exact carrier path wins, including a manual silent bank.
+`mmdhl.lifeVoices.Override(model)` returns only an exact, recognized manual choice. A new size may inherit the
+latest automatic choice for that filename. A manual override stays with its path. An
+ambiguous skin choice does not transfer. These lookups leave the original files intact.
 
 **Each player's game** chooses the take (skin or cloth, part, ground, how hard, never the same twice running), its level and pitch. Under a
 landing of the heavy parts lies one low push (`body.weight_hard`, `_soft`, `_hollow` by the floor). `B.Loud(speed)` is the law of loudness; it
@@ -62,7 +77,9 @@ At the ear, with the slider where it is delivered (45 %) and one's own running s
 With her mouth under water nothing sounds. `wind` is let go within ten seconds. 100 % is seven decibels more. One person is heard at a time; one's own character is not heard from its own eyes. The take is as long as the stroke, never the same twice running.
 The first version played a breath after an effort at -35 LUFS within a metre, louder than one's own steps, for half a minute, and one's own character's at rest without end: the user found it way too loud.
 
-The table gives reference levels. During injury the [voice controller](life_voice.lua.md) blends the effort
+The table gives reference levels. The 45 percent master and the two default multipliers
+retain the release mix. `mmdhl_life_breath_idle` and `mmdhl_life_breath_effort` independently
+scale the resting and wind components from zero to double. During injury the [voice controller](life_voice.lua.md) blends the effort
 with the hurt breath and fades the level as the chest settles. The character's native instance keeps its turn
 when an NPC falls into a ragdoll. Another character must wait for the extra 1.5 seconds of silence.
 The picker compares each recording at its actual pitch to the time the chest moves. A short intake can use
@@ -87,9 +104,9 @@ and for how long it stands 3 dB and more over it (the best of three bands from 2
 | crowbar | +16, 0.41 s | +18, 0.41 s | +22, 0.41 s | +25, 0.41 s |
 | shotgun | +3, 0.07 s | +6, 0.17 s | +8, 0.31 s | +10, 0.49 s |
 
-**The setting ends the sounds alone.** With `mmdhl_life_body_sounds` at 0, or without the recordings, the life layer still hears of landings and the
-game's lines stay silenced for whoever has a voice. The server tells each player's game when the setting changes (a replicated setting runs no callback there): at once no hook, callback, timer or loop
-of the sounds is left on either side, and on again takes whoever is here along. With the life layer off nothing of this runs.
+With `mmdhl_life_body_sounds` off, the life layer still hears landings. Voices and their
+availability checks are independent. Switching the entire layer off releases the callbacks,
+hooks and timers.
 
 ## For others
 
@@ -103,8 +120,23 @@ of the sounds is left on either side, and on again takes whoever is here along. 
 | `mmdhl.bodySound.Splash(speed, place)` | client | a body falls into water; silent while RTX Water is on (`RTXWater.Sounds.On()`), which hears every limb |
 | `mmdhl.bodySound.count` | server | contacts, sent, muted, slides, steps |
 | `mmdhl.lifeVoices.Breathe(ent, voice, way, wind, hurt, depth, seconds[, at, gain])` | client | Plays one `'in'` or `'out'` stroke. Wind, hurt, depth and optional gain range from 0 to 1. Hurt 2 selects shallow breaths. The duration excludes pauses. The optional position is the mouth. Returns true when audible. |
-| `mmdhl.lifeVoices.Puff(how, s, left)` | both | air that is pushed out of somebody unconscious or dead: `how` `'hit'`, `'foot'` or `'drop'`, `s` the blow 0 to 1 (a pistol's bullet .45), `left` what her lungs hold, 0 to 1; gives a moment of the voices and its loudness for the message (0 to 1), nil when there is nothing to hear |
-| `mmdhl.lifeVoices.List()`, `.Clip(voice, moment, n)`, `.Dice(voice, moment)`, `.Before(model)`, `.Ready(voice)` | both | the voices; empty without the sounds |
+| `mmdhl.lifeVoices.Puff(how, s, left[, response])` | both | air that is pushed out of somebody unconscious or dead: `how` `'hit'`, `'foot'` or `'drop'`, `s` the blow 0 to 1 (a pistol's bullet .45), `left` what her lungs hold, 0 to 1. Optional response scales the level before the minimum audible threshold. Gives a moment of the voices and its loudness for the message (0 to 1), nil when there is nothing to hear |
+| `mmdhl.lifeVoices.List()`, `.Clip(voice, moment, n)`, `.Dice(voice, moment[, actor])`, `.Before(model)`, `.Ready(voice)` | both | the voices; empty without the sounds |
 
 Settings: `mmdhl_life_body_sounds` (server, 1) and `mmdhl_life_body_volume` (0 to 150, 100). Tests:
 `tools/tests/test_hotloader_body_sound.py`.
+
+Choosing the current contact material again costs no write. A refused write or deletion retains the prior skin selection and reports the error locally.
+
+A body group release now retires that binding's collision sound, slide and
+recorded origin. Reacquisition installs a single active callback. Individual
+groups follow the same ownership as expressions. The one-bit sound setting
+remains supported. A group change carries two additional booleans for NPC steps
+and local corpses, which cannot rely on a replicated convar callback.
+
+Only the game's stock thuds and scrape names are considered. A scrape needs an
+active replacement slide. The local decision also checks whether a loop started.
+A footstep rejected by the local player leaves the original available. A new
+unreported guest invalidates the cached body-bank answer. Without a shared body
+bank, preserve the game's own thuds and slides, avoid doubling them on equipped
+listeners and keep delivering actual landings to movement.

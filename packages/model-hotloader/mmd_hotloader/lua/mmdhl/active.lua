@@ -143,7 +143,7 @@ M.Setting=setting
 -- Whether a ragdoll may be driven at all: a Model Hotloader carrier's 18-body prop_ragdoll.
 function M.Carrier(ent)
  return IsValid(ent) and ent:GetClass()=='prop_ragdoll' and mmdhl.IsMMD(ent)
-  and (SERVER and ent:GetPhysicsObjectCount() or ent:GetNW2Int('MMDHLNativeBodyCount',0))==18
+  and (SERVER and ent:GetPhysicsObjectCount() or (mmdhl.CarrierBodyCount and mmdhl.CarrierBodyCount(ent) or ent:GetNW2Int('MMDHLNativeBodyCount',0)))==18
   and not ent:GetNW2Bool('MMDHLPhysicsTestCopy',false) and not ent:GetNW2Bool('MMDHLPhysicsModelPreview',false)
 end
 -- The right-click menu's entries. Their filters read the switch, so nothing shows while it is off.

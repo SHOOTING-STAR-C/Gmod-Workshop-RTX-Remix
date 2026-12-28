@@ -1,6 +1,6 @@
 # 0563. Hostile means hostile, and whoever is stood on gets free
 
-- **Status** Accepted 2026-12-24, in the round "alive": the user's "Hostile ragdoll should be more hostile and always
+- **Status** Revised 2026-12-28 from the decision of 2026-12-24, in the round "alive": the user's "Hostile ragdoll should be more hostile and always
   wants to attack the player" and "ragdoll could try to resist to get off".
 - **Scope** The Model Hotloader's `mmdhl/active_will.lua` and `active_burden.lua` (new); the shove a player feels also
   for the plain ragdolls of the life layer. Package only.
@@ -26,6 +26,11 @@
    one side while it rolls to the other. From under what does not go (heavier than some 180 kg, frozen, back within
    12 s, a player with the setting at 0) it comes out sideways. The badly hurt give up, the dead do nothing. How much
    a player feels: `mmdhl_active_ragdoll_push`.
+
+5. Treat pursuit, recovery and weapon use separately from facial expression. The host
+   selects `mmdhl_life_composure` from 0 to 100. Zero admits the full ordinary pain, fear
+   and sadness response. At 100 the earlier combat blend applies. The default is 50.
+   Changing this control leaves disposition and attack behavior intact ([0612](0612-expression-profiles.md)).
 
 ## Consequences
 

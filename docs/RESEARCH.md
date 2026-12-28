@@ -114,6 +114,142 @@ separately reports a world draw with 3.0 vertex and pixel shaders through bit 7 
 the submitted scene's status word. `observer95` observed it on each Source visit
 and saw it clear on each RTX return.
 
+## Life and EEER distribution checks, 28 December 2026
+
+The package at `c18a4abb5` contains 2,702 payloads. All 2,698 corresponding files in
+the private trial were identical. The other four match the existing signed 1.1.1
+updater. The standalone package contains 51 mounted files from `8d0ffdb`.
+The Release gate passed 64 native cases. Of 3,951 Python cases, 3,946 passed
+and five skipped. The separate EEER suite passed 318 cases. Defender found no
+threat in either archive or the corresponding unpacked tree.
+
+On dev build 27327625 a line in the first console log joined the weapon name and
+the render guard report. Both the dev and public copies migrated seven water
+settings from version 2 to 3 under [0540](decisions/0540-rtx-water-starts-with-its-own-defaults.md).
+The dev rerun passed with the original session probe. Its guard reported zero
+errors and the toolgun recorded 651 draws.
+
+On Modern House the previous Workshop build and the recovery both opened window
+37 with zero Lua piece IDs. The earlier package produced 13,043 settled native
+grains. With the [native observations](decisions/0621-release-check-for-native-glass.md)
+the recovery reported 12,981 settled grains, 300 mesh regions, ten impact events
+within 512 units and zero new renderer refusals. This is a physical QA check,
+not a benchmark.
+
+All four public-branch game cases on the rerun loaded RTX and both add-ons, logged
+zero Lua errors and quit normally. The aggregate settings check flagged seven
+shared video registry changes during an overlapping external game launch. The
+first public run and both dev runs had identical before and after video snapshots.
+No one attributed the shared change to the package. Both test installations
+passed depot verification after cleanup, with 2,902 public and 2,861 dev files.
+
+The owner then enabled the two default-off Life options in `life.lua` alongside
+the already enabled ordinary fall tension. The earlier gameplay and suite results
+apply to the pre-change defaults. The final package receives an archive comparison
+and the release scan. No further long-duration or performance runs were requested.
+
+## Life and Feelings recovery, 28 December 2026 UTC
+
+The [evaluation results](handover/alive-reevaluation.md#results-from-the-isolated-evaluation)
+cover the final controller at `033ca8f06`. Its `life_server.lua:883` only
+acknowledges a return look that reaches the outgoing target. In game, one
+neighbor looked across after 5.125 seconds and the other answered after
+5.925. With 19 uninjured witnesses the controller reached all 19 in six
+events. After a repeated-hit exercise the same six events used 21 of
+30 places. The first two events recorded 37 pain deferrals in total.
+The remaining four filled all five places.
+
+Two nonverbal injury recordings had approximately 805 and 416 additional
+milliseconds of audible material at close range in the stereo game output.
+The second was masked at the far point. Across twelve plays the largest
+difference between the pitched file duration and the internal mouth deadline
+fell from 28.84 ms to 0.49 ms. The game's movie capture has its own audio
+offset, so this does not establish physical playback latency.
+
+In `d6e5f67a0`, `life_model.lua:1010` and `life_server.lua:1272` could
+queue two looks for the same server turn. A captured example chose a
+friend at 11.05 seconds, immediately replaced that look with a place and
+advanced the partner cooldown. Both the release and evaluation exhibited
+this collision. It is distinct from choosing a long natural pause. Of
+30,000 instrumented two-character scenes with fresh groups of 2,000,
+one release scene and three earlier evaluation scenes missed the original
+22-second bound. Testing the two deadlines directly reproduced the lost
+target in 24 of 24 runs in each. Checking the published target after
+[decision 0620](decisions/0620-returned-gaze.md) resolved all 24 cases.
+
+At `54a6745c2`, reducing an active movement limit used the distance
+comparison alone in `life_last.lua:431`. A separate replay switched focus
+across six characters and lowered the overall or passive limit to one,
+two, four or five. The count was right in 48 cases. The current actor
+lost its place in 24. Resampling aim only on reduction kept the selected
+contact and the correct count in all 48.
+
+At `153e82a06`, `life_server.lua:2295` took the first five eligible rows.
+In twelve simulated worlds with 20 observers and 16 hits 3.1 seconds apart,
+15 observers per world never reacted. The revised path reached all 20.
+Five actually frozen actors at the front of the original walk took 20 slots
+across four hits. The replacement filled all 20 with mobile observers.
+A 2,380-unit contact could also interrupt a target 30 units away at a
+one-body limit in `life_last.lua:464`. The revised contact tests protected
+the current target at limits of one, four and six.
+
+With the live voice budget full, `life_voice.lua:260` admitted 33 of 48
+focused cues above the bank's projection estimate in a simulated message
+exchange. The revised code issued all 48, leaving eight fainter hums at
+lip movement alone under pressure. No extra channel was allocated. The
+56 hidden controls received no cue. These observations distinguish sound
+start calls from signals reaching a speaker.
+
+These are observations from isolated comparisons. A decision in a source file
+can establish an effect without establishing its author's motive.
+
+- In `153e82a06`, `life_client.lua:666` compared a string reply with a number.
+  A stage change in a simulated realm exposed the failure. The same client
+  offered the editor even when only a profile writer was present. The
+  independent bridge matrix went from 8 of 18 to 18 of 18. The embedded
+  version-six bridge already passed its numeric path.
+
+- The optional update aside, every one of 2,696 comparison payloads matched
+  the original release. Voice assets have their own index. The release included
+  6,067 physical sounds. The revised five archives total 137,468,025 bytes for
+  7,577 files. All 6,032 voice and air files decoded. Re-encoding the selected
+  masters reproduced the stored files. The body and environment archives were
+  byte-identical. `pick.lua:220` associates the previous physical choice with
+  the live actor. The same file previously recurred in 165 of 10,274 eligible
+  injury-to-strain pairs. The revised bank and selector had no recurrence in
+  10,289 eligible pairs from the same 16,000 inputs. A different duration
+  changes whether the next event is eligible.
+- `life_server.lua:196` clears the send cache as well as the published fields.
+  In a simulated hide and return sequence the first proof still held a nonzero
+  local identity while the replicated identity stayed zero after five seconds.
+  `carrier.lua:166` addresses a separate real two-player problem. A host
+  missed five repeated bindings, a guest missed two, and both already had
+  the model. A binding record used 118 bytes for the tested rig.
+- `life_client.lua:991–1021` retains the local stage clock without a server
+  entity. A no-draw release after five seconds had restarted a final sequence.
+  Nine tests distinguish a living hidden object, a changed asset and a new
+  object. The original deadlines survive release on the same entity.
+- `life_sound.lua:455` and `life_sound.lua:701` handle exact physical paths
+  and membership of the active group. A joint server simulation with EEER found
+  24 double impacts in 96 combinations before the group fix. The same 96 cases
+  then issued the intended sound once, or left the game's original in charge.
+  The independent physical callback sweep included 12,864 off-target paths.
+- `life_face.cpp:163` measures the direction of a lip shape. Of 736 sample
+  fits, 133 had at least one of the four measured pain or clench shapes.
+  42 of those had two shapes opposing the normal opening. On a separate
+  illustrative model, a selected clench at 267 ms widened from 0.181 to
+  0.412 iris units during an overlapping cry. `life.cpp:2033` now blends
+  that cry with its active pose. `life.cpp:2136` accounts for jaw support
+  inside the existing combined mouth budget.
+- `life.lua:168` verifies writes. On simulated write refusal the earlier
+  transfer journal could advance without persisting either adopted setting.
+  The new transfer writes the proposed values first. Forty repeated edits
+  of the same accepted model choice produced no writes. Forty automatically
+  assigned actors still used one batch.
+
+See [the local report](handover/alive-reevaluation.md) for the exact scope
+and [the decision list](decisions/README.md) for related settings.
+
 ## Keeping the presentation path when the game lights the scene, 27 December 2026 UTC
 
 [Issue 28](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/28) needs more than

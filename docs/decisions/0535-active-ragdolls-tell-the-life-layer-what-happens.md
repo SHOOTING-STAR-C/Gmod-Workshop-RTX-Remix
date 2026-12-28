@@ -1,25 +1,27 @@
-# 0535. Active ragdolls tell the life layer what happens; the face is the layer's
+# 0535. Active Ragdoll shares expression controls with Life
 
-- **Status** Accepted 2026-12-24, in the round "alive". The feature was off by default and not announced then; it is on by default since [0578](0578-the-dynamic-active-ragdoll-is-on-by-default.md).
-- **Scope** The Model Hotloader's `mmdhl/active_acts.lua`, `active.lua` and `active_face.lua`. Package only. Changes
-  who writes a taken character's face
-  ([0330](0330-active-ragdolls-bent-elbows-a-level-head-a-look-and-a-face-of-its-own.md)).
-
-## Context
-
-Two writers on one face is what no face survives.
+Revised 28 December 2026. Dynamic Active Ragdoll starts enabled under [0578](0578-the-dynamic-active-ragdoll-is-on-by-default.md).
+This decision updates the division of work in [0330](0330-active-ragdolls-bent-elbows-a-level-head-a-look-and-a-face-of-its-own.md).
 
 ## Decision
 
-1. **Where the life layer ([0531](0531-life-and-feelings-of-imported-characters.md)) has a character,
-   `active_face.lua` is not called for it.**
-2. **The feature reports what the body goes through**: events (`lift`, `drop`, `release`, `land`, `effort`, `rise`,
-   `startle`, `sigh`, `death`), what lasts (strain, tiredness, cold, fear; four times a second, only changes), what
-   moves the body, whose hands are whose, and whom the head turns to. The neck follows the layer's own look.
-3. **Other add-ons hear the same** from the hook `MMDHLActiveFeeling(body, npc or NULL, what, strength)`; a fault of
-   theirs does not end a takeover.
+1. Choose the face writer by ownership. When Life owns an imported character, the Active
+   Ragdoll face controller releases its writes. **Keep the applicable controls active on
+   the writer the player sees.** Forward overall, pain, fear, effort, strain and declining
+   expression strengths, hit style, timing, eyes, gaze and compatible EEER mouth choices.
+   A local module can support motion, expressions and mapping to different degrees.
+   Identify unavailable choices in the interface ([0612](0612-expression-profiles.md), [0618](0618-native-life-capabilities.md)).
+2. Dynamic, Wince, Grit teeth, Gasp and Shout are expressible preferences. Respect the
+   model's measured range and the regions held by tools. Carry the chosen reaction
+   through a handoff. Resume live control after release. A limited rig may substitute
+   a compatible movement ([0617](0617-voiced-mouth-shapes.md)).
+3. Report lift, drop, release, land, effort, rise, startle, sigh and death events, sustained
+   changes in strain, tiredness, cold and fear, hand ownership and neck targets through
+   the existing adapter. Keep `MMDHLActiveFeeling(body, npc or NULL, what, strength)`
+   available to other add-ons. Isolate errors in their listeners.
 
 ## Consequences
 
-- Mood, pain and voice have one owner. Without the layer everything is as before.
-- The layer's own events (a start, a near miss, a bump, a light in the eyes, bystanders) are not reported here.
+A setting should produce an observable change on a suitable rig even with the legacy
+writer released. Check both ownership modes and handoffs. The player's independent
+camera and steering stay with EEER ([0610](0610-life-ownership.md)).

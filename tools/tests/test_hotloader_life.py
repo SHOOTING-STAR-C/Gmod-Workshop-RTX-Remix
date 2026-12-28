@@ -120,8 +120,40 @@ class HotloaderLifeTests(unittest.TestCase):
     def test_the_workshops_eeer_leaves_our_characters_alone(self):
         self.run_harness('eeer')
 
+    def test_local_diagnostics_do_no_work_when_idle(self):
+        self.run_harness('trace_server')
+        self.run_harness('trace_client')
+
+    def test_capture_and_resume_refresh_the_host_immediately(self):
+        self.run_harness('snapshot_refresh')
+
+    def test_live_group_switch_reconciles_hooks(self):
+        self.run_harness('live_switch')
+
+    def test_reappearing_actor_republishes_current_identity(self):
+        self.run_harness('resume_hidden')
+
+    def test_client_only_corpse_remembers_deadlines_during_opt_out(self):
+        self.run_harness('local_deadline')
+
+    def test_temporary_presentation_release_keeps_the_solo_clock(self):
+        self.run_harness('clock_matrix')
+
+    def test_player_cues_reach_other_listeners_and_respect_their_mix(self):
+        self.run_harness('player_cues')
+        self.run_harness('player_mix')
+
+    def test_legacy_eeer_cannot_accumulate_guards(self):
+        self.run_harness('legacy_switch')
+
     def test_nothing_runs_while_it_is_off(self):
         self.run_harness('off')
+
+    def test_late_contacts_retain_a_continuous_air_reserve(self):
+        self.run_harness('reserve')
+
+    def test_enemy_expression_strength_reaches_the_listener(self):
+        self.run_harness('composure')
 
     def test_strength_comes_back_with_health(self):
         self.run_harness('strength')
@@ -153,6 +185,12 @@ class HotloaderLifeTests(unittest.TestCase):
         for name, default in names:
             self.assertIn(name, page, 'a setting nobody can find')
         self.assertIn(('mmdhl_life', '1'), names)
+        # This local build ships nonverbal reactions only. Stock NPC lines
+        # have a separate setting and must remain available to every listener.
+        self.assertNotIn('mmdhl_life_dialogue', dict(names))
+        self.assertNotIn('mmdhl_life_pain_words', dict(names))
+        self.assertIn(('mmdhl_life_stock_speech', '0'), names)
+        self.assertIn(('mmdhl_life_composure', '50'), names)
 
     def test_the_page_and_the_menu_are_reached(self):
         ui = read(FILES / 'ui.lua')

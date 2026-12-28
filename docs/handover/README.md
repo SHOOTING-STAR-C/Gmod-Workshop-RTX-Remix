@@ -55,6 +55,55 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   and `out/sm3` in the primary checkout for the evidence. The next step is owner evaluation.
   The existing Workshop subscription and field install remain unchanged.
 
+- **2026-12-28 UTC · Codex · [Life settings and corrections](alive-reevaluation.md#corrected-decisions)** on
+  `codex/alive-publication`. The owner requested direct corrections to the original records
+  and enabled resting reflexes and stumbling alongside ordinary fall tension. The Release gate
+  passed before the two final default changes. The [public and dev checks](../RESEARCH.md#life-and-eeer-distribution-checks-28-december-2026)
+  record the shared video setting change separately. The [glass probe](../decisions/0621-release-check-for-native-glass.md)
+  now checks native tempered sheets. Use the package receipts to identify the installed versions.
+
+- **2026-12-28 UTC · Codex · [Life and Feelings distribution](alive-reevaluation.md#distribution)**
+  on `codex/alive-publication`, following `codex/alive-recovery`. The owner approved the merge
+  and publication of the nonverbal build and its separate EEER companion. The earlier trial
+  records below describe the local evaluation. Check the two Workshop receipts independently.
+
+- **2026-12-28 UTC · Codex · [Private evaluation results](alive-reevaluation.md#results-from-the-isolated-evaluation)**.
+  Tested `033ca8f06` on `codex/alive-recovery` with standalone `8d0ffdb10`
+  on `codex/eeer-recovery`. The Release suite, four-stage sequence, manual
+  poses and isolated host and guest checks passed. The owner shortened
+  the timing comparison and declined an extended stage run. Both
+  supplemental audio trials retain their actual load verdicts. The owner
+  decides on deployment separately. Keep this package out of publication.
+
+- **2026-12-28 UTC · Codex · [Return glances](../decisions/0620-returned-gaze.md)**.
+  On `codex/alive-recovery` a delayed hand gesture no longer cancels a
+  nearby character's social response on the same turn. A 24-run fixture
+  reproduced the failure and verifies the correction. Recheck the packed
+  server, original timing bounds and a real pair in the private lab.
+
+- **2026-12-28 UTC · Codex · [Changing movement limits](../decisions/0619-life-crowd-priority.md)**.
+  The same direct-contact priority now applies to an active limit reduction
+  on `codex/alive-recovery`. All 48 independent reductions kept the selected
+  contact. Verify a live change on the private test copy.
+
+- **2026-12-28 UTC · Codex · [Crowd responses](../decisions/0619-life-crowd-priority.md)**.
+  The `codex/alive-recovery` branch corrects witness order and protects
+  the listener's target at the voice and movement limits. Recheck the
+  multiplayer delivery and matched game timings with tracing off.
+
+- **2026-12-28 UTC · Codex · [Stage and editor compatibility](../decisions/0618-native-life-capabilities.md)**.
+  On `codex/alive-recovery`, a separate bridge matrix reproduced a failed
+  stage change and a missing editor action. Both are covered by regression
+  tests. Verify the package again before a private gameplay evaluation.
+
+- **2026-12-28 UTC · Codex · [Life and Feelings recovery](alive-reevaluation.md)**.
+  The isolated `codex/alive-recovery` worktree follows `9a81092ee`. Standalone EEER
+  has its own `codex/eeer-recovery` branch. See the report for the packet, pose,
+  sound and controller regressions, archive inspections and local evaluation
+  procedure. Private review recordings and gameplay evidence stay outside Git.
+  The optional loader update is excluded from these evaluation packages. Do not
+  promote these files to a release or change an installation from this handoff.
+
 - **2026-12-27 UTC · Codex · [RTX switch shipped](renderer-switch-report.md#distribution)**.
   `ef7d6f351` is on GitHub `main`. Workshop item 3829070317 now carries
   `0.0.0-dev.20261227043948+9fb3e055`. The subscription's SHA-256 matched the tested archive.

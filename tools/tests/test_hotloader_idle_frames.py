@@ -22,6 +22,12 @@ class IdleFramesTests(unittest.TestCase):
         self.assertIn('PASS ' + scenario, result.stdout)
         return result.stdout
 
+    def test_repeated_ragdoll_binding_matches_generation_and_creation(self):
+        self.run_lua('identity')
+
+    def test_server_publishes_once_per_multiplayer_body_binding(self):
+        self.run_lua('server_identity')
+
     def test_a_map_without_character_models_costs_no_scans(self):
         self.run_lua('idle')
 

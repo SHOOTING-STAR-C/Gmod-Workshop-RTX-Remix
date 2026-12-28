@@ -14,3 +14,8 @@ and collisions and pickups on a client-only corpse (local_corpse).
 
 Prints measured angles and elapsed times for the first two scenarios and a PASS line for every success.
 Exits zero on success. A failed assertion or unavailable input exits nonzero.
+
+The fixture now publishes a real packed identity and stage independently
+from its active hand code, with a model and a local body receiver. Handedness,
+solver limits, tool interference, weapon ownership, settling and timing are
+still checked through the original scenarios.

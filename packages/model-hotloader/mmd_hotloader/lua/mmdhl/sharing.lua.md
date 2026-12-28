@@ -23,3 +23,9 @@ makes its own (`StartSharedMaterialBuild`), and only one who cannot, or whose ar
 
 Tests: [test_hotloader_sharing.py](../../../../../tools/tests/test_hotloader_sharing.py.md),
 [test_hotloader_library_refresh.py](../../../../../tools/tests/test_hotloader_library_refresh.py.md).
+
+## Repeated bodies in multiplayer
+
+The existing request records the effective asset of its entity. Missing
+metadata can come from the server's matched body record. This adds no message
+and leaves the host's sharing decisions intact.

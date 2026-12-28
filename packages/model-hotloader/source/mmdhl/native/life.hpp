@@ -62,8 +62,14 @@ enum Key : uint8_t {
     KeyTears, KeySweat, KeyBlush,
     KeyLookL, KeyLookR, KeyLookU, KeyLookD,              // a set of four that turns the eyes, for a model without eye bones
     KeyAche, KeyAcheOpen,                               // authored lip-only shapes, verified against the model's vowels
+    KeyWide, KeyTense, KeyWeary, KeySorrow,              // measured opening or closing of the eyelids
+    KeyAcheCry,                                          // open lip-only pain variant
     KeyCount
 };
+static_assert(KeyCount <= 64, "Face Poser's single snapshot has 64 channels");
+std::optional<Key> mouthKey(std::string_view);
+enum class Omission : uint8_t { Absent, Complexity, OutsideFace, Graphic, WrongPanel, OutsideLips, Range, Empty, Side, Mapped, NeedsOpening };
+std::string_view reason(Omission);
 // An eye, measured. How far its iris may go each way before too little of it shows, before the white cuts into it or it comes
 // through a lid (shares of its own size), the distance from its bone to its surface, and how far it is drawn forward there to
 // stay in front of the white. A drawn eye can hardly look up: its upper lid covers the iris already.
@@ -71,6 +77,7 @@ struct Eye {
     enum Way { Out, In, Up, Down };
     int bone = -1;                                           // of the model
     bool there = false, measured = false;                    // there: it has an iris of its own; measured: with the limits below
+    float inward = 0, outward = 0;                         // extra depth available inside this socket, PMX units
     float width = .29f, height = .31f, lever = 1;            // PMX units
     btVector3 middle{0, 0, 0};                               // of the iris, PMX
     std::array<float, 4> limit{.15f, .15f, .05f, .15f}, forward{};
@@ -78,29 +85,51 @@ struct Eye {
 // The face of a model, measured once on its mesh.
 struct Face {
     std::array<int, KeyCount> morph;                         // -1: it has none
+    std::array<Omission, KeyCount> omitted{};                // details on demand, no diagnostic strings in the render path
     std::array<float, KeyCount> travel{};                    // how far it goes at full weight, heights of the iris (a vowel: how far it opens)
     std::array<float, KeyCount> closes{};                    // how much of the eye it shuts at full weight
     std::array<bool, KeyCount> material{};                   // it changes a material, not the shape
+    std::array<bool, 3> graphic{};                           // optional hidden geometry, only at its fitted endpoint
     float iris = .31f, lid = .7f;                            // the iris's height, PMX units; how far the upper lid falls in a blink, heights of the iris
     Eye eye[2];
     btVector3 mouth{0, 0, 0};                                // PMX: the middle of what a vowel moves, at the lips
     bool mouthThere = false;
+    // A clench can be authored as the closing component of an open jaw.
+    // The four coefficients pair it with the same model's measured opening.
+    static constexpr std::array<Key, 4> JawAccents{KeyTeeth, KeyAche, KeyAcheOpen, KeyAcheCry};
+    Key jawBase = KeyCount;
+    std::array<float, JawAccents.size()> jawSupport{};
     bool has(Key k) const { return morph[k] >= 0; }
     Face() { morph.fill(-1); }
 };
 Face measureFace(const Model&);
+// Manual channel choices are local to a viewer and a model. The shared measured face never changes.
+using MouthMap = std::vector<std::pair<Key, int>>;
+std::optional<Key> mapMouth(const Model&, const Face&, const MouthMap&, Face&);
 Eye measureEye(const Model&, int side, int bone);
 // Kept in the model; made by the first who asks (prepareAsset does, on the thread that loads it).
 std::shared_ptr<const Face> faceOf(const Model&);
 
 // What a face is asked to show, for its left and its right side. Brows and mouth in heights of the iris, lids as shares of a
 // closed eye, the rest as weights.
-enum Want : uint8_t { WantWorry, WantAngry, WantUp, WantDown, WantGlad, WantShut, WantSmile, WantPupil, WantA, WantI, WantU, WantE, WantO, WantN, WantPress, WantTeeth, WantCornerUp, WantCornerDown, WantPuff, WantAche, WantAcheOpen, WantCount };
-struct Wants { std::array<float, WantCount> l{}, r{}; };
+enum Want : uint8_t { WantWorry, WantAngry, WantUp, WantDown, WantGlad, WantShut, WantSmile, WantPupil, WantA, WantI, WantU, WantE, WantO, WantN, WantPress, WantTeeth, WantCornerUp, WantCornerDown, WantPuff, WantAche, WantAcheOpen, WantAcheCry, WantCount };
+struct Wants {
+    std::array<float, WantCount> l{}, r{};
+    // Relative articulation of an overlapping nonverbal cry. An open shout
+    // already uses the full vowel, so only the other three need a bias.
+    float wince = 0, grit = 0, rounded = 0;
+};
 
 // What a player set for all characters (LifeSettings).
 struct Settings {
     float on = 1, feeling = 1, idle = 1, breath = 1, gaze = 1, hands = 1, lips = 1, resting = 8, nearby = 1200, distant = 3500;
+    float face = 1, strength = 1, pain = 1, fear = 1, strain = 1, effort = 1, dying = 1;
+    float hitStyle = 0, hitHold = 1.4f, painTime = 28, refresh = .6f, extend = 1.5f;
+    float eyes = 1, horizontal = .6f, vertical = .6f, moveBack = .06f, eyeSpeed = 55;
+    float headYaw = 62, headPitch = 30, lookSpeed = 85, bodyFollow = .35f, attentive = 1, grip = 1;
+    float passiveFace = 1, passiveEyes = 1, opening = 0, up = .35f, settle = 2.5f, roll = .65f, hold = 2;
+    float weak = .50f, strong = .95f;
+    unsigned passiveRevision = 0;
     // False for another word. Percentages come as percentages.
     bool set(std::string_view name, double value);
 };
@@ -176,7 +205,20 @@ public:
     // ---- What Lua says (the game's thread, between frames) ----
     void setSeed(uint32_t);
     void setBody(Body, unsigned parts, float seconds);
-    void setMood(Mood m, float value) { if (want_[m] != value) quiet_ = false; want_[m] = value; if (m == Awake && value > .5f && body_ != Body::Dead) dying_ = false; }
+    void setProfile(int style, float strength, int stage, bool graphics = false, unsigned effects = 0);
+    std::optional<Key> setMouthMap(const Model&, const MouthMap&);
+    const Face& facial() const { return custom_ ? *custom_ : static_cast<const Face&>(*anatomy_); }
+    void setMood(Mood m, float value) {
+        if (want_[m] != value) quiet_ = false;
+        if (m == Pain && injuryAge_ >= 0) {
+            // Preserve the elapsed envelope while the old input eases out.
+            // New pain without a matching hit starts from the server's value.
+            if (value <= 0 && want_[Pain] > 0) releasingInjury_ = true;
+            else if (value > 0 && releasingInjury_) { injuryAge_ = -1; releasingInjury_ = false; }
+        }
+        want_[m] = value;
+        if (m == Awake && value > .5f && body_ != Body::Dead) dying_ = false;
+    }
     void setTemper(Temper t, float value) { temper_[t] = value; }
     struct Look {
         enum Kind : uint8_t { Nowhere, Point, Entity, Self } kind = Nowhere;
@@ -191,7 +233,7 @@ public:
     // track: one byte a step. Loudness, or for Lips how far open (bits 0 to 3) and the shape (4 to 6: rest, a, i, u, e, o, shut,
     // teeth). age: how many seconds of it have been heard already.
     void speak(std::string track, float rate, uint32_t seed, Voice, float age);
-    void hush() { track_.clear(); }
+    void hush() { track_.clear(); mouthOpen_ = 0; }
     void setHands(Grip left, Grip right) { grip_[0] = left; grip_[1] = right; }
     // A hand goes to the skin over a bone of her own (a wound), stays there and comes back. side: 0 left, 1 right, -1 the one
     // that is free and nearer. way: which way the place faces (forward, left, up of her body; of her head for the head); none: where
@@ -252,7 +294,7 @@ public:
     // Onsets are seconds from now. Durations exclude the rest after each stroke. Zero means unknown.
     struct Breathing { float rate = 0, depth = 0, inhale = 0, exhale = 0, inSeconds = 0, outSeconds = 0; };
     Breathing breathing() const;
-    Json info() const;
+    Json info(bool details = false) const;
     const std::array<float, KeyCount>& shown() const { return shown_; }
     double cost() const { return cost_; }                    // milliseconds of the last step
 
@@ -264,6 +306,15 @@ private:
     float bell();                                            // about 0, spread 1
     float span(float middle, float spread, float lo, float hi);   // times as people take them: many short ones, few long ones
     std::shared_ptr<const Anatomy> anatomy_;
+    std::unique_ptr<Face> custom_;
+    int hitStyle_ = -1, stage_ = 1;                          // -1 follows the host
+    float intensity_ = 1, injuryAge_ = -1, injury_ = 0;
+    unsigned passiveRevision_ = 0;
+    double endpointUntil_ = -1;                               // a changed final eye target may take longer than the idle timeout
+    bool endOfGaze() const { return endpointUntil_ >= 0 && time_ >= endpointUntil_; }
+    bool releasingInjury_ = false;
+    float expression() const;
+    float ache() const;
     std::string error_;
 
     std::array<float, MoodCount> want_{}, mood_{};
@@ -359,7 +410,7 @@ private:
     float blinking(float dt);                                // how far shut this moment, 0 to 1
 
     // Gaze: whether she looks at it or away, the small jumps in between, the eyes' way, the head's after them.
-    bool away_ = true, lookNew_ = false, eyesPosed_ = false;
+    bool away_ = true, lookNew_ = false, eyesPosed_ = false, eyeBonesPosed_ = false, following_ = false;
     float turnIn_ = 0, smallIn_ = 0, lookFor_ = 0, headIn_ = 0, lost_ = 0;
     float baseYaw_ = 0, basePitch_ = 0;                      // away: where, degrees left and down, in the frame gaze() says
     btVector3 small_{0, 0, 0};                               // on it: from its middle, units left and up; away: degrees left and down
@@ -395,7 +446,14 @@ private:
     void tremble(float dt, const btMatrix3x3& body);
 
     // Things that happen to her, each with a clock of its own.
-    struct Act { Event kind = Event::Count; float age = 0, length = 0, strength = 0, side = 1; uint8_t style = 0; };
+    struct Act {
+        Event kind = Event::Count;
+        float age = 0, length = 0, strength = 0, side = 1;
+        uint8_t style = 0;
+        float initial = 0, base = 0, last = 0;
+        int requested = 0;
+        unsigned merged = 0;
+    };
     std::array<Act, 6> acts_{};
     uint8_t lastFace_ = 9;
     float shock_ = 0, cold_ = 0;                             // shakes after a hit or a start, and after cold water
@@ -407,6 +465,9 @@ private:
     // their sockets. A brief impulse leaves a quieter, slower relaxation. One envelope per person bounds the cost
     // and range of a burst. Moving a body with a tool does not start one.
     bool lifeless() const { return body_ == Body::Dead || (body_ != Body::Living && want_[Awake] < .2f); }
+    // The reported stage selects new contact responses. Awareness can still be
+    // easing through the preceding pose, or low during a temporary faint.
+    bool passiveContact() const { return stage_ >= 3 || lifeless(); }
     float jaw_ = 0, gape_ = 0;                               // how far gravity opens her mouth, and how far it stands open in all, heights of the iris
     struct Swing { float at = 0, speed = 0, rest = 0; void step(float hertz, float damp, float dt); };
     enum Piece : uint8_t { Jaw, LidL, LidR, CheekL, CheekR, BrowL, BrowR, EyeLeft, EyeDown, PieceCount };
@@ -416,9 +477,11 @@ private:
         float age = -1, hold = 0, fade = 0, power = 0, side = 0, tail = 0;
         float mouth = 0, lid = 0, brow = 0, round = 0;
         Event cause = Event::Count;
+        float mouthGain = 1;
     } release_;
     struct { float age = -1, length = 0, much = 0; } airOut_;  // what a blow presses out of her: the mouth opens for it, the chest goes down
     float lidsRest_ = 1, outLids_ = .65f;                    // how far her lids lie shut now, and how far for one who is out
+    float lastYaw_ = 0, lastPitch_ = 0, lastApart_ = 0, placedBack_ = 0;
     btVector3 glanced_{0, 0, 0}, glancedWas_{0, 0, 0};       // the eyes: left and down, degrees
     void strike(Event kind, float strength, const btVector3& way, int bone, float air, float seconds);
     float floorPressure() const;
@@ -442,10 +505,15 @@ private:
     void acting(Wants&, float dt);
     void subtle(Wants&, float dt);                           // what is never still in a held face: brows, lips on a breath, tears
     float achingFor_ = 0, strainFor_ = 0;                    // tears and sweat come late, and go late
-    bool tears_ = false, sweat_ = false;
+    bool tears_ = false, sweat_ = false, blush_ = false;
+    // Two bits each for tears, sweat and blush. Zero keeps measured motion,
+    // one disables automatic use and two includes fitted overlay endpoints.
+    unsigned effects_ = 0;
+    unsigned effectMode(Key key) const { return (effects_ >> (2 * (key - KeyTears))) & 3u; }
 
     // The voice.
     std::string track_;
+    double trackTime_ = -1;
     float trackRate_ = 30, trackAt_ = 0, mouthOpen_ = 0;
     uint32_t speechSeed_ = 0;
     Voice voice_ = Voice::Cry;

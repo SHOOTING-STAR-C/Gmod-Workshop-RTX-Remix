@@ -15,6 +15,9 @@ struct FaceFixture {
     float openWidth = .31f, openUp = .12f, openDown = .16f;      // the opening's half width, and its height above and below the iris's middle
     float brow = .12f, mouth = .10f, corner = .04f;              // how far the expressions go
     bool sidesSwapped = false, whiteApart = true;                // the names of the one-sided lids lie; the white has a part of its own
+    bool gazeKeys = false, gazeOnly = false;  // a rig with four directional controllers and optional eye bones
+    bool extra = false;    // measured eyelids, alternative lip keys and two graphics
+    bool corrective = false;   // clench and pain are authored on an already open jaw
     enum class PainMouth { None, Lips, Single, WrongPanel, Outside, TooLarge } painMouth = PainMouth::None;
     struct Group { std::string name; std::vector<std::pair<int, float>> of; };
     std::vector<Group> groups;                                   // group expressions behind the others; of which group (-1: the first expression), how much
@@ -41,7 +44,7 @@ struct FaceFixture {
                 for (int l = 0; l < 3; ++l) p = bone(side + names[j] + (l == 0 ? first[j] : l == 1 ? next[j] : last[j]), k * (4.7f + (reach + .28f * float(l)) * .8f), 12.f - (reach + .28f * float(l)) * .6f, z, p);
             }
             const int leg = bone(side + "足", k * .8f, 10.4f, 0, lower), knee = bone(side + "ひざ", k * .8f, 5.8f, 0, leg); bone(side + "足首", k * .8f, 1.2f, .1f, knee);
-            eyes[s] = bone(side + "目", k * eyeX, eyeY, irisZ + lever, head);
+            eyes[s] = bone(side + (gazeOnly ? "瞳基" : "目"), k * eyeX, eyeY, irisZ + lever, head);
         }
         // A ribbon at the throat, loose, that lies on the chest; and one that hangs down her back.
         bone("リボン先", 0, 13.4f, -1.f, bone("リボン", 0, 14.4f, -.95f, neck)); bone("後ろ髪", 0, 13.4f, 1.1f, head);
@@ -62,6 +65,12 @@ struct FaceFixture {
                 for (int j = 0; j < round; ++j) { const int n = (j + 1) % round; if (r == 1) triangle("瞳", middle, first + j, first + n); else { triangle("瞳", before + j, first + j, first + n); triangle("瞳", before + j, first + n, before + n); } }
                 before = first;
             }
+            if (gazeKeys) for (int i = middle; i < int(v.size()); ++i) {
+                morph("eyes_look_left").by.push_back({i, .2f, 0, 0});
+                morph("eyes_look_right").by.push_back({i, -.2f, 0, 0});
+                morph("eyes_look_up").by.push_back({i, 0, .09f, 0});
+                morph("eyes_look_down").by.push_back({i, 0, -.09f, 0});
+            }
             // the white: a bowl whose sides come forward
             const int grid = 12, start = int(v.size());
             for (int y = 0; y <= grid; ++y) for (int x = 0; x <= grid; ++x) { const float u = (float(x) / grid - .5f) * 2.4f * openWidth, w = (float(y) / grid - .5f) * 2.4f * openWidth; add(cx + u, eyeY + w, whiteZ - whiteBend * u * u, head); }
@@ -76,11 +85,15 @@ struct FaceFixture {
                 const float a = 6.2831853f * float(j) / ring, c = std::sin(a), up = openUp * c, down = openDown * std::fabs(c);
                 if (c > 1e-3f) { for (const std::string& n : {std::string("まばたき"), wink}) morph(n).by.push_back({inner + j, 0, -(up + down), -.01f}); morph("笑い").by.push_back({inner + j, 0, -(up + down) * .5f, -.01f}); }
                 else if (c < -1e-3f) morph("笑い").by.push_back({inner + j, 0, (openUp + openDown) * .5f * -c, -.01f});
+                if (extra && c > 1e-3f) {
+                    morph("びっくり").by.push_back({inner + j, 0, (up + down) * .35f, 0});
+                    morph("じと目").by.push_back({inner + j, 0, -(up + down) * .46f, 0});
+                }
             }
             const int browAt = quad("眉", cx, eyeY + .42f, skinZ - .01f, .2f, .02f, head);
             for (int j = 0; j < 4; ++j) { morph("困る").by.push_back({browAt + j, 0, j == 0 || j == 3 ? brow * -k : brow * k, 0}); morph("怒り").by.push_back({browAt + j, 0, -brow, 0}); morph("下").by.push_back({browAt + j, 0, -brow * .5f, 0}); }
         }
-        const int lips = quad("口", 0, eyeY - .75f, skinZ - .01f, .15f, .01f, head);
+        const int lips = quad("口", 0, eyeY - .75f, skinZ - .01f, corrective ? .025f : .15f, .01f, head);
         for (int j = 0; j < 2; ++j) { morph("あ").by.push_back({lips + j, 0, -mouth, 0}); morph("い").by.push_back({lips + j, j ? .05f : -.05f, -mouth * .5f, 0}); morph("お").by.push_back({lips + j, j ? -.05f : .05f, -mouth, 0}); }
         for (int j = 0; j < 4; ++j) { morph("口角下げ").by.push_back({lips + j, 0, -corner, 0}); morph("口角上げ").by.push_back({lips + j, 0, corner, 0}); }
         for (int j = 0; j < 4; ++j) morph("上").by.push_back({feet + j, 0, .5f, 0});      // a height, by the name of a brow
@@ -88,8 +101,21 @@ struct FaceFixture {
             for (int j = 0; j < 2; ++j) {
                 const int at = painMouth == PainMouth::Outside ? lips - 3 + j : lips + j;
                 const float amount = painMouth == PainMouth::TooLarge ? 2.f : .065f;
-                morph("痛み").by.push_back({at, 0, -amount, 0});
+                morph("痛み").by.push_back({at, 0, corrective ? amount : -amount, 0});
                 if (painMouth != PainMouth::Single) morph("痛み2").by.push_back({at, 0, -amount * 1.6f, 0});
+            }
+        }
+        if (extra) {
+            for (int j = 0; j < 2; ++j) {
+                morph("痛み3").by.push_back({lips + j, 0, -.19f, 0});
+                morph("mouth_clench").by.push_back({lips + j, 0, corrective ? .06f : -.06f, 0});
+                morph("custom").by.push_back({lips + j, 0, -.108f, 0});
+                morph("outside").by.push_back({feet + j, 0, -.14f, 0});
+            }
+            const int drop = quad("drop", eyeX, eyeY - .48f, skinZ + .8f, .08f, .08f, head);
+            for (int j = 0; j < 4; ++j) {
+                morph("涙").by.push_back({drop + j, 0, 0, -.88f});
+                morph("汗").by.push_back({drop + j, 0, 0, -9.f});
             }
         }
         morph("にこり");                                                                    // a name without a shape
@@ -102,7 +128,9 @@ struct FaceFixture {
         i32(0);
         i32(int32_t(parts.size())); for (const auto& p : parts) { text(p.name); text(p.name); for (float c : {1.f, 1.f, 1.f, 1.f, 0.f, 0.f, 0.f, 5.f, .5f, .5f, .5f}) f(c); u8(1); for (float c : {0.f, 0.f, 0.f, 1.f, 1.f}) f(c); u8(255); u8(255); u8(0); u8(1); u8(0); text(""); i32(int32_t(p.index.size())); }
         i32(int32_t(bones.size())); for (const auto& b : bones) { text(b.name); text(b.name); f(b.x); f(b.y); f(b.z); u8(uint8_t(b.parent)); i32(0); u16(0x001a | (b.parent < 0 ? 0x0004 : 0)); f(0); f(.1f); f(0); }
-        i32(int32_t(morphs.size() + groups.size())); for (const auto& m : morphs) { text(m.name); text(m.name); u8((m.name == "痛み" || m.name == "痛み2") && painMouth != PainMouth::WrongPanel ? 3 : 1); u8(1); i32(int32_t(m.by.size())); for (const auto& o : m.by) { u16(uint16_t(o.vertex)); f(o.x); f(o.y); f(o.z); } }
+        i32(int32_t(morphs.size() + groups.size())); for (const auto& m : morphs) { text(m.name); text(m.name); u8(((m.name == "痛み" || m.name == "痛み2") && painMouth != PainMouth::WrongPanel) ||
+                m.name == "痛み3" || m.name == "mouth_clench" || m.name == "custom" || m.name == "outside" ? 3 :
+                (m.name == "びっくり" || m.name == "じと目") ? 2 : 1); u8(1); i32(int32_t(m.by.size())); for (const auto& o : m.by) { u16(uint16_t(o.vertex)); f(o.x); f(o.y); f(o.z); } }
         for (const auto& g : groups) { text(g.name); text(g.name); u8(4); u8(0); i32(int32_t(g.of.size())); for (const auto& [k, w] : g.of) { u8(uint8_t(k < 0 ? 0 : int(morphs.size()) + k)); f(w); } }
         i32(0); i32(0); i32(0);
         return out;

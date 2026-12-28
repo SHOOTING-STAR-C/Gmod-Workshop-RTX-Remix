@@ -1,7 +1,7 @@
 # packages/sounds
 
 The recordings the RTX package plays and the add-on that chooses them (`nlsounds`, [ADR 0538](../../docs/decisions/0538-the-packages-sounds-are-a-part-of-their-own.md)): the voices, breaths, falls and
-steps of the Model Hotloader's characters, RTX Water's splashes, the glass. 5,897 clips, 103.8 MB as MS ADPCM.
+steps of the Model Hotloader's characters, RTX Water's splashes, the glass. The package includes 7,577 recordings in five MS ADPCM archives totaling 137,468,025 bytes.
 
 | Here | What |
 |---|---|
@@ -31,6 +31,15 @@ game's thread, one at a time, for a hundredth of the time at most, while nothing
 nothing is left. Everything else pays at its first play. **Nothing here may use `file.AsyncRead`**: the game gives an answer that is still under way when
 a map ends to the next map's Lua.
 
+**Nonverbal reactions.** The recording index contains only nonverbal reactions. The
+three voice archives use a dedicated `sound/nlsounds/v2/` path. A listener who still
+has the earlier banks cannot resolve an old spoken recording under a reassigned number.
+The engine's own speech stays available. Each voice rotates its takes, including an
+independent rotation for optional voiced exertion. A weakly keyed entry remembers
+one physical path per active actor. When two reactions share a file, the later
+reaction selects a different recording if one is available. The [Life voice controller](../model-hotloader/mmd_hotloader/lua/mmdhl/life_voice.lua.md)
+keeps the selected recording and its mouth timing together.
+
 **A walk through broken glass** (`glass.kick`, `glass.step`, the loop `glass.plough`) is one crowd (`"crowd"` in `bank.json`, `S.CROWDS`): three of its sounds at a time, whoever walks there and however many dice fly; a fourth answers `nil, 'busy'`.
 Pieces that land (`glass.tick`, `ring`, `burst`) are another, of eight; blows into a heap (`glass.spray`: the pellets of a shotgun, clumps that come down) a third, of three.
 Give each event once (a foot that goes in, a crate that is dragged), never one call a grain.
@@ -49,7 +58,13 @@ own noise a dozen decibels under them. How loud a breath is, and from where, is 
 throat were shaped in a recorded grunt or sigh, smoothed until neither its pitch nor its harmonics are left, on fresh noise; the loudness over time is a chest's: there at once, then running out. No take has a tone in it, and
 none draws air in again: that would be a breath of hers. `mmdhl.lifeVoices.Puff` chooses among them. `in4`, `out4` are the shallow strokes of somebody unconscious; `in3`, `out3` are fourteen takes each, so that a minute does not say the same twice.
 
-Of what somebody says again and again while she holds on (`strain`, `sigh`, `shiver`, `cough`, `fear`) most voices have two or three takes: up to four, her nearest relative's are added at her height (`S.Voices.FEW`).
+The 40 voices cover 43 roles each. Every role has at least two choices after selection.
+For `strain`, `sigh`, `shiver`, `cough` and `fear` a sparse voice can draw from its assigned
+relative at a matched pitch, up to four candidates (`S.Voices.FEW`). A path available for
+more than one cue still counts as one recording. The picker retains each voice’s own
+takes first. The 160 cough tracks include 39 selected takes and 121 blends of a matching
+actor’s vocal sound with cough textures from eight sound effects. See
+[the mix and listening decisions](../../docs/decisions/0613-nonverbal-reactions.md).
 
 Without the archives `Has` is false, `Play` answers `nil, 'none'` and there are no voices: whoever asks then plays what they played before. Nothing runs while nothing sounds.
 
@@ -61,8 +76,8 @@ descriptions ([prompts.json](../../tools/sound/prompts.json)), on the project ow
 
 | Set | Clips | From |
 |---|---|---|
-| women's hurt sounds (`cries`) | 1,546 | the author's add-on EEER, its 30 designed voices; 12 clips and 8 gasps that a transcriber read as something else than pain are left out until somebody has heard them |
-| women's living sounds (`women`) | 1,805 | December 2026: gasp, hum, yes, laugh, sigh, yawn, effort, strain, landing, cough, shiver and more in each of the 30 voices' own description; breaths without a tone for all |
-| men (`men`) | 1,171 | December 2026: ten designed voices with hurt and living sounds; breaths |
+| Injury sounds (`cries`) | 1,072 | Nonverbal reactions selected from the original and subsequent designed recordings for 30 female voices. Complete performances retain their release breaths. |
+| Other reactions and air (`women`) | 3,159 | Nonverbal expressions, exertion, coughing, physical air sounds and breathing. |
+| Male voices and air (`men`) | 1,801 | Injury, emotion, exertion, physical air sounds and breathing for ten voices. |
 | bodies | 1,258 | the author's add-on EEER Body Impact Sounds, 8 dB louder with a limiter |
 | water, glass, steps (`things`) | 287 | December 2026: effects, cut and levelled; `body.weight_*` and `glass.body` are arithmetic; `glass.pour`, `settle`, `kick`, `spray`, `curtain` and `plough` are built from single landings |

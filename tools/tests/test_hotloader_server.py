@@ -27,7 +27,7 @@ def slices(folder: Path) -> str:
     carrier = (folder / 'carrier.lua').read_text(encoding='utf8')
     return ('-- slice sharing\n' + between(sharing, ' function mmdhl.CanEdit(', ' local function save()') + '-- end sharing\n'
             '-- slice rigs\n' + between(sharing, ' mmdhl.previewRigs=mmdhl.previewRigs or {}', '\nelse\n') + '-- end rigs\n'
-            '-- slice identity\n' + between(carrier, 'local function networkedAsset(ent)', '-- Client-only entities (corpses')
+            '-- slice identity\n' + between(carrier, 'local function networkedAsset(', '-- Client-only entities (corpses')
             + between(carrier, 'local absentRigs={}', 'function mmdhl.GetMetadata(ent)') + '-- end identity\n'
             '-- slice carrier\n' + between(carrier, " net.Receive('mmdhl_collision_mesh',function(_,p)",
                                              " net.Receive('mmdhl_native_morph',") + '-- end carrier\n')

@@ -21,14 +21,22 @@ was running, posture, personality and the host's duration and twitch settings. `
 `L.Step(mind, now)` advances the first three parts of the plan. `L.Nerves(mind, now, held)` returns
 the next time to check the last part, or nil once it finishes. The clock advances when a player
 carries or freezes the body or turns off automatic twitches. Missed movements are discarded.
-Zero twitch strength disables the pulse groups.
+Zero twitch strength disables the pulse groups. A zero duration skips the corresponding
+intermediate stage. When both durations are zero the death cue is due on the current
+simulation step, so the ordinary dispatcher can deliver it exactly once.
 
 ## From an intentional movement to a reflex
 
 `L.BAG` chooses larger movements and `L.EYES` chooses looks. A hand may return to the injury, reach for a
 visitor or release. Lying face down gives different choices, such as trying to push up on the forearms.
 `L.Upper` finds the uppermost side. `L.Pace` increases the time between movements. `L.Says` spaces
-voice cues. Each large effort records `workAt` and `work` for the matching expression and breath.
+voice cues. At the default rate, spontaneous cues are separated by 3 to 5 seconds at first,
+6 to 10 after 12 seconds and 10 to 16 after 35. A matching physical effort may anticipate a cue
+by up to 1.4 seconds. A feeling can recur after another sound. Fear depends on current distress,
+temper and remaining strength. Coughs require a trunk wound and become less likely after each
+occurrence. At zero sustained reaction frequency, the cough motion remains. These cues stop
+at loss of consciousness. Each large effort records `workAt` and `work` for the matching
+expression and breath.
 
 Over roughly the final four seconds of normal awareness the current reach stops where it is.
 A blink interrupts the gaze. One wrist, elbow or heel gives way and the hands relax in sequence.
@@ -56,8 +64,8 @@ The mind sends acts through `K.Do`. `L.Pose(body, now, act, base, mind, lifts)` 
 a direction clear of the floor. A relative movement is limited to the room left in the pose.
 The shoulder limit still applies after blending. The muscle moments stay inside the joint pair.
 
-- `L.Rank`, `L.Takes` and `L.Place` share six moving bodies among the nearest characters, up to
-  four of them dead. A brief fade softens changes in priority.
+- `L.Rank`, `L.Takes` and `L.Place` share the host's movement limits among nearby characters.
+  Defaults are six moving bodies, four of them passive. A brief fade softens routine changes in priority.
 - `K.TOUCHES` accepts hits, landings and pressure. A physics gun pickup and a gentle release are silent.
   A direct hit takes priority over nearby automatic pulses. `L.JERKS` sets the response by body part.
   A volley uses one layer with a stable starting pose. The contraction holds briefly, then yields over
@@ -67,3 +75,40 @@ The shoulder limit still applies after blending. The muscle moments stay inside 
   responses. The [native layer](../../../source/LIFE.md) drives the visible face.
 
 When a conscious character has been lying face down for a moment, the chest and head can ease toward the nearer cheek once. The neck keeps its existing direction and the turn stops at 54 degrees. A hold, a fixed pose, water or the end of awareness cancels the attempt. No camera placement is involved.
+
+## Motion options and crowd limits
+
+`L.Begin` selects the quiet variant using `quietChance` and scales its effort, preferred actions,
+pauses and pulse amplitudes with `quietStrength`. Both parameters are fractions. Their defaults are
+0.20 and 0.75. A quiet character can still push up or crawl when physically able. At full strength
+the two variants have identical weights. At zero, the quiet plan can still look, breathe and relax
+while omitting deliberate movements and automatic pulses. Both variants respect the wound, grip and
+small movement switches. A nonzero twitch setting retains at least one scaled group after a normal
+death. Zero suppresses that train.
+
+The optional upright motion checks for support before using a brief stance or a step with a yielding
+knee. It uses the same joint motors as other gestures, so the feature cannot force a body to stand.
+A new hit or hard landing can interrupt it. The active engine, a held body and a fall without support
+all retain their own motion. Running on and the ordinary brief tension remain independent choices.
+
+`L.Limits` sets the moving, passive and automatic limits. The latter two fit inside the previous one.
+`L.Contact` marks a fresh impact on a moving character immediately. `L.Takes` can give an incoming
+impact the lowest-priority slot without adding a body. A brief pulse can similarly displace a more
+distant spontaneous movement. A longer gesture can wait for the outgoing motor to fade, at most
+0.4 seconds. Expired requests never build up. `L.Pressure` records whether mind updates have been
+exceeding the server's existing time budget. Sustained pressure defers automatic movements with a
+known obstruction while keeping direct contact eligible.
+
+A glancing hit biases both a conscious flinch and a passive recoil toward the direction
+of the blow in the body's frame.
+A deeply bent knee or elbow can open instead of pulling farther into its stop. During a volley,
+the same limb keeps its base and a quick weaker hit preserves the earlier excursion.
+
+Competing contacts use the shared 1,100-unit watcher range, visibility
+and the supplied set of targeted bodies. `L.Takes` can replace an equivalent
+direct contact with a fresher one. An unseen distant impact cannot take
+the motor from a nearby direct contact. Automatic pulses still yield first.
+
+When a reduction in the movement or passive limit displaces active
+contacts, the controller ranks them using the current aim. A stable
+limit causes no extra aim sampling.

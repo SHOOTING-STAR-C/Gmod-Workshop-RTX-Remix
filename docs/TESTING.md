@@ -5,6 +5,62 @@ visible navigation links, the GMod logo and the bottom toolbar. The rotating
 background and a loaded Chromium document can appear even if none of the
 controls reach the screen. See [the startup failure](handover/main-menu-sm3-report.md).
 
+## Life and Feelings recovery, 28 December 2026 UTC
+
+See the [isolated evaluation](handover/alive-reevaluation.md#results-from-the-isolated-evaluation)
+for the actual scope. The trial ran the two packages in separate single-player
+and loopback sessions. Preserve the distinction between archive checks,
+simulated API calls, emitted sounds and a recorded game mix. Report whether
+another process was active. A functional result does not qualify a timing
+or change the project's crash-evidence rule.
+
+For reciprocal gaze keep the original `pair` timing and direction checks.
+The `motion_return_glance` case places the return and the hand gesture on
+one turn and verifies the target that clients can actually receive. It also
+checks an explicitly aimed look and removal of the other character.
+
+Use `motion_observers` and `motion_direct_view` for the damage callback,
+blocked witnesses, late turns, contested motion and a change of target.
+The `priority` voice scenario uses the bank's distance function and actual
+issuance in the simulated listener, then checks the same gain with and
+without a full budget. See [decision 0619](decisions/0619-life-crowd-priority.md).
+
+The `versions` and `partial` cases in [the face recovery tests](../tools/tests/hotloader_face_recovery.lua.md)
+separate bridge version, body motion, model profiles and mouth editing.
+An unavailable getter must leave the stage intact. Installing a compatible
+getter late enables the corresponding body motion on the next transition.
+
+Use the [local handover](handover/alive-reevaluation.md) to distinguish the
+evaluation package from the release. Test the currently mounted archive, its
+native identity and the exact standalone EEER version. Keep the two add-ons
+in separate repositories. Use a private test installation and restore its
+configuration and databases between runs.
+
+1. Run the [Life harness](../tools/tests/test_hotloader_life.py.md), the
+   [motion](../tools/tests/test_hotloader_motion_recovery.py.md),
+   [face](../tools/tests/test_hotloader_face_recovery.py.md) and
+   [preferences](../tools/tests/test_hotloader_settings_recovery.py.md)
+   suites. Check all previous defaults, save at 1 percent and reload. Exercise
+   permission failures and a partial write. Run all native tests including
+   mapped and missing teeth, overlapping cries and a rapid loss of awareness.
+2. Compare the [production voice adapter](../tools/tests/test_voice_recovery.py.md)
+   and [recording index](../tools/tests/test_sound_speech.py.md) to the
+   extracted archives. Verify every path, digest, frame count and packed duration.
+   In the game record a weak cry, heavy cry, fear and strain at three distances.
+   Compare the actual release of air to the last scheduled lip sample.
+3. Try both the ordinary and the imported actor with each standalone version.
+   Exercise a real hit, a stand-in body, death and respawn. Toggle each group
+   and the display. A guest missing the whole or part of the recording set
+   needs the original effect. Repeated spawns must draw on both clients.
+   Test a snapshot under delayed slider updates, Resume, the animation player's
+   keep-expressions setting both ways, an early stop and a Sandbox save.
+4. Keep timing separate from inspection, captures and multiplayer. Use the
+   same four assets, camera, sky, seed, renderer settings and 120 Hz simulation
+   on both sides. Check 0, 1, 4, 10 and 20 actors, repeated contacts, four active
+   and eight passive bodies, then remove them. Retain the raw frame intervals,
+   GPU pass windows, CPU and memory measurements. Reject contested runs and
+   compare repeat-to-repeat spread before interpreting any change.
+
 ## Renderer switch, 27 December 2026 UTC
 
 Run the [LuaJIT cases](../tools/tests/test_renderer_switch.py.md) and the
