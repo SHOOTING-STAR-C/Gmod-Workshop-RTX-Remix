@@ -19,3 +19,8 @@ physical budgets. The client reports the selected voice, lip times, active contr
 hand ownership and the native face analysis when available. Native failures are identified by category.
 The module stores no references to actors and does no polling. It writes only on an explicit local save.
 The command prints a status, and has no process exit code.
+
+The `crowd` domain includes selection of witnesses and voice competition.
+`estimated_db` is the distance model's projected level relative to a take,
+when available. It does not measure the sound card. A focus flag describes
+the current selection. An eligible cue can still fail to start.

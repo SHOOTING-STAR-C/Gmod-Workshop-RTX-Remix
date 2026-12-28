@@ -7,6 +7,16 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-28 UTC · Codex · [Crowd responses](../decisions/0619-life-crowd-priority.md)**.
+  The `codex/alive-recovery` branch corrects witness order and protects
+  the listener's target at the voice and movement limits. Recheck the
+  multiplayer delivery and matched game timings with tracing off.
+
+- **2026-12-28 UTC · Codex · [Stage and editor compatibility](../decisions/0618-native-life-capabilities.md)**.
+  On `codex/alive-recovery`, a separate bridge matrix reproduced a failed
+  stage change and a missing editor action. Both are covered by regression
+  tests. Verify the package again before a private gameplay evaluation.
+
 - **2026-12-28 UTC · Codex · [Life and Feelings recovery](alive-reevaluation.md)**.
   The isolated `codex/alive-recovery` worktree follows `9a81092ee`. Standalone EEER
   has its own `codex/eeer-recovery` branch. See the report for the packet, pose,

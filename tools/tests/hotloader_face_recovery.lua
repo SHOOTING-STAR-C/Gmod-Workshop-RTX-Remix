@@ -7,7 +7,7 @@ local profiles='mmd_hotloader/life_faces.json'
 local eeer='rpe_transition/model_profiles.json'
 local disk={[eeer]={profiles={other={assigned_models={'models/other/same.mdl'},mapping={mouth_a='wrong'}},
  assigned={assigned_models={path(1)},mapping={mouth_a='wide',mouth_e=''}}}}}
-local function test(version)
+local function test(version,adapter)
  local now,reads,writes,reject=0,0,0,false
  local native,asked,chosen,slots,owners,sent,watch={},{},{},{},{},{}
  local events,trace={},{}
@@ -158,6 +158,7 @@ local function test(version)
   d.who=K.PackWho(i*17,1,0)
  end
  for i=1,3 do state(i,'limp') end
+ if adapter then adapter(native) end
  load('life_client')
  L.parts[1].on()
  assert(watch,'client watcher did not start')
@@ -167,6 +168,30 @@ local function test(version)
   events.receive()
  end
  assert(L.FaceControlsAvailable()==(version>=6),'incorrect local face capabilities')
+ if scenario=='versions' then
+  local function crossing(want)
+   state(1,'out','going') tick(.1)
+   assert(L.Stage(entities[1])==3,'transition lost on an older native')
+   assert(owners[1].kind==want,'incorrect physical fallback '..tostring(owners[1].kind))
+   assert(L.KnowsOut()==(want=='out'),'capability disagrees with body')
+   state(1,'limp','awake') tick(.12)
+  end
+  crossing(version>=4 and 'out' or 'limp')
+  -- The older bridge can publish its version function after client setup.
+  native.LifeVersion=function() return 5 end
+  crossing('out')
+  native.LifeVersion=nil
+  crossing('limp')
+  L.parts[1].off() assert(not watch)
+  return
+ elseif scenario=='partial' then
+  assert(L.FaceProfiles and L.FaceControlsAvailable(),'profile-only support lost')
+  assert(not L.FaceEditor,'the menu must not offer an unavailable editor')
+  assert(L.FaceProfile(entities[1],'grit') and chosen[1][1]==2,'profile style not retained')
+  assert(not L.FaceMap(entities[1],'mouth_a','short'),'accepted a mouth map without a writer')
+  L.parts[1].off() assert(not watch)
+  return
+ end
  if version<6 then
   assert(asked.feeling and not asked.face_hit_style and not asked.hit_extend,'old client received new-only setting names')
   assert(not chosen[1] and reads==0 and writes==0,'loaded incompatible profile')
@@ -400,7 +425,20 @@ local function test(version)
  L.parts[1].off() assert(not watch)
 end
 if scenario=='inherited' then disk[eeer].profiles.assigned.mapping.mouth_i='wrong' end
-if scenario=='legacy' then test(5)
+if scenario=='versions' then
+ test(6,function(n) n.LifeVersion=function() return '6' end end)
+ test(4,function(n) n.LifeVersion=function() return '4' end end)
+ test(3)
+ for _,probe in ipairs({false,'6',true,{},function() return nil end,function() end,
+  function() return 'unknown' end,function() error('adapter missing') end,
+  function() return 0/0 end,function() return math.huge end,function() return 4.5 end}) do
+  test(0,function(n) n.LifeVersion=probe n.LifeProfile=function() error('incompatible profile') end end)
+ end
+ test(0,function(n) n.LifeVersion=nil end)
+elseif scenario=='partial' then
+ test(6,function(n) n.LifeMouthMap=nil end)
+ test(6,function(n) n.LifeMouthMap=true end)
+elseif scenario=='legacy' then test(5)
 elseif scenario=='profiles' then test(6) scenario='reload' test(6) scenario='profiles'
 else test(6) end
 print('PASS '..scenario)

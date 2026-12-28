@@ -154,3 +154,7 @@ The first slider change persists immediately. Further changes to that slider wit
 normal shutdown or Lua refresh flushes pending changes. A paused timer can delay
 the write until play resumes. An abrupt process exit can lose a pending edit.
 Switches and named choices remain immediate.
+
+`Life.MotionTargets` consults player aim only at the movement limit.
+The server checks the current viewers. A local body uses this client's aim.
+The temporary target table has weak keys and contains no account details.

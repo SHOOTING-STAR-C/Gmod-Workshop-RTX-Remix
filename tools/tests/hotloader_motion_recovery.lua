@@ -318,6 +318,94 @@ function S.motion_crowd()
  check(not Life.going and #Life.movers==0,'no active slots remain')
 end
 
+-- Exercise the actual server damage callback, including its deferred hit flush.
+function S.motion_observers()
+ local Life=serverSide({times=true})
+ local me=you({pos=Vector(-42,0,0)})
+ local victim=E.new('npc_citizen',{rig=rig,pos=Vector(0,0,0)}) comes(victim,'npc')
+ local observers,ids,seen,turn,attempts,hits={},{},{},{},0,0
+ for i=1,20 do
+  local e=E.new('npc_citizen',{rig=rig,pos=Vector(i*15,0,0)})
+  observers[i],ids[e]=e,i comes(e,'npc')
+ end
+ pass(.25)
+ local original=Life.Happen
+ Life.Happen=function(e,k,...)
+  local result=original(e,k,...)
+  if k=='friend' and ids[e] then
+   local i=ids[e] attempts=attempts+1
+   check(result and not turn[i],'wasted or repeated observer '..tostring(i))
+   turn[i]=true seen[i]=(seen[i] or 0)+1
+  elseif k=='hit' and e==victim then hits=hits+1 end
+  return result
+ end
+ local function strike(dt)
+  turn,attempts={},0
+  clock=clock+dt
+  hook.Run('PostEntityTakeDamage',victim,damage(24,DMG_BULLET,me,{pos=Vector(0,0,52)}),true)
+  settle()
+  check(attempts<=5,'more than five witnesses')
+ end
+ for i=1,6 do
+  strike(3.1)
+  check(attempts==5 and turn[1] and turn[2],'nearest eligible witnesses skipped')
+  if i==1 then for n=1,5 do check(turn[n],'cold start did not choose nearest five') end end
+ end
+ check(hits==6,'the victim lost a direct hit')
+ for i=1,20 do check(seen[i],'observer never reacted '..i) end
+ local last=turn
+ strike(.25)
+ for i in pairs(last) do check(not turn[i],'cooldown bypassed') end
+ for i=1,20 do
+  local q=Life.cast[observers[i]]
+  q.still=i<=5 q.dancing=i==6 q.m.pain=i==7 and .85 or 0
+  if i==8 then q.rest='lifeless' end
+  if i==9 then q.m.state='asleep' end
+ end
+ local trace=util.TraceLine
+ util.TraceLine=function(t)
+  if t.start.x==150 or t.start.x==165 then return {Hit=true} end
+  return trace(t)
+ end
+ -- The lower intensity checks visibility. Two blocked witnesses cannot consume slots.
+ clock=clock+4 turn,attempts={},0
+ Life.Care(Life.cast[victim],.4,me)
+ check(attempts==5 and turn[12] and turn[13],'available observers did not fill blocked slots')
+ for i=1,11 do check(not turn[i],'ineligible observer consumed a place '..i) end
+ util.TraceLine=trace
+ Life.Happen=original
+end
+
+function S.motion_direct_view()
+ local Life,make,shoot,player=motionScene()
+ local a,b={},{}
+ for i=1,8 do
+  local e,p=make(120+i*30)
+  Life.SetRest(p,'dead') a[i],b[i]=e,p
+ end
+ pass(1.5)
+ for _,cap in ipairs({1,4,6}) do
+  setMotion('moving_budget',cap) setMotion('passive_budget',cap) setMotion('nerve_budget',cap)
+  for _,q in ipairs(b) do B.Rest(q.b) end
+  pass(1)
+  player.trace={Entity=a[1],PhysicsBone=2}
+  for i=1,cap do shoot(a[i],28,52) end
+  check(b[1].b.on,'initial focused response missing')
+  a[8].pos=Vector(2500,0,0)
+  shoot(a[8],25,52)
+  check(not b[8].b.on and b[1].b.on,'an unseen hit stole motion from a nearby character')
+  pass(.12)
+  check(not b[8].b.on and b[1].b.on,'a distant deferred gesture replayed')
+  shoot(a[7],28,52)
+  check(b[1].b.on,'a non-target stole the focused slot')
+  check((not not b[7].b.on)==(cap>1),'a fresh visible event did not get the available peer slot')
+  player.trace={Entity=a[7]}
+  shoot(a[7],28,52)
+  check(b[7].b.on,'a new focus did not receive immediate movement')
+  check(Life.movers.moving<=cap and Life.movers.dead<=cap,'view priority exceeded the configured cap')
+ end
+end
+
 function S.motion_choices()
  mind_()
  local function plan(o)

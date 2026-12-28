@@ -79,3 +79,6 @@ fraction spent makes a resting body's reserve independent of the number of obser
 
 `K.PLAYER_REACTIONS` enumerates seven social or quiet reactions whose player scope belongs to
 each listener. A low scheduling rank alone no longer decides that scope.
+
+`K.CanCare` applies the same awareness and pain conditions during witness
+selection and when the resulting action reaches the mind.

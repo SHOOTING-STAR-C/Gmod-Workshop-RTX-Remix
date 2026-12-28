@@ -18,3 +18,8 @@ check or unreadable input gives a nonzero exit.
 
 The contact checks use the same event reader as the game. Delayed state is simulated
 by advancing the harness clock before supplying each networked field.
+
+Twenty nearby observers receive repeated hits through the server's damage
+callback. Check turns, cooldowns, line of sight, pose and awareness. A second
+case fills one, four or six motors and changes the current aiming target.
+Both scenarios use the existing stand-ins and write no extra files.

@@ -274,6 +274,48 @@ elseif scenario=='priority' then
     local n=0
     for i=1,6 do if nodes[i].latest and not nodes[i].stopped then n=n+1 end end
     check(n==5,'wrong channel cap '..n)
+
+-- A valid lip duration is no proof of a sound start. Count the actual
+    -- playback callback on both sides of the listener's channel limit.
+    local available=cl.NLSounds.Open
+    cl.include('nlsounds/play.lua')
+    cl.NLSounds.Open=available
+    for _,sample in ipairs({{'hurt2',960},{'hurt3',1100},{'startle',720},{'hum',540},{'hurt3',2200},{'hurt3',6200},{'hum',2800}}) do
+        clock=clock+10 me.target=nil
+        local reference,_,alone=make(8,'npc_citizen',sample[2])
+        V.Play(alone,sample[1],1,4)
+        local clip=reference.latest
+        check(clip and alone.clip,'an open channel must still admit the unboosted performance')
+        local projected=cl.NLSounds.Loss(clip.level,sample[2])+20*math.log10(clip.volume)
+        for _,aim in ipairs({true,false}) do
+            clock=clock+10 me.target=nil
+            local incumbents={}
+            for i=1,5 do
+                local e,_,r=make(i,'npc_citizen',i*30)
+                V.Play(r,'hurt3',1,4)
+                check(e.latest and r.clip,'missing incumbent voice')
+                incumbents[i]=r
+            end
+            local target,_,r=make(6,'npc_citizen',sample[2])
+            if aim then me.target=target end
+            local seconds=V.Play(r,sample[1],1,4)
+            check(seconds and r.lipTill and r.lipTill>clock,'lost voice or muted lip track')
+            local accepted=aim and projected>=cl.NLSounds.FAINT
+            check((target.latest~=nil)==accepted,'focused admission '..sample[1]..' at '..sample[2])
+            local count,cap=V.Budget()
+            check(count==5 and cap==5,'voice budget overflow')
+            if accepted then
+                check(target.latest and target.latest.volume==clip.volume and target.latest.level==clip.level,'aim boosted the gain')
+                check(r.clip and not incumbents[5].clip,'wrong channel yielded')
+                local extra,_,q=make(7,'npc_citizen',20)
+                V.Play(q,'hurt3',1,4)
+                check(r.clip and V.Budget()==5,'nearby bystander cancelled the aimed performance')
+                cl.set('voice_count',1)
+                check(r.clip and V.Budget()==1,'focus protection lost on a live budget change')
+                cl.set('voice_count',5)
+            end
+        end
+    end
 elseif scenario=='duration' then
     local ent,_,r=make(2)
     local id,moment,dice='sakura','hurt4',7

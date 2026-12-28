@@ -140,3 +140,13 @@ The editor caches its current selections on a table. A refresh during
 construction and a later selection change therefore follow the same LuaJIT
 storage path. An unavailable or nonnumeric native version falls back to the
 older feature set.
+
+A registered version query can supply either an integer or its text form.
+A missing, failed or invalid query preserves the legacy limp motion in stage
+three. Version 4 supports involuntary motion, while 6 adds model profiles.
+A client with profiles but no mouth mapper can still select a style. It has
+no mapping button. See [decision 0618](../../../../../docs/decisions/0618-native-life-capabilities.md).
+
+A new impulse on a local corpse also upgrades a running automatic motion.
+Under contention the client supplies its own aiming target to the same
+priority comparison used for server bodies.

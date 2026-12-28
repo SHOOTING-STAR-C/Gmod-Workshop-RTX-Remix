@@ -43,3 +43,8 @@ visible windows must return exactly once. No test writes player data or sends a 
 The editor scenario receives per-channel omission reasons from the native fit.
 A closing-only shape must explain when it lacks a compatible opening. Restoring
 that vowel removes the message without changing unrelated roles.
+
+The `versions` scenario moves a real client controller through stage three and
+back with numeric and text versions, missing or broken functions and a late
+version 5 bridge. The `partial` scenario verifies that a profile-only client
+keeps its styles and offers no editor without a callable mouth mapper.

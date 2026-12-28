@@ -22,8 +22,20 @@ function Life.Showing() return Life.active==true and Life.Available() and number
 
 -- The host controls the performance. These local, optional preferences follow a model by its
 -- complete asset id. A rig's ambiguous display label never redirects a choice to a different model.
-local capable=native and type(native.LifeProfile)=='function' and type(native.LifeVersion)=='function'
- and (tonumber(native.LifeVersion()) or 0)>=6
+-- A bridge may register the version getter late. Keep a valid answer for
+-- that getter only. Never call a missing field, or compare an absent reply.
+local checkedVersion={}
+local function lifeVersion()
+ local query=native and native.LifeVersion
+ if type(query)~='function' then return 0 end
+ if checkedVersion.query==query then return checkedVersion.value end
+ local ok,value=pcall(query)
+ local n=ok and tonumber(value)
+ if not (n and n>=0 and n<math.huge and n%1==0) then return 0 end
+ checkedVersion.query,checkedVersion.value=query,n
+ return n
+end
+local capable=native and type(native.LifeProfile)=='function' and lifeVersion()>=6
 function Life.FaceControlsAvailable() return capable==true end
 local profilesPath='mmd_hotloader/life_faces.json'
 local profiles,eeer,shareEEER
@@ -93,7 +105,7 @@ local function inherited(r)
  return eeer[model:lower()]
 end
 local function applyMap(r,p,strict)
- if not (capable and native.LifeMouthMap and r.on) then return false end
+ if not (capable and type(native.LifeMouthMap)=='function' and r.on) then return false end
  local own=p and type(p.mapping)=='table' and p.mapping
  local old=inherited(r)
  if not own and not old then
@@ -237,7 +249,7 @@ function Life.FaceMap(ent,slot,name)
 end
 function Life.FaceEditor(ent)
  local r=here[ent]
- if not (IsValid(ent) and r and capable and r.on and native.LifeMouthMap) then return end
+ if not (IsValid(ent) and r and capable and r.on and type(native.LifeMouthMap)=='function') then return end
  local _,id=preferences(r) if not id then return end
  local morphs=mmdhl.GetMorphs(ent)
  if not morphs or #morphs==0 then return end
@@ -392,7 +404,7 @@ function Life.FaceEditor(ent)
   displayed.profile,displayed.choices=profile,seen
   -- Recheck only when the editor opens or a selection changes. A disabled
   -- opening must never leave a dependent shape looking active in this menu.
-  local detail=native.LifeInfo and native.LifeInfo(instance,true)
+  local detail=type(native.LifeInfo)=='function' and native.LifeInfo(instance,true)
   local omitted=detail and detail.omitted
   show(pick,titles[Life.FaceProfile(ent)] or L'life.profile.unavailable',L'life.profile.tooltip')
   for key,box in pairs(artwork) do show(box,values[effect(profile,key)]) end
@@ -467,7 +479,8 @@ function Life.FaceEditor(ent)
 end
 
 
-if not capable then Life.FaceProfiles,Life.FaceEditor=nil,nil end
+if not capable then Life.FaceProfiles=nil end
+if not capable or type(native.LifeMouthMap)~='function' then Life.FaceEditor=nil end
 
 -- What the layer may use of each kind of body when a tool holds nothing (posed by one: nothing moves by itself), as sums of
 -- native.LifeParts.
@@ -663,7 +676,7 @@ end
 
 -- One character against what the server says now.
 local STAGE={dying=2,going=3,dead=4}
-function Life.KnowsOut() return native.LifeVersion~=nil and native.LifeVersion()>=4 end
+function Life.KnowsOut() return lifeVersion()>=4 end
 local function staged(r,first)
  -- A temporary faint changes state but stays at public stage 1.
  if Voice and Voice.State and r.voiceState~=r.state then Voice.State(r) end
@@ -801,13 +814,15 @@ local function pose(r,act,now)
  local name=act.pose
  if (name=='press' or name=='wound') and number('guard_wound')==0 then return end
  local direct=name=='jerk' or name=='flinch' or name=='shocked' or name=='pressed'
- if direct then r.directUntil=now+1.4 end
  if name~='slack' and name~='limp' and (not r.body or not r.body.on or r.over) then
   local far=r.ent:GetPos():DistToSqr(EyePos())
-  if not direct and (r.over and r.body and r.body.on or far>1100*1100) then return end
+  if not direct and (r.over and r.body and r.body.on or far>L.VIEW*L.VIEW) then return end
   capacity()
-  if not L.Takes(movers,r,r.mind.state~='dying',direct,now,far,true,name=='nerve') then return end
- end
+  local dead=r.mind.state~='dying'
+  local visible=not (r.ent.IsDormant and r.ent:IsDormant())
+  if not L.Takes(movers,r,dead,direct,now,far,visible,name=='nerve',direct and Life.MotionTargets(movers,dead)) then return end
+ elseif direct then L.Contact(movers,r) end
+ if direct then r.directUntil=now+1.4 end
  local b=r.body if not b then b=B.New() r.body=b end
  if act.pose=='limp' then B.Let(b,now,nil,.4) return end
  local A=mmdhl.anatomy local st=A and A.Tracked and A.Tracked()[r.ent]

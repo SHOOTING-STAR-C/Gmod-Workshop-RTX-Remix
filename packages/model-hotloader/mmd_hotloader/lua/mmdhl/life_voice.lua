@@ -141,7 +141,7 @@ stopClip=function(r,started,patch)
   if o.patch~=patch then pcall(o.patch.Stop,o.patch) end
   o.patch=nil
  elseif o.clip and IsValid(o.ent) and CurTime()<(o.clipTill or 0) and (o.ent~=r.ent or o.clip~=started) then o.ent:StopSound(o.clip) end
- o.clip,o.clipTill,playing[o]=nil,nil,nil
+ o.clip,o.clipTill,o.clipLevel,o.clipGain,playing[o]=nil,nil,nil,nil,nil
  r.clip,r.clipTill=nil,nil
 end
 function Voice.Hush(r)
@@ -257,10 +257,19 @@ end
 local function rank(moment)
  return moment=='winded' and 1 or Life.model.RANK[moment] or 0
 end
-local function score(r,moment,me,focus,eye)
+local function score(r,moment,me,focus,eye,level,gain)
  local d=eye:Distance(r.ent:GetPos())
  local aimed=r.ent==me or r.ent==focus
- return (aimed and 900 or 0)+max(0,rank(moment))*95-d
+ -- An audible response on the actor being addressed has its own priority.
+ -- Use the sound bank's existing range estimate only to rank a full room.
+ -- A faint cue can still play in an open channel. Never boost its gain.
+ local estimate
+ if aimed and r.ent~=me and NLSounds and type(NLSounds.Loss)=='function' and
+    type(NLSounds.FAINT)=='number' and level and gain then
+  estimate=NLSounds.Loss(level,d)+20*math.log10(gain)
+  aimed=estimate>=NLSounds.FAINT
+ end
+ return max(0,rank(moment))*95-d,aimed,estimate
 end
 local function live(patch) return patch:IsPlaying() end
 local function heldPatch(o)
@@ -275,13 +284,14 @@ local function listener()
  local sight=IsValid(me) and me.GetEyeTrace and me:GetEyeTrace()
  return me,sight and sight.Entity,EyePos()
 end
-local function weakest(skip,threshold,me,focus,eye)
+local function weakest(skip,threshold,aimed,me,focus,eye)
  local choice
  for o,cue in pairs(playing) do
   if o~=skip then
-   local value=score(o,cue,me,focus,eye)
-   if value<threshold or choice and value==threshold and o.ent:EntIndex()>choice.ent:EntIndex() then
-    choice,threshold=o,value
+   local value,protected=score(o,cue,me,focus,eye,o.clipLevel,o.clipGain)
+   if aimed and not protected or aimed==protected and
+      (value<threshold or choice and value==threshold and o.ent:EntIndex()>choice.ent:EntIndex()) then
+    choice,threshold,aimed=o,value,protected
    end
   end
  end
@@ -311,7 +321,7 @@ local function trim(cap,now)
  if n<=cap then return n end
  local me,focus,eye=listener()
  while n>cap do
-  local o=weakest(nil,math.huge,me,focus,eye)
+  local o=weakest(nil,math.huge,true,me,focus,eye)
   if not o then break end
   if Life.Trace then Life.Trace(o.ent,'voice',playing[o],'budget_trim','active',n-1,'limit',cap) end
   Voice.Hush(o)
@@ -322,14 +332,19 @@ end
 cvars.AddChangeCallback('mmdhl_life_voice_count',function(_,old,new)
  if next(playing) and (not tonumber(old) or limit(new)<limit(old)) then trim(limit(new),CurTime()) end
 end,'MMDHL.LifeBudget')
-local function room(r,moment,now)
+local function room(r,moment,now,level,gain)
  local n,old,cap=prune(now,false),speaker(r),limit()
  -- At capacity a stopped high-priority patch cannot reserve a silent slot.
  if n>=cap then n=trim(cap,now) end
  if playing[old] then n=n-1 end
  if n<cap then return true,n end
  local me,focus,eye=listener()
- local replace=weakest(old,score(r,moment,me,focus,eye),me,focus,eye)
+ local threshold,aimed,estimate=score(r,moment,me,focus,eye,level,gain)
+ local replace=weakest(old,threshold,aimed,me,focus,eye)
+ if Life.Trace then
+  Life.Trace(r.ent,'crowd','voice',replace and 'eligible' or 'budget','focused',r.ent==focus,'self',r.ent==me,
+   'protected',aimed,'estimated_db',estimate,'active',n,'limit',cap,'cue',moment)
+ end
  return replace~=nil,n,replace
 end
 local function reject(r,moment,why)
@@ -438,7 +453,7 @@ function Voice.Play(r,moment,strength,dice,stock,reuse)
  local count,why,replace
  if volume>.005 then
   local open
-  open,count,replace=room(r,cue,now)
+  open,count,replace=room(r,cue,now,level,volume)
   if not open then volume,why=0,'budget' end
  else why='muted' end
  if why and (stock or now<(prior.clipTill or 0)) then return reject(r,moment,why) end
@@ -465,6 +480,7 @@ function Voice.Play(r,moment,strength,dice,stock,reuse)
    Voice.Hush(replace)
   end
   r.clip,r.patch,r.clipTill,playing[r]=started,patch,now+seconds,cue
+  r.clipLevel,r.clipGain=level,volume
  else stopClip(r) end
  r.accent=nil
  local rate=clip.env and #clip.env/seconds

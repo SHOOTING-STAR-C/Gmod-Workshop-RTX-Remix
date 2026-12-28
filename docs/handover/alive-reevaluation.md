@@ -133,3 +133,19 @@ Forty-eight use stock audio and the two writers own 24 each. The additional
 resource availability. The full 736-model fitting replay found no lost or
 replaced automatic assignment, 1,997 new automatic assignments and 714
 optional graphic assignments. All earlier eye limits were preserved.
+
+## Older client adapters
+
+[Decision 0618](../decisions/0618-native-life-capabilities.md) separates body
+motion from editor availability. A shared version reader permits an older
+adapter to enter stage three even if its version arrives as text. A client
+without a mapping writer still has the supported style choices. The bundled
+native and all recorded sounds are unchanged by this correction.
+
+## Crowd priority
+
+[Decision 0619](../decisions/0619-life-crowd-priority.md) covers repeat
+observers and full budgets. The production observer loop now reaches all
+20 actors in the spaced-hit regression. The projected audibility check
+affects priority only. The new movement comparison protects the actor in
+view against a competing distant landing or shot.

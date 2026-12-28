@@ -311,6 +311,22 @@ function Life.Owns(ent)
 end
 function Life.ForgetOwners() askedAt=-1 Life.ownerRevision=(Life.ownerRevision or 0)+1 end
 
+-- Aiming matters when direct contacts compete for motors. This never runs
+-- on an idle tick. The host checks every viewer, a local body only its owner.
+local targets=setmetatable({},{__mode='k'})
+local function aiming(ply)
+ local tr=IsValid(ply) and ply.GetEyeTrace and ply:GetEyeTrace()
+ if tr and IsValid(tr.Entity) then targets[tr.Entity]=true end
+end
+function Life.MotionTargets(list,dead)
+ if (list.moving or 0)<list.limit and (not dead or (list.dead or 0)<list.passive) then return end
+ for e in pairs(targets) do targets[e]=nil end
+ if SERVER then
+  for _,ply in ipairs(player.GetHumans()) do aiming(ply) end
+ else aiming(LocalPlayer()) end
+ return targets
+end
+
 -- The bones of a carrier for its bodies 0..17, and which part of her a bone is (life_body.lua, B.PART).
 local BODY_BONE={[0]='Pelvis','Spine1','Spine4','Head1','L_Clavicle','L_UpperArm','L_Forearm','L_Hand','R_Clavicle','R_UpperArm','R_Forearm','R_Hand','L_Thigh','L_Calf','L_Foot','R_Thigh','R_Calf','R_Foot'}
 function Life.BonesOf(ent) local t={} for i=0,17 do t[i]=ent:LookupBone('ValveBiped.Bip01_'..BODY_BONE[i]) or 0 end return t end

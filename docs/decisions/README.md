@@ -6,6 +6,8 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0619](0619-life-crowd-priority.md) | Give the selected character priority in a crowd | Local evaluation 2026-12-28 |
+| [0618](0618-native-life-capabilities.md) | Check stage motion and face controls separately | Local evaluation 2026-12-28 |
 | [0617](0617-voiced-mouth-shapes.md) | Keep the selected expression through a voice and support closing mouth shapes | Local evaluation 2026-12-28 |
 | [0616](0616-repeat-ragdoll-identity.md) | Keep repeated imported ragdolls visible on each client | Local evaluation 2026-12-27 |
 | [0615](0615-shared-derivative-read.md) | Read a newly published material through the shared cache reader | Local evaluation 2026-12-27 |

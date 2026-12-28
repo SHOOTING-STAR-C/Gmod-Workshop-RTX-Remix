@@ -17,3 +17,8 @@ The harness reports PASS for the selected scenario, or a named assertion with a 
 The dispatch cases check the signed high bit budget, all 256 ordinary hit seeds,
 legacy voiced seeds, mouth duration, two contacts in one message, a same-turn
 revival, a late first snapshot, manual locks and a local corpse after rest.
+
+Twenty nearby observers receive repeated hits through the server's damage
+callback. Check turns, cooldowns, line of sight, pose and awareness. A second
+case fills one, four or six motors and changes the current aiming target.
+Both scenarios use the existing stand-ins and write no extra files.

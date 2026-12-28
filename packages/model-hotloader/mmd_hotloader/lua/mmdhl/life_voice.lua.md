@@ -76,3 +76,9 @@ deadline and skips a breath that would run across it. A revival stops leftover p
 The local quiet player selector applies before starting a cue and releases an excluded channel on
 a live edit. Voice chat, louder reactions, breathing and NPCs are independent. A player may still
 choose to audition an example.
+
+At capacity, the listener's character and a projected audible target under
+the crosshair have priority over bystanders. The existing bank estimate
+accounts for level, gain and distance. It affects ranking only. A free
+channel can still play a faint take. A crowd trace reports the comparison.
+A muted lip track has a duration even when there was no playback.

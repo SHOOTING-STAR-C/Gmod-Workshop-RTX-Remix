@@ -8,6 +8,16 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Life and Feelings · local evaluation
 
+- In a crowd, the character under your crosshair keeps priority for audible
+  reactions and movement. A distant impact no longer interrupts a nearby
+  direct response. Nearby witnesses notice first and others take turns.
+  A frozen character leaves room for someone who can react. The original
+  budgets and quiet breathing levels stay in effect.
+
+- An older animation bridge can still move a body when voluntary actions
+  stop, even if its version arrives as text. A client with expression
+  styles alone keeps those styles without an unusable mouth editor.
+
 - Choose Dynamic, Wince, Grit teeth, Gasp or Shout in Dynamic Active Ragdoll and see
   the chosen reaction on the imported character. Strength, fear, pain, effort, strain,
   gaze, timing and hand choices now reach the controller that animates the character.

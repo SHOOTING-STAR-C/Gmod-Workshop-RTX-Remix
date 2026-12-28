@@ -222,3 +222,11 @@ A host or admin's explicit voice or temper edit takes effect only after the file
 
 A calm player’s short social cue can reach nearby listeners. Eligibility and cooldowns still
 apply. Breathing and tired breaths remain separate.
+
+A damaging event can alert five nearby witnesses. The two nearest eligible
+actors get first consideration, then three places go to actors who have
+waited longest. Ties use distance and entity index. Posed characters and
+actors unable to react leave their places free. The previous visibility,
+hearing and cooldown rules still apply. The trace counts reach, obstruction,
+state, cooldown and capacity. A direct impact uses the shared movement
+priority only if it needs a new slot.

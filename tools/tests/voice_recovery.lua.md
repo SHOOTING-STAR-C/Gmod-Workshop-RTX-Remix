@@ -31,3 +31,8 @@ run prints `PASS` and a check count. A failed run exits nonzero. No persistent w
 | lost_patch | Reuse only a verified live pain patch. A stopped channel retries or replays the original exactly once, including after an ordinary unconfirmed emission. |
 | audible_breath | A muted or speaking character yields to the nearest audible one. The selected actor alone gets a native breath-clock query. |
 | lip_failures | Native exceptions, explicit rejections or an error result leave the sound intact and clear the lip deadline |
+
+The priority scenario loads the sound bank's real range function and
+checks the actual playback call at five occupied channels. The reference
+is the same performance alone. It also checks the matching level, lip
+duration, bystander priority, distant hums and a live budget reduction.

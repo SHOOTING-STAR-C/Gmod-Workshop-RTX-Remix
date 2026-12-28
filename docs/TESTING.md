@@ -2,6 +2,17 @@
 
 ## Life and Feelings recovery, 28 December 2026 UTC
 
+Use `motion_observers` and `motion_direct_view` for the damage callback,
+blocked witnesses, late turns, contested motion and a change of target.
+The `priority` voice scenario uses the bank's distance function and actual
+issuance in the simulated listener, then checks the same gain with and
+without a full budget. See [decision 0619](decisions/0619-life-crowd-priority.md).
+
+The `versions` and `partial` cases in [the face recovery tests](../tools/tests/hotloader_face_recovery.lua.md)
+separate bridge version, body motion, model profiles and mouth editing.
+An unavailable getter must leave the stage intact. Installing a compatible
+getter late enables the corresponding body motion on the next transition.
+
 Use the [local handover](handover/alive-reevaluation.md) to distinguish the
 evaluation package from the release. Test the currently mounted archive, its
 native identity and the exact standalone EEER version. Keep the two add-ons

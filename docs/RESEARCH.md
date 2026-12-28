@@ -2,8 +2,30 @@
 
 ## Life and Feelings recovery, 28 December 2026 UTC
 
+At `153e82a06`, `life_server.lua:2295` took the first five eligible rows.
+In twelve simulated worlds with 20 observers and 16 hits 3.1 seconds apart,
+15 observers per world never reacted. The revised path reached all 20.
+Five actually frozen actors at the front of the original walk took 20 slots
+across four hits. The replacement filled all 20 with mobile observers.
+A 2,380-unit contact could also interrupt a target 30 units away at a
+one-body limit in `life_last.lua:464`. The revised contact tests protected
+the current target at limits of one, four and six.
+
+With the live voice budget full, `life_voice.lua:260` admitted 33 of 48
+focused cues above the bank's projection estimate in a simulated message
+exchange. The revised code issued all 48, leaving eight fainter hums at
+lip movement alone under pressure. No extra channel was allocated. The
+56 hidden controls received no cue. These observations distinguish sound
+start calls from signals reaching a speaker.
+
 These are observations from isolated comparisons. A decision in a source file
 can establish an effect without establishing its author's motive.
+
+- In `153e82a06`, `life_client.lua:666` compared a string reply with a number.
+  A stage change in a simulated realm exposed the failure. The same client
+  offered the editor even when only a profile writer was present. The
+  independent bridge matrix went from 8 of 18 to 18 of 18. The embedded
+  version-six bridge already passed its numeric path.
 
 - The optional update aside, every one of 2,696 comparison payloads matched
   the original release. Voice assets have their own index. The release included

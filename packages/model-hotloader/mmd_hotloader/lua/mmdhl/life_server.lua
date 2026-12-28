@@ -508,7 +508,7 @@ Life.BODY_OF={chest=2,head=3,armL=5,foreL=6,handL=7,armR=9,foreR=10,handR=11}
 -- Whether a hand of hers may go somewhere: one who stands, with empty hands, and whom nothing else moves.
 local function handFree(p) return (p.kind=='npc' or p.kind=='player') and (p.grips or 0)==0 and not p.posed and not p.dancing and not p.driven and p.m.state=='awake' end
 -- The nearest player's eyes, for what should be done where one sees it; nil: nobody is near enough to see a hand move.
-Life.SEES=1100
+Life.SEES=L.VIEW
 local function watcher(p,at)
  local best,bestD,who=nil,Life.SEES*Life.SEES,nil
  at=at or p.ent:WorldSpaceCenter()
@@ -1744,20 +1744,23 @@ end
 local function admit(p,now,name,direct)
  local eye,far,ply=watcher(p)
  if not direct and not eye then refuse(p,name,'distance') return false end
- if direct then
-  p.directUntil=now+1.4
-  if p.b.on and not p.over then L.Contact(movers,p) end
+ if p.b.on and not p.over then
+  if direct then p.directUntil=now+1.4 L.Contact(movers,p) end
+  return true
  end
- if p.b.on and not p.over then return true end
  local brief=name=='nerve'
  if not direct and not brief and p.over and p.b.on then refuse(p,name,'waiting') return false end
  capacity()
  local visible=eye and inSight(p,ply,eye,now)
- local ok,lost=L.Takes(movers,p,p.m.state~='dying',direct,now,eye and far or math.huge,visible,brief)
+ local dead=p.m.state~='dying'
+ local targets=direct and Life.MotionTargets(movers,dead)
+ local ok,lost=L.Takes(movers,p,dead,direct,now,eye and far or math.huge,visible,brief,targets)
+ if ok and direct then p.directUntil=now+1.4 end
  if Life.Trace then
   Life.Trace(p.ent,'motion',name,ok and (p.over and 'waiting' or 'admitted') or 'budget',
    'direct',direct,'visible',visible==true,'distance2',far,'moving',movers.moving or 0,
-   'passive',movers.dead or 0,'automatic',movers.pulses or 0,'pressure',movers.pressure or 0)
+   'passive',movers.dead or 0,'automatic',movers.pulses or 0,'pressure',movers.pressure or 0,
+   'focused',targets and targets[p.ent]==true,'watched',eye~=nil)
   if lost then Life.Trace(lost.ent,'motion','slot',direct and 'yielded_to_contact' or 'yielded_to_nearer_pulse') end
  end
  return ok
@@ -1774,7 +1777,8 @@ motionChanged=function(p,now,stage)
  capacity()
  local eye,far,ply=watcher(p)
  local direct=now<(p.directUntil or 0)
- local ok=L.Takes(movers,p,dead,direct,now,eye and far or math.huge,eye and inSight(p,ply,eye,now))
+ local ok=L.Takes(movers,p,dead,direct,now,eye and far or math.huge,eye and inSight(p,ply,eye,now),false,
+  direct and Life.MotionTargets(movers,dead))
  if not ok then
   B.Rest(p.b) p.place,p.over,p.neckOn=0,true,nil
   if Life.Trace then Life.Trace(p.ent,'motion','class','budget','stage',stage) end
@@ -2291,18 +2295,61 @@ local function hurt(ent,dmg,took)
  p.lastAmount=h.by[ent]
  p.lastAt,p.lastShare,p.lastHead,p.lastBlast=CurTime(),h.full>0 and h.by[ent]/h.full or h.by[ent]/110,h.kind=='shot' and h.bone~=nil and h.bone==bones(p)[3],h.kind=='blast' and h.by[ent]>.5*max(1,h.full)
 end
--- Those near her who see it, or hear her.
+-- The nearest witnesses notice first. Rotate the other places by last
+-- reaction time, then distance. Table iteration order must not decide who
+-- ever responds to a friend. Reuse the rows and trace only until full.
+local witnesses,spare={},{}
+local function closeWitness(a,b)
+ if a.d==b.d then return a.id<b.id end
+ return a.d<b.d
+end
+local function waitingWitness(a,b)
+ if a.last==b.last then return closeWitness(a,b) end
+ return a.last<b.last
+end
 function Life.Care(p,s,from)
  local at=p.head or p.ent:WorldSpaceCenter() local now,n=CurTime(),0
- for _,q in pairs(cast) do
-  if q~=p and n<5 and q.rest~='lifeless' and q.m.state=='awake' and not q.dancing and now>=(q.caredAt or 0) then
-   local head=headOf(q) local d=head:Distance(at)
-   if d<650 and (s>.6 and d<350 or clear(head,at)) then
-    n=n+1 q.caredAt=now+math.Rand(1.6,2.8)
-    Life.Happen(q.ent,'friend',s*clamp(1.15-d/800,.3,1),{by=p.ent,from=IsValid(from) and from or nil,dir=(head-at):GetNormalized()})
-   end
+ local trace=Life.Trace
+ local recent=false
+ for ent,q in pairs(cast) do
+  if q~=p and IsValid(ent) and q.rest~='lifeless' and not q.dancing and not q.still and K.CanCare(q.m)
+     and (not ent:IsPlayer() or ent:Alive()) and now>=(q.caredAt or 0) then
+   local head=ent:IsRagdoll() and headOf(q) or ent:EyePos()
+   local d=head:Distance(at)
+   if d<650 then
+    n=n+1
+    local x=spare[n] or {} spare[n]=x
+    x.q,x.head,x.d,x.id,x.last=q,head,d,ent:EntIndex(),q.m.last.friend or -math.huge
+    if q.m.last.friend then recent=true end
+    witnesses[n]=x
+   elseif trace then trace(ent,'crowd','friend','distance','distance',d) end
+  elseif trace and q~=p and IsValid(ent) then
+   local reason=q.still and 'posed' or q.dancing and 'animation' or q.rest=='lifeless' and 'lifeless' or
+    not K.CanCare(q.m) and (q.m.state=='awake' and 'pain' or 'stage') or now<(q.caredAt or 0) and 'cooldown' or 'inactive'
+   trace(ent,'crowd','friend',reason,'until',q.caredAt)
   end
  end
+ if n>5 then table.sort(witnesses,closeWitness) end
+ local taken=0
+ for i=1,n do
+  local x=witnesses[i]
+  local q,head,d=x.q,x.head,x.d
+  x.q,x.head=nil,nil
+  if taken>=5 then
+   if trace then trace(q.ent,'crowd','friend','budget','distance',d) end
+  elseif s>.6 and d<350 or clear(head,at) then
+   if Life.Happen(q.ent,'friend',s*clamp(1.15-d/800,.3,1),{by=p.ent,from=IsValid(from) and from or nil,dir=(head-at):GetNormalized()}) then
+    taken=taken+1 q.caredAt=now+math.Rand(1.6,2.8)
+    if trace then trace(q.ent,'crowd','friend','admitted','distance',d,'order',taken) end
+    if taken==2 and recent and n-i>3 then
+     -- The already considered prefix sorts ahead of every untried row.
+     for j=1,i do witnesses[j].last=-math.huge end
+     table.sort(witnesses,waitingWitness)
+    end
+   end
+  elseif trace then trace(q.ent,'crowd','friend','occluded','distance',d) end
+ end
+ for i=n,1,-1 do witnesses[i]=nil end
 end
 -- A noise at a place, for all who hear it.
 function Life.Bang(pos,s,by)

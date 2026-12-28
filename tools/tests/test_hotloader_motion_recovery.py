@@ -53,6 +53,12 @@ class MotionRecoveryTests(unittest.TestCase):
     def test_direct_hits_and_automatic_pulses_respect_their_limits(self):
         self.run_cases('priority', 'budget', 'crowd', 'retire', 'reclassify')
 
+    def test_witnesses_use_the_nearest_and_rotate_eligible_peers(self):
+        self.run_cases('observers')
+
+    def test_direct_motion_stays_with_the_current_visible_target(self):
+        self.run_cases('direct_view')
+
     def test_late_response_uses_every_slider_level(self):
         self.run_cases('percent', 'twitch', 'pressure')
 

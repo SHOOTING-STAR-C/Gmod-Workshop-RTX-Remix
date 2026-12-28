@@ -871,8 +871,9 @@ function HAPPEN.photo(m,now,s,o)
  return nil
 end
 -- One of those near her is hurt (o.by: who), o.from: who did it.
+function K.CanCare(m) return m.state=='awake' and m.pain<=.6 end
 function HAPPEN.friend(m,now,s,o)
- if m.state~='awake' or m.pain>.6 then return nil end
+ if not K.CanCare(m) then return nil end
  rouse(m,now) K.Drop(m,'idle') K.Drop(m,'start')
  local t=now+rand(m,.16,.45)*(1.4-.8*m.tempo)
  m.fear=min(1,m.fear+.34*s*(.3+m.timid)) m.sad=min(1,m.sad+(.1+.22*s)*(.4+m.warm)) m.effort=min(1,m.effort+.15*s) m.calm=m.calm*.4 m.joyUp=0

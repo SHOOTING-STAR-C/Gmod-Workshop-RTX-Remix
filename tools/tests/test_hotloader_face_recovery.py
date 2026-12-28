@@ -42,6 +42,12 @@ class FaceRecoveryTests(unittest.TestCase):
     def test_stages_and_tools_reserve_the_right_regions(self):
         self.scenario('ownership')
 
+    def test_out_motion_uses_a_valid_version_even_when_the_bridge_changes(self):
+        self.scenario('versions')
+
+    def test_a_profile_only_native_keeps_styles_without_a_dead_editor(self):
+        self.scenario('partial')
+
     def test_older_natives_never_receive_an_unknown_setting(self):
         self.scenario('legacy')
 

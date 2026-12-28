@@ -400,8 +400,16 @@ end
 function L.Pressure(list,late)
  list.pressure=clamp((list.pressure or 0)+(late and .12 or -.03),0,1)
 end
-local function priority(far,visible,direct,kept)
- if direct then return -1/(1+far) end
+-- A new contact can take a peer's place, but an off-screen fall must
+-- not interrupt the actor in the player's sights. Distances here are squared.
+L.VIEW=1100
+local function contactRank(far,visible,aimed)
+ if aimed then return 4 end
+ if far>L.VIEW*L.VIEW then return 1 end
+ return visible==false and 2 or 3
+end
+local function priority(far,visible,direct,kept,aimed)
+ if direct then return -contactRank(far,visible,aimed)-.5/(1+far) end
  return far*(kept and L.KEEPS or 1)*(visible==false and 4 or 1)
 end
 -- A real hit can arrive in the middle of a pulse. Upgrade the current slot before
@@ -461,7 +469,7 @@ end
 -- Reserve before waking the physics objects. A new blow replaces the lowest-priority
 -- occupant when all slots are in use. Its motors let go. Its actual velocity is untouched.
 -- A nearer ordinary gesture waits for the next ranking and expires if it cannot begin.
-function L.Takes(list,who,dead,direct,now,far,visible,brief)
+function L.Takes(list,who,dead,direct,now,far,visible,brief,targets)
  local total,passive,nerves=list.limit or L.BODIES,list.passive or L.DEADS,list.nerves or L.DEADS
  local used,laid,pulses=list.moving or 0,list.dead or 0,list.pulses or 0
  far=far or math.huge
@@ -485,10 +493,15 @@ function L.Takes(list,who,dead,direct,now,far,visible,brief)
  local paused=dead and not direct and pulses>=nerves
  local x,removed
  if used>=total or full or paused then
-  local key=direct and -math.huge or priority(far,visible,false,false)
+  -- Distinct tiers leave room for the distance tie-break within each tier.
+  -- Among visible, untargeted peers the freshest contact still wins.
+  local key=direct and -contactRank(far,visible,targets and targets[who.ent])-.75 or priority(far,visible,false,false)
   for i=1,#list do
    local q=list[i]
-   local score=brief and priority(q.far,q.visible,q.direct,false) or q.key
+   local score=q.key
+   if direct and q.direct then
+    score=priority(q.far,q.visible,true,false,targets and targets[q.who.ent])
+   elseif brief then score=priority(q.far,q.visible,q.direct,false) end
    if q.taken and (not full or q.dead) and
       (not paused or q.dead and not q.direct) and score>key then x=q key=score end
   end

@@ -103,3 +103,8 @@ A glancing hit biases both a conscious flinch and a passive recoil toward the di
 of the blow in the body's frame.
 A deeply bent knee or elbow can open instead of pulling farther into its stop. During a volley,
 the same limb keeps its base and a quick weaker hit preserves the earlier excursion.
+
+Competing contacts use the shared 1,100-unit watcher range, visibility
+and the supplied set of targeted bodies. `L.Takes` can replace an equivalent
+direct contact with a fresher one. An unseen distant impact cannot take
+the motor from a nearby direct contact. Automatic pulses still yield first.
