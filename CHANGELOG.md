@@ -6,7 +6,7 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
-### Life and Feelings · local evaluation
+### Life and Feelings · expressions, movement and nonverbal voices
 
 - Nearby characters can finish a brief glance toward a hand before looking
   back at one another. A queued look respects manual gaze and a partner
@@ -40,7 +40,7 @@ Versions follow the loader's CMake project version once it ships; until then eve
   from injury, fear, effort, social sounds, contacts and displaced air. Compare
   nonverbal performances on a selected character. The five archives contain 7,577
   sounds, including restored endings, voiced effort and distinct cough variations.
-  Spoken recordings are left out of this evaluation.
+  The new recordings contain no dialogue.
 - The original game dialogue stays on by default. Pain and ordinary speech have
   separate policies. Unknown and unavailable replacements leave the original sound
   available. The same injury should sound once. Lip motion follows the actual take
@@ -62,7 +62,7 @@ Versions follow the loader's CMake project version once it ships; until then eve
   even when the event list is full. Idle work stops when no eligible character remains.
 - Keep a character's model and controls on repeated multiplayer spawns, over a
   handoff and when it comes back into view. Preserve the age of a client-side body
-  across display changes. Original EEER keeps ordinary characters and player controls.
+  across display changes. Standalone EEER keeps ordinary characters and player controls.
 - A new one-percent setting now stays at one percent. Earlier Boolean saves still
   migrate. The voice adapter respects No voice, full model paths and deliberate model
   choices. A failed transfer can retry, and save failures are reported. Repeated

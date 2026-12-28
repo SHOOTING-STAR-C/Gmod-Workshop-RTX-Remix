@@ -1,6 +1,6 @@
 # 0620. Count a return glance when the server sends its target
 
-28 December 2026 UTC · Local evaluation · Life server
+28 December 2026 UTC · Accepted · Life server
 
 ## What went wrong
 

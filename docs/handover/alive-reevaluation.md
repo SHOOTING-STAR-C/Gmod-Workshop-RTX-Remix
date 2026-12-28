@@ -2,6 +2,19 @@
 
 27 December 2026 UTC · Local evaluation · `codex/alive-recovery`
 
+## Distribution
+
+28 December 2026 UTC. The owner subsequently approved installation, then merge
+and publication. This supersedes the local scope of the evaluation below.
+[Decisions 0610 through 0620](../decisions/README.md) cover the recovered
+behavior. The RTX item is [3829070317](https://steamcommunity.com/sharedfiles/filedetails/?id=3829070317).
+Standalone [EEER](https://steamcommunity.com/sharedfiles/filedetails/?id=3667904171)
+continues to have its own package and [source](https://github.com/SheepyLord/enhanced-entity-expression-response).
+The renderer remains at the pre-experiment version. The normal publisher
+includes the existing signed 1.1.1 update files omitted from the private build.
+There is no new loader release. Only the five reviewed nonverbal archives go
+into the RTX package. All sound recordings stay outside this repository.
+
 ## Scope
 
 The comparison starts at `9a81092ee`. The full source tree matches `cd86009b8`,

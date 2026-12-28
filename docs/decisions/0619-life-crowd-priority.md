@@ -1,6 +1,6 @@
 # 0619. Give the selected character priority in a crowd
 
-28 December 2026 UTC · Local evaluation · Life controller
+28 December 2026 UTC · Accepted · Life controller
 
 ## Observation
 

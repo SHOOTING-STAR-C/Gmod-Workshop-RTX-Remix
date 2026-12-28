@@ -1,6 +1,6 @@
 # 0614. Keep deliberate choices through setting and voice migrations
 
-27 December 2026 UTC · Local evaluation · Package only
+28 December 2026 UTC · Accepted · Package only
 
 ## Problem
 

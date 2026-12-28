@@ -1,7 +1,7 @@
 # packages/sounds
 
 The recordings the RTX package plays and the add-on that chooses them (`nlsounds`, [ADR 0538](../../docs/decisions/0538-the-packages-sounds-are-a-part-of-their-own.md)): the voices, breaths, falls and
-steps of the Model Hotloader's characters, RTX Water's splashes, the glass. The local evaluation includes 7,577 recordings in five MS ADPCM archives totaling 137,468,025 bytes.
+steps of the Model Hotloader's characters, RTX Water's splashes, the glass. The package includes 7,577 recordings in five MS ADPCM archives totaling 137,468,025 bytes.
 
 | Here | What |
 |---|---|

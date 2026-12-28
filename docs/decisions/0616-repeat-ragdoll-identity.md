@@ -1,6 +1,6 @@
 # 0616. Keep repeated imported ragdolls visible on each client
 
-27 December 2026 UTC · Local evaluation · Package only
+28 December 2026 UTC · Accepted · Package only
 
 ## Observation
 

@@ -1,6 +1,6 @@
 # 0613. Nonverbal character reactions with quiet breathing and reliable NPC speech
 
-27 December 2026 UTC · Local evaluation · Package only
+28 December 2026 UTC · Accepted · Package only
 
 ## What the player asked for
 

@@ -1,6 +1,6 @@
 # 0617. Keep the selected expression through a voice and support closing mouth shapes
 
-28 December 2026 UTC · Local evaluation · Package only
+28 December 2026 UTC · Accepted · Package only
 
 ## Observation
 

@@ -7,6 +7,11 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-28 UTC · Codex · [Life and Feelings distribution](alive-reevaluation.md#distribution)**
+  on `codex/alive-publication`, following `codex/alive-recovery`. The owner approved the merge
+  and publication of the nonverbal build and its separate EEER companion. The earlier trial
+  records below describe the local evaluation. Check the two Workshop receipts independently.
+
 - **2026-12-28 UTC · Codex · [Private evaluation results](alive-reevaluation.md#results-from-the-isolated-evaluation)**.
   Tested `033ca8f06` on `codex/alive-recovery` with standalone `8d0ffdb10`
   on `codex/eeer-recovery`. The Release suite, four-stage sequence, manual

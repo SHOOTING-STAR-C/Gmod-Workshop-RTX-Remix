@@ -6,17 +6,17 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
-| [0620](0620-returned-gaze.md) | Count a return glance when the server sends its target | Local evaluation 2026-12-28 |
-| [0619](0619-life-crowd-priority.md) | Give the selected character priority in a crowd | Local evaluation 2026-12-28 |
-| [0618](0618-native-life-capabilities.md) | Check stage motion and face controls separately | Local evaluation 2026-12-28 |
-| [0617](0617-voiced-mouth-shapes.md) | Keep the selected expression through a voice and support closing mouth shapes | Local evaluation 2026-12-28 |
-| [0616](0616-repeat-ragdoll-identity.md) | Keep repeated imported ragdolls visible on each client | Local evaluation 2026-12-27 |
-| [0615](0615-shared-derivative-read.md) | Read a newly published material through the shared cache reader | Local evaluation 2026-12-27 |
-| [0614](0614-life-choices.md) | Keep deliberate choices through setting and voice migrations | Local evaluation 2026-12-27 |
-| [0613](0613-nonverbal-reactions.md) | Nonverbal character reactions with quiet breathing and reliable NPC speech | Local evaluation 2026-12-27 |
-| [0612](0612-expression-profiles.md) | Use measured expression profiles on the active face | Local evaluation 2026-12-27 |
-| [0611](0611-movement-and-damage.md) | Separate passive response from mortality and prioritize current contact | Local evaluation 2026-12-27 |
-| [0610](0610-life-ownership.md) | One expression writer through a change of body | Local evaluation 2026-12-27 |
+| [0620](0620-returned-gaze.md) | Count a return glance when the server sends its target | Accepted 2026-12-28 |
+| [0619](0619-life-crowd-priority.md) | Give the selected character priority in a crowd | Accepted 2026-12-28 |
+| [0618](0618-native-life-capabilities.md) | Check stage motion and face controls separately | Accepted 2026-12-28 |
+| [0617](0617-voiced-mouth-shapes.md) | Keep the selected expression through a voice and support closing mouth shapes | Accepted 2026-12-28 |
+| [0616](0616-repeat-ragdoll-identity.md) | Keep repeated imported ragdolls visible on each client | Accepted 2026-12-28 |
+| [0615](0615-shared-derivative-read.md) | Read a newly published material through the shared cache reader | Accepted 2026-12-28 |
+| [0614](0614-life-choices.md) | Keep deliberate choices through setting and voice migrations | Accepted 2026-12-28 |
+| [0613](0613-nonverbal-reactions.md) | Nonverbal character reactions with quiet breathing and reliable NPC speech | Accepted 2026-12-28 |
+| [0612](0612-expression-profiles.md) | Use measured expression profiles on the active face | Accepted 2026-12-28 |
+| [0611](0611-movement-and-damage.md) | Separate passive response from mortality and prioritize current contact | Accepted 2026-12-28 |
+| [0610](0610-life-ownership.md) | One expression writer through a change of body | Accepted 2026-12-28 |
 | [0596](0596-explain-unseen-vulkan-layers.md) | Explain a requested ReShade layer missing from the session | Accepted 2026-12-25 |
 | [0595](0595-read-workshop-enhancements-in-place.md) | Read subscribed enhancement data from the original Workshop archives | Accepted 2026-12-25 |
 | [0594](0594-loader-test-texture-inputs.md) | Fetch only the VTF tags required by the loader tests in Actions | Accepted 2026-12-25 |

@@ -1,6 +1,6 @@
 # 0611. Separate passive response from mortality and prioritize current contact
 
-27 December 2026 UTC · Local evaluation · Package only
+28 December 2026 UTC · Accepted · Package only
 
 ## Problem
 

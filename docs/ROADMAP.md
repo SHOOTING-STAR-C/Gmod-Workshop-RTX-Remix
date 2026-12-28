@@ -1,5 +1,10 @@
 # Roadmap
 
+**2026-12-28 UTC · [Life and Feelings approved for distribution](handover/alive-reevaluation.md#distribution).**
+The owner approved the nonverbal recovery and standalone EEER after the field
+installation. Keep the existing renderer and loader. Publish the two add-ons
+to their existing items, with the five recording archives in the RTX package only.
+
 **2026-12-28 UTC · [Private evaluation ready](handover/alive-reevaluation.md#results-from-the-isolated-evaluation).**
 The `codex/alive-recovery` product at `033ca8f06` and `codex/eeer-recovery`
 at `8d0ffdb10` have separate, reversible local packages. The owner retained

@@ -1,6 +1,6 @@
 # 0618. Check stage motion and face controls separately
 
-28 December 2026 UTC · Local evaluation · Hotloader client
+28 December 2026 UTC · Accepted · Hotloader client
 
 ## Problem
 
