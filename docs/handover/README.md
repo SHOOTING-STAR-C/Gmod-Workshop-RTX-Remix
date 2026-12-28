@@ -7,6 +7,12 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-28 UTC · Codex · Animation Player labels** on `codex/dec28-gameplay`
+  after `12bb15fca`. The [in-game check](../RESEARCH.md#recovery-dance-playback-and-focus-28-december-2026)
+  caught two clipped units in the Motion tab. Shortened the labels across the
+  nine catalogs. Compare the next menu capture with `out/qa63/games/photo2`
+  and verify that the new package differs only in those catalogs.
+
 - **2026-12-28 UTC · Codex · [Recovery on a ledge](../decisions/0627-recover-a-lagging-limb.md)**
   on `codex/dec28-gameplay` after `4b33d37c9`. A second 960-case sweep measured
   the head and hips when animation takes over and each limb during the three

@@ -14,9 +14,10 @@ Versions follow the loader's CMake project version once it ships; until then eve
   hair and clothing simulation and the bullet holes already on the body.
   An arm caught at a ledge eases back into the standing pose.
 - In the Animation Player, you can turn the face toward the camera separately
-  from the eyes and adjust the strength, angle and speed. Auto camera height
-  adapts to taller and shorter dancers. Z offset override keeps a dancer on
-  the floor even through jumps and raised stages, and adjusts the camera too.
+  from the eyes. Set the strength in percent, the turn limit in degrees and
+  the turn speed. Auto camera height adapts to taller and shorter dancers.
+  Z offset override keeps the dancer on the floor even through jumps and
+  raised stages, and adjusts the camera too.
   A dancer killed during playback no longer leaves a solid obstacle.
 - Choosing your own music now checks its timing against the dance's original
   track on your computer. A clear match fills in your offset. You can still

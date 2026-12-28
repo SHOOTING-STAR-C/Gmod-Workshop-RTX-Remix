@@ -74,6 +74,15 @@ Ordinary returns on stairs can still have different foot heights. The
 earlier source references are for `4b33d37c9`. The later checks are at
 `active_ways.lua:93`, `sv_active.lua:2904` and `sh_ground.lua:646`.
 
+In the public test of `12bb15fca` the camera had the full 35-unit correction
+on the first measured frame. The active ragdoll kept the same instance and
+generation for 2,413 frames after a lethal bullet. The painted count went
+from one to two on the frame after death. Across 2,482 first-person frames
+the weapon pre-draw hook ran once per frame. At 1600 by 900, the standard
+tool panel cut off the percentage and the angle unit in the first two
+face sliders (`mmd_vmd_npc.lua:1193` in the tool). Their short labels keep
+the units next to the values.
+
 Local evidence is under `out/qa63` in the gameplay worktree. See
 [0622](decisions/0622-active-recovery-and-death.md),
 [0623](decisions/0623-animation-player-pose-and-camera.md),
