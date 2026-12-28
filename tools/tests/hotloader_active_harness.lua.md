@@ -139,3 +139,6 @@ The switch test checks hidden and visible NPC footsteps in both realms and keeps
 
 The rise_return scenario distinguishes a folded limb from a blocked trunk, refuses an
 unsafe landing and verifies that another hit interrupts the physical return blend.
+
+The same scenario holds one arm far off the target and checks a continuous
+return from that hand's position, with a second clearance check.

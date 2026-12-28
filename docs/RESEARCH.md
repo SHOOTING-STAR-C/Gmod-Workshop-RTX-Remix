@@ -53,6 +53,27 @@ distant tower was 8.77 with depth of field off and 1.68 with close focus.
 Over the weapon it was 22.74 and 22.50. Centre autofocus brought detail
 back to the paving near the crosshair (1.75 to 6.04).
 
+The second public test, package digest `35310bce`, held the head within 0.1
+degrees of the target after one second with eye tracking off. It confirmed
+the 35-unit floor correction and removed all 18 colliders on death. A
+fresh comparison of the noise fixture gave 11 ms error for WAV and MP3
+with a delayed start and 13 ms for an OGG trimmed by 547 ms. These results
+are for a time shift at unchanged tempo. The dev copy, build 27327625,
+opened the page and toggled the effect without Lua errors. The public
+and dev files matched all 2,902 and 2,861 depot entries after uninstall.
+
+Checking every limb revealed that two ledge cases at 66 and 120 ticks per
+second could return an arm more than 49 units in one tick. The constrained
+handoff in [0627](decisions/0627-recover-a-lagging-limb.md) now starts at
+the measured hand and ends on the animation. The largest single step of
+any body during the two blends was 0.992 and 0.556 units respectively.
+In the revised 960 trials, the median time to NPC control was 9.02 seconds
+and the maximum was 31.75. The largest head and hip steps at the transition
+were 2.16 and 1.84 units. The stage does not reproduce the game's foot IK.
+Ordinary returns on stairs can still have different foot heights. The
+earlier source references are for `4b33d37c9`. The later checks are at
+`active_ways.lua:93`, `sv_active.lua:2904` and `sh_ground.lua:646`.
+
 Local evidence is under `out/qa63` in the gameplay worktree. See
 [0622](decisions/0622-active-recovery-and-death.md),
 [0623](decisions/0623-animation-player-pose-and-camera.md),

@@ -6,6 +6,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0627](0627-recover-a-lagging-limb.md) | Blend a constrained arm back from its measured position | Accepted 2026-12-28 |
 | [0626](0626-post-processing.md) | Expose lens effects and bloom and add optional depth of field | Accepted 2026-12-28 |
 | [0625](0625-local-world-draw.md) | Keep first-person hands separate from world draws | Accepted 2026-12-28 |
 | [0624](0624-match-local-music.md) | Align a personal recording to the music bundled with a dance | Accepted 2026-12-28 |

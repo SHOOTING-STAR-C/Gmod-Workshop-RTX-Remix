@@ -1711,7 +1711,13 @@ function K.finishRise(st,now)
     or flatNow[21]-flatNow[3]<(st.bind.frames[3][3]-st.bind.frames[0][3])*.75 then return false end
  local gap=M.SupportGap(st.bind,st.rig,flatNow,groundUnder,true)
  if not gap or math.abs(gap)>3 or st.bodies[0]:GetVelocity():LengthSqr()>45^2 then return false end
- if not goBack(st,now,flatNow) then return false end
+ -- A free arm that failed to follow the clip can keep pressing against
+ -- a joint limit through the entire physical blend. Once the actor can
+ -- stand, carry that limb back with the existing staged animation.
+ if (st.gameFar or 0)>=M.RISE_BLOCKED then
+  local to={}
+  if not seat(st,to,true) or not X.Begin(st,'standing with a lagging limb',to) then return false end
+ elseif not goBack(st,now,flatNow) then return false end
  st.clip=nil
  return true
 end

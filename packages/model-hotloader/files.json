@@ -2917,24 +2917,24 @@
    "imported": "2026-12-28T13:29:59+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_ways.lua": {
-   "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_ways.lua",
+   "source": "<repo>\\out\\worktrees\\q63\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_ways.lua",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/q63",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "fa4f034db63bd313a285098221e0f8d0a43d2857",
-    "dirty": false
+    "commit": "4b33d37c9350713903733c317c3384aca60bf2ba",
+    "dirty": true
    },
-   "imported": "2026-12-25T03:37:50+00:00"
+   "imported": "2026-12-28T14:37:19+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_ways.lua.md": {
-   "source": "<repo>\\out\\import-model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_ways.lua.md",
+   "source": "<repo>\\out\\worktrees\\q63\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_ways.lua.md",
    "git": {
-    "repository": "<repo>",
+    "repository": "<repo>/out/worktrees/q63",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "049f49c3580a1138d91ef554636a8337e74c169f",
-    "dirty": false
+    "commit": "4b33d37c9350713903733c317c3384aca60bf2ba",
+    "dirty": true
    },
-   "imported": "2026-12-25T01:04:54+00:00"
+   "imported": "2026-12-28T14:37:19+00:00"
   },
   "mmd_hotloader/lua/mmdhl/active_will.lua": {
    "source": "<repo>\\out\\import-model-hotloader\\mmd_hotloader\\lua\\mmdhl\\active_will.lua",
@@ -3101,20 +3101,20 @@
    "git": {
     "repository": "<repo>/out/worktrees/q63",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "d26dd55647479b040c651fb63b4fd3b63b8c4f0f",
+    "commit": "4b33d37c9350713903733c317c3384aca60bf2ba",
     "dirty": true
    },
-   "imported": "2026-12-28T13:29:59+00:00"
+   "imported": "2026-12-28T14:37:19+00:00"
   },
   "mmd_hotloader/lua/mmdhl/sv_active.lua.md": {
    "source": "<repo>\\out\\worktrees\\q63\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\sv_active.lua.md",
    "git": {
     "repository": "<repo>/out/worktrees/q63",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "d26dd55647479b040c651fb63b4fd3b63b8c4f0f",
+    "commit": "4b33d37c9350713903733c317c3384aca60bf2ba",
     "dirty": true
    },
-   "imported": "2026-12-28T13:29:59+00:00"
+   "imported": "2026-12-28T14:37:19+00:00"
   },
   "mmd_hotloader/lua/mmdhl/faceposer.lua": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\faceposer.lua",
@@ -3711,15 +3711,15 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_ways.lua": {
-   "size": 5436,
-   "sha256": "92d7c49eba583cb98a79f50ce8ba90c8447c25b51db6431eecb1c6ab6d9738d2",
-   "mtime_ns": 1798168134223188000,
+   "size": 6285,
+   "sha256": "dfccb1afdc92d3043f25c21f271121152dc99ee923ead6bc206c9e5fe6f2a885",
+   "mtime_ns": 1798468497333160600,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_ways.lua.md": {
-   "size": 2172,
-   "sha256": "a0dac2824e4e153519c312088018f6b3d334e9477810fa2bb089f2b1d2d92571",
-   "mtime_ns": 1798159436724214800,
+   "size": 2565,
+   "sha256": "7af6350287901b5883a9ce2752e0d70123d71cf054fd44af24d6fffbb3215203",
+   "mtime_ns": 1798468497342164300,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/active_weapon.lua": {
@@ -4479,15 +4479,15 @@
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/sv_active.lua": {
-   "size": 195449,
-   "sha256": "b896b7c6e2f5ef521a21503c0cbc7db7e0229c2957b9daa621a8fd0a34c564a5",
-   "mtime_ns": 1798464111659660100,
+   "size": 195823,
+   "sha256": "09869f942f03ad22d53c70b87d1e07e3c7e7199839fa9c82f52230043b6082f9",
+   "mtime_ns": 1798468404729874000,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/sv_active.lua.md": {
-   "size": 1463,
-   "sha256": "edba3d8cf0af3dd3d6790386a83bd26948749b3a9e4bc2a2842ecd81f08d5143",
-   "mtime_ns": 1798463739805917000,
+   "size": 1628,
+   "sha256": "6f3a10006bf84bc9407be8dde10f0769b091d760a504389224b66de7789380a9",
+   "mtime_ns": 1798468404740291900,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/terms.lua": {

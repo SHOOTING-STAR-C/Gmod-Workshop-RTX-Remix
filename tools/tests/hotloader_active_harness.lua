@@ -5237,12 +5237,30 @@ function scenarios.rise_return()
   st[flag]=true check(not K.finishRise(st,w.now),flag) st[flag]=nil
  end
  st.bodies[0].vel=Vector(0,0,160) check(not K.finishRise(st,w.now),'still flying') st.bodies[0].vel=Vector()
+ st.gameFar=0
  local renewed=w.called('Renew')
  check(K.finishRise(st,w.now) and st.phase=='return' and not st.clip,'uses the ordinary return blend')
  check(st.returnFor>0 and w.called('Renew')==renewed,'no second balance cycle')
  for i=0,17 do near(st.returnFrom[i*6+3],st.bodies[i]:GetPos().z,1e-6,'physical start of the blend') end
  rag:TakeDamageInfo(w.damage(4))
  check(st.phase=='react' and A.Waiting(npc),'new hit interrupts the blend')
+ st.phase,st.clip,st.gameFar='rise',true,49
+ st.bodies[0].vel=Vector()
+ st.bodies[11].pos=st.bodies[11].pos+Vector(0,0,42)
+ local start=st.bodies[11]:GetPos().z
+ w.sweepInside=true check(not K.finishRise(st,w.now),'no staged return into a ceiling') w.sweepInside=false
+ check(K.finishRise(st,w.now) and st.phase=='cross' and A.Ways.list[st],'staged finish for a lagging limb')
+ near(st.crossFrom[11*6+3],start,1e-6,'staged blend starts at the actual hand')
+ check(st.crossFor>.35 and not st.id,'the hand has time to travel')
+ local previous=st.bodies[11]:GetPos()
+ for i=1,math.floor(st.crossFor*66) do
+  w.advance(1/66) w.tick()
+  local now=st.bodies[11]:GetPos()
+  check(now:Distance(previous)<4,'the hand must not snap on frame '..i..': '..now:Distance(previous))
+  previous=now
+ end
+ w.home(npc)
+ check(not A.Waiting(npc) and not npc.nodraw,'it gets back to the NPC')
  w.set('mmdhl_active_ragdoll',0)
 end
 

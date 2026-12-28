@@ -8,3 +8,6 @@ of audio. The search yields between frames. Only the personal offset is saved.
 Changing or clearing a selection, saving a manual offset or leaving the map cancels
 the match. Missing audio and low confidence keep the manual setting available. No
 audio leaves this client. There is no standalone command or exit code.
+
+Turning off automatic matching during a comparison also clears the manager's
+progress text and closes the two private channels on the next Think.

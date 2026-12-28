@@ -297,10 +297,10 @@
    "git": {
     "repository": "<repo>/out/worktrees/q63",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "d26dd55647479b040c651fb63b4fd3b63b8c4f0f",
+    "commit": "4b33d37c9350713903733c317c3384aca60bf2ba",
     "dirty": true
    },
-   "imported": "2026-12-28T13:30:01+00:00"
+   "imported": "2026-12-28T14:37:20+00:00"
   },
   "mmd_vmd_npc/lua/autorun/mmd_vmd_npc.lua.md": {
    "source": "<repo>\\out\\worktrees\\q63\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\autorun\\mmd_vmd_npc.lua.md",
@@ -317,20 +317,20 @@
    "git": {
     "repository": "<repo>/out/worktrees/q63",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "d26dd55647479b040c651fb63b4fd3b63b8c4f0f",
+    "commit": "4b33d37c9350713903733c317c3384aca60bf2ba",
     "dirty": true
    },
-   "imported": "2026-12-28T14:14:29+00:00"
+   "imported": "2026-12-28T14:37:20+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_align.lua.md": {
    "source": "<repo>\\out\\worktrees\\q63\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_align.lua.md",
    "git": {
     "repository": "<repo>/out/worktrees/q63",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "d26dd55647479b040c651fb63b4fd3b63b8c4f0f",
+    "commit": "4b33d37c9350713903733c317c3384aca60bf2ba",
     "dirty": true
    },
-   "imported": "2026-12-28T13:30:01+00:00"
+   "imported": "2026-12-28T14:37:20+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_camera.lua.md": {
    "source": "<repo>\\out\\worktrees\\q63\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_camera.lua.md",
@@ -467,10 +467,10 @@
    "git": {
     "repository": "<repo>/out/worktrees/q63",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "d26dd55647479b040c651fb63b4fd3b63b8c4f0f",
+    "commit": "4b33d37c9350713903733c317c3384aca60bf2ba",
     "dirty": true
    },
-   "imported": "2026-12-28T13:30:01+00:00"
+   "imported": "2026-12-28T14:37:20+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sv_commands.lua.md": {
    "source": "<repo>\\out\\worktrees\\q63\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\sv_commands.lua.md",
@@ -539,15 +539,15 @@
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_align.lua": {
-   "size": 9096,
-   "sha256": "db87061b4943729c5fca133c41a9e284fbb3c55be3a80da3c88a9741ff65da89",
-   "mtime_ns": 1798467188843723200,
+   "size": 9169,
+   "sha256": "f68a01e48ff008e6e7eae17f735c03d71c5664416737179b23aceea92a3ad3b2",
+   "mtime_ns": 1798468601631916300,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_align.lua.md": {
-   "size": 679,
-   "sha256": "1214960a09e72062fbb5af9fe1602695b3f47580f38e6f6ee0a5f335038c4d89",
-   "mtime_ns": 1798464363780765900,
+   "size": 826,
+   "sha256": "3e28a42d2d006b6f5169097623e02e76edf5c1adb6ff3622e9499a8a1688f28d",
+   "mtime_ns": 1798468601632916000,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_camera.lua": {
@@ -743,15 +743,15 @@
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sh_ground.lua": {
-   "size": 52362,
-   "sha256": "5d42e85807c75c027c368d590363f42f51af113174abee674c76b410848fdd88",
-   "mtime_ns": 1798464492716810600,
+   "size": 52532,
+   "sha256": "1ddd0af41d97bd9454f7218dac0a670cb13482f2724594d85338cc6c5f291241",
+   "mtime_ns": 1798468601606367800,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sh_ground.lua.md": {
-   "size": 584,
-   "sha256": "2439ddaae2c70921f3a1a364748fe48e6b9111e8972128fc47693e6ff42045a2",
-   "mtime_ns": 1798463833923050800,
+   "size": 737,
+   "sha256": "f38fbf2042b5584b0f79a0f8f05599d292650e81ab37c61c55d147c814da9fbb",
+   "mtime_ns": 1798468601607367100,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/sv_cache.lua": {

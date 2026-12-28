@@ -154,7 +154,11 @@ local function begin(job, path, offset)
 end
 
 local function process(job)
-    if not enabled:GetBool() then finish(job) return end
+    if not enabled:GetBool() then
+        finish(job)
+        hook.Run("MMDVMDNPCOwnMusicChanged", job.id)
+        return
+    end
     if RealTime() > job.deadline then finish(job, "uncertain") return end
     if not job.loading then
         if job.requested then return end

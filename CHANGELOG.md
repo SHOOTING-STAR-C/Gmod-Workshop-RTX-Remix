@@ -12,6 +12,7 @@ Versions follow the loader's CMake project version once it ships; until then eve
   imported NPCs can return to their animation as soon as they have their feet
   under them and room to stand. Killing one while it is down keeps the same
   hair and clothing simulation and the bullet holes already on the body.
+  An arm caught at a ledge eases back into the standing pose.
 - In the Animation Player, you can turn the face toward the camera separately
   from the eyes and adjust the strength, angle and speed. Auto camera height
   adapts to taller and shorter dancers. Z offset override keeps a dancer on

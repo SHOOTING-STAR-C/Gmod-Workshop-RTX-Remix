@@ -27,6 +27,25 @@ function X.Seen(pos,ent)
  return false
 end
 
+-- A limb caught on an edge can end up well away from the ideal joint.
+-- Keep both measured endpoints of a standing handoff, easing the difference
+-- out towards the joint-constrained pose and back into the NPC's animation.
+local function fitted(st,k,out)
+ return M.BlendStaged(M.Moves.Joints(st.bind,st.rig),st.crossFrom,st.crossTo,k,out,st.faceSeed)
+end
+local function landingPose(st,k)
+ local pose=fitted(st,k,st.crossOut)
+ if st.fitStart then
+  local t=k*k*(3-2*k)
+  for n=1,108,6 do
+   for j=n,n+2 do
+    pose[j]=pose[j]+(st.crossFrom[j]-st.fitStart[j])*(1-t)+(st.crossTo[j]-st.fitEnd[j])*t
+   end
+  end
+ end
+ return pose
+end
+
 -- One step of one of them. Returns false when it is over.
 local function step(st,now)
  local npc,rag=st.npc,st.ent
@@ -39,8 +58,11 @@ local function step(st,now)
  local k=(now-st.crossAt)/st.crossFor
  if k>=1 then K.handBack(st,st.why,true) return false end
  -- Its own pose is read again on the way: for a moment after it was moved an NPC's bones are not yet those of where it is.
- if not st.crossRead and now-(st.npcAt or 0)>=M.NPC_SETTLED then st.crossRead=true K.poseOf(st,st.crossTo) end
- local pose=M.BlendStaged(M.Moves.Joints(st.bind,st.rig),st.crossFrom,st.crossTo,k,st.crossOut,st.faceSeed)
+ if not st.crossRead and now-(st.npcAt or 0)>=M.NPC_SETTLED then
+  st.crossRead=true
+  if K.poseOf(st,st.crossTo) and st.fitEnd then fitted(st,1,st.fitEnd) end
+ end
+ local pose=landingPose(st,k)
  for i=0,17 do
   local p=st.bodies[i]
   if not IsValid(p) then K.handBack(st,st.why) return false end
@@ -68,15 +90,16 @@ end
 local function on() if next(X.list)~=nil then hook.Add('Tick',HOOK,tick) end end
 -- Takes a living character's body over to its NPC. Returns false when there is nothing to go from or to: then its NPC is put
 -- back at once, as the last resort.
-function X.Begin(st,why)
+function X.Begin(st,why,landing)
  local npc,rag=st.npc,st.ent
  if X.list[st] then return true end
  if not (IsValid(npc) and IsValid(rag)) then return false end
- local from,to={},{}
+ local from,to={},landing or {}
  if not K.readBodies(st,from) then return false end
  -- Out of the engine's hands, and out of every other: a gun that has it, muscles, a face that was put on it.
  K.disengage(st)
- if not K.seat(st,to) then return false end
+ -- A successful get-up already checked and seated the exact destination.
+ if not landing and not K.seat(st,to) then return false end
  for i=0,17 do
   local p=st.bodies[i]
   if IsValid(p) then p:EnableMotion(false) p:EnableCollisions(false) end
@@ -86,6 +109,8 @@ function X.Begin(st,why)
  local now=CurTime()
  st.phase='cross' st.phaseAt=now st.why=why
  st.crossFrom,st.crossTo,st.crossOut=from,to,{}
+ st.fitStart,st.fitEnd=nil,nil
+ if landing then st.fitStart,st.fitEnd=fitted(st,0,{}),fitted(st,1,{}) end
  st.crossAt,st.crossFor,st.crossRead=now,min(max(far/X.PACE,X.LEAST),X.MOST),false
  X.list[st]=true
  timer.Simple(0,on)

@@ -107,7 +107,9 @@ function Ground.Offset(ground, ply, lower, upper, fraction, now)
         frame = offsets[lower] or 0
         frame = frame + ((offsets[upper] or frame) - frame) * (fraction or 0)
         local age = (now or CurTime()) - (ground.since or 0)
-        if age < Ground.RampSeconds then frame = frame * smoothstep(0, Ground.RampSeconds, age) end
+        -- A hard floor lock also applies to the first frame. Ramping a
+        -- large stage shift briefly lifts both dancer and camera off it.
+        if not ground.locked and age < Ground.RampSeconds then frame = frame * smoothstep(0, Ground.RampSeconds, age) end
     end
     return ground.base + frame + height
 end

@@ -18,3 +18,6 @@ After a completed get-up the server checks the live torso, soles, speed, restrai
 NPC hull. A supported NPC blends directly from the physical pose. An agent still required
 for balance counts the time since the original hit. A limb reaching its joint limit alone
 does not end a free body's get-up while its torso follows the clip.
+
+An upright, supported actor whose limb is still far from its target uses the staged
+handoff in active_ways.lua. The clearance, speed and injury checks still apply.

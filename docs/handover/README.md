@@ -7,6 +7,14 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-28 UTC · Codex · [Recovery on a ledge](../decisions/0627-recover-a-lagging-limb.md)**
+  on `codex/dec28-gameplay` after `4b33d37c9`. A second 960-case sweep measured
+  the head and hips when animation takes over and each limb during the three
+  staged returns. See `out/qa63/smoothreport.log` and the
+  [in-game results](../RESEARCH.md#recovery-dance-playback-and-focus-28-december-2026).
+  The music helper stays outside material exemptions. Ground lock applies fully
+  at the first measured frame. Verify the final package digest before distribution.
+
 - **2026-12-28 UTC · Codex · [Gameplay and camera controls](../RESEARCH.md#recovery-dance-playback-and-focus-28-december-2026)**
   on `codex/dec28-gameplay`. Issues 59, 60, 62 and 63 cover depth of field and other
   post effects, first-person visibility, dance and local music settings, and the

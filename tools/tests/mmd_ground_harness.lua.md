@@ -50,3 +50,5 @@ Both realms also run the head tracking math against a rotated attachment frame,
 a paused pose, an expired camera, disabled eyes and a competing writer.
 
 A previous camera turn left in the attachment must not halve the requested angle.
+
+The choices scenario checks that only ordinary correction eases in.

@@ -2534,7 +2534,15 @@ elseif scenario == "music_match" then
     W.taken("m", "my.ogg")
     frames(3)
     equal(A.Status("m"), "no_reference", "no original music")
+    MMDVMDNPC.MotionDetails.m.musicSound = "reference.ogg"
+    W.taken("m", "my.ogg")
+    frames(10)
+    local updated = 0
+    hook.Add("MMDVMDNPCOwnMusicChanged", "matchLabel", function() updated = updated + 1 end)
     convar_set("mmd_vmd_npc_auto_sync", "0")
+    frames(2)
+    equal(updated, 1, "the manager drops its progress line")
+    assert(not next(W.held), "disabling did not close both channels")
     W.taken("m", "my.ogg")
     equal(A.Status("m"), nil, "switch off")
 elseif scenario == "music_names" then

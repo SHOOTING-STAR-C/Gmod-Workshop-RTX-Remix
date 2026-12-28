@@ -613,6 +613,8 @@ elseif scenario == "choices" then
     ply.info = {}
     ground.since = clock - 0.2
     near(G.Offset(ground, ply, 3, 3, 0, clock), -1.4, 1e-9, "offset half way through the easing")
+    ground.locked, ground.since = true, clock
+    near(G.Offset(ground, ply, 3, 3, 0, clock), -0.4, 1e-9, "full override on first measured frame")
     near(G.Offset({ base = -2.4 }, ply, 3, 3, 0, clock), -2.4, 1e-9, "offset before the heights are there")
 elseif scenario == "capture" or scenario == "writers" then
     -- An entity that the engine above poses, with the game's matrices.
