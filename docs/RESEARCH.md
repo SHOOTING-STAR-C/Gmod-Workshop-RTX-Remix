@@ -1,5 +1,23 @@
 # Research notes
 
+## Model reloads before the first switch, 28 December 2026 UTC
+
+The manifests of Workshop build `94f79c92` and field build `67fdb797` match for
+the [RTX autorun](../packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/autorun/cl_rtx.lua)
+and both client binaries. Their SHA-256 prefixes are `c21e31e29675` for the
+script, `75a7af598f22` for RTXFixesBinary and `a3647d22631b` for RTXFixesBinaryMain.
+Lines 245–268 schedule the initial hardware-skinning reload. Lines 284–312
+schedule the second from `InitPostEntity`. When the render queue is active,
+the latter requests queue mode zero, then checks and restores it in a later
+`Think` callback. Removing only that callback can strand the requested mode.
+
+In the saved `out/sm3/field-28/runs` console logs, `flat02`, `mirror02` and
+`agency03` logged their second successful flush at lines 1237, 1243 and 1248
+respectively. Their first Source requests followed at lines 1369, 1392 and
+1378. The quiet `construct02` device-loss session recorded just the first
+flush at line 1111. These observations establish the sequence in the field
+captures. They do not establish the cause of the separate XuanFang report.
+
 ## The 4K renderer switch, 28 December 2026 UTC
 
 Evidence in the primary checkout's `out/sm3/field-28/runs`.

@@ -7,6 +7,11 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-28 UTC · Codex · [XuanFang follow-up](sm3-field-28-report.md#xuanfang-follow-up)**.
+  On `codex/sm3-field-28`, the two compared packages have identical model reload
+  code. The map team reports a separate single-player workaround in its private
+  copy. Keep that work with the map. Field generation 244 is unchanged.
+
 - **2026-12-28 UTC · Codex · [4K field switch](sm3-field-28-report.md)**.
   Keep SM3 on `codex/sm3-field-28` in `out/worktrees/rt28`, off main and the Workshop.
   The branch includes the current Life release. Runtime `eedc37893` in `out/r53`,

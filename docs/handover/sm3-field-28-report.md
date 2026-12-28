@@ -76,3 +76,17 @@ and the runtime build reported 733 shader declarations with zero mismatches.
 The full distribution matrix has not run on this private branch. Leave the
 field build local. If a new launch fails, preserve its startup and driver
 evidence before repeating it. Ask the owner before any release.
+
+## XuanFang follow-up
+
+The separate map investigation reported the same launch failure on XuanFang
+using the Workshop package and the private SM3 package. Its isolated 4K run
+completed with the initial model reload retained and the delayed one excluded
+on that single-player map. That workaround is outside this branch and the
+field package. The map team owns its validation. Check the queue setting
+after load as well as the first playable view. No XuanFang run is included
+in the three-map results above.
+
+The [reload comparison](../RESEARCH.md#model-reloads-before-the-first-switch-28-december-2026-utc)
+records the package and field-log checks. The earlier Construct GPU loss
+preceded the second model reload. Keep the two incidents separate.
