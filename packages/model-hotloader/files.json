@@ -2471,10 +2471,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "153e82a06113e28d8209327e83686879f4faf6fc",
-    "dirty": true
+    "commit": "3de336ab1385d3c2332988e591df36f2e5c3bf20",
+    "dirty": false
    },
-   "imported": "2026-12-28T02:13:05+00:00"
+   "imported": "2026-12-28T06:42:17+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_body.lua": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_body.lua",
@@ -2561,10 +2561,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "153e82a06113e28d8209327e83686879f4faf6fc",
-    "dirty": true
+    "commit": "3de336ab1385d3c2332988e591df36f2e5c3bf20",
+    "dirty": false
    },
-   "imported": "2026-12-28T02:13:05+00:00"
+   "imported": "2026-12-28T06:42:29+00:00"
   },
   "mmd_hotloader/lua/mmdhl/life_body.lua.md": {
    "source": "<repo>\\packages\\model-hotloader\\mmd_hotloader\\lua\\mmdhl\\life_body.lua.md",
@@ -4000,14 +4000,14 @@
   },
   "mmd_hotloader/lua/mmdhl/life.lua": {
    "size": 32087,
-   "sha256": "0db2034ff0c2aa9fcb12e3142b5ced1a47c1116ccc9ed770e7dccf64dfaed10a",
-   "mtime_ns": 1798423653296970400,
+   "sha256": "42cfc6087c98f04d046bb3a734cd1243a80e8bef3300d1c0272505670c7c1c4c",
+   "mtime_ns": 1798439950502670200,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life.lua.md": {
-   "size": 13161,
-   "sha256": "d0b33a34b252b452e65061a972907e8529dd8f6d9e2e46334a38dcf59191bc50",
-   "mtime_ns": 1798423967136219200,
+   "size": 13532,
+   "sha256": "d7d663688bb032de5b9181a988e8d3112d13b492e0866232b3876494f7723806",
+   "mtime_ns": 1798439950503670300,
    "stored": "plain"
   },
   "mmd_hotloader/lua/mmdhl/life_body.lua": {
