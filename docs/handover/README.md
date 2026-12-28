@@ -7,6 +7,13 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-28 UTC · Codex · [Gameplay and camera controls](../RESEARCH.md#recovery-dance-playback-and-focus-28-december-2026)**
+  on `codex/dec28-gameplay`. Issues 59, 60, 62 and 63 cover depth of field and other
+  post effects, first-person visibility, dance and local music settings, and the
+  NPC recovery and death paths. The 960-case stage and initial public PoC runs
+  are under `out/qa63`. Recheck the final face calculation in the packaged game
+  and verify the public and dev receipts and Release gate.
+
 - **2026-12-28 UTC · Codex · [Life settings and corrections](alive-reevaluation.md#corrected-decisions)** on
   `codex/alive-publication`. The owner requested direct corrections to the original records
   and enabled resting reflexes and stumbling alongside ordinary fall tension. The Release gate

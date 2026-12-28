@@ -40,3 +40,7 @@ python -m unittest discover -s tools/tests -p test_motion_tab.py    # from the r
 | `test_the_debug_windows_hide_and_come_back_in_debug_mode` | The user's request of 2026-11-24 (ADR 0264): the debug window's Hide windows button hides it and the camera debug panel without closing them or telling the server (debug mode stays on), with a notice naming the key that shows them again (the context menu's, or the player's own); a preview step leaves them hidden; the context menu's key shows both and gives the debug window the mouse again; `mmdvmd_debug_panels` (0 hides, 1 shows, nothing toggles); the player's own key (`mmd_vmd_npc_debug_panels_key`) toggles once per press, not while a text field has the keyboard, not at all when unset; opening debug mode again shows them; with no window nothing counts as hidden; the five new texts in all nine catalogs, each `_fmt` text taking one key name |
 
 LuaJIT is optional: without it (CI) the tests are skipped. Writes nothing. Exit code 0 on success.
+
+music_match drives a simulated file import with generated numeric spectral changes.
+It checks positive and negative lag, different levels, the original offset, ambiguity,
+unrelated inputs, local cancellation, the switch and release of muted channels.

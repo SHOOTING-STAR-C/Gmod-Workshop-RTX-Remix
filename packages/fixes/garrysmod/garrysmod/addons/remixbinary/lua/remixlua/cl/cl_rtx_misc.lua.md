@@ -14,3 +14,9 @@ excluded from deployed Lua scripts by package_fixes.py. Tests:
 During Source rendering the model override forwards the original draw flags and the renderer uses
 engine lighting. Spawn icons leave this choice alone. The existing `rtx_toggle_raytracing`
 command uses the package controller when available and keeps its own toggle with older packages.
+
+Client-side RTX entity lighting, overrides and local shadow helpers. During an ordinary
+first-person colour pass the generic draw hook skips the local body, current world weapon
+and its own WMEnt. Depth, other cameras, render targets and the viewmodel pass retain
+their normal behavior. Hands, viewmodels and the private shadow helpers own their draws.
+The RTX add-on includes this script. No standalone command or exit code.

@@ -12,7 +12,7 @@ package's (`NLSounds`, the part `sounds`); without them nothing here starts and 
 | Contact | What happens |
 |---|---|
 | under 22 units a second | nothing: the first line returns (most of them) |
-| from 22, the foot of a body the active ragdolls' engine moves | a step, one a foot in 0.28 s |
+| from 22, a foot of an upright, balancing character that the active controller allows to step | a step, one a foot in 0.28 s |
 | 45 to 70, a hand, an arm or a foot of somebody who has not fallen for half a second, with an ear within 260 units | a very quiet touch, one in 0.8 s: a hand that drops, a heel that comes down |
 | from 70 | the place is remembered: the game's own flesh thud, which comes from there a moment later, is silenced |
 | from 90 | the life layer (`life.lua`) hears of the landing (`mmdhl.life.Impact`, speed along the normal), and the contact goes into the tick's list |
@@ -140,3 +140,6 @@ A footstep rejected by the local player leaves the original available. A new
 unreported guest invalidates the cached body-bank answer. Without a shared body
 bank, preserve the game's own thuds and slides, avoid doubling them on equipped
 listeners and keep delivering actual landings to movement.
+
+An NPC hidden behind a body cannot trigger heel or barefoot replacements.
+Carrying, falling and floor motion keep their separate impacts and sliding sounds.

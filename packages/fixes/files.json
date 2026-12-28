@@ -188,14 +188,14 @@
    "imported": "2026-12-27T02:22:57+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/entities/rtx_pseudoweapon.lua": {
-   "source": "<repo>\\out\\worktrees\\rt28\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\entities\\rtx_pseudoweapon.lua",
+   "source": "<repo>\\out\\worktrees\\q63\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\entities\\rtx_pseudoweapon.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/rt28",
+    "repository": "<repo>/out/worktrees/q63",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9da5b42ad352f33c3bd275d6e29eddb9162591ef",
+    "commit": "d26dd55647479b040c651fb63b4fd3b63b8c4f0f",
     "dirty": true
    },
-   "imported": "2026-12-27T02:22:57+00:00"
+   "imported": "2026-12-28T14:14:29+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_map_fixes.lua": {
    "source": "<repo>\\out\\worktrees\\translation-review\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\cl_map_fixes.lua",
@@ -508,24 +508,24 @@
    "imported": "2026-10-31T13:31:05+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_misc.lua": {
-   "source": "<repo>\\out\\worktrees\\rt28\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\cl_rtx_misc.lua",
+   "source": "<repo>\\out\\worktrees\\q63\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\cl_rtx_misc.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/rt28",
+    "repository": "<repo>/out/worktrees/q63",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9da5b42ad352f33c3bd275d6e29eddb9162591ef",
+    "commit": "d26dd55647479b040c651fb63b4fd3b63b8c4f0f",
     "dirty": true
    },
-   "imported": "2026-12-27T02:22:57+00:00"
+   "imported": "2026-12-28T13:46:36+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_misc.lua.md": {
-   "source": "<repo>\\out\\worktrees\\rt28\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\cl_rtx_misc.lua.md",
+   "source": "<repo>\\out\\worktrees\\q63\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\cl_rtx_misc.lua.md",
    "git": {
-    "repository": "<repo>/out/worktrees/rt28",
+    "repository": "<repo>/out/worktrees/q63",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9da5b42ad352f33c3bd275d6e29eddb9162591ef",
+    "commit": "d26dd55647479b040c651fb63b4fd3b63b8c4f0f",
     "dirty": true
    },
-   "imported": "2026-12-27T02:22:57+00:00"
+   "imported": "2026-12-28T13:46:36+00:00"
   },
   "modules/gmsv_nlrtxclient_win64.dll": {
    "source": "<repo>\\out\\worktrees\\issue53\\out\\build\\win64-release\\loader\\client\\gmsv_nlrtxclient_win64.dll",
@@ -1981,14 +1981,14 @@
    "imported": "2026-12-27T02:22:57+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/entities/rtx_pseudoweapon.lua.md": {
-   "source": "<repo>\\out\\worktrees\\rt28\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\entities\\rtx_pseudoweapon.lua.md",
+   "source": "<repo>\\out\\worktrees\\q63\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\entities\\rtx_pseudoweapon.lua.md",
    "git": {
-    "repository": "<repo>/out/worktrees/rt28",
+    "repository": "<repo>/out/worktrees/q63",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9da5b42ad352f33c3bd275d6e29eddb9162591ef",
+    "commit": "d26dd55647479b040c651fb63b4fd3b63b8c4f0f",
     "dirty": true
    },
-   "imported": "2026-12-27T02:22:57+00:00"
+   "imported": "2026-12-28T13:46:36+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua.md": {
    "source": "<repo>\\out\\worktrees\\rt28\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\remixapi\\cl_remix_flashlight.lua.md",
@@ -2487,15 +2487,15 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/entities/rtx_pseudoweapon.lua": {
-   "size": 12065,
-   "sha256": "c1d175d38df55560e27b39c9dc994bb05f977d3a42e38a402c97e5f6da7c65f2",
-   "mtime_ns": 1798337888718518000,
+   "size": 13235,
+   "sha256": "fe46279c1182eedcd798ec20149c6fa43f161cc961e5ec4bab9934011b5eee7e",
+   "mtime_ns": 1798467188844721800,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/entities/rtx_pseudoweapon.lua.md": {
-   "size": 398,
-   "sha256": "b6d6b90716f16e6486911214640b22b84b20811cb899f63cb1b6b1048420d948",
-   "mtime_ns": 1798338008480886400,
+   "size": 780,
+   "sha256": "6718a5f5ddca4021dd19af13a438b6f844d005d08b86cabb3f659305cb7c3dbe",
+   "mtime_ns": 1798464777561563800,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/patcher/addons/cl_arc9.lua": {
@@ -2643,15 +2643,15 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_misc.lua": {
-   "size": 15948,
-   "sha256": "cf915374e14bbd91aee223ded5490939b12e3f5ab1267e3cd40251cc1906e2a7",
-   "mtime_ns": 1798337888720533400,
+   "size": 17718,
+   "sha256": "14b4538dd863512d032bfb6f0742db91d939efd46a673d337aa4a18e1b2ea377",
+   "mtime_ns": 1798464777560562600,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_misc.lua.md": {
-   "size": 992,
-   "sha256": "533772d48e9956f4d0b290a1470a5ad7c4bf3c592eddde6ed36dbb8e34931d0e",
-   "mtime_ns": 1798338008466370100,
+   "size": 1425,
+   "sha256": "dd616d3b53ec3aa94e492bd3f17013efa83b5fbe29754cfc4f5a43f010d2c523",
+   "mtime_ns": 1798464777561563800,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua": {

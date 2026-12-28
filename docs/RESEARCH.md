@@ -1,5 +1,65 @@
 # Research notes
 
+## Recovery, dance playback and focus, 28 December 2026
+
+On the offline stage the native controller and Lua ran on six imported citizen
+rigs at 66 and 120 ticks per second with two settings profiles. The first
+96 knockdowns at four seeds included 24 returns to the ground after an attempted
+rise. Correcting the time since the hit alone left 19. In two more ledge cases,
+Linlong's hips rose but a lagging joint cancelled the rise. Both were still down
+after 135 seconds. With the final changes, both entered the return blend by
+6.93 seconds. All 960 trials across five scenes and eight seeds reached
+ordinary NPC control by 38 seconds. Some needed a retry. The stage simulates
+the game's physics. See the Model Hotloader's `mmdhl/sv_active.lua` at
+`K.finishRise` (line 1704) and `K.riseObstructed` (line 2898).
+
+On public build 27128702 in `gm_construct`, Guinaifen returned to NPC movement
+13.26 seconds after reaching the floor. Moving the second Guinaifen recorded
+zero steps. Death preserved the same physical body, client instance 2, generation
+4, fitted rig and one painted hole. Previously `actors.lua` allocated another
+generation when notified of death. See `actors.lua:584` and `active.lua:169`.
+
+A test motion with a 35-unit stage and camera on Guinaifen gave a standing
+reference of 56.28 units. Override changed the pelvis adjustment from +32.6 to
+-2.4 and the camera followed by 35 units. Switching off auto camera height
+raised it 7.72 units. After death none of the 18 shadow bodies remained at
+0.4 seconds. The ordinary Life corpse used collision group 11. See
+`sh_ground.lua:644` and the dancer death hooks in `sv_commands.lua`.
+
+The initial full-strength face test turned the head only about halfway
+to a target 36.6 degrees away. The server reported an eye attachment that
+still included the previous turn. The correction at `sh_core.lua:1405` uses
+the current parent and the sampled head key.
+
+A 16-second noise fixture had a copy at 35 percent level starting 731 ms later.
+In-game analysis at `cl_align.lua:31` and `cl_align.lua:61` matched it after
+9.01 seconds. The measured 720 ms lag and a +350 ms reference offset gave
+-370 ms for the copy. The comparison uses the game's
+[FFT](https://wiki.facepunch.com/gmod/IGModAudioChannel:FFT) on two local
+[file channels](https://wiki.facepunch.com/gmod/sound.PlayFile).
+
+The generic draw fix could install a viewmodel override and replace the
+weapon helper's private draw. The original trigger of issue 60 was unspecified.
+The filter at `cl_rtx_misc.lua:164` checks the local world pass. In the public
+PoC, 2,487 sampled first-person frames each had one viewmodel pre-draw
+callback. The third-person sample had none. Looking down with the tool gun
+and .357 showed one weapon and a player shadow.
+
+The generated runtime option table at `277b700b2` added four entries. All
+734 shader declarations passed binding checks. The page at
+`nativeloader_menu.lua:424` opened in the spawn menu. At 1600 by 900 the sum
+of the mean absolute horizontal and vertical greyscale differences over the
+distant tower was 8.77 with depth of field off and 1.68 with close focus.
+Over the weapon it was 22.74 and 22.50. Centre autofocus brought detail
+back to the paving near the crosshair (1.75 to 6.04).
+
+Local evidence is under `out/qa63` in the gameplay worktree. See
+[0622](decisions/0622-active-recovery-and-death.md),
+[0623](decisions/0623-animation-player-pose-and-camera.md),
+[0624](decisions/0624-match-local-music.md),
+[0625](decisions/0625-local-world-draw.md) and
+[0626](decisions/0626-post-processing.md).
+
 ## Life and EEER distribution checks, 28 December 2026
 
 The package at `c18a4abb5` contains 2,702 payloads. All 2,698 corresponding files in

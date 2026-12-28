@@ -2450,6 +2450,93 @@ elseif scenario == "music_left" then
     W.frame()
     for _ = 1, 20 do assert(Music.HasOwn("m") and not Music.HasOwn("n")) end
     equal(W.finds, finds + 1, "looks at the folder in one frame")
+elseif scenario == "music_match" then
+    -- No audio fixtures. Irregular synthetic changes in six bands stand in for
+    -- two decoders. The second runs at a different gain and sample origin.
+    local W = music_world(true)
+    local music = W.Music
+    math.Round = function(n, places) local s = 10^places return math.floor(n * s + 0.5) / s end
+    FFT_1024 = 2
+    dofile(addonDir .. "/cl_align.lua")
+    local A = music.Align
+    W.disk[W.IN .. "my.ogg"] = "OggS" .. string.rep("x", 40)
+    MMDVMDNPC.MotionDetails.m = { musicSound = "reference.ogg" }
+    MMDVMDNPC.AudioOffsets.m = .35
+    local shift, mode = .731, "match"
+    local function feature(t, band)
+        local pulse = math.floor(t * (5 + band))
+        return .002 + .03 * ((math.sin(pulse * 23.17 + band * 2.91) * 2931.66) % 1)
+    end
+    local open = sound.PlayFile
+    local silent = 0
+    sound.PlayFile = function(path, flags, cb)
+        open(path, flags, function(c, ...)
+            if c and flags == "noplay noblock" then
+                local own = path:find("own_music", 1, true)
+                c.length = 14.2
+                function c:SetVolume(v) self.volume = v end
+                local play = c.Play
+                function c:Play()
+                    assert(self.volume == 0, "audible matching")
+                    silent = silent + 1
+                    return play(self)
+                end
+                function c:FFT(out, size)
+                    assert(size == FFT_1024)
+                    for i = 1, 512 do out[i] = 0 end
+                    local t = self.pos - (own and shift or 0)
+                    if mode == "loop" then t = t % .8 end
+                    for i, bin in ipairs({ 3, 6, 13, 28, 62, 142 }) do
+                        local v = feature(t, (mode == "other" and own) and i + 10 or i)
+                        out[bin] = mode == "silent" and 0 or v * (own and .24 or 1)
+                    end
+                    return 512
+                end
+            end
+            cb(c, ...)
+        end)
+    end
+    local function frames(n)
+        for i = 1, n do
+            W.frame()
+            local f = hooks.Think.MMDVMDNPCMusicMatch
+            if f then f() end
+        end
+    end
+    for _, d in ipairs({ .731, -1.474, 0, 4.01 }) do
+        shift = d
+        W.taken("m", "my.ogg")
+        equal(A.Status("m"), "matching", "auto sync started")
+        frames(910)
+        equal(A.Status("m"), "matched", "confident result for " .. d)
+        assert(math.abs(music.Own("m").offset - (.35 - d)) < .024, "wrong offset for " .. d .. ": " .. music.Own("m").offset)
+        assert(not next(W.held), "analysis channels still holding file")
+    end
+    equal(silent, 8, "two silent channels per comparison")
+    for _, reason in ipairs({ "other", "silent", "loop" }) do
+        mode = reason
+        W.taken("m", "my.ogg")
+        frames(910)
+        equal(A.Status("m"), "uncertain", "reject " .. mode)
+        equal(music.Own("m").offset, 0, "no false match")
+    end
+    mode = "match"
+    W.taken("m", "my.ogg")
+    frames(100)
+    music.SetOwnOffset("m", -.4)
+    frames(900)
+    equal(music.Own("m").offset, -.4, "manual choice wins")
+    W.taken("m", "my.ogg")
+    frames(10)
+    music.ClearOwn("m")
+    assert(not next(W.held), "cancel did not close channels")
+    MMDVMDNPC.MotionDetails.m.musicSound = ""
+    W.taken("m", "my.ogg")
+    frames(3)
+    equal(A.Status("m"), "no_reference", "no original music")
+    convar_set("mmd_vmd_npc_auto_sync", "0")
+    W.taken("m", "my.ogg")
+    equal(A.Status("m"), nil, "switch off")
 elseif scenario == "music_names" then
     -- The review of ADR 0449: file names. Windows gives them in the PC's own code page; the game was only tried with
     -- its UTF-8 option on. A file the game does not reach by its name is told so in plain words: rename it.

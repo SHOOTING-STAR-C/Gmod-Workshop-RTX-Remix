@@ -154,11 +154,36 @@ local function SubMaterialOverrides(ent, methods)
     return list
 end
 
+-- RenderOverride bypasses the usual local-player veto. Remember only the
+-- local world entities for this colour pass. Never change an entity's no-draw
+-- flag, its model or a material that another player's gun may share.
+local ownBody, ownWeapon, ownAttachment
+local function endWorld()
+    ownBody, ownWeapon, ownAttachment = nil, nil, nil
+end
+local function beginWorld(depth, _, sky3D)
+    endWorld()
+    if depth or sky3D or NativeLoaderRasterActive == true or render.GetRenderTarget() then return end
+    local player = LocalPlayer()
+    if not IsValid(player) or not player:Alive() or player:GetObserverMode() ~= OBS_MODE_NONE
+        or player:GetViewEntity() ~= player or player:ShouldDrawLocalPlayer() then return end
+    if EyePos():DistToSqr(player:EyePos()) > 32 * 32 then return end
+    ownBody, ownWeapon = player, player:GetActiveWeapon()
+    if IsValid(ownWeapon) then ownAttachment = ownWeapon.WMEnt end
+end
+hook.Add("PreDrawOpaqueRenderables", "RTXLocalWorld", beginWorld)
+hook.Add("PreDrawTranslucentRenderables", "RTXLocalWorld", beginWorld)
+hook.Add("PostDrawOpaqueRenderables", "RTXLocalWorld", endWorld)
+hook.Add("PostDrawTranslucentRenderables", "RTXLocalWorld", endWorld)
+hook.Add("PreDrawViewModels", "RTXLocalWorld", endWorld)
+hook.Add("PostRender", "RTXLocalWorld", endWorld)
+
 local function DrawFix(self, flags)
     if NativeLoaderRasterActive == true then
         local draw = (getmetatable(self) or ENTITY).DrawModel or ENTITY.DrawModel
         return draw(self, flags or 0)
     end
+    if ownBody and (self == ownBody or self == ownWeapon or self == ownAttachment) and not render.GetRenderTarget() then return end
     if cv_experimental_manuallight:GetBool() then return end
     render.SuppressEngineLighting(cv_disablevertexlighting:GetBool())
 
@@ -187,10 +212,13 @@ local function DrawFix(self, flags)
 end
 
 local function FixupEntity(ent)
-    if IsValid(ent) and not ent.RTXCustomDraw and ent:GetClass() ~= "procedural_shard"
-        and ent:GetClass() ~= "rtx_pseudoplayer" then
-        ent.RenderOverride = DrawFix
-    end
+    if not IsValid(ent) or ent.RTXCustomDraw then return end
+    local class = ent:GetClass()
+    -- Drawing a viewmodel from RenderOverride can run its draw hooks twice.
+    -- Hands already have their own pass. Proxy materials belong to their owners.
+    if class == "viewmodel" or class == "predicted_viewmodel" or class == "gmod_hands"
+        or class == "rtx_pseudoplayer" or class == "rtx_pseudoweapon" or class == "procedural_shard" then return end
+    ent.RenderOverride = DrawFix
 end
 
 local function FixupEntities()

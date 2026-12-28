@@ -414,3 +414,7 @@ The round of 2026-12-24: a character should look as if it felt what happens to i
 On a multiplayer client, the context menu checks the body count through
 `CarrierBodyCount` when available. This keeps a repeated 18-body character selectable
 if Source omits an unchanged count. Server checks still read its physics objects.
+
+While the controller is awake, both realms suppress stock step sounds from an NPC that
+has handed control to a body. This also works with Life sounds off. Other NPCs, voice
+sounds and body impacts pass through.

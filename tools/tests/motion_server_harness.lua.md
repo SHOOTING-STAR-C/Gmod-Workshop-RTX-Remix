@@ -38,3 +38,6 @@ music start since ADR 0434).
 
 **Output:** `PASS <scenario>`, exit 0; a failed check raises `FAIL <scenario>: <why>` (exit 1).
 **Writes:** nothing on disk.
+
+The collision scenario covers a dancer killed before the first Think, both orders of
+the death hooks, immediate shadow removal and ordinary corpses.

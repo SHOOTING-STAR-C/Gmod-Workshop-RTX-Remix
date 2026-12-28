@@ -80,6 +80,9 @@ class MotionTabTests(unittest.TestCase):
         # ADR 0433 (the user's report of 2026-12-20): a hitch left the music ahead of the dance for good.
         self.run_lua('music_resync')
 
+    def test_automatic_local_music_offset(self):
+        self.run_lua('music_match')
+
     def test_a_players_own_music_for_a_dance(self):
         # ADR 0434 (the user's request of 2026-12-20): their own music for a dance, on their computer only.
         self.run_lua('own_music')

@@ -100,12 +100,41 @@ local OPTIONS = {
           { N("Mist"), "mist" }, { N("Haze"), "haze" }, { N("Dust"), "dust" }, { N("Smoke"), "smoke" } },
         N("Remix's volumetric fog presets. One chosen here replaces the weather's fog. Dense fog stays dark where no light reaches it."),
         apply_fog },
-    { "post_effects", "rtx.postfx.enable", N("Post effects"), "bool", nil, N("Bloom, motion blur and film grain.") },
+    { "post_effects", "rtx.postfx.enable", N("Post effects"), "bool", nil, N("Controls the lens effects in Post-processing. Bloom works independently.") },
     -- ADR 0442: on in the runtime by default; Off here turns it off.
     { "lens_flare", "rtx.postfx.enableLensFlare", N("Lens flare"), "bool", nil,
         N("Ghosts and rays from the sun while it is in view. Needs Post effects.") },
     { "colour_purity", "rtx.tonemap.psycho17.purityScale", N("Tone map colour purity"), "number", { 0, 5, 2, 1 } },
 }
+
+-- The master switch and flare remain in Common Remix settings. The two
+-- panels share the same convars, callbacks and opt-in startup replay.
+local common, post = {}, {}
+for _, option in ipairs(OPTIONS) do
+    common[#common + 1] = option
+    if option[1] == "post_effects" or option[1] == "lens_flare" then post[#post + 1] = option end
+end
+for _, option in ipairs({
+    { "dof", "rtx.postfx.enableDepthOfField", N("Depth of field"), "bool", nil,
+        N("Blurs objects in front of and behind your subject. Your weapon and HUD stay sharp.") },
+    { "dof_auto", "rtx.postfx.depthOfFieldAutoFocus", N("Autofocus"), "bool", nil,
+        N("Focus at the centre of the screen. Turn this off to set the distance below in game units.") },
+    { "dof_distance", "rtx.postfx.depthOfFieldFocusDistance", N("Focus distance"), "number", { 1, 8192, 0, 128 } },
+    { "dof_radius", "rtx.postfx.depthOfFieldRadius", N("Blur radius"), "number", { 0, 16, 1, 6 },
+        N("Maximum blur in pixels at 1080p. Scales with resolution.") },
+    { "motion_blur", "rtx.postfx.enableMotionBlur", N("Motion blur"), "bool" },
+    { "shutter", "rtx.postfx.exposureFraction", N("Shutter time"), "number", { 0, 1, 2, 0.4 },
+        N("A longer exposure adds more motion blur. Zero turns it off.") },
+    { "fringe", "rtx.postfx.enableChromaticAberration", N("Colour fringing"), "bool", nil,
+        N("Chromatic aberration separates colours near the edges of the screen.") },
+    { "vignette", "rtx.postfx.enableVignette", N("Vignette"), "bool" },
+    { "vignette_strength", "rtx.postfx.vignetteIntensity", N("Edge darkness"), "number", { 0, 1, 2, 0.6 } },
+    { "bloom", "rtx.bloom.enable", N("Bloom"), "bool", nil,
+        N("Bright areas glow even if Post effects is off.") },
+    { "bloom_strength", "rtx.bloom.burnIntensity", N("Glow strength"), "number", { 0, 5, 2, 1 } },
+}) do
+    post[#post + 1], OPTIONS[#OPTIONS + 1] = option, option
+end
 
 local replay = CreateClientConVar("nativeloader_remix_reapply", "0", true, false,
     "Explicitly reapply RTX tab overrides at map start, instead of using only Remix's saved settings")
@@ -341,15 +370,14 @@ local function start_here(panel)
     panel:ControlHelp(L("Language of this tab and the guide"))
 end
 
-local function remix_settings(panel)
-    renderer_switch(panel)
+local function remix_controls(panel, options)
     if not remix_ready() then
         panel:Help(L("The Remix API is not available in this session, so these settings cannot be applied. Run nativeloader_status for details."))
     end
     panel:Help(L("Changes here apply at once, for this session. To keep them, press Alt+X and save them there. The values shown are this panel's own choices, not a live reading of Remix."))
     panel:CheckBox(L("Reapply these overrides at every launch"), "nativeloader_remix_reapply")
     panel:ControlHelp(L("Off (the default), Remix starts with its own saved settings. On, this panel applies its choices at every start, over those settings."))
-    for _, option in ipairs(OPTIONS) do
+    for _, option in ipairs(options) do
         local name = "nativeloader_remix_" .. option[1]
         if option[4] == "choice" then
             local box = panel:ComboBox(L(option[3]), name)
@@ -391,6 +419,17 @@ local function remix_settings(panel)
             panel:CheckBox(L("Show upscaling and frame generation hint at startup"), "nativeloader_upscaling_hint")
         end
     end
+end
+
+local function post_settings(panel)
+    panel:Help(L("Turn on Post effects for the lens controls. Tick the box above a slider to use its value."))
+    remix_controls(panel, post)
+    panel:Button(L("Clear post-processing overrides"), "nativeloader_remix_reset_post")
+end
+
+local function remix_settings(panel)
+    renderer_switch(panel)
+    remix_controls(panel, common)
     panel:ControlHelp(L("A number is used only while the box above it, Set ... here, is ticked. Zero is a valid value for sky brightness and colour purity."))
     panel:Button(L("Clear this panel's overrides"), "nativeloader_remix_reset")
 end
@@ -431,11 +470,17 @@ local function eye_white_settings(panel)
     panel:Button(L("Choose eye-white materials"), "nativeloader_eye_white_materials")
 end
 
-concommand.Add("nativeloader_remix_reset", function()
-    for _, option in ipairs(OPTIONS) do
+local function clear_options(options)
+    for _, option in ipairs(options) do
         RunConsoleCommand("nativeloader_remix_" .. option[1], "")
         if enabled[option[1]] then RunConsoleCommand("nativeloader_remix_" .. option[1] .. "_enabled", "0") end
     end
+end
+concommand.Add("nativeloader_remix_reset_post", function()
+    clear_options(post)
+end)
+concommand.Add("nativeloader_remix_reset", function()
+    clear_options(OPTIONS)
     RunConsoleCommand("nativeloader_remix_reapply", "0")
     print("[nativeloader] Remix settings from the RTX Remix tab cleared; they apply from Remix's files at the next start.")
 end)
@@ -443,6 +488,7 @@ end)
 hook.Add("PopulateToolMenu", "nativeloader_menu", function()
     add_tool_menu_option(TAB, N("Start here"), "nativeloader_start", L("Start here"), "", "", readable_panel(start_here))
     add_tool_menu_option(TAB, N("Remix settings"), "nativeloader_remix", L("Common Remix settings"), "", "", readable_panel(remix_settings))
+    add_tool_menu_option(TAB, N("Remix settings"), "nativeloader_remix_post", L("Post-processing"), "", "", readable_panel(post_settings))
     add_tool_menu_option(TAB, N("Rendering"), "nativeloader_player", L("Player models"), "", "", readable_panel(player_settings))
     add_tool_menu_option(TAB, N("Rendering"), "nativeloader_toolgun", L("Toolgun screen"), "", "", readable_panel(toolgun_settings))
     add_tool_menu_option(TAB, N("Rendering"), "nativeloader_model_layers", L("Model outlines"), "", "", readable_panel(model_layers_settings))

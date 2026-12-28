@@ -32,3 +32,6 @@ inches wider on each side.
 Add-ons: `MMDHLActiveGrabbedLeg(ragdoll, player)`, `MMDHLActiveStruck(ragdoll, player)`.
 
 Test: `on_the_ground` in [hotloader_active_harness.lua](../../../../../tools/tests/hotloader_active_harness.lua.md).
+
+ClearStance checks the final foot-aligned NPC box against the map and other entities
+before leaving a successful get-up. The prone room search remains separate.

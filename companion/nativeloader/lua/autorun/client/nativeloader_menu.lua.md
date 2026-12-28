@@ -181,3 +181,9 @@ The top of **Start here** and **Common Remix settings** share one client switch 
 [the controller](nativeloader_renderer.lua.md) is available. Both pages read the last submitted
 frame. Input and display sizes can differ. The frame generation label appears only after the
 presenter confirms interpolation. The panel itself never writes a Remix preset to switch modes.
+
+The Post-processing page under Remix settings shares the master and flare controls with
+Common Remix settings. It covers depth of field, autofocus, manual focus, motion blur,
+colour fringing, vignette and bloom. The default is to leave each setting to Remix.
+Opening the page writes nothing. The command nativeloader_remix_reset_post clears only
+this page's saved choices for the next map start and leaves the global replay switch alone.

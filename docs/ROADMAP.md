@@ -1,5 +1,10 @@
 # Roadmap
 
+**2026-12-28 UTC · Gameplay and presentation, started on `codex/dec28-gameplay`.**
+Investigate repeat falls and death on an active body (#63), dance tracking, height,
+personal audio and collisions (#62), first-person arms (#60) and the most used
+Remix post-processing controls in the spawn menu (#59).
+
 **2026-12-28 UTC · [Life release settings](handover/alive-reevaluation.md#corrected-decisions).**
 The owner chose default-on reflexes, ordinary fall tension and stumbling.
 Sixteen earlier decision records now give the revised behavior in place.

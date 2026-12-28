@@ -406,6 +406,23 @@ function cases.transfer()
   close(c.rendered[2],.72*1.5,'subsequent slider edits')
   local rag,localRag=actor(),actor()
   s.mmdhl.InheritCorpse(e,rag)
+  -- The fitted carrier may have different physics. Killing its NPC must not
+  -- attach a second time, even though other add-ons receive the death hook.
+  rag.GetNW2Entity=rag.GetNW2Int
+  rag.MMDHLKilled={at=1}
+  rag.data.MMDHLRig='fitted'
+  local generation=s.mmdhl.NewGeneration
+  s.mmdhl.NewGeneration=function() return 73 end
+  s.hooks.CreateEntityRagdoll(e,rag)
+  assert(rag.data.MMDHLGeneration==72 and rag.data.MMDHLRig=='fitted')
+  local stale=actor()
+  stale.GetNW2Entity=stale.GetNW2Int
+  stale.MMDHLKilled={at=1}
+  stale.data.MMDHLFormerActor=e
+  stale.data.MMDHLFormerGeneration=10
+  s.hooks.CreateEntityRagdoll(e,stale)
+  assert(stale.data.MMDHLGeneration==73 and stale.data.MMDHLRig=='rig1')
+  s.mmdhl.NewGeneration=generation
   c.hooks.CreateClientsideRagdoll(view,localRag)
   close(rag.scale,scale,'takeover restores original scale')
   close(rag.values[2],.19,'takeover restores native baseline')

@@ -14,3 +14,6 @@ Runs two files of the RTX fixes without a game, against stand-ins for the engine
 
 Entities are userdata whose metatables answer for the type first, as in the game. Prints `PASS <scenario>`; exit code 1 and
 the failed check otherwise. Reads the file it is given, writes nothing.
+
+The draw test includes opaque and translucent world passes, the viewmodel boundary,
+a second player, active weapons, other cameras, reflections, depth and render targets.

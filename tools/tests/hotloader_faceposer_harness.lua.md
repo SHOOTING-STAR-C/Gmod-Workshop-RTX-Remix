@@ -26,3 +26,5 @@ targets, a replaced model, Reset and Resume cancel recovery. The lateSliders tes
 temporary callbacks are removed.
 
 The isolated mask fixture supplies the owner-cache invalidation callback alongside its stub registry. It still checks all face, breathing and hand masks on capture and release.
+
+Transfer also checks death on an already bound, fitted body and a stale former generation.

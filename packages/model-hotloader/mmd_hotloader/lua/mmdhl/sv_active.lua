@@ -1337,7 +1337,7 @@ end
 -- of its feet than the engine stands was put back that much behind its own feet, every time (3 units in the PoC:
 -- the user's "the NPC's reaction target are all a bit backward"). to: a table for the pose it has there (108
 -- numbers). Returns whether its pose could be read (without it, it stands under the body's hips).
-local function seat(st,to)
+local function seat(st,to,checkRoom)
  local npc=st.npc
  local x,y,z,yaw=stance(st)
  local own=IsValid(st.ent) and ownPose(st) or nil
@@ -1350,6 +1350,7 @@ local function seat(st,to)
   local nx,ny=(a.x+b.x)*.5-feet.x,(a.y+b.y)*.5-feet.y
   if (nx-x)^2+(ny-y)^2<900 then at.x,at.y=nx,ny end
  end
+ if checkRoom and (not own or not M.Ground.ClearStance(st,at)) then return false end
  npc:SetPos(at) npc:SetAngles(turn) st.npcAt=CurTime()
  if not own then return false end
  if to then placed(own,at,turn,to) end
@@ -1496,14 +1497,15 @@ K.leave=leave
 -- That pose is read once, where the NPC has waited, and placed where it will stand (seat, ownPose). An NPC that was
 -- moved a moment ago does not have the pose of where it is yet (follow): it is held still, and this is asked again
 -- every tick until it has stood for M.NPC_SETTLED seconds. A steady body's NPC has, as a rule: it follows by steps.
-local function goBack(st,now)
+local function goBack(st,now,standing)
  local npc=st.npc
  -- (Never in no time: with the setting at 0 it jumped there.)
  local seconds=setting('blend',.35)
  if not IsValid(npc) then handBack(st,'steady') return end
- if now-(st.npcAt or 0)<M.NPC_SETTLED then st.holdNPC=now return end
+ if not standing and now-(st.npcAt or 0)<M.NPC_SETTLED then st.holdNPC=now return end
  local to=st.returnTo or {} st.returnTo=to
- if not seat(st,to) then
+ if not seat(st,to,standing~=nil) then
+  if standing then return false end
   -- Its bones cannot be read just now: a moment later, and then to how it stands without an animation.
   st.unread=st.unread or now st.holdNPC=now
   if now-st.unread<.5 then return end
@@ -1512,7 +1514,7 @@ local function goBack(st,now)
  end
  st.unread=nil
  local from=st.returnFrom or {} st.returnFrom=from
- for k=1,108 do from[k]=poseOut[k] end
+ for k=1,108 do from[k]=(standing or poseOut)[k] end
  -- For as long as the two poses are apart (M.BlendTime; the user's request of 2026-12-02): a character that stands
  -- as its animation does is back in a moment, one that leans or has an arm out takes its time.
  local far,turn=M.PoseApart(from,to)
@@ -1520,6 +1522,7 @@ local function goBack(st,now)
  -- (A driven body is taken to the blended pose by the game's physics; the engine no longer has its parts from it.)
  D.Sync(st,false)
  say(st,'its picture goes back to its animation in %.2f s (%.1f units and %.0f degrees apart)',st.returnFor,far,turn)
+ return true
 end
 -- A body on its way back that is hit, pulled or pushed again: the engine has it from where its picture is.
 function resume(st)
@@ -1671,6 +1674,7 @@ local function rise(st,now)
  if (st.raised or 0)~=0 then W.Raise(st,0) end
  N.StopTask(id) N.Send(id,'stopAllBehaviours')
  st.phase='rise' st.phaseAt=now st.riseGround=ground st.quietAt=nil st.riseZ=nil st.riseDown=nil
+ st.riseHigh,st.riseProgress=hips.z,nil
  -- By the engine's own get-up motion for how it lies, where the module has one: from the pose the body lies in as
  -- the game has it (a fresh agent's first steps pull a lying pose into the engine's own joints).
  local seconds,clip=N.GetUp(id,readBodies(st,flatNow) and flatNow or nil,traced)
@@ -1693,6 +1697,23 @@ local function rise(st,now)
  local at=st.bodies[2]:GetPos()
  N.Leash(id,10,at.x,at.y,at.z,anchor.x,anchor.y,anchor.z,at:Distance(anchor))
  st.clip=nil st.riseFrom=at:Distance(anchor) st.riseAnchor=anchor
+end
+-- The clip has already brought a living NPC to its feet. Verify the actual
+-- physics pose and the supporting floor before blending into the animation.
+-- Renewing a balancing agent here can throw an otherwise stable rig back down.
+function K.finishRise(st,now)
+ if not (st.host and st.clip and st.kind=='npc' and IsValid(st.npc)) or st.held or st.drag or st.swim or st.dead
+    or st.frozen or st.externalPin or st.externalGrip or st.stay or staysDown(st)
+    or not readBodies(st,flatNow) then return false end
+ local z=groundUnder(flatNow[1],flatNow[2],flatNow[3])
+ local height=st.bind.hips+st.bind.ankle
+ if not z or flatNow[3]-z<height*M.RISEN or flatNow[3]-z>height*1.18
+    or flatNow[21]-flatNow[3]<(st.bind.frames[3][3]-st.bind.frames[0][3])*.75 then return false end
+ local gap=M.SupportGap(st.bind,st.rig,flatNow,groundUnder,true)
+ if not gap or math.abs(gap)>3 or st.bodies[0]:GetVelocity():LengthSqr()>45^2 then return false end
+ if not goBack(st,now,flatNow) then return false end
+ st.clip=nil
+ return true
 end
 local function risen(st,keepGrip)
  local id,bind,now=st.id,st.bind,CurTime()
@@ -1732,6 +1753,12 @@ local function risen(st,keepGrip)
   local k=2*6
   N.Leash(id,10,flatNow[k+1],flatNow[k+2],flatNow[k+3],flatNow[k+1],flatNow[k+2],flatNow[k+3],M.STEADY_REACH)
   st.steadyUntil=now+M.STEADY_TIME
+ end
+ -- The reaction clock belongs to the hit. A get-up can outlast that
+ -- entire interval. Starting it again invites a second fall on a clear floor.
+ if st.phase=='rise' and st.kind=='npc' then
+  st.linger=math.max(0,(st.lingerLeft or 0)-now)
+  st.settle=math.min(st.settle or M.SETTLE_TIME,M.STEADY_TIME)
  end
  st.phase='react' st.phaseAt=now st.hitAt=now st.quietAt=nil st.clip=nil
  say(st,'on its feet')
@@ -2865,6 +2892,34 @@ local function face(st,now)
   st.gazePoint=at F.Eyes(st,now,at)
  end
 end
+-- Sync reports the largest gap across all eighteen bodies. A folded
+-- limb can lag its target or reach a joint limit while the trunk follows
+-- the clip. Only discount a verified limb-only gap on a free body.
+function K.riseObstructed(st,pose,now)
+ local hips=st.bodies[0]:GetPos()
+ if now and st.riseHigh and hips.z>st.riseHigh+1 then st.riseHigh,st.riseProgress=hips.z,now end
+ local limit=M.RISE_BLOCKED*(st.inWater and M.RISE_WET or 1)
+ if (st.gameFar or 0)-(st.riseDown or 0)<limit then return false end
+ if st.held or st.drag or st.frozen or st.externalGrip or st.externalPin or not readBodies(st,flatNow) then return true end
+ for k=1,108,6 do
+  local x,y,z=flatNow[k]-pose[k],flatNow[k+1]-pose[k+1],flatNow[k+2]-pose[k+2]
+  if x*x+y*y+z*z>=limit*limit then
+   if k>19 then return false end
+   -- A character can pause on one knee, then catch up. Give it that
+   -- time only after real upward progress, with a clear box above it.
+   if now and st.riseProgress and now-st.riseProgress<1 and IsValid(st.npc) and st.riseGround
+      and hips.z-st.riseGround>st.bind.hips*.22 then
+    if not st.riseCheck or now>=st.riseCheck then
+     st.riseCheck=now+.1
+     st.riseOpen=M.Ground.ClearStance(st,Vector(hips.x,hips.y,st.riseGround))
+    end
+    if st.riseOpen then return false end
+   end
+   return true
+  end
+ end
+ return true
+end
 local function after(st,now,o)
  local ent=st.ent
  local t0=prof and SysTime()
@@ -2985,7 +3040,7 @@ local function after(st,now,o)
  if st.host and st.phase=='rise' and st.clip then
   -- (In water the game's physics slows every body: a get-up there is behind its clip without anything in its way.)
   -- (Nor is what it is kept lower for a moment, M.RiseSoft.)
-  if (st.gameFar or 0)-(st.riseDown or 0)>=M.RISE_BLOCKED*(st.inWater and M.RISE_WET or 1) then st.blockedAt=st.blockedAt or now else st.blockedAt=nil end
+  if K.riseObstructed(st,shown,now) then st.blockedAt=st.blockedAt or now else st.blockedAt=nil end
  else st.blockedAt=nil end
  local what=M.Decide(st,stateOut,now,o)
  if prof then local t2=SysTime() prof.place=prof.place+(t1-t0) prof.state=prof.state+(t2-t1) end
@@ -3004,7 +3059,9 @@ local function after(st,now,o)
    say(st,'it rests for %.1f s',st.getup)
   else st.stir=nil rise(st,now) end
  elseif what=='handback' then if not A.Busy(st,now) then goBack(st,now) end
- elseif what=='risen' then st.riseTries=nil st.stuckAt=nil risen(st)
+ elseif what=='risen' then
+  st.riseTries=nil st.stuckAt=nil
+  if not K.finishRise(st,now) then risen(st) end
  elseif what=='rise_blocked' then
   -- Something is in the way of its get-up: it lies down again and tries later, each time after a longer wait.
   if st.clip then N.GetUpStop(st.id) st.clip=nil end
@@ -3507,6 +3564,14 @@ local function releaseAll(why)
 end
 M.ReleaseAll=releaseAll
 function M.Driven() return actors end
+-- A driven body can also be carried, swimming, rising or lying on the ground.
+-- Only a living character balancing on its feet can make a walking sound.
+function M.CanStep(ent)
+ local st=actors[ent]
+ return st~=nil and st.id~=nil and st.phase=='react' and st.onFeet and not st.dead and st.kind~='corpse'
+  and not (st.held or st.drag or st.carried or st.swim or st.muscle or st.falling)
+  and (st.upright or 0)>=M.DOWN_UPRIGHT and (st.trunk or 0)>.5
+end
 function M.CancelWoundReach()
  for ent,st in pairs(actors) do
   if st.id and st.woundBody and A.Theirs(ent) then
@@ -3583,7 +3648,7 @@ end
 -- The switch ------------------------------------------------------------------------------------------------------
 local HOOKS={
  {'Tick',tick},{'EntityTakeDamage',takeDamage},{'PostEntityTakeDamage',tookDamage},{'OnNPCKilled',killed},
- {'EntityRemoved',removed},{'ShouldCollide',B.ShouldCollide},{'EntityFireBullets',fired},
+ {'EntityEmitSound',M.HiddenStep},{'EntityRemoved',removed},{'ShouldCollide',B.ShouldCollide},{'EntityFireBullets',fired},
  {'PhysgunPickup',physgun},{'OnPhysgunPickup',stockPickup},{'PhysgunDrop',stockDrop},{'OnPhysgunReload',reload},{'StartCommand',command},{'GravGunPunt',punt},
  {'GravGunPickupAllowed',pickup},{'AllowPlayerPickup',pickup},
  {'MMDHLDrown',function(ent,stage,x) M.Drown.Hear(ent,stage,x) end},

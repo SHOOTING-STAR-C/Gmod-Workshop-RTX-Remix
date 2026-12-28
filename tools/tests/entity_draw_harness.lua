@@ -127,6 +127,45 @@ if scenario == "draws" or scenario == "trace" then
     values.rtx_experimental_manuallight = "1"
     check(told(all[1], 1) == "", "manual lighting draws nothing here")
     values.rtx_experimental_manuallight = "0"
+    -- In first person only the local world draws are suppressed. No render
+    -- state should be changed for a draw that is skipped.
+    local me, weapon = all[9], all[2]
+    weapon.WMEnt = all[3]
+    local third, camera, target, distance = false, me, nil, 0
+    OBS_MODE_NONE = 0
+    function LocalPlayer() return me end
+    function me:Alive() return true end
+    function me:GetObserverMode() return 0 end
+    function me:GetViewEntity() return camera end
+    function me:ShouldDrawLocalPlayer() return third end
+    function me:GetActiveWeapon() return weapon end
+    function me:EyePos() return Vector() end
+    function EyePos() return { DistToSqr = function() return distance^2 end } end
+    function render.GetRenderTarget() return target end
+    for _, pass in ipairs({"Opaque", "Translucent"}) do
+        local begin = hooks["PreDraw" .. pass .. "Renderables"].RTXLocalWorld
+        local finish = hooks["PostDraw" .. pass .. "Renderables"].RTXLocalWorld
+        begin(false, true, false)
+        check(told(me) == "" and told(weapon) == "" and told(weapon.WMEnt) == "", "own world copy in first person")
+        check(told(all[18]) ~= "" and told(all[7]) ~= "", "other player or weapon was hidden")
+        hooks.PreDrawViewModels.RTXLocalWorld()
+        check(told(weapon) ~= "", "leaked into viewmodel pass")
+        begin(false, false, false)
+        finish()
+        check(told(me) ~= "", "pass left a filter behind")
+        third = true begin(false, false, false)
+        check(told(me) ~= "" and told(weapon) ~= "", "hidden in third person")
+        third, camera = false, all[4] begin(false, false, false)
+        check(told(weapon) ~= "", "hidden from camera")
+        camera, distance = me, 82 begin(false, false, false)
+        check(told(me) ~= "", "hidden from reflection")
+        distance = 0 begin(true, false, false)
+        check(told(me) ~= "", "hidden in depth")
+        target = {} begin(false, false, false)
+        check(told(weapon) ~= "", "hidden on a render target")
+        target = nil
+        finish()
+    end
     -- At rest: no table for a draw, and the lists are not all read again in one frame.
     for _ = 1, 120 do now = now + 1 / 60 for _, ent in ipairs(all) do draw(ent, 1) end end
     local most = 0

@@ -211,6 +211,7 @@ end
 -- Makes entry (nil: none) the motion's own music. The dances of the motion now playing switch to it where they are, a
 -- preview stops, and only then the earlier copy goes (at the next start if a channel still holds it open).
 local function set_own(id, entry)
+    if Music.Align then Music.Align.Cancel(id) end
     local index = own_index()
     local before = index[id]
     local old = own_file(before)
@@ -224,6 +225,7 @@ local function set_own(id, entry)
         delete_unused(old)
         save_own_index()
     end
+    if entry and Music.Align then Music.Align.Start(id, entry) end
     own_changed(id)
 end
 
@@ -362,12 +364,17 @@ end
 
 -- The offset of the player's music for the motion; false when there is none to set (a file gone from its folder
 -- included), and the offset is the dance's.
-function Music.SetOwnOffset(motionID, offset)
+function Music.SetOwnOffset(motionID, offset, matchedEntry)
     local entry = Music.Own(motionID)
-    if not entry then return false end
+    if not entry or (matchedEntry and entry ~= matchedEntry) then return false end
+    local id = own_id(motionID)
+    if not matchedEntry and Music.Align then Music.Align.Cancel(id) end
     entry.offset = math.Clamp(tonumber(offset) or 0, -Music.OwnOffsetLimit, Music.OwnOffsetLimit)
     save_own_index()
-    own_changed(own_id(motionID))
+    for _, state in pairs(MMDVMDNPC.AudioChannels or {}) do
+        if state.own and own_id(state.motionID) == id then state.offset = entry.offset end
+    end
+    own_changed(id)
     return true
 end
 
@@ -793,7 +800,10 @@ function Music.BuildOwnControls(parent, opts)
         if own then
             -- A file played from the music folder has to stay there, which only this line keeps saying.
             local inPlace = inside(string.sub(own.sound, 6), IMPORT_ROOT)
-            label:SetText(LF(inPlace and "mmd_vmd_npc.own_music.chosen_in_place_fmt" or "mmd_vmd_npc.own_music.status_own_fmt", shown_name(own.name)))
+            local text = LF(inPlace and "mmd_vmd_npc.own_music.chosen_in_place_fmt" or "mmd_vmd_npc.own_music.status_own_fmt", shown_name(own.name))
+            local status = Music.Align and Music.Align.Status(motionID)
+            if status then text = text .. " " .. L("mmd_vmd_npc.own_music." .. status) end
+            label:SetText(text)
         else
             label:SetText(L("mmd_vmd_npc.own_music.status_dance"))
         end
@@ -895,6 +905,10 @@ local function play_audio_file_candidates(soundPath, flags, callback)
     end
 
     try_next()
+end
+
+function Music.OpenForAnalysis(soundPath, callback)
+    play_audio_file_candidates(soundPath, "noplay noblock", callback)
 end
 
 -- The Motion Manager's "Preview Music Only": the music this player hears for the motion (their own first).

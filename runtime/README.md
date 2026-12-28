@@ -5,6 +5,13 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## Depth of field, 28 December 2026 UTC
+
+[Patch 0210](patches/0210-Add-an-optional-depth-of-field-pass-to-the-HDR-scene.patch)
+adds an optional HDR depth-of-field pass before bloom. The four new post effects
+options control the switch, autofocus, manual distance and radius. The pass uses
+the existing post-processing targets. See [ADR 0626](../docs/decisions/0626-post-processing.md).
+
 ## The in-game renderer switch, 27 December 2026 UTC
 
 [Patch 0209](patches/0209-Switch-GMod-to-Source-lighting-with-temporal-upscali.patch) keeps the

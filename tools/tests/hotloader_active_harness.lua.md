@@ -134,3 +134,8 @@ The NPC scenario keeps a held corpse and a Face Poser target past their deadline
 The Life handoff case changes group ownership twice at one timestamp, toggles eye tracking, and checks the driven neck target.
 
 The wound target test also checks reach and injury grip choices on a driven character. A disabled reach must not suppress the hit or release a weapon.
+
+The switch test checks hidden and visible NPC footsteps in both realms and keeps other sounds.
+
+The rise_return scenario distinguishes a folded limb from a blocked trunk, refuses an
+unsafe landing and verifies that another hit interrupts the physical return blend.

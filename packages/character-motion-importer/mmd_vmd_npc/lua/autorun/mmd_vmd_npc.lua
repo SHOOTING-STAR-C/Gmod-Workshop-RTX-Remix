@@ -8,6 +8,7 @@ if SERVER then
     AddCSLuaFile("mmd_vmd_npc/cl_radial.lua")
     AddCSLuaFile("mmd_vmd_npc/cl_camera.lua")
     AddCSLuaFile("mmd_vmd_npc/cl_music.lua")
+    AddCSLuaFile("mmd_vmd_npc/cl_align.lua")
     AddCSLuaFile("mmd_vmd_npc/cl_menu.lua")
     AddCSLuaFile("mmd_vmd_npc/cl_flashlight.lua")
     AddCSLuaFile("mmd_vmd_npc/cl_light_gain.lua")
@@ -83,6 +84,7 @@ if SERVER then
 else
     include("mmd_vmd_npc/cl_camera.lua")
     include("mmd_vmd_npc/cl_music.lua")
+    include("mmd_vmd_npc/cl_align.lua")
     include("mmd_vmd_npc/cl_menu.lua")
     include("mmd_vmd_npc/cl_flashlight.lua")
     include("mmd_vmd_npc/cl_import_data.lua")

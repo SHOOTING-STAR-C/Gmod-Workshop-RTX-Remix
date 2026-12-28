@@ -41,3 +41,12 @@ was not good enough.
 
 **Output:** `PASS <scenario>`, exit 0; a failed check raises `FAIL <scenario>: <why>` (exit 1).
 **Writes:** nothing on disk. Run by [test_mmd_ground.py](test_mmd_ground.py.md).
+
+The stage test pins raised and submerged platforms through the network encoding.
+The two-writer test switches mode during playback and checks camera height, cuts,
+scaling, different sample rates and the ordinary offset cache.
+
+Both realms also run the head tracking math against a rotated attachment frame,
+a paused pose, an expired camera, disabled eyes and a competing writer.
+
+A previous camera turn left in the attachment must not halve the requested angle.

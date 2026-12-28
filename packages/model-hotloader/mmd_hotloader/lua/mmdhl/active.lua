@@ -163,6 +163,17 @@ function M.RegisterProperties()
   Action=function(self,ent) self:MsgStart() net.WriteEntity(ent) self:MsgEnd() end,
   Receive=function(_,_,ply) local ent=net.ReadEntity() if may(ent,ply) and M.Rest then M.Rest(ent) end end})
 end
+-- The waiting NPC follows its body so that AI can still aim at it. Moving
+-- that invisible actor can fire animation events in either realm, even with
+-- Life's sound replacements off. Leave speech, injuries and impacts alone.
+function M.HiddenStep(d)
+ local e=d.Entity
+ if not IsValid(e) or not e:IsNPC() or not e:GetNW2Bool('MMDHLActiveTaken',false) then return end
+ local path=string.lower(d.SoundName or ''):gsub('\\','/')
+ local event=string.lower(d.OriginalSoundName or '')
+ if path:find('/footsteps/',1,true) or path:find('.footstep',1,true) or event:find('.footstep',1,true)
+    or path:find('npc/combine_soldier/gear%d+%.wav$') then return false end
+end
 if SERVER then AddCSLuaFile('mmdhl/active_face.lua') end
 if CLIENT then
  -- The client only shows: the right-click entries (registered when the switch first goes on) and the settings. And
@@ -240,6 +251,7 @@ if CLIENT then
   if on==M.active then return end
   M.active=on
   if on then
+   hook.Add('EntityEmitSound','MMDHL.Active',M.HiddenStep)
    M.RegisterProperties() hook.Add('PlayerBindPress','MMDHL.Active',bind)
    hook.Add('InputMouseApply','MMDHL.Active',function(cmd,x,y,view)
     if lockGunView(cmd,view) then cmd:SetMouseX(x) cmd:SetMouseY(y) return true end
@@ -256,6 +268,7 @@ if CLIENT then
    hook.Add('PhysgunPickup','MMDHL.Active',function(ply) if IsValid(ply) and ply:GetNW2Bool('MMDHLActivePulling',false) then return false end end)
    hook.Add('DrawPhysgunBeam','MMDHL.Active',exclusiveBeam)
   else
+   hook.Remove('EntityEmitSound','MMDHL.Active')
    clearView() hook.Remove('PreRender','MMDHL.Active')
    hook.Remove('CalcView','MMDHL.Active') hook.Remove('PhysgunPickup','MMDHL.Active') hook.Remove('DrawPhysgunBeam','MMDHL.Active')
    hook.Remove('PlayerBindPress','MMDHL.Active') hook.Remove('InputMouseApply','MMDHL.Active') hook.Remove('CreateMove','MMDHL.Active')

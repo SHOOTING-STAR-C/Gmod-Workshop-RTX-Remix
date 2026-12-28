@@ -33,3 +33,5 @@ actual slide lifetimes, third-party paths and late guest admission. The inactive
 scrape expectation reflects that the game should keep an unreplaced scrape.
 The active slide case still requires suppression. The network stub passes the
 actual bit count to support both packet sizes.
+
+A body still marked driven must have permission to step at contact time.

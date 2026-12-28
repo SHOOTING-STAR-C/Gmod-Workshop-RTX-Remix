@@ -82,12 +82,12 @@ local function boot()
     local timers = delayed delayed = {}
     for _, fn in ipairs(timers) do fn() end
 end
-local function panel()
-    local result = {sliders = {}, boxes = {}}
+local function panel(build)
+    local result = {sliders = {}, boxes = {}, combos = {}}
     function result:Help() end
     result.ControlHelp, result.Button = result.Help, result.Help
     function result:CheckBox(_, name) self.boxes[name] = true return {} end
-    function result:ComboBox() return {AddChoice = function() end} end
+    function result:ComboBox(_, name) self.combos[name] = true return {AddChoice = function() end} end
     function result:NumSlider(label, name)
         assert(name == nil, "Numeric controls must not bind to an empty ConVar")
         local widget = {}
@@ -99,7 +99,8 @@ local function panel()
         self.sliders[label] = widget
         return widget
     end
-    panels.nativeloader_remix(result)
+    local draw = build or panels.nativeloader_remix
+    draw(result)
     flush()
     return result
 end
@@ -219,6 +220,43 @@ elseif scenario == "rendering_pages" then
     -- Opening the pages changes nothing.
     assert(#writes == before, "opening Model outlines or Eye whites wrote Remix")
     for name, value in pairs(archive) do assert(archived[name] == value, "opening a page changed " .. name) end
+elseif scenario == "post" then
+    local post = assert(panels.nativeloader_remix_post)
+    local fx = panel(post)
+    for _ = 1, 5 do
+        panel(post)
+        for _, slider in pairs(fx.sliders) do slider:Think() end
+    end
+    assert(#writes == before and not fx.sliders["Blur radius"].active)
+    for name, key in pairs({post_effects="rtx.postfx.enable", lens_flare="rtx.postfx.enableLensFlare",
+        dof="rtx.postfx.enableDepthOfField", dof_auto="rtx.postfx.depthOfFieldAutoFocus",
+        motion_blur="rtx.postfx.enableMotionBlur", fringe="rtx.postfx.enableChromaticAberration",
+        vignette="rtx.postfx.enableVignette", bloom="rtx.bloom.enable"}) do
+        assert(fx.combos[prefix .. name], name)
+        command(name, "1") assert(runtime[key] == "True", key)
+        command(name, "0") assert(runtime[key] == "False", key)
+        before = #writes command(name, "wrong") assert(#writes == before)
+    end
+    for _, opt in ipairs({
+        {"Blur radius","dof_radius","rtx.postfx.depthOfFieldRadius",6,16},
+        {"Focus distance","dof_distance","rtx.postfx.depthOfFieldFocusDistance",128,8192},
+        {"Shutter time","shutter","rtx.postfx.exposureFraction",.4,1},
+        {"Glow strength","bloom_strength","rtx.bloom.burnIntensity",1,5},
+        {"Edge darkness","vignette_strength","rtx.postfx.vignetteIntensity",.6,1},
+    }) do
+        local slider = assert(fx.sliders[opt[1]])
+        slider:OnValueChanged(5) flush() assert(runtime[opt[3]] == nil)
+        command(opt[2] .. "_enabled", "1")
+        slider:Think()
+        assert(slider.active and tonumber(runtime[opt[3]]) == opt[4])
+        slider:OnValueChanged(10000) flush() assert(tonumber(runtime[opt[3]]) == opt[5])
+        before = #writes command(opt[2], "-8") assert(#writes == before)
+    end
+    command("graphics_preset", "2") command("reapply", "1") command("dof", "1")
+    before = #writes
+    commands.nativeloader_remix_reset_post() flush()
+    assert(#writes == before and archive[prefix .. "dof"] == "" and archive[prefix .. "dof_radius_enabled"] == "0")
+    assert(archive[prefix .. "reapply"] == "1" and archive[prefix .. "graphics_preset"] == "2")
 elseif scenario == "start_order" then
     IsValid = function(v) return type(v) == "table" and not v.invalid end
     local function button(id, caption)

@@ -6,6 +6,26 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Active ragdolls, dance playback and camera effects
+
+- Moving a knocked-down NPC no longer makes walking sounds. Guinaifen and other
+  imported NPCs can return to their animation as soon as they have their feet
+  under them and room to stand. Killing one while it is down keeps the same
+  hair and clothing simulation and the bullet holes already on the body.
+- In the Animation Player, you can turn the face toward the camera separately
+  from the eyes and adjust the strength, angle and speed. Auto camera height
+  adapts to taller and shorter dancers. Z offset override keeps a dancer on
+  the floor even through jumps and raised stages, and adjusts the camera too.
+  A dancer killed during playback no longer leaves a solid obstacle.
+- Choosing your own music now checks its timing against the dance's original
+  track on your computer. A clear match fills in your offset. You can still
+  edit it, or switch off automatic matching in Playback.
+- First-person views filter out duplicate world arms and weapons while keeping
+  third-person views, shadows and reflections.
+- Open **RTX Remix > Remix settings > Post-processing** to adjust bloom, motion
+  blur, colour fringing, vignette and lens flare. Depth of field starts off.
+  Turn it on to focus at the centre of the screen or set the distance yourself.
+
 ### Life and Feelings · expressions, movement and nonverbal voices
 
 - Occasional muscle reflexes, brief tension before an ordinary fall and stumbling

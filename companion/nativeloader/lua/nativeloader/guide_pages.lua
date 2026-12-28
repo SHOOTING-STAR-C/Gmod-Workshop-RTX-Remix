@@ -174,7 +174,7 @@ local PAGES = {
             N("Fog: Remix's fog presets, from light mist to heavy fog, dust and smoke."),
             N("Clear this panel's overrides: forgets every choice made here.") },
         { "p", N("To keep a change for your next game, press Alt+X and save it there, as The Remix menu (Alt+X) shows. Or tick Reapply these overrides at every launch: this panel then applies its choices at every start, over Remix's saved settings.") },
-        { "p", N("Max light bounces: more bounces light rooms more fully, and cost frame rate. Sky brightness changes only the map's own skybox. Post effects are bloom, motion blur and film grain. The other choices are the same settings as in Alt+X.") },
+        { "p", N("More light bounces brighten rooms and cost frame rate. Sky brightness affects the map's own skybox. Open Post-processing for depth of field, motion blur, lens flare, colour fringing, vignette and bloom.") },
         { "h", N("Sky and weather"), id = "sky" },
         { "image", "nativeloader/guide/sky_weather.jpg",
             N("What this map shows, and This map: Automatic, the RTX sky, the map's own sky with its 3D skybox, or its RTX version's sky. Remembered for the map."),

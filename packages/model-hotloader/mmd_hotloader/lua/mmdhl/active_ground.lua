@@ -138,6 +138,19 @@ function N.Taken(st)
  return false
 end
 
+-- Test the actual destination of the NPC box after aligning its feet. The
+-- earlier room search predicts a landing from a prone pose. Once standing,
+-- testing that prediction again would look a stride beyond the real landing.
+function N.ClearStance(st,at)
+ local npc=st.npc
+ local filter={st.ent,npc}
+ if st.set and st.set.ents then for _,e in pairs(st.set.ents) do filter[#filter+1]=e end end
+ local pos=at+Vector(0,0,1)
+ local t=util.TraceHull({mask=MASK_NPCSOLID,filter=filter,start=pos,endpos=pos,
+  mins=npc:OBBMins(),maxs=npc:OBBMaxs(),output={}})
+ return not t.Hit and not t.StartSolid and not t.AllSolid
+end
+
 -- Off a wall ---------------------------------------------------------------------------------------------------------------
 -- One that lies along a wall pushes herself off it, on her back or as she lies: a heel and an elbow on that side against the floor, the other
 -- knee drawn up, a hand's breadth at a time; and gets up where she is. (To roll over, turn and crawl a body's length took three times as long.)

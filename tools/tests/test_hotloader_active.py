@@ -140,6 +140,9 @@ class ActiveTests(unittest.TestCase):
     def test_a_stagger_does_not_run_on(self):
         self.run_lua('stagger')
 
+    def test_a_supported_get_up_finishes_without_a_second_balance_cycle(self):
+        self.run_lua('rise_return')
+
     def test_a_get_up_begins_from_how_it_lies(self):
         self.run_lua('smooth_rise')
 

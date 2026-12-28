@@ -79,16 +79,19 @@ if CLIENT then
     -- User info, so the server knows them for every way to start a dance (the tool, the buttons, the wheel, a group),
     -- and a change is seen in the dance that plays. New names: the old slider's saved value never did anything.
     local feetVar = CreateClientConVar("mmd_vmd_npc_ground_feet", "1", true, true, L("mmd_vmd_npc.ui.ground_feet"))
+    local lockVar = CreateClientConVar("mmd_vmd_npc_z_override", "0", true, true, L("mmd_vmd_npc.ui.z_override"))
     local heightVar = CreateClientConVar("mmd_vmd_npc_height_offset", "0", true, true, L("mmd_vmd_npc.ui.height_offset"))
 
     function Ground.Choices()
-        return feetVar:GetBool(), math.Clamp(heightVar:GetFloat(), -32, 32)
+        local lock = lockVar:GetBool()
+        return lock or feetVar:GetBool(), math.Clamp(heightVar:GetFloat(), -32, 32), lock
     end
 else
     function Ground.Choices(ply)
-        if not IsValid(ply) or ply.GetInfoNum == nil then return true, 0 end
-        return (tonumber((ply:GetInfoNum("mmd_vmd_npc_ground_feet", 1))) or 1) ~= 0,
-            math.Clamp(tonumber((ply:GetInfoNum("mmd_vmd_npc_height_offset", 0))) or 0, -32, 32)
+        if not IsValid(ply) or ply.GetInfoNum == nil then return true, 0, false end
+        local lock = (tonumber((ply:GetInfoNum("mmd_vmd_npc_z_override", 0))) or 0) ~= 0
+        return lock or (tonumber((ply:GetInfoNum("mmd_vmd_npc_ground_feet", 1))) or 1) ~= 0,
+            math.Clamp(tonumber((ply:GetInfoNum("mmd_vmd_npc_height_offset", 0))) or 0, -32, 32), lock
     end
 end
 
@@ -392,9 +395,9 @@ end
 
 -- How far a frame's body is over (+) or under (-) the floor, with the soles of its reference pose on it; 0 when it can
 -- stand, kneel, sit or lie there as it is.
-function Ground.FrameHeight(body, bones)
-    pose(body, bones, 1, body.core)
-    local size, sole = body.size, body.sole
+function Ground.FrameHeight(body, bones, floorShift)
+    if not floorShift then pose(body, bones, 1, body.core) end
+    local size, sole = body.size, body.sole + (floorShift or 0)
     local seatSure, seatAble = lowest(body, body.seat)
     local firmSure, firmAble = lowest(body, body.firm)
     seatSure, seatAble, firmSure, firmAble = seatSure - sole, seatAble - sole, firmSure - sole, firmAble - sole
@@ -516,8 +519,10 @@ end
 -- ---------------------------------------------------------------------------
 
 -- body: the dancer's (Ground.NewBody). rest: the skeleton it was made from.
-function Ground.NewJob(built, body, rest, pelvisBone)
+function Ground.NewJob(built, body, rest, pelvisBone, locked)
     local job = { built = built, pelvisBone = pelvisBone, frames = built.frames or {}, body = body, fps = built.fps, heights = {}, motion = {}, done = 0 }
+    job.locked = locked
+    if locked then return job end
     job.motionBody = Ground.NewBody(Ground.MotionRest(rest, body.size), body.animated, { sole = 0 }) or body
     return job
 end
@@ -531,13 +536,27 @@ function Ground.RunJob(job, seconds)
         for i = job.done + 1, last do
             local frame = frames[i]
             local bones = istable(frame) and frame.bones or {}
-            heights[i], motion[i] = Ground.FrameHeight(job.body, bones), Ground.FrameHeight(job.motionBody, bones)
+            heights[i] = Ground.FrameHeight(job.body, bones)
+            if job.locked then
+                -- Re-evaluate support at the new floor. A standing actor far
+                -- below the original floor could otherwise look seated.
+                heights[i] = heights[i] + Ground.FrameHeight(job.body, bones, heights[i])
+            else
+                motion[i] = Ground.FrameHeight(job.motionBody, bones)
+            end
         end
         job.done = last
         if last < n and SysTime() >= stop then return false end
     end
     -- A built file whose frames are still being read (sv_cache.lua): the ones there are done, and the rest come.
     if MMDVMDNPC.BuiltLoaders and MMDVMDNPC.BuiltLoaders[job.built] then return false end
+    if job.locked then
+        -- The pose still bends or kneels. Subtract the measured clearance of
+        -- its lowest support, including authored jumps and raised stages.
+        for i = 1, n do heights[i] = -heights[i] end
+        job.offsets = heights
+        return true
+    end
     local starts, first = {}, floor(tonumber(job.built.frame_start) or 0)
     for frame in pairs(MMDVMDNPC.BuiltPoseCuts(job.built, job.pelvisBone)) do starts[frame - first + 1] = true end
     job.offsets = Ground.Correction(heights, motion, starts, job.fps, job.motionBody.size)
@@ -546,10 +565,18 @@ end
 
 -- As text for the network: hundredths of a unit, each as the step from the frame before in one byte, or in three when it
 -- does not fit. Both sides use what comes out of Decode, so they hold the same numbers.
-function Ground.Encode(offsets)
+-- Keep the usual hundredths for normal dances. A motion may hide the
+-- performer hundreds of units below a stage between cuts.
+function Ground.Range(offsets)
+    local peak = 0
+    for i = 1, #offsets do peak = max(peak, abs(offsets[i])) end
+    return max(1, math.ceil(peak / 320))
+end
+
+function Ground.Encode(offsets, unit)
     local parts, buffer, last = {}, {}, 0
     for i = 1, #offsets do
-        local value = max(-32000, min(32000, floor(offsets[i] * 100 + 0.5)))
+        local value = max(-32000, min(32000, floor(offsets[i] * 100 / (unit or 1) + 0.5)))
         local step = value - last
         if step >= -127 and step <= 127 then
             buffer[#buffer + 1] = string.char(step + 127)
@@ -567,7 +594,7 @@ function Ground.Encode(offsets)
     return table.concat(parts)
 end
 
-function Ground.Decode(text, count)
+function Ground.Decode(text, count, unit)
     local offsets, last, at, length = {}, 0, 1, #text
     for i = 1, count do
         if at > length then return nil end
@@ -580,7 +607,7 @@ function Ground.Decode(text, count)
         else
             last = last + step - 127
         end
-        offsets[i] = last / 100
+        offsets[i] = last * (unit or 1) / 100
     end
     return offsets
 end
@@ -593,16 +620,39 @@ if CLIENT then
     net.Receive("mmdvmd_ground", function()
         local index, base, count = net.ReadUInt(16), net.ReadFloat(), net.ReadUInt(24)
         local ground = { base = net.ReadBool() and base or nil, since = CurTime() }
+        local text
         if count > 0 then
             local size = net.ReadUInt(16)
-            local text = util.Decompress(net.ReadData(size) or "", count * 3)
-            ground.offsets = text and Ground.Decode(text, count) or nil
+            text = util.Decompress(net.ReadData(size) or "", count * 3)
         end
+        -- Older servers stop after the compressed offsets.
+        if net.BytesLeft and net.BytesLeft() >= 20 then
+            ground.locked = net.ReadBool()
+            ground.reference, ground.scale, ground.fps, ground.gap = net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat()
+            ground.unit = net.ReadFloat()
+        end
+        ground.offsets = text and Ground.Decode(text, count, ground.unit) or nil
         Ground.Received[index] = ground
     end)
 
     function Ground.ForEntity(ent)
         return Ground.Received[ent:EntIndex()]
+    end
+
+    -- Sample the same vertical correction as the pose writer, in world units.
+    -- Camera motion can have a different sample rate from the body motion.
+    function Ground.CameraLift(ent, track, frame, auto)
+        if not IsValid(ent) or track.debug then return 0 end
+        local g = Ground.ForEntity(ent)
+        if not g or not g.reference then return 0 end
+        local lift = auto and g.reference - 64 or 0
+        if not g.locked or not g.offsets or #g.offsets == 0 then return lift end
+        local index = math.Clamp(1 + (frame - (track.frameStart or 0)) * g.fps / max(1, track.fps or 30), 1, #g.offsets)
+        local a = floor(index)
+        local b = min(a + 1, #g.offsets)
+        -- A cut can move the whole set in one frame. Hold until the new key.
+        local t = abs(g.offsets[b] - g.offsets[a]) > 8 and 0 or index - a
+        return lift + g.gap + (Ground.Offset(g, nil, a, b, t, CurTime()) - g.base) * g.scale
     end
     return
 end
@@ -822,11 +872,18 @@ local function send(state)
             net.WriteUInt(#data, 16)
             net.WriteData(data, #data)
         end
+        net.WriteBool(ground.locked == true)
+        net.WriteFloat(ground.reference or 64)
+        net.WriteFloat(ground.rest and ground.rest.scale or 1)
+        net.WriteFloat(math.max(1, tonumber(state.built.fps) or 30))
+        net.WriteFloat(ground.gap or 0)
+        net.WriteFloat(ground.unit or 1)
     net.Send(ply)
 end
 
 local function use_result(state, result)
     state.ground.offsets, state.ground.data, state.ground.since = result.offsets, result.data, CurTime()
+    state.ground.unit = result.unit
     send(state)
 end
 
@@ -834,18 +891,24 @@ end
 -- setting on while it plays.
 local function want_offsets(state)
     local ground = state.ground
-    if not ground or not ground.body or ground.offsets or ground.job then return end
-    if not Ground.Choices(state.initiator) then return end
+    if not ground or not ground.body then return end
+    local feet, _, locked = Ground.Choices(state.initiator)
+    if ground.locked ~= locked then
+        ground.locked, ground.offsets, ground.data, ground.job = locked, nil, nil, nil
+        send(state)
+    end
+    if not feet or ground.offsets or ground.job then return end
     local results = Ground.Results[state.built]
     if not results then
         results = {}
         Ground.Results[state.built] = results
     end
-    local result = results[ground.body.key]
+    local key = locked and "locked:" .. ground.body.key or ground.body.key
+    local result = results[key]
     if not result then
         result = { waiting = {} }
-        results[ground.body.key] = result
-        queue[#queue + 1] = { result = result, work = Ground.NewJob(state.built, ground.body, ground.rest, ground.pelvisBone) }
+        results[key] = result
+        queue[#queue + 1] = { result = result, work = Ground.NewJob(state.built, ground.body, ground.rest, ground.pelvisBone, locked) }
     end
     if result.offsets then
         use_result(state, result)
@@ -868,6 +931,11 @@ local function read_body(state)
     for k = 1, #bones, 7 do animated[bones[k]] = true end
     local body = Ground.NewBody(rest, animated, Ground.PlaceFeet(Ground.Shape(rest), rest))
     if not body or ground.body and ground.body.key == body.key then return false end
+    -- Take the standing height once. Following the live head every frame
+    -- would move the camera down with every bow, crouch and jump.
+    local head = rest.bones[rest.ids.Head1]
+    local reference = head and (head.z - body.sole) * rest.scale
+    ground.reference = reference and reference > 0 and reference < 1024 and reference or 64
     ground.body, ground.rest, ground.base = body, rest, -body.sole + (ground.gap or 0) / rest.scale
     ground.offsets, ground.data, ground.job = nil, nil, nil
     return true
@@ -886,6 +954,7 @@ function Ground.Start(state)
     local ent = state.ent
     state.ground = { since = 0, started = CurTime(), pelvisBone = ent:LookupBone(PREFIX .. "Pelvis") }
     if state.ground.pelvisBone then
+        state.ground.locked = select(3, Ground.Choices(state.initiator))
         state.ground.gap = Ground.FloorGap(ent)
         measure(state)
     end
@@ -964,12 +1033,15 @@ function Ground.Think()
         ErrorNoHalt("[MMD VMD] could not work out the heights of a dance: " .. tostring(finished) .. "\n")
         return
     end
-    local text = Ground.Encode(item.work.offsets)
+    result.unit = item.work.locked and Ground.Range(item.work.offsets) or 1
+    local text = Ground.Encode(item.work.offsets, result.unit)
     local data = util.Compress(text)
     if data and #data < 60000 then
-        result.offsets, result.data = Ground.Decode(text, #item.work.offsets), data
+        result.offsets, result.data = Ground.Decode(text, #item.work.offsets, result.unit), data
         for _, state in ipairs(waiting) do
-            if MMDVMDNPC.Playbacks and MMDVMDNPC.Playbacks[state.ent] == state then use_result(state, result) end
+            if MMDVMDNPC.Playbacks and MMDVMDNPC.Playbacks[state.ent] == state and state.ground.job == result then
+                use_result(state, result)
+            end
         end
     end
 end
