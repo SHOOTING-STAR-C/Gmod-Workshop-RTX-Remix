@@ -193,6 +193,14 @@ function C.Configure(on)
 		C.mat = CreateMaterial("RTXWater_Spray", "UnlitGeneric", { ["$basetexture"] = RTXWater_Data.spray.cloud.texture, ["$nocull"] = 1 })
 		C.airMat = CreateMaterial("RTXWater_Air", "UnlitGeneric", { ["$basetexture"] = RTXWater_Data.spray.air.texture, ["$nocull"] = 1 })
 	end
+	if on and W.source and not C.sourceSpray then
+		local function source(name)
+			return CreateMaterial("RTXWater_Source_" .. name, "UnlitGeneric", {
+				["$basetexture"] = "rtx_water/source/" .. name, ["$nocull"] = 1,
+				["$translucent"] = 1, ["$vertexalpha"] = 1, ["$vertexcolor"] = 1 })
+		end
+		C.sourceSpray, C.sourceAir = source("spray"), source("air")
+	end
 	if not on then C.Free() end
 end
 
@@ -280,7 +288,8 @@ function C.Draw()
 				local air = c.kind == BREATH
 				if air ~= inAir then
 					inAir = air
-					render.SetMaterial(air and C.airMat or C.mat)
+					if W.source then render.SetMaterial(air and C.sourceAir or C.sourceSpray)
+					else render.SetMaterial(air and C.airMat or C.mat) end
 				end
 				local stage = air and 1 or stageOf(c.u * c.early)
 				local D, w, f = c.D, c.D * c.wide, c.D * c.flip

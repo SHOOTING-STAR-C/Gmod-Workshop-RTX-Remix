@@ -426,8 +426,36 @@ bool menu_realm(GarrysMod::Lua::ILuaBase* LUA) {
   auto* state = shared ? shared->GetLuaInterface(GarrysMod::Lua::State::MENU) : nullptr;
   return state && static_cast<GarrysMod::Lua::ILuaBase*>(state) == LUA;
 }
+
+// The menu can choose the next renderer, never switch an active device or edit a client convar.
+LUA_FUNCTION_STATIC(LaunchRTXV1) {
+  namespace mode = nl::engine_guard::raster;
+  const auto control = mode::control();
+  if (!control) return 0;
+  auto action = mode::read;
+  if (LUA->IsType(1, GarrysMod::Lua::Type::Bool))
+    action = LUA->GetBool(1) ? mode::prefer_rtx : mode::prefer_source;
+  LUA->PushBool((control(action) & mode::preferred) == 0);
+  return 1;
+}
 #else
 bool menu_realm(GarrysMod::Lua::ILuaBase*) { return false; }  // gmcl_: never the menu's
+
+// Three small enums. Reject fractional and out-of-range numbers before the cast and
+// publish the entire profile in one call, so intermediate combinations cannot leak.
+LUA_FUNCTION_STATIC(SourceProfileV1) {
+  const auto profile = nl::engine_guard::raster::profile();
+  if (!profile) return 0;
+  std::uint32_t value = 0;
+  for (int i = 1; i <= 3; ++i) {
+    if (!LUA->IsType(i, GarrysMod::Lua::Type::Number)) return 0;
+    const auto n = LUA->GetNumber(i);
+    if (!(n >= 0 && n <= (i == 2 ? 4 : 3)) || static_cast<std::uint32_t>(n) != n) return 0;
+    value |= static_cast<std::uint32_t>(n) << (4 * (i - 1));
+  }
+  LUA->PushBool(profile(value) == value);
+  return 1;
+}
 
 // A local, process-only choice. No names, addresses or configuration strings cross Lua.
 LUA_FUNCTION_STATIC(RasterV1) {
@@ -615,6 +643,12 @@ GMOD_MODULE_OPEN() {
       nl::engine_guard::material_mode::Family::unavailable) {
     LUA->PushCFunction(SourceShadersV1);
     LUA->SetField(-2, "SourceShadersV1");
+#if NL_ENGINE_GUARD_MENU
+    if (menu && nl::engine_guard::raster::control() && nl::engine_guard::raster::profile()) {
+      LUA->PushCFunction(LaunchRTXV1);
+      LUA->SetField(-2, "LaunchRTXV1");
+    }
+#endif
   }
   if (menu) {
 #if NL_ENGINE_GUARD_MENU
@@ -661,6 +695,10 @@ GMOD_MODULE_OPEN() {
     if (nl::engine_guard::raster::control()) {
       LUA->PushCFunction(RasterV1);
       LUA->SetField(-2, "RasterV1");
+      if (nl::engine_guard::raster::profile()) {
+        LUA->PushCFunction(SourceProfileV1);
+        LUA->SetField(-2, "SourceProfileV1");
+      }
     }
     // The client realm (ADR 0226): GMod's poster command, when this start's runtime renders posters.
     poster = nl::engine_guard::poster::take_command();

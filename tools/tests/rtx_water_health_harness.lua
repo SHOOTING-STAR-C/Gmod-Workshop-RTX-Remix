@@ -63,7 +63,10 @@ function RunConsoleCommand(name, v) convars[name] = tostring(v) end
 cvars = {AddChangeCallback = function() end}
 local commands, timers = {}, {}
 concommand = {Add = function(name, fn) commands[name] = fn end}
-hook = {Add = function() end, Remove = function() end, Run = function() end}
+local renderer
+hook = {Add = function(event, id, fn)
+    if event == "NativeLoaderRendererChanged" and id == "RTXWater_Renderer" then renderer = fn end
+end, Remove = function() end, Run = function() end}
 timer = {
     Create = function(name, _, _, fn) timers[name] = fn end,
     Remove = function(name) timers[name] = nil end,
@@ -161,7 +164,7 @@ W.Splash = {Configure = nothing, Draw = nothing, Flying = function() return 0 en
 W.Under = {Start = nothing}
 W.Lens = {Clear = nothing, Busy = function() return false end}
 W.Prints = {Clear = nothing, count = 0}
-W.White, W.Clouds = {total = 0, Clear = nothing}, {Free = nothing}
+W.White, W.Clouds = {total = 0, Clear = nothing, Configure = nothing}, {Free = nothing}
 W.Sounds = {Start = nothing, Stop = nothing, queue = {}, loops = {}}
 W.Native = {Wanted = function() return false end, Apply = nothing, Stop = nothing, Frame = nothing}
 
@@ -269,7 +272,24 @@ elseif scenario == "faces" then
     RunConsoleCommand("rtx_water_mesh", "1")
     W.Refresh()
     eq(mats["water/pool"].flags, TRANSLUCENT + NO_DRAW, "water/pool drawn by RTX Water again")
+    local stops = 0
+    W.Ripples.Stop = function() stops = stops + 1 end
+    for _ = 1, 2 do
+        renderer(false)
+        eq(W.source, true, "Source is drawing the map's own water")
+        eq(W.running, true, "the same simulation continues in Source")
+        eq(next(W.original), nil, "no hidden water materials in Source")
+        timers.RTXWater_Maintain()
+        W.Refresh()
+        eq(mats["water/pool"].flags, 0, "maintenance cannot hide Source water")
+        eq(mats["water/pool"].tex["$basetexture"], "water/normal", "original water texture")
+        renderer(true)
+        eq(mats["water/pool"].flags, TRANSLUCENT + NO_DRAW, "restore RTX water before tracing")
+        eq(mats["water/pool"].tex["$basetexture"], D.hidden.texture, "RTX tag restored")
+        eq(stops, 0, "a renderer change does not discard the waves")
+    end
     W.Stop()
+    eq(stops, 1, "explicit shutdown stops the simulation")
     eq(mats["water/pool"].flags, 0, "water/pool's flags after RTX Water stops")
     eq(mats["water/pool"].tex["$basetexture"], "water/normal", "water/pool's texture after RTX Water stops")
     eq(mats["water/pool_beneath"].flags, NO_DRAW, "water/pool_beneath's flags after RTX Water stops")

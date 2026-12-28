@@ -1,5 +1,26 @@
 # Roadmap
 
+**2026-12-28 UTC · [PR #64 field review completed](handover/sm3-review-64.md).**
+The menu controls, separate profiles, MSAA handling, and shared effects
+are in the private field build. The three maps passed the 4K checks.
+The branch awaits review. No merge or Workshop upload.
+
+**2026-12-28 UTC · PR #64 review, started on `codex/sm3-field-28`.**
+Keep RTX first, make the map renderer selectable at startup and check that
+separate upscaling settings and live effects survive the round trip.
+Use the installed 1.1.1 loader and the user's 4K field client.
+
+**2026-12-28 UTC · [Gameplay and presentation implemented](RESEARCH.md#recovery-dance-playback-and-focus-28-december-2026).**
+The RTX package now has a post-processing page and first-person draw filter,
+new dance controls, personal audio alignment, and active-body recovery and
+death fixes. [0622](decisions/0622-active-recovery-and-death.md) through
+[0627](decisions/0627-recover-a-lagging-limb.md) record the decisions.
+
+**2026-12-28 UTC · Gameplay and presentation, started on `codex/dec28-gameplay`.**
+Investigate repeat falls and death on an active body (#63), dance tracking, height,
+personal audio and collisions (#62), first-person arms (#60) and the most used
+Remix post-processing controls in the spawn menu (#59).
+
 **2026-12-28 UTC · [SM3 field follow-up](handover/sm3-field-28-report.md).**
 The private branch adds a DLSS-G startup check, restores console and remaster
 materials after switching and keeps the current Life changes. Construct,

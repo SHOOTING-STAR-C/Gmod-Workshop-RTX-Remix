@@ -8,3 +8,5 @@
   what is laid on glass, and only that, stands in the package's `rtx.decalTextures`.
 
 Reads the working tree only. `python -m unittest discover -s tools/tests -p test_glass_look.py`.
+
+The package check also enumerates the Source VTFs and checks the add-on destination of each atlas.

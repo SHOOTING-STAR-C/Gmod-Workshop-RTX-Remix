@@ -109,7 +109,7 @@ class PatchFiles(unittest.TestCase):
         self.check(folder, folder / 'rtxdebug-lua-safety.patch')
 
     # What was applied after lua-safety.patch, newest first (source/Source.md): each comes off before it.
-    LATER = ('source-shaders-20261227', 'alive-recovery-20261227', 'alive6-20261225', 'alive-20261225', 'alive-20261224', 'performance-20261223',
+    LATER = ('source-impact-masks', 'source-shaders-20261227', 'alive-recovery-20261227', 'alive6-20261225', 'alive-20261225', 'alive-20261224', 'performance-20261223',
              'layer-beneath-holes', 'loading-thread', 'first-appearance', 'bullet-damage')
 
     def test_the_hotloaders_patch_is_its_source(self):

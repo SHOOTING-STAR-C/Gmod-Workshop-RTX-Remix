@@ -199,10 +199,13 @@ for _, name in ipairs({"mat_dxlevel", "mat_hdr_level"}) do
     if value then pinned[name] = pinned[name] or value:GetString() end
 end
 -- Video/depth allocations cannot be changed safely during this D3D9 session.
-for _, name in ipairs({"r_flashlightdepthres", "mat_antialias", "mat_aaquality", "mat_disable_d3d9ex"}) do
+for _, name in ipairs({"r_flashlightdepthres", "mat_disable_d3d9ex"}) do
     local value = GetConVar(name)
     if value then pinned[name] = pinned[name] or value:GetString() end
 end
+-- A previous session's sample count must never become the value that Lua is
+-- allowed to restore over the single-sample depth and colour targets.
+pinned.mat_antialias, pinned.mat_aaquality = "0", "0"
 local function exempt(s)
     return s:find("remixbinary", 1, true) or s:find("remixlua", 1, true) or s:find("nativeloader", 1, true)
 end

@@ -292,7 +292,10 @@ local function setup(which)
     ents={CreateClientProp=function(model) return entity(model,false) end}
     ClientsideModel=function(model) return entity(model,true) end
     if which=="none" then ents.CreateClientProp=nil end
-    file={Exists=function(path,realm)check(path:match("^materials/nlglass/%a+%.vtf$") and realm=="GAME","the package's tag textures");return not _G.untraced end,
+    file={Exists=function(path,realm)
+            check((path:match("^materials/nlglass/%a+%.vtf$") or path=="materials/nlglass/source/crack.vtf") and realm=="GAME","the package's glass textures")
+            return not _G.untraced
+        end,
         Size=function(path,realm)check(path=="maps/gm_fixture.bsp" and realm=="GAME","map read only from GAME");return 1036 end,
         Read=function()reads=reads+1;return string.rep("x",1036)end}
     function file.Open(path,access,realm)
@@ -316,6 +319,17 @@ local function setup(which)
     NLGlassDebris=nil
     NLGlass.Fracture=include("nlglass/fracture.lua") NLGlass.Shape=include("nlglass/shape.lua")
     include("nlglass/look.lua") include("nlglass/sounds.lua")
+    local look=NLGlass.Look
+    if look.Traced then
+        local crack=look.Crack
+        NativeLoaderRasterActive,NativeLoaderDX9Active=true,false
+        check(look.Pass() and look.Seen(crack)==look.Raster,"transition avoids tag textures")
+        NativeLoaderDX9Active=true
+        check(not look.Pass() and look.source and look.Seen(crack).parameters["$basetexture"]=="nlglass/source/crack","Source uses the crack atlas")
+        check(look.Seen(look.Crush)~=look.Seen(look.Edge) and look.Seen(look.Pile)~=look.Seen(look.Crumb),"the impact and debris sheets stay distinct")
+        NativeLoaderRasterActive,NativeLoaderDX9Active=nil,nil
+        check(not look.Pass() and look.Seen(crack)==crack,"traced material identity survives")
+    end
     local D=dofile(base.."/nlglass/debris.lua")
     set("crumbs_",0) -- most cases here count pieces and draws
     return D

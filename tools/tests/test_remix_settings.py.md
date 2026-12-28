@@ -15,3 +15,6 @@ network access. Exit 0 on success; nonzero on test failure.
 
 The start_order case checks the rendered Start here and New effects buttons after a menu rebuild,
 including reversed and translated labels. A missing panel or an unrelated category stays untouched.
+
+The post scenario verifies all post-processing switches and slider limits, no writes
+on open, reuse of the master controls and reset without clearing unrelated preferences.

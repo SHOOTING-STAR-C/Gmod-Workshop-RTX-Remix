@@ -6,7 +6,8 @@ local hooks, commands, callbacks, variables, events, pending = {}, {}, {}, {}, {
 local poster
 local agencyCase = scenario:match("^agency") ~= nil
 local tagsCase = scenario:match("^tags") ~= nil
-local hasShaders = agencyCase or tagsCase or scenario == "sm3" or scenario == "reversed" or scenario == "reenter" or
+local profiles = scenario == "profiles" or scenario == "launch"
+local hasShaders = profiles or agencyCase or tagsCase or scenario == "sm3" or scenario == "reversed" or scenario == "reenter" or
     scenario == "turnaround" or scenario == "timings" or scenario == "dx9" or scenario == "leaving"
 local source, submitted, selected = false, false, {}
 local observed = scenario ~= "dx9"
@@ -16,6 +17,8 @@ local function variable(key, value, engine)
     local cv = { value = value }
     variables[key] = cv
     function cv:GetString() return self.value end
+    function cv:GetInt() return tonumber(self.value) end
+    function cv:SetInt(n) self:SetString(tostring(n)) end
     function cv:GetBool() return self.value == "1" end
     function cv:SetString(s)
         assert(not engine, "console command required")
@@ -26,7 +29,11 @@ local function variable(key, value, engine)
     return cv
 end
 function CreateClientConVar(key, default, save, userinfo)
-    assert(key == "nativeloader_rtx" and default == "1" and not save and not userinfo)
+    if profiles and key:find("^nativeloader_source_") then
+        assert(default == "0" and save and not userinfo)
+    else
+        assert(key == "nativeloader_rtx" and default == "1" and not save and not userinfo)
+    end
     return variable(key, default)
 end
 function GetConVar(key) return variables[key] end
@@ -37,6 +44,7 @@ function NativeLoaderRTXStart() return scenario ~= "vanilla" end
 function RTX_SyncPatches() syncs = syncs + 1 end
 function RunConsoleCommand(key, value)
     assert(variables[key] and type(value) == "string", key)
+    if key == "mat_antialias" or key == "mat_aaquality" then assert(value == "0", "automatic MSAA enable") end
     pending[#pending + 1] = { key, value }
 end
 hook = {
@@ -58,12 +66,21 @@ nlengineguard = {
     PosterStatus = function() if poster then return { state = poster } end end,
     RasterV1 = function(target, leaving)
         if target ~= nil then
-            assert(started and type(target) == "boolean")
+            assert((started or scenario == "launch" and target) and type(target) == "boolean")
             calls, requested = calls + 1, target and not leaving
         end
-        return active, requested, 0, 0, "", "", scenario == "map"
+        return active, requested, 0, 0, "", "", scenario == "map" or scenario == "launch"
     end
 }
+local profile, options
+if profiles then
+    options = { ready = true, upscaler = 1, frame_generation = 1 }
+    RemixConfig = { GetUpscalingState = function() return options end }
+    nlengineguard.SourceProfileV1 = function(up, level, fg)
+        profile = 100 * up + 10 * level + fg
+        return true
+    end
+end
 if hasShaders then
     nlengineguard.SourceShadersV1 = function(want)
         if want then assert(active and requested and NativeLoaderRasterActive) end
@@ -85,6 +102,10 @@ if scenario == "own" then
     originals.rtx_show_3dsky_warning = "0"
 end
 for k, v in pairs(originals) do variable(k, v, k:sub(1, 4) ~= "rtx_") end
+if profiles then
+    variable("r_drawmodeldecals", "0", true)
+    variable("mat_aaquality", "0", true)
+end
 local remaster, initialStock
 local tagCalls, syncCalls, timeLeft, messages = 0, 0, 12, 0
 if agencyCase then
@@ -173,14 +194,56 @@ local function checkOriginals()
     assert(not active and not requested)
 end
 step(40)
-assert(calls == 0)
+assert(calls == (scenario == "launch" and 1 or 0))
 started = true
 hooks.InitPostEntity()
 step(41)
-assert(calls == 0)
+assert(calls == (scenario == "launch" and 1 or 0))
 step(19)
 
-if tagsCase then
+if profiles then
+    assert(NativeLoaderRenderer.profiles and profile == 0)
+    local aa, extra = variables.mat_antialias, variables.mat_aaquality
+    local function setAA()
+        aa.value, extra.value = "4", "2" -- the player, outside the Lua guard
+        step(17)
+    end
+    if scenario ~= "launch" then
+        setAA()
+        assert(aa:GetInt() == 0 and extra:GetInt() == 0)
+        switch()
+    end
+    step(30)
+    assert(source and active and variables.r_drawmodeldecals:GetBool())
+    setAA()
+    assert(aa:GetInt() == 0 and extra:GetInt() == 0)
+    variables.nativeloader_source_upscaler:SetInt(1)
+    variables.nativeloader_source_frame_generation:SetInt(1)
+    step(8)
+    assert(profile == 101 and aa:GetInt() == 0, "no implicit MSAA restore")
+    setAA()
+    assert(aa:GetInt() == 4 and extra:GetInt() == 2)
+    variables.nativeloader_source_upscaler:SetInt(3)
+    variables.nativeloader_source_quality:SetInt(1)
+    step(16)
+    assert(profile == 311 and aa:GetInt() == 0 and extra:GetInt() == 0)
+    assert(options.upscaler == 1 and options.frame_generation == 1, "RTX choices stay independent")
+    commands.nativeloader_source_reset()
+    step(8)
+    assert(profile == 0 and aa:GetInt() == 0)
+    options.upscaler, options.frame_generation = 0, 0
+    setAA()
+    assert(aa:GetInt() == 4)
+    options.frame_generation = 2
+    step(14)
+    assert(aa:GetInt() == 0 and extra:GetInt() == 0)
+    options.frame_generation = 0
+    setAA()
+    switch()
+    step(40)
+    checkOriginals()
+    assert(not variables.r_drawmodeldecals:GetBool() and extra:GetInt() == 0)
+elseif tagsCase then
     local original = timeLeft
     for i = 1, 2 do
         switch()

@@ -350,7 +350,7 @@ local draws=NLGlass.Config.Hook("PostDrawTranslucentRenderables","NLGlass.Draw",
             if now>=g.till then g.mesh:Destroy() last[i]=last[#last] last[#last]=nil
             else
                 cam.PushModelMatrix(g.matrix) render.SetColorModulation(g.red,g.green,g.blue) render.SetBlend(g.alpha)
-                render.SetMaterial(raster and Look.Raster or g.material) g.mesh:Draw() cam.PopModelMatrix()
+                render.SetMaterial(Look.Seen(g.material)) g.mesh:Draw() cam.PopModelMatrix()
             end
         end
         render.SetColorModulation(1,1,1) render.SetBlend(1)
@@ -360,9 +360,9 @@ local draws=NLGlass.Config.Hook("PostDrawTranslucentRenderables","NLGlass.Draw",
     local eye,forward=EyePos(),EyeVector()
     local ex,ey,ez,fx,fy,fz=eye.x,eye.y,eye.z,forward.x,forward.y,forward.z
     local show=showCracks and showCracks:GetBool()
-    local near,edge,crack,crush,net=Look.NEAR,Look.Edge,Look.Crack,Look.Crush,Look.Wire
+    local near,edge,crack,crush,net=Look.NEAR,Look.Seen(Look.Edge),Look.Seen(Look.Crack),Look.Seen(Look.Crush),Look.Seen(Look.Wire)
     -- The renderer lets sunlight through a pane and mirrors it in others: one behind the eye is still seen on the floor.
-    local behind=Look.Traced and Look.BEHIND^2 or 0
+    local behind=Look.Traced and not Look.source and Look.BEHIND^2 or 0
     -- Looked up each frame: the render guard may have put its own functions here since this file loaded.
     local push,pop=cam.PushModelMatrix,cam.PopModelMatrix
     local modulate,blend,bind=render.SetColorModulation,render.SetBlend,render.SetMaterial
@@ -395,7 +395,7 @@ local draws=NLGlass.Config.Hook("PostDrawTranslucentRenderables","NLGlass.Draw",
             if mesh or cracks or rim then
                 push(r.matrix)
                 if mesh then
-                    local pr,pg,pb,pa,material=r.red,r.green,r.blue,r.alpha,raster and Look.Raster or r.material
+                    local pr,pg,pb,pa,material=r.red,r.green,r.blue,r.alpha,Look.Seen(r.material)
                     if pr~=red or pg~=green or pb~=blue then modulate(pr,pg,pb) red,green,blue=pr,pg,pb end
                     if pa~=alpha then blend(pa) alpha=pa end
                     if not rawequal(material,bound) then bind(material) bound=material end

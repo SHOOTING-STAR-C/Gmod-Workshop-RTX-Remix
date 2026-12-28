@@ -128,7 +128,13 @@ class MaterialTests(unittest.TestCase):
         pictures = {mod + f'textures/{value}.rtex.dds' for inputs in materials.MATERIALS.values()
                     for key, value in inputs.items() if key.endswith('_texture')}
         self.assertEqual(pictures, {p for p in files if p.startswith(mod + 'textures/')}, 'every picture a material names, and no other')
-        self.assertEqual(wanted, {p for p in files if p.startswith('materials/')})
+        source = {f'materials/nlglass/source/{name}.vtf' for name in
+                  ('crack', 'craze', 'crumb', 'crush', 'edge', 'frost', 'pile', 'wire')}
+        self.assertEqual(wanted | source, {p for p in files if p.startswith('materials/')})
+        plan = (ROOT / 'tools/workshop.json').read_text(encoding='utf-8')
+        for path in source:
+            self.assertIn('nlglass/' + path, plan)
+            self.assertIn('out/inputs/glass/' + path, plan)
 
     def test_what_is_laid_on_glass_is_a_decal_for_the_renderer(self):
         conf = (ROOT / 'packages/runtime/layers/classic_remix_defaults.conf').read_text(encoding='utf-8')

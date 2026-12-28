@@ -600,7 +600,7 @@ function C.Draw(view)
     if C.flying>0 then
         local n=0
         for i=1,C.flying do n=splinter(out,n,x[i],y[i],z[i],size[i],angle[i],ax[i],ay[i],az[i],long[i],look[i]) end
-        render.SetMaterial(L.Crumb) L.Now(out,n) calls=1
+        render.SetMaterial(L.Seen(L.Crumb)) L.Now(out,n) calls=1
     end
     local ex,ey,ez=view.x or 0,view.y or 0,view.z or 0
     local bound,hills=false,0
@@ -608,7 +608,7 @@ function C.Draw(view)
         local c=carpets[i]
         local dx,dy,dz=c.x-ex,c.y-ey,c.z-ez
         if dx*dx+dy*dy+dz*dz<1500^2 and (not view.ready or dx*view.fx+dy*view.fy+dz*view.fz>-120) then
-            if not bound then render.SetMaterial(L.Crumb) bound=true end
+            if not bound then render.SetMaterial(L.Seen(L.Crumb)) bound=true end
             for _,m in ipairs(c.parts) do m:Draw() calls=calls+1 end
             for _,d in ipairs(c.drifts) do
                 local m=shapes[d.shape]
@@ -620,7 +620,7 @@ function C.Draw(view)
         end
     end
     if hills>0 then
-        render.SetMaterial(L.Pile)
+        render.SetMaterial(L.Seen(L.Pile))
         for i=1,#carpets do
             local c=carpets[i]
             local dx,dy,dz=c.x-ex,c.y-ey,c.z-ez

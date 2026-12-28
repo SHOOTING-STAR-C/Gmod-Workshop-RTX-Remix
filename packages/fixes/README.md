@@ -1,11 +1,19 @@
 # RTX fixes package inputs
 
+## Separate profiles and water on 28 December 2026
+
+Both fixes clients include the [FSR quality change](licenses/oversized-skinning/fsr-quality/README.md)
+after raster lighting. The [water client](garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_core.lua.md)
+keeps the simulation and releases only the traced material bindings when Source takes over.
+The Source copies of the spray, bubble and wet mark atlases come from the
+[project textures](../../tools/glass/source_textures.py.md).
+
 ## Source lighting during a live renderer switch
 
 The [studio hook](licenses/oversized-skinning/raster-lighting/README.md) keeps the engine lighting
 decision on rigid models during Source rendering. Both client lines use the patch. The companion's
 [controller](../../companion/nativeloader/lua/autorun/client/nativeloader_renderer.lua.md) tells the
-client when to stop the traced water surface and skip shadow helpers, lighting overrides and
+client when to release the traced water materials and skip shadow helpers, lighting overrides and
 unnecessary light updates. The return uses the current water setting and the saved visibility
 controls. The packaged copy keeps the compatibility shaders and geometry checks.
 

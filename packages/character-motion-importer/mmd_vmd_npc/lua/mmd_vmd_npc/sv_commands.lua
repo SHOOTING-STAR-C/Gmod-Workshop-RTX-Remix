@@ -1908,7 +1908,8 @@ function actor.stop_collision(ent, record)
     for _, collider in ipairs(record.colliders or {}) do
         if IsValid(collider.ent) then collider.ent:Remove() end
     end
-    if not IsValid(ent) then return end
+    -- A dead dancer must not regain its solid NPC hull during the death animation.
+    if not IsValid(ent) or ent.MMDVMDNPCDied then return end
     if record.group then ent:SetCollisionGroup(record.group) end
     local phys = ent:GetPhysicsObject()
     if IsValid(phys) and record.hullCollides ~= nil then phys:EnableCollisions(record.hullCollides) end
@@ -3672,8 +3673,10 @@ local function apply_runtime_eye_tracking(ent, state, now)
     if not is_usable_npc(ent) or not state then return end
 
     local targetWorld = eye_tracking_target_position(state, now)
-    if not isvector(targetWorld) then
-        if state.eyeTrack then reset_runtime_eye_tracking(ent, state.eyeTrack) end
+    local face = MMDVMDNPC.FaceTracking
+    if face then face.Update(ent, state, now, targetWorld, get_eye_attachment, setup_bones_now) end
+    if not isvector(targetWorld) or (face and not face.Eyes(playback_initiator(state))) then
+        if state.eyeTrack then reset_runtime_eye_tracking(ent, state.eyeTrack) state.eyeTrack = nil end
         return
     end
 
@@ -3730,6 +3733,7 @@ function MMDVMDNPC.StopPlayback(ent, clearPose, keepFlexes)
         end_scoped_cvar_suppression(state.cvarSuppression)
         state.cvarSuppression = nil
     end
+    if state and state.faceTrack then MMDVMDNPC.FaceTracking.Reset(ent, state) end
     if state then reset_runtime_eye_tracking(ent, state.eyeTrack) end
     if state and state.selfProxy then
         set_self_player_movement_locked(state.realPlayer, false)
@@ -3759,6 +3763,23 @@ function MMDVMDNPC.StopPlayback(ent, clearPose, keepFlexes)
     end
     cleanup_self_proxy_state(state)
 end
+
+-- A killed NPC can stay valid and keep its shadow bodies for the rest of its
+-- death animation. End only its own playback and keep the last pose for Source.
+hook.Add("OnNPCKilled", "MMDVMDNPCDancerDeath", function(ent)
+    if not IsValid(ent) or not MMDVMDNPC.Playbacks[ent] then return end
+    ent.MMDVMDNPCDied = true
+    ent:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
+    MMDVMDNPC.StopPlayback(ent, false)
+end)
+
+-- The server may announce the ragdoll before or after OnNPCKilled.
+hook.Add("CreateEntityRagdoll", "MMDVMDNPCDancerCorpse", function(ent, body)
+    if not IsValid(ent) or not ent:IsNPC() or not IsValid(body) then return end
+    if ent.MMDVMDNPCDied or MMDVMDNPC.Playbacks[ent] then
+        body:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
+    end
+end)
 
 function MMDVMDNPC.StopAllPlaybacksForPlayer(ply)
     local targets = {}
@@ -3947,6 +3968,11 @@ local function start_playback_on_entity(ply, ent, motionID, options, playbackSet
     -- The dancer stands in the reference pose, no bone manipulated: how its feet reach the floor (sh_ground.lua).
     MMDVMDNPC.Ground.Start(MMDVMDNPC.Playbacks[playbackEnt])
     -- A dancing NPC collides through its ragdoll's bodies, not its box (unless the player turned it off).
+    if playbackEnt:IsNPC() then
+        playbackEnt.MMDVMDNPCDied = nil
+        MMDVMDNPC.DancingFlags[playbackEnt] = true
+        playbackEnt:SetNW2Bool("MMDVMDNPCDancing", true)
+    end
     MMDVMDNPC.Playbacks[playbackEnt].collision = not selfProxy and actor.start_collision(playbackEnt, ply) or nil
     if update_rpe_body_suppression then update_rpe_body_suppression() end
 

@@ -682,6 +682,14 @@ checks both resident shader libraries when the engine guard reports the live fam
 resets cached vertex buffers and shader decisions while preserving the character instance.
 The Lua side invalidates material pass names. Other installations use the previous detection.
 
+## Source impact masks on 2026-12-28
+
+Apply `source-impact-masks.patch` after `source-shaders-20261227.patch`. In a Source view,
+the hotloader requests posed vertices while an instance has masked parts. Its regular hardware
+palette draws entire parts and cannot represent the cut and lining passes. Keep the split
+to the affected instance and separate a batch when it contains a damaged part. The next
+pose after clearing damage can use hardware skinning again. The RTX stream stays unchanged.
+
 ## Build
 
 ```powershell

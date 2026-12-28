@@ -394,7 +394,7 @@ if guard and isfunction(guard.SourceShadersV1) and isfunction(ChangeBackground) 
     end)
 end
 
-NativeLoaderLoadStatus = { loads = 0, Eta = Eta }
+NativeLoaderLoadStatus = { loads = 0, Eta = Eta, Translate = L }
 local answeredAtStart = 0 -- the load accelerator's count when this load began (R26, load_accel.lua)
 
 -- The history the estimate learns from (ADR 0215), read once: this menu state lives as long as the game.

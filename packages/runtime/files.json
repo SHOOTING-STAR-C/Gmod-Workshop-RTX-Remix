@@ -27,20 +27,20 @@
    "git": {
     "repository": "<repo>/out/r53",
     "remote": "https://github.com/sambow23/dxvk-remix-gmod.git",
-    "commit": "eedc37893eb6fe24ed6ff03b8fd6a28733db09b6",
+    "commit": "692e7f047a0eb5e98872d12c262cab63a02f32a2",
     "dirty": false
    },
-   "imported": "2026-12-28T09:03:54+00:00"
+   "imported": "2026-12-28T22:09:08+00:00"
   },
   "layers/classic_remix_defaults.conf": {
    "source": "<repo>\\out\\worktrees\\rt28\\packages\\runtime\\layers\\classic_remix_defaults.conf",
    "git": {
     "repository": "<repo>/out/worktrees/rt28",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "db620465d100ab7787941437e3b732c7c03a59ac",
-    "dirty": true
+    "commit": "09e3bff0c0c1976e987a45a84586a3d9be966f03",
+    "dirty": false
    },
-   "imported": "2026-12-27T08:01:19+00:00"
+   "imported": "2026-12-28T22:09:59+00:00"
   },
   "files/usd/plugins/RemixCategories/RemixCategories.dll": {
    "source": "<repo>\\out\\up1217\\collect\\runtime\\files\\usd\\plugins\\RemixCategories\\RemixCategories.dll",
@@ -1103,12 +1103,12 @@
    "stored_sha256": "9abbc646f44e7dd8345bb6d33949bd7f8ecbb97b96de9b0e50d785e1b31b6837"
   },
   "files/d3d9.dll": {
-   "size": 713507840,
-   "sha256": "1dce6924fc5f82cf269c476859d3b351c9194f30b0f3ee87a18f638f97a03c38",
-   "mtime_ns": 1798448323865172100,
+   "size": 713536512,
+   "sha256": "6999140280631b3dc50e4995360108f3cedd629fb3fbf3b9fe890eaae5ddf485",
+   "mtime_ns": 1798495347859574200,
    "stored": "xz",
-   "stored_size": 120319312,
-   "stored_sha256": "210292bceefac03571d68947255c2b1e3aa1b9a89add983b6a166cff15a26784"
+   "stored_size": 120312352,
+   "stored_sha256": "891401104225f50d82a84f26e339ce404114377bd6ed3ab962611dda66c3f438"
   },
   "files/GFSDK_Aftermath_Lib.x64.dll": {
    "size": 9240728,
@@ -2735,7 +2735,7 @@
   "layers/classic_remix_defaults.conf": {
    "size": 158908,
    "sha256": "ca366972c118eaaadf0eb39ed9b488b89e705f7966909924f44f668f66a826b8",
-   "mtime_ns": 1798355137964601600,
+   "mtime_ns": 1798358479564484100,
    "stored": "plain"
   },
   "layers/compiler_threads.conf": {

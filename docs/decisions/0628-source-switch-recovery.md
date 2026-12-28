@@ -31,7 +31,7 @@ for reapplying them once the fixed material family is available.
 ## Begin interpolation with a continuous scene
 
 The first valid traced view can immediately precede swapchain recreation.
-[Patch 0215](../../runtime/patches/0215-Require-consecutive-scene-copies-before-generating-G.patch)
+[Patch 0216](../../runtime/patches/0216-Require-consecutive-scene-copies-before-generating-G.patch)
 uses the [HUD-less handoff](0223-frame-generation-gets-the-frame-before-its-ui.md)
 to check the current frame and the preceding in-flight slots. Without these
 copies GMod presents just the rendered image. With two slots this costs two

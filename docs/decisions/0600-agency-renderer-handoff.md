@@ -10,7 +10,7 @@ draw can reuse exactly the same vertex declaration. The old declaration comparis
 then left the program bound for VGUI. The first draw of a label could have the
 right glyph texture and still produce a blank page.
 
-In the GMod dual shader profile, [patch 0214](../../runtime/patches/0214-Restore-GMod-menu-vertices-and-trace-past-the-4K-ref.patch)
+In the GMod dual shader profile, [patch 0215](../../runtime/patches/0215-Restore-GMod-menu-vertices-and-trace-past-the-4K-ref.patch)
 marks the fixed vertex shader dirty when binding a programmable one. The next
 fixed draw rebinds its own shader. Consecutive fixed draws keep their cache.
 The change requires no font recreation or change to the game's menus.

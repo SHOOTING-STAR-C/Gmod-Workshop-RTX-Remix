@@ -7,6 +7,34 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-28 UTC · Codex · [PR #64 review](sm3-review-64.md)** on
+  `codex/sm3-field-28` after `09e3bff0c`. The menu, Source profile,
+  single-sample controls and shared effects are in local build `11ad278e`.
+  The [field report](sm3-review-64.md) covers the 4K checks. Evidence and
+  installation backups are under `out/sm3/review-64`. Keep the local
+  package available for the owner. Await review before merging or publishing.
+
+- **2026-12-28 UTC · Codex · Animation Player labels** on `codex/dec28-gameplay`
+  after `12bb15fca`. The [in-game check](../RESEARCH.md#recovery-dance-playback-and-focus-28-december-2026)
+  caught two clipped units in the Motion tab. Shortened the labels across the
+  nine catalogs. Compare the next menu capture with `out/qa63/games/photo2`
+  and verify that the new package differs only in those catalogs.
+
+- **2026-12-28 UTC · Codex · [Recovery on a ledge](../decisions/0627-recover-a-lagging-limb.md)**
+  on `codex/dec28-gameplay` after `4b33d37c9`. A second 960-case sweep measured
+  the head and hips when animation takes over and each limb during the three
+  staged returns. See `out/qa63/smoothreport.log` and the
+  [in-game results](../RESEARCH.md#recovery-dance-playback-and-focus-28-december-2026).
+  The music helper stays outside material exemptions. Ground lock applies fully
+  at the first measured frame. Verify the final package digest before distribution.
+
+- **2026-12-28 UTC · Codex · [Gameplay and camera controls](../RESEARCH.md#recovery-dance-playback-and-focus-28-december-2026)**
+  on `codex/dec28-gameplay`. Issues 59, 60, 62 and 63 cover depth of field and other
+  post effects, first-person visibility, dance and local music settings, and the
+  NPC recovery and death paths. The 960-case stage and initial public PoC runs
+  are under `out/qa63`. Recheck the final face calculation in the packaged game
+  and verify the public and dev receipts and Release gate.
+
 - **2026-12-28 UTC · Codex · [XuanFang follow-up](sm3-field-28-report.md#xuanfang-follow-up)**.
   On `codex/sm3-field-28`, the two compared packages have identical model reload
   code. The map team reports a separate single-player workaround in its private

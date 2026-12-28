@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
 Date: Sun, 27 Dec 2026 05:29:12 -0700
-Subject: [PATCH] Restore GMod menu vertices and trace past the 4K refraction
- copy
+Subject: [PATCH 215/216] Restore GMod menu vertices and trace past the 4K
+ refraction copy
 
 On the dual shader device, a programmable pass can replace the vertex shader without changing the declaration. Rebind the fixed shader on the next fixed draw. Keep the 1024-square refraction copy in the same scene as the existing 512-square variant, with full-frame reads left intact.
 ---

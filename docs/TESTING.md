@@ -1,5 +1,26 @@
 # Testing
 
+## Renderer profiles and effects, 28 December 2026 UTC
+
+Start at the home page, select Vanilla (Source) and close each panel. Start a map.
+Check the first settled frame for the chosen renderer. Disconnect and confirm
+that closed panels stay closed. Start the game again. Both panels should be
+visible with RTX selected.
+
+Use [the switch probe](../tools/qa/renderer_switch_probe.lua.md) on a fresh RTX
+map. Verify a single-sample depth and colour path, native-resolution DLSS or FSR
+with the default Source quality, and the same generator as RTX. Compare an explicit
+Source override against the live RTX settings and the input dimensions in the log.
+Test both generators only on supporting hardware. The confirmation comes from
+interpolated frames. A selected option alone does not prove interpolation.
+
+Place impacts on a pane and concrete in each renderer. Check the same marks on
+both returns. On a water map, locate an actual surface polygon, observe a shot
+and its wake, and compare the plane and contact table identities before and
+after. For imported clothing check the per-instance drawing counters, mask
+bindings and hardware skinning before a hit, after a hit and after a clear.
+See the [review report](handover/sm3-review-64.md).
+
 ## Renderer field checks, 28 December 2026 UTC
 
 Check the startup menu with the console hidden. Then open the console over the

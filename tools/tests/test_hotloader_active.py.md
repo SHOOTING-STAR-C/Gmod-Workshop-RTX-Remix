@@ -59,3 +59,6 @@ python tools\tests\test_hotloader_active.py
 Reads files of this repository only; writes nothing. Exit code 0 when every test passes, 1 otherwise.
 
 Also verifies that the server controller loads after the client returns and stays out of the client download list.
+
+The rise_return scenario distinguishes a folded limb from a blocked trunk, refuses an
+unsafe landing and verifies that another hit interrupts the physical return blend.

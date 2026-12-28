@@ -33,7 +33,7 @@ local DrawFix = function() end
 local function IsValid(v) return v ~= nil end
 ''' + function + '''
 local custom = function() end
-for _, class in ipairs({'rtx_pseudoplayer','procedural_shard'}) do
+for _, class in ipairs({'rtx_pseudoplayer','rtx_pseudoweapon','procedural_shard','viewmodel','predicted_viewmodel','gmod_hands'}) do
  local ent = {GetClass=function() return class end,RenderOverride=custom}
  FixupEntity(ent) assert(ent.RenderOverride==custom,class)
 end

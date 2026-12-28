@@ -71,6 +71,7 @@ local BODY={} BODY.__index=BODY
 function BODY:GetPos() calls=calls+1 return self.pos end function BODY:GetIndex() calls=calls+1 return self.index end
 function BODY:IsAsleep() calls=calls+1 return self.asleep==true end function BODY:GetVelocity() calls=calls+1 return self.vel or vec() end function BODY:GetMass() calls=calls+1 return 5 end
 function BODY:GetFrictionSnapshot() calls=calls+1 return self.friction or {} end function BODY:GetVelocityAtPoint() calls=calls+1 return self.vel or vec() end function BODY:IsMoveable() return false end
+local function flag(self,k,default) return k=='MMDHLActiveTaken' and self.taken or default end
 local function ragdoll(index)
  local e={valid=true,index=index,class='prop_ragdoll',bodies={},callbacks={}}
  for i=0,17 do e.bodies[i]=setmetatable({valid=true,index=i,pos=vec(i*8,0,10)},BODY) end
@@ -213,7 +214,7 @@ elseif scenario=='clienthandoff' then
  SV.mmdhl.life.Serves=serves CL.mmdhl.life.Serves=serves
  C.Shoes=function()return 'heel' end
  local e=ragdoll(-1) e.class='class C_ClientRagdoll' function e:WaterLevel()return 0 end
- local npc=ragdoll(8) function npc:GetVelocity()return vec(230,0,0)end
+ local npc=ragdoll(8) npc.GetNW2Bool=flag function npc:GetVelocity()return vec(230,0,0)end
  local function emit(name,ent) return CL.run('EntityEmitSound',{SoundName=name,Entity=ent}) end
  local function mark(ent,kind) local who={ent=ent,kind=kind} characters[ent]=who CL.run('MMDHLCharacterAppeared',ent,who) end
  mark(e,'corpse') mark(npc,'npc')
@@ -280,7 +281,7 @@ elseif scenario=='off' then
  local CL=world(false) CL.NLSounds={Open=function() return true end,Emit=function() return true end,Has=function() return true end,Play=function() return 1 end,Ready=function() return true end,Loop=function() return {pitch=100,Set=function() end,Stop=function(s) s.gone=true end} end}
  local C=load(CL) local heels={[7]=true} C.Shoes=function(e) return heels[e.index] and 'heel' or 'shoe' end
  local e=ragdoll(6) come(e,'ragdoll') SV.settle() for i=#wire,1,-1 do wire[i]=nil end
- local function person(index) local n={valid=true,index=index,asset=('a'):rep(64)} function n:GetPos() return vec() end function n:GetVelocity() return vec(200,0,0) end function n:EntIndex() return index end function n:GetClass() return 'npc_citizen' end function n:GetModel() return 'models/mmd/0123456789abcdef/one.mdl' end entities[index]=n return n end
+ local function person(index) local n={valid=true,GetNW2Bool=flag,index=index,asset=('a'):rep(64)} function n:GetPos() return vec() end function n:GetVelocity() return vec(200,0,0) end function n:EntIndex() return index end function n:GetClass() return 'npc_citizen' end function n:GetModel() return 'models/mmd/0123456789abcdef/one.mdl' end entities[index]=n return n end
  local npc,corpse=person(7),ragdoll(-1) corpse.class='class C_ClientRagdoll' function corpse:WaterLevel() return 0 end
  for ent,kind in pairs({[npc]='npc',[corpse]='corpse'}) do characters[ent]={ent=ent,kind=kind,hidden=false} CL.run('MMDHLCharacterAppeared',ent,characters[ent]) end
  check(CL.hooks.EntityEmitSound and CL.timers['MMDHL.BodySlide'],'both are listened to') same(corpse:told(),1) same(CL.run('EntityEmitSound',{SoundName='player/footsteps/concrete1.wav',Entity=npc}),false,'her heels') local loop=C.Slide(e,1,.5,100)
@@ -312,7 +313,7 @@ elseif scenario=='small' then
  for i=#wire,1,-1 do wire[i]=nil end files.ear=vec(60,0,40) clock=clock+1 heel.vel=vec(38,0,0) rounds(12) local sent=B.SlideLoud(1.6/(17*5+1.6),38) deliver() check(#set>0 and math.abs(set[#set]-sent)<.02,'heard '..tostring(set[#set])..' of '..sent)
 elseif scenario=='steps' then
  -- The body hook never preempts the Life server's stock-voice decision. See voice_recovery.lua for both halves.
- local function person(index) local npc={valid=true,asset=('a'):rep(64),speed=240} function npc:GetPos() return vec() end function npc:GetVelocity() return vec(self.speed,0,0) end function npc:EntIndex() return index end function npc:GetClass() return 'npc_citizen' end function npc:GetModel() return 'models/mmd/0123456789abcdef/one.mdl' end entities[index]=npc return npc end
+ local function person(index) local npc={valid=true,GetNW2Bool=flag,asset=('a'):rep(64),speed=240} function npc:GetPos() return vec() end function npc:GetVelocity() return vec(self.speed,0,0) end function npc:EntIndex() return index end function npc:GetClass() return 'npc_citizen' end function npc:GetModel() return 'models/mmd/0123456789abcdef/one.mdl' end entities[index]=npc return npc end
  local npc,stock=person(12),person(13)
  come(npc,'npc')
  local function emit(name,ent) return SV.run('EntityEmitSound',{SoundName=name,Entity=ent}) end
@@ -330,6 +331,10 @@ elseif scenario=='steps' then
  same(emit('npc/footsteps/hardboot_generic1.wav',npc),nil,'steps are not the server\'s') same(#wire,0)
  -- The feet of a body the active ragdolls' engine moves: only its feet, only flat ground, one step at a time.
  local e=ragdoll(7) come(e,'body',{driven=true}) local function set(i,speed,o) hit(e,i,speed,o) end
+ local walking=false
+ SV.mmdhl.active={CanStep=function(ent) return ent==e and walking end}
+ set(14,40) same(#wire,0,'a driven foot on a downed body is silent')
+ walking=true
  set(14,40) same(#wire,1) same(wire[1].name,B.NET_STEP) same(wire[1][2],B.MATERIAL_AT.concrete) same(wire[1][3],math.floor(18/70*15+.5)) set(14,40) same(#wire,1,'the same foot again') set(17,60,{surface=2}) same(#wire,2,'the other one') same(wire[2][2],B.MATERIAL_AT.wood)
  clock=clock+1 set(12,40) set(14,15) set(14,40,{other=e}) set(14,40,{surface=3}) same(#wire,2,'a thigh, a foot that only rests, herself, a silent surface') same(SV.settle(),0,'and no blow')
  local other=ragdoll(8) come(other,'ragdoll') hit(other,14,40) same(#wire,2,'a ragdoll does not walk')
@@ -340,6 +345,8 @@ elseif scenario=='steps' then
  local function walk(name,ent) return CL.run('EntityEmitSound',{SoundName=name,Entity=ent}) end
  appears(npc) check(not CL.hooks.EntityEmitSound,'she wears shoes')
  npc.rig={key='k'} CL.mmdhl.anatomy={Heel=function() return 20 end,Frame=function() return {} end} CL.run('MMDHLCharacterChanged',npc,characters[npc],{}) check(CL.hooks.EntityEmitSound,'... and now heels')
+ npc.taken=true same(walk('player/footsteps/concrete3.wav',npc),false) same(#named,0,'no replacement before the hidden flag reaches the character list')
+ npc.taken=false
  same(walk('player/footsteps/concrete3.wav',npc),false) same(named[1][1],'step.heel.concrete') same(named[1][2],npc) check(math.abs(named[1][3]-1)<1e-9,'running') npc.speed=80 walk('player/footsteps/tile1.wav',npc) same(named[2][1],'step.heel.tile') check(math.abs(named[2][3]-30/190)<1e-9,'walking')
  same(walk('player/footsteps/grass2.wav',npc),nil,'no heel is heard on grass') same(walk('player/footsteps/concrete3.wav',stock),nil,'somebody else') same(walk('ambient/wind.wav',npc),nil) same(walk('npc/footsteps/hardboot_generic1.wav',npc),nil,'a boot of its own')
  for i=1,3000 do walk('x/'..i..'.wav',npc) end same(walk('player/footsteps/metalgrate3.wav',npc),false) same(named[#named][1],'step.heel.grate')

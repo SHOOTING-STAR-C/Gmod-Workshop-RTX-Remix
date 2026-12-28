@@ -20,7 +20,7 @@ python -m unittest tools.tests.test_dlfg_hudless
 
 Writes only a scratch folder under `out\tmp`, removed afterwards. Exit 0 when every test passes.
 
-The standalone build replays patch 0215 over 0094 in a temporary Git repository.
+The standalone build replays patch 0216 over 0094 in a temporary Git repository.
 It tests the first scene, continuity, missing copies, replacement, frame counter
 wraparound and steady playback. The presenter checks also cover the request
 count after a skipped frame and a copy retired between enqueue and display.

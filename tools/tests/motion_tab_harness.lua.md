@@ -91,3 +91,9 @@ Writes nothing, sends nothing, renders nothing. Prints `PASS <scenario>` and exi
 assertion with a message (non-zero exit).
 
 ADR 0418: the catalog part of `sh_core.lua` includes its phrases, one file a language (`mmd_vmd_npc/i18n/`); the harness serves those includes from the add-on's folder.
+
+music_match drives a simulated file import with generated numeric spectral changes.
+It checks positive and negative lag, different levels, the original offset, ambiguity,
+unrelated inputs, local cancellation, the switch and release of muted channels.
+
+Switching matching off mid-scan must release both files and refresh the progress label.

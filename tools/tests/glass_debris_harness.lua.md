@@ -89,3 +89,5 @@ them end as one mesh that is built once, at most forty carpets, the lifetime and
 a moment, each clump becomes dice when it lands; over a drop, switched off or far away every piece is a body as before. The
 mesh library is a double that checks every vertex; a quad here has 24 vertices of glass and 24 of edges, so where the text
 above counts one draw a piece there are two near the eye.
+
+The renderer fixture exercises a transition frame, Source overlay selection and return to the traced material on the same look table.

@@ -16,3 +16,6 @@ Entities are userdata whose metatables answer for the type first, as in the game
 the failed check otherwise. Reads the file it is given, writes nothing.
 
 The Source case checks that whole and per-slot materials survive with the ordinary studio flags, including a client-only glass assignment.
+
+The draw test includes opaque and translucent world passes, the viewmodel boundary,
+a second player, active weapons, other cameras, reflections, depth and render targets.

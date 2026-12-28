@@ -1,0 +1,295 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 14:20:47 -0700
+Subject: [PATCH] Give Source independent upscaling and presentation settings
+
+Start DLSS and FSR at full resolution. By default follow the live RTX upscaler family and frame generator. Apply overrides on the command stream and return to normal presenter selection when leaving Source. Keep next-map preferences separate from the running menu.
+---
+ src/d3d9/d3d9.def                             |  1 +
+ src/dxvk/dxvk_context.cpp                     |  5 ++-
+ src/dxvk/rtx_render/rtx_fork_fsr.cpp          |  5 ++-
+ src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp | 10 +++---
+ src/dxvk/rtx_render/rtx_gmod_profile.h        | 35 +++++++++++++++++++
+ src/dxvk/rtx_render/rtx_gmod_raster.cpp       | 34 +++++++++++++++---
+ src/dxvk/rtx_render/rtx_reflex.cpp            |  5 ++-
+ tests/rtx/unit/test_source_camera.cpp         | 20 +++++++++++
+ 8 files changed, 102 insertions(+), 13 deletions(-)
+ create mode 100644 src/dxvk/rtx_render/rtx_gmod_profile.h
+
+diff --git a/src/d3d9/d3d9.def b/src/d3d9/d3d9.def
+index 606e36284..dad4e4d57 100644
+--- a/src/d3d9/d3d9.def
++++ b/src/d3d9/d3d9.def
+@@ -52,6 +52,7 @@ EXPORTS
+   NativeLoaderMountEnhancementsV1
+   ; NV-DXVK start (GMod): in-game renderer choice
+   NativeLoaderRasterV1
++  NativeLoaderSourceProfileV1
+   ; NV-DXVK end
+   rtxwater_GetApiVersion
+   rtxwater_SetSurface
+diff --git a/src/dxvk/dxvk_context.cpp b/src/dxvk/dxvk_context.cpp
+index da539e388..230b90bd1 100644
+--- a/src/dxvk/dxvk_context.cpp
++++ b/src/dxvk/dxvk_context.cpp
+@@ -30,6 +30,7 @@
+ 
+ // NV-DXVK start: FSR FG integration
+ #include "rtx_render/rtx_fork_hooks.h"
++#include "rtx_render/rtx_gmod_profile.h"
+ // NV-DXVK end
+ 
+ namespace dxvk {
+@@ -62,7 +63,9 @@ namespace dxvk {
+   // NV-DXVK start: DLFG integration
+   bool DxvkContext::isDLFGEnabled() const {
+     ScopedCpuProfileZone();
+-    return m_common->metaNGXContext().supportsDLFG() && DxvkDLFG::enable() && !m_common->metaDLFG().hasDLFGFailed();
++    return m_common->metaNGXContext().supportsDLFG() &&
++      gmod::useGenerator(gmod::activeGenerator(), gmod::Generator::Dlss, DxvkDLFG::enable()) &&
++      !m_common->metaDLFG().hasDLFGFailed();
+   }
+ 
+   uint32_t DxvkContext::dlfgInterpolatedFrameCount() const {
+diff --git a/src/dxvk/rtx_render/rtx_fork_fsr.cpp b/src/dxvk/rtx_render/rtx_fork_fsr.cpp
+index a2ac9e6dd..e4c1938e0 100644
+--- a/src/dxvk/rtx_render/rtx_fork_fsr.cpp
++++ b/src/dxvk/rtx_render/rtx_fork_fsr.cpp
+@@ -340,8 +340,11 @@ namespace dxvk {
+                                Rc<DxvkImageView> colorView, Rc<DxvkImageView> motionView, Rc<DxvkImageView> depthView,
+                                Rc<DxvkImageView> outputView, RtCamera& camera, bool resetHistory, float deltaTimeMs,
+                                Rc<DxvkImageView> reactive) {
+-    if (!isEnabled()) return false;
++    // Only the Source path passes the reactive image. It has already
++    // selected FSR independently, but still needs the delay-loaded DLL.
++    if (reactive != nullptr ? !fork_hooks::fsrRuntimeAvailable() : !isEnabled()) return false;
+     if (m_recreate || !m_initialized) {
++      if (m_initialized) renderContext->getDevice()->waitForIdle();
+       initialize(renderContext, outputView->imageInfo().extent);
+       m_recreate = false;
+     }
+diff --git a/src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp b/src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp
+index 0d8c6f1a7..9e7c22ca8 100644
+--- a/src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp
++++ b/src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp
+@@ -23,6 +23,7 @@
+ #include "rtx_fork_fsr_framegen.h"
+ #include "rtx_gmod_fsr.h"
+ #include "rtx_gmod_raster.h"
++#include "rtx_gmod_profile.h"
+ #include "rtx_fork_hooks.h"
+ #include "rtx_context.h"
+ #include "rtx_scene_manager.h"
+@@ -1181,7 +1182,8 @@ namespace dxvk {
+     VkSetPresentConfigNV* presentMetering) 
+   {
+     auto& fsrFrameGen = m_device->getCommon()->metaFSRFrameGen();
+-    const bool fgEnabled = DxvkFSRFrameGen::enable() && !m_disableFsrFgForSession;
++    const bool fgEnabled = gmod::useGenerator(gmod::activeGenerator(), gmod::Generator::Fsr,
++      DxvkFSRFrameGen::enable()) && !m_disableFsrFgForSession;
+     
+     // The contexts are made with the swap chain, on the thread that makes it: this frame went to its old images.
+     if (fgEnabled && !m_contextCreated) {
+@@ -1387,10 +1389,8 @@ namespace dxvk {
+   namespace fork_hooks {
+ 
+     bool isFsrFrameGenEnabled(DxvkDevice* device) {
+-      if (device == nullptr || RtxOptions::frameGenerationType() != FrameGenerationType::FSR) {
+-        return false;
+-      }
+-      if (!DxvkFSRFrameGen::enable()) {
++      const bool normal = RtxOptions::frameGenerationType() == FrameGenerationType::FSR && DxvkFSRFrameGen::enable();
++      if (!device || !gmod::useGenerator(gmod::activeGenerator(), gmod::Generator::Fsr, normal)) {
+         return false;
+       }
+       return device->getCommon()->metaFSRFrameGen().supportsFSRFrameGen();
+diff --git a/src/dxvk/rtx_render/rtx_gmod_profile.h b/src/dxvk/rtx_render/rtx_gmod_profile.h
+new file mode 100644
+index 000000000..18a0849d5
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_gmod_profile.h
+@@ -0,0 +1,35 @@
++// Copyright (c) 2026 native-loader contributors. SPDX-License-Identifier: MIT
++#pragma once
++
++#include <cstdint>
++
++namespace dxvk::gmod {
++  // Source has its own quality and optional overrides. Zero follows the live RTX
++  // method and generator, at full input resolution. No writes to Remix options.
++  enum class Upscaler : uint32_t { Follow, Off, Dlss, Fsr };
++  enum class Generator : uint32_t { Follow, Off, Dlss, Fsr };
++  enum class Quality : uint32_t { Full, High, Balanced, Performance, UltraPerformance };
++
++  struct Profile {
++    uint32_t value;
++
++    constexpr Upscaler method() const { return Upscaler(value & 15); }
++    constexpr Quality quality() const { return Quality((value >> 4) & 15); }
++    constexpr Generator generator() const { return Generator(value >> 8); }
++    constexpr bool valid() const {
++      return method() <= Upscaler::Fsr && quality() <= Quality::UltraPerformance && generator() <= Generator::Fsr;
++    }
++    constexpr Upscaler effective(bool dlss, bool fsr) const {
++      if (method() != Upscaler::Follow) return method();
++      return dlss ? Upscaler::Dlss : fsr ? Upscaler::Fsr : Upscaler::Off;
++    }
++  };
++
++  constexpr bool useGenerator(Generator choice, Generator candidate, bool normal) {
++    return choice == Generator::Follow ? normal : choice == candidate;
++  }
++
++  // Set only on the command stream. Presenter selection, actual submission
++  // and interpolation must all see the same override, including explicit Off.
++  Generator activeGenerator();
++}
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.cpp b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+index f1f1a9e13..3a164d394 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.cpp
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+@@ -3,6 +3,7 @@
+ 
+ // The single-player renderer switch is transient. No Remix option layer or game file records it.
+ #include "rtx_gmod_raster.h"
++#include "rtx_gmod_profile.h"
+ #include "rtx_context.h"
+ #include "rtx_gmod_raster_images.h"
+ #include "rtx_dlfg.h"
+@@ -29,6 +30,8 @@ namespace dxvk {
+     std::atomic<bool> s_request{ false };
+     std::atomic<bool> s_preferRaster{ false };
+     std::atomic<bool> s_exclusive{ false };
++    std::atomic<uint32_t> s_profile{ 0 };
++    std::atomic<gmod::Generator> s_generator{ gmod::Generator::Follow };
+     // Interpolation finishes on a presenter thread. Match an actual successful dispatch to the
+     // submitted raster frame, instead of calling a selected option or a fallback copy frame generation.
+     constexpr uint32_t kHistory = 32;
+@@ -113,7 +116,7 @@ namespace dxvk {
+   }
+ 
+   // No caller-supplied memory. 0 reads, 1 requests RTX, 2 requests Source and 3 leaves
+-  // a map. The menu needs the original renderer, but the next map inherits the session choice.
++  // a map. 4/5 select RTX/Source for the next map without switching the menu itself.
+   // Bits 0..6 report the render path, bits 16..31 and 32..47 the real input size.
+   extern "C" uint64_t __cdecl NativeLoaderRasterV1(uint32_t action) {
+     if (action == 1 || action == 2) {
+@@ -122,10 +125,22 @@ namespace dxvk {
+       s_request.store(want);
+     } else if (action == 3) {
+       s_request.store(false);
++    } else if (action == 4 || action == 5) {
++      s_preferRaster.store(action == 5 && !s_exclusive.load());
+     }
+     return s_status.load() | (s_request.load() ? kRequested : 0) | (s_preferRaster.load() ? kPreferRaster : 0);
+   }
+ 
++  extern "C" uint32_t __cdecl NativeLoaderSourceProfileV1(uint32_t value) {
++    // Invalid values (including UINT32_MAX for a query) leave the profile intact.
++    if (gmod::Profile{ value }.valid()) s_profile.store(value);
++    return s_profile.load();
++  }
++
++  gmod::Generator gmod::activeGenerator() {
++    return s_generator.load();
++  }
++
+   bool GmodRaster::requested() {
+     return s_request.load(std::memory_order_relaxed);
+   }
+@@ -154,6 +169,7 @@ namespace dxvk {
+     for (auto& slot : s_submitted) slot.store(0);
+     s_confirmed.store(0);
+     ctx.m_gmodRaster = raster;
++    s_generator.store(raster ? gmod::Profile{ s_profile.load() }.generator() : gmod::Generator::Follow);
+     ctx.m_resetHistory = true;
+     s_status.store(raster ? kActive : 0);
+     Logger::info(str::format("[Source raster] ", raster ? "active" : "returned to RTX",
+@@ -377,14 +393,22 @@ namespace dxvk {
+     if (frame.observedSm3) status |= kObservedSm3;
+     auto& dlss = common->metaDLSS();
+     auto& fsr = common->metaFSR();
+-    const bool wantDlss = RtxOptions::isDLSSOrRayReconstructionEnabled() &&
++    const gmod::Profile profile{ s_profile.load() };
++    const auto method = profile.effective(RtxOptions::isDLSSOrRayReconstructionEnabled(), RtxOptions::isFSREnabled());
++    if (profile.generator() != gmod::activeGenerator()) s_generator.store(profile.generator());
++    const bool wantDlss = method == gmod::Upscaler::Dlss &&
+       common->metaNGXContext().isInitializationComplete() && dlss.supportsDLSS();
+-    const bool wantFsr = RtxOptions::isFSREnabled() && fork_hooks::fsrRuntimeAvailable();
++    const bool wantFsr = method == gmod::Upscaler::Fsr && fork_hooks::fsrRuntimeAvailable();
+     const bool dlfg = ctx.isDLFGEnabled();
+     const bool fsrFg = fork_hooks::isFsrFrameGenEnabled(device) && common->metaFSRFrameGen().isInitialized();
+     uint32_t desired[2] = {};
+-    if (wantDlss) dlss.setSetting(display, RtxOptions::qualityDLSS(), desired);
+-    if (wantFsr) fsr.setSetting(display, DxvkFSR::FSROptions::preset(), desired);
++    constexpr DLSSProfile dlssLevels[] = { DLSSProfile::FullResolution, DLSSProfile::MaxQuality,
++      DLSSProfile::Balanced, DLSSProfile::MaxPerf, DLSSProfile::UltraPerf };
++    constexpr FSRPreset fsrLevels[] = { FSRPreset::NativeAA, FSRPreset::Quality,
++      FSRPreset::Balanced, FSRPreset::Performance, FSRPreset::UltraPerformance };
++    const auto level = uint32_t(profile.quality());
++    if (wantDlss) dlss.setSetting(display, dlssLevels[level], desired);
++    if (wantFsr) fsr.setSetting(display, fsrLevels[level], desired);
+     // Retry a failed reconstruction only on a real settings change, or when re-entering this mode.
+     const uint64_t choice = (uint64_t(desired[0]) << 32) | (uint64_t(desired[1]) << 16) |
+                             (wantDlss ? kDlss : wantFsr ? kFsr : 0);
+diff --git a/src/dxvk/rtx_render/rtx_reflex.cpp b/src/dxvk/rtx_render/rtx_reflex.cpp
+index 69b551aef..dee848d4d 100644
+--- a/src/dxvk/rtx_render/rtx_reflex.cpp
++++ b/src/dxvk/rtx_render/rtx_reflex.cpp
+@@ -20,6 +20,7 @@
+ * DEALINGS IN THE SOFTWARE.
+ */
+ #include "rtx_reflex.h"
++#include "rtx_gmod_profile.h"
+ #include "dxvk_device.h"
+ 
+ #include <limits>
+@@ -551,7 +552,9 @@ namespace dxvk {
+ 
+     // Check the current Reflex Mode
+ 
+-    const auto newMode = RtxOptions::reflexMode();
++    auto newMode = RtxOptions::reflexMode();
++    if (newMode == ReflexMode::None && gmod::activeGenerator() == gmod::Generator::Dlss)
++      newMode = ReflexMode::LowLatency;
+ 
+     if (newMode == m_currentReflexMode) {
+       return;
+diff --git a/tests/rtx/unit/test_source_camera.cpp b/tests/rtx/unit/test_source_camera.cpp
+index 281fa70ec..0052efe09 100644
+--- a/tests/rtx/unit/test_source_camera.cpp
++++ b/tests/rtx/unit/test_source_camera.cpp
+@@ -8,6 +8,7 @@
+ #include "../../../src/d3d9/d3d9_source_camera.h"
+ #include "../../../src/d3d9/d3d9_source_frame.h"
+ #include "../../../src/dxvk/rtx_render/rtx_gmod_fsr.h"
++#include "../../../src/dxvk/rtx_render/rtx_gmod_profile.h"
+ 
+ using namespace dxvk;
+ #define CHECK(c) do { if (!(c)) { std::fprintf(stderr, "Failure on line %d: %s\n", __LINE__, #c); return 1; } } while (0)
+@@ -43,6 +44,25 @@ namespace {
+ }
+ 
+ int main() {
++  using namespace gmod;
++  CHECK(!Profile{ UINT32_MAX }.valid());
++  CHECK(!Profile{ 0x400 }.valid());
++  CHECK(!Profile{ 0x050 }.valid());
++  CHECK(!Profile{ 0x004 }.valid());
++  CHECK(Profile{ 0 }.quality() == Quality::Full);
++  CHECK(Profile{ 0 }.effective(false, false) == Upscaler::Off);
++  CHECK(Profile{ 0 }.effective(true, false) == Upscaler::Dlss);
++  CHECK(Profile{ 0 }.effective(false, true) == Upscaler::Fsr);
++  CHECK(Profile{ 0x343 }.effective(true, false) == Upscaler::Fsr);
++  CHECK(Profile{ 0x343 }.quality() == Quality::UltraPerformance);
++  CHECK(Profile{ 0x101 }.effective(true, false) == Upscaler::Off);
++  for (uint32_t i = 0; i < 4; ++i) {
++    const auto fg = Profile{ i << 8 }.generator();
++    for (auto candidate : { Generator::Fsr, Generator::Dlss }) {
++      CHECK(useGenerator(fg, candidate, true) == (i == 0 || fg == candidate));
++      CHECK(useGenerator(fg, candidate, false) == (fg == candidate));
++    }
++  }
+   CHECK(sourceRefractionExtent(1280, 720, 512, 512));
+   CHECK(sourceRefractionExtent(1920, 1080, 1024, 1024));
+   CHECK(sourceRefractionExtent(3840, 2160, 1024, 1024));

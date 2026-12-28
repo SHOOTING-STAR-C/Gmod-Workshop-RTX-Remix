@@ -6,7 +6,16 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
-| [0622](0622-source-switch-recovery.md) | Restore map materials and VGUI on return to RTX, prime DLSS-G with real frames | Field branch only, 2026-12-28 |
+| [0631](0631-source-impact-masks.md) | Share per-part character damage between the two shader families | Field branch only, 2026-12-28 |
+| [0630](0630-keep-live-map-effects.md) | Keep water simulation and glass geometry during renderer changes | Field branch only, 2026-12-28 |
+| [0629](0629-map-renderer-and-profiles.md) | Choose the next map renderer and keep separate reconstruction and interpolation settings | Field branch only, 2026-12-28 |
+| [0628](0628-source-switch-recovery.md) | Restore map materials and VGUI on return to RTX, prime DLSS-G with real frames | Field branch only, 2026-12-28 |
+| [0627](0627-recover-a-lagging-limb.md) | Blend a constrained arm back from its measured position | Accepted 2026-12-28 |
+| [0626](0626-post-processing.md) | Expose lens effects and bloom and add optional depth of field | Accepted 2026-12-28 |
+| [0625](0625-local-world-draw.md) | Keep first-person hands separate from world draws | Accepted 2026-12-28 |
+| [0624](0624-match-local-music.md) | Align a personal recording to the music bundled with a dance | Accepted 2026-12-28 |
+| [0623](0623-animation-player-pose-and-camera.md) | Keep the dance, gaze and camera on the same pose | Accepted 2026-12-28 |
+| [0622](0622-active-recovery-and-death.md) | Keep the active body through death and finish a supported get-up | Accepted 2026-12-28 |
 | [0621](0621-release-check-for-native-glass.md) | Verify tempered glass in the renderer that draws it | Accepted 2026-12-28 |
 | [0620](0620-returned-gaze.md) | Count a return glance when the server sends its target | Accepted 2026-12-28 |
 | [0619](0619-life-crowd-priority.md) | Give the selected character priority in a crowd | Accepted 2026-12-28 |

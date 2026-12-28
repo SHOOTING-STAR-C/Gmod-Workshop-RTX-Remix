@@ -23,3 +23,6 @@ first makes the two private textures (two captures) and draws with both material
 back, the materials are registered until the stub says their hashes are known (the second call) and then left alone;
 after a weapon change `Think` again makes no render call and the next draw makes the new textures. Prints `PASS <scenario>`; a failed check raises `FAIL <scenario>: <why>` (exit code 1). Writes no
 file.
+
+The draw case checks that the carrier cannot render a shared model and the child
+keeps its own draw, rechecks a changed camera and rebuilds for a same-class model swap.

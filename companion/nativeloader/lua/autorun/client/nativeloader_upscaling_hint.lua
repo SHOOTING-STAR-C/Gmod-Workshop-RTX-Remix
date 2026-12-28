@@ -141,6 +141,8 @@ end
 
 local function check()
     if finished then return end
+    -- The live snapshot describes the RTX profile only.
+    if NativeLoaderRasterActive then finished = true timer.Remove(POLL) return end
     -- The first-run guide opens after eight seconds. Stock notifications sit behind it, so wait
     -- for an unobstructed map before reading/consuming the decision. Read again after the UI closes,
     -- rather than queuing stale "off" advice while the player changes settings in a menu.

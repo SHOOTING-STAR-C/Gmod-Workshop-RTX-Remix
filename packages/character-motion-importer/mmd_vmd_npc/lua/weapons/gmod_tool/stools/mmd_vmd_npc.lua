@@ -113,8 +113,14 @@ TOOL.ClientConVar = {
     start_delay = "2",
     ground_feet = "1",
     height_offset = "0",
+    z_override = "0",
+    auto_sync = "1",
     thirdperson_distance = "120",
     thirdperson_height = "24",
+    face_track = "0",
+    face_strength = "60",
+    face_limit = "45",
+    face_speed = "8",
     eye_track = "1",
     eye_track_smooth = "20",
     eye_track_moveback = "0.10",
@@ -130,6 +136,7 @@ TOOL.ClientConVar = {
     movement_scale = "100",
     movement_limit = "0",
     camera_auto = "1",
+    cam_auto_height = "1",
     fast_build = "1",
     build_frames_per_batch = "64",
     playback_hz = "240",
@@ -1158,6 +1165,7 @@ function TOOL.BuildCPanel(panel)
 
     add_slider(playbackTab, L("mmd_vmd_npc.ui.start_delay"), "mmd_vmd_npc_start_delay", 2, 20, 1)
     add_checkbox_with_help(playbackTab, L("mmd_vmd_npc.ui.ground_feet"), "mmd_vmd_npc_ground_feet", L("mmd_vmd_npc.ui.ground_feet_help"))
+    add_checkbox_with_help(playbackTab, L("mmd_vmd_npc.ui.z_override"), "mmd_vmd_npc_z_override", L("mmd_vmd_npc.ui.z_override_help"))
     add_slider(playbackTab, L("mmd_vmd_npc.ui.height_offset"), "mmd_vmd_npc_height_offset", -16, 16, 1)
     playbackTab:Help(L("mmd_vmd_npc.ui.height_offset_help"))
     add_slider(playbackTab, L("mmd_vmd_npc.ui.thirdperson_distance"), "mmd_vmd_npc_thirdperson_distance", 40, 260, 0)
@@ -1180,6 +1188,12 @@ function TOOL.BuildCPanel(panel)
     key_binder(motionTab, L("mmd_vmd_npc.ui.hide_hud_key"), "mmd_vmd_npc_hide_hud_key", Color(150, 210, 255))
     add_checkbox_with_help(motionTab, L("mmd_vmd_npc.ui.disable_jiggle"), "mmd_vmd_npc_disable_jiggle", L("mmd_vmd_npc.ui.disable_jiggle_help"))
 
+    section(motionTab, L("mmd_vmd_npc.ui.face_tracking"), Color(120, 210, 255))
+    add_checkbox_with_help(motionTab, L("mmd_vmd_npc.ui.face_track"), "mmd_vmd_npc_face_track", L("mmd_vmd_npc.ui.face_track_help"))
+    add_slider(motionTab, L("mmd_vmd_npc.ui.face_strength"), "mmd_vmd_npc_face_strength", 0, 100, 0)
+    add_slider(motionTab, L("mmd_vmd_npc.ui.face_limit"), "mmd_vmd_npc_face_limit", 0, 75, 0)
+    add_slider(motionTab, L("mmd_vmd_npc.ui.face_speed"), "mmd_vmd_npc_face_speed", 0.1, 30, 1)
+
     section(motionTab, L("mmd_vmd_npc.ui.eye_tracking"), Color(120, 210, 255))
     add_checkbox_with_help(motionTab, L("mmd_vmd_npc.ui.enable_eye_tracking"), "mmd_vmd_npc_eye_track", L("mmd_vmd_npc.ui.enable_eye_tracking_help"))
     add_slider(motionTab, L("mmd_vmd_npc.ui.eye_smoothing"), "mmd_vmd_npc_eye_track_smooth", 0.1, 30, 2)
@@ -1193,6 +1207,7 @@ function TOOL.BuildCPanel(panel)
 
     section(playbackTab, L("mmd_vmd_npc.ui.audio_sync"), Color(180, 130, 255))
     playbackTab:Help(L("mmd_vmd_npc.ui.audio_sync_help"))
+    add_checkbox_with_help(playbackTab, L("mmd_vmd_npc.own_music.auto_sync"), "mmd_vmd_npc_auto_sync", L("mmd_vmd_npc.own_music.auto_sync_help"))
 
     section(playbackTab, L("mmd_vmd_npc.ui.manage_built_cache"), Color(255, 110, 110))
     colored_button(playbackTab, L("mmd_vmd_npc.ui.clear_built_model"), Color(170, 80, 80), function()
@@ -1251,6 +1266,7 @@ function TOOL.BuildCPanel(panel)
     cameraTab:Help(L("mmd_vmd_npc.camera.tab_help"))
     key_binder(cameraTab, L("mmd_vmd_npc.camera.hotkey_label"), "mmd_vmd_npc_camera_key", Color(120, 200, 255))
     cameraTab:Help(L("mmd_vmd_npc.camera.hotkey_help"))
+    add_checkbox_with_help(cameraTab, L("mmd_vmd_npc.camera.auto_height"), "mmd_vmd_npc_cam_auto_height", L("mmd_vmd_npc.camera.auto_height_help"))
     add_checkbox_with_help(cameraTab, L("mmd_vmd_npc.camera.auto_option"), "mmd_vmd_npc_camera_auto", L("mmd_vmd_npc.camera.auto_option_help"))
     add_checkbox_with_help(cameraTab, L("mmd_vmd_npc.camera.hide_player"), "mmd_vmd_npc_cam_hide_player", L("mmd_vmd_npc.camera.hide_player_help"))
     add_checkbox_with_help(cameraTab, L("mmd_vmd_npc.camera.follow"), "mmd_vmd_npc_cam_follow", L("mmd_vmd_npc.camera.follow_help"))

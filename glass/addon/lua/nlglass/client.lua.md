@@ -29,3 +29,5 @@ sounds [`sounds.lua`](sounds.lua.md)'s.
 
 All of a pane of tempered glass comes down (ADR 0568): `NLGlassDebris.Sheet` takes it, no piece of it is worked out here, and the clear pane is drawn for two more
 pictures, until the native world's web of cracks is there.
+
+The main Source pass binds the selected materials from `Look.Seen` for the pane, its rim, wire and both impact layers. The existing visibility tests and mesh records survive a renderer switch.

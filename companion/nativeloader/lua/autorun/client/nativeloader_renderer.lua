@@ -8,7 +8,8 @@ local enabled = CreateClientConVar("nativeloader_rtx", "1", false, false,
     "Use RTX path tracing this session. 0 draws the map with Source lighting.", 0, 1)
 -- Source removes Lua convars at a change of level. Read the process choice, then wait for this
 -- map to finish initialising before applying it to a fresh set of lighting and visibility settings.
-if select(7, control()) == true then enabled:SetBool(false) end
+local startSource = select(7, control()) == true and not NLVR
+if startSource then enabled:SetBool(false) end
 local ready, leaving, saved, enterFrame, shadowsAt, shadowsFrame, resumeAt, resumeFrame, returning, wasSource
 local nextCheck, changedAt = 0, 0
 local function schedule()
@@ -31,6 +32,7 @@ if shaders then
     settings[#settings+1] = { "r_WaterDrawReflection", "1" }
     settings[#settings+1] = { "r_WaterDrawRefraction", "1" }
     settings[#settings+1] = { "r_waterforceexpensive", "1" }
+    settings[#settings+1] = { "r_drawmodeldecals", "1" }
     settings[#settings+1] = { "mat_disable_bloom", "0" }
     settings[#settings+1] = { "mat_softwareskin", "0" }
 end
@@ -68,6 +70,66 @@ end
 local function sync()
     if type(RTX_SyncPatches) == "function" then pcall(RTX_SyncPatches) end
 end
+
+-- Source quality is independent even when the upscaler and interpolator
+-- follow the live RTX choices. Publish all three together on the next tick.
+local profile = nlengineguard.SourceProfileV1
+local method, quality, generator
+local dirty, retryAA = true, 0
+local function changed()
+    dirty, nextCheck, retryAA = true, 0, 0
+end
+if profile then
+    local function choice(key, description, limit)
+        local name = "nativeloader_source_" .. key
+        local cv = CreateClientConVar(name, "0", true, false, description, 0, limit)
+        cvars.AddChangeCallback(name, changed, "nativeloader_renderer")
+        return cv
+    end
+    method = choice("upscaler", "Source upscaler. 0 follows RTX, 1 off, 2 DLSS, 3 FSR.", 3)
+    quality = choice("quality", "Source input. 0 full resolution, 1 quality, 2 balanced, 3 performance, 4 ultra performance.", 4)
+    generator = choice("frame_generation", "Source frame generation. 0 follows RTX, 1 off, 2 DLSS-G, 3 FSR.", 3)
+    concommand.Add("nativeloader_source_reset", function()
+        method:SetInt(0)
+        quality:SetInt(0)
+        generator:SetInt(0)
+    end)
+end
+
+local function singleSample()
+    if enabled:GetBool() or returning or leaving or not NativeLoaderDX9Active or not profile then return true end
+    local up, fg = method:GetInt(), generator:GetInt()
+    if up > 1 or fg > 1 then return true end
+    if up == 1 and fg == 1 then return false end
+    -- Only consult the live options if a player actually set MSAA and one
+    -- of the choices follows RTX. Treat an unknown configuration as unsafe.
+    if not RemixConfig or type(RemixConfig.GetUpscalingState) ~= "function" then return true end
+    local ok, s = pcall(RemixConfig.GetUpscalingState)
+    return not ok or type(s) ~= "table" or not s.ready
+        or (up == 0 and s.upscaler ~= 0) or (fg == 0 and s.frame_generation ~= 0)
+end
+local function resetSamples(now)
+    if now < retryAA then return false end
+    local aa = (tonumber(value("mat_antialias")) or 0) > 1
+    local extra = (tonumber(value("mat_aaquality")) or 0) ~= 0
+    if (aa or extra) and singleSample() then
+        if extra then RunConsoleCommand("mat_aaquality", "0") end
+        if aa then RunConsoleCommand("mat_antialias", "0") end
+        retryAA = now + 0.25
+        return false
+    end
+    return true
+end
+local function configure(now)
+    if not resetSamples(now) then return false end
+    if dirty and profile then
+        dirty = not profile(method:GetInt(), quality:GetInt(), generator:GetInt())
+    end
+    return true
+end
+-- Select Source before the first playable view. Keep material changes behind
+-- the usual map-ready and frame barriers, including for menu launches.
+if configure(RealTime()) and startSource and profile and shaders then control(true) end
 
 -- A remaster's PreRender can immediately undo Source's sky and visibility
 -- settings. Match the active hook to its owner, not an arbitrary table left
@@ -154,10 +216,11 @@ local function busy()
     return poster and (poster.state == "starting" or poster.state == "rendering")
 end
 local function update()
-    if leaving or not ready or CurTime() < ready then return end
+    if leaving then return end
     local now = RealTime()
     if now < nextCheck or now < changedAt then return end
     nextCheck = now + 0.1
+    if not configure(now) or not ready or CurTime() < ready then return end
     local active, requested = control()
     if active == nil then return end
     -- Once a return has begun, finish it even if a click or a renderer hook has
@@ -230,6 +293,8 @@ hook.Add("InitPostEntity", "nativeloader_renderer", function()
 end)
 hook.Add("ShutDown", "nativeloader_renderer", function()
     leaving = true
+    retryAA = 0
+    resetSamples(RealTime())
     if shaders then shaders(false) end
     restore()
     control(false, true)
@@ -239,4 +304,4 @@ local function toggle()
     enabled:SetBool(not enabled:GetBool())
 end
 concommand.Add("nativeloader_rtx_toggle", toggle)
-NativeLoaderRenderer = { toggle = toggle, status = control }
+NativeLoaderRenderer = { toggle = toggle, status = control, profiles = profile ~= nil }

@@ -19,3 +19,9 @@ The studio hook keeps whole-entity and per-slot material overrides in both famil
 it uses the original studio flags and lighting. The render guard retains client-only assignments
 whose network getter is empty. Planar mirrors stay on the engine's normal brush draw. Halo
 submission is controlled in the remove-halo add-on.
+
+Client-side RTX entity lighting, overrides and local shadow helpers. During an ordinary
+first-person colour pass the generic draw hook skips the local body, current world weapon
+and its own WMEnt. Depth, other cameras, render targets and the viewmodel pass retain
+their normal behavior. Hands, viewmodels and the private shadow helpers own their draws.
+The RTX add-on includes this script. No standalone command or exit code.

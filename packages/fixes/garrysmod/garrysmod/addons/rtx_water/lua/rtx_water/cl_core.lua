@@ -636,9 +636,12 @@ function W.Refresh(force)
 	local s = W.Resolve()
 	local old = W.state
 	W.state = s
-	setCategories()
-	applyOptions(s)
-	local n = applyMaterials(s)
+	local n = 0
+	if not W.source then
+		setCategories()
+		applyOptions(s)
+		n = applyMaterials(s)
+	end
 	local S = W.Surface
 	if s.native then
 		if S.built then S.Destroy() end
@@ -661,7 +664,7 @@ end
 
 local function scheduleRefresh()
 	timer.Create("RTXWater_Refresh", 0.15, 1, function()
-		if NativeLoaderRasterActive == true or not W.cv.enable:GetBool() then
+		if not W.cv.enable:GetBool() then
 			W.Stop()
 		elseif W.running then
 			W.Refresh()
@@ -672,10 +675,24 @@ local function scheduleRefresh()
 end
 
 W.ScheduleRefresh = scheduleRefresh
--- Release the hidden map materials immediately. Re-enter through the normal startup path so
--- a change to the player's water preference while using Source lighting still takes effect.
+-- Release only the traced replacements. Plane identities, contact histories, the native
+-- wave field, wet marks and particles must survive both directions of a live switch.
 hook.Add("NativeLoaderRendererChanged", "RTXWater_Renderer", function(traced)
-	if traced then scheduleRefresh() else W.Stop() end
+	W.source = not traced
+	if not W.running then
+		if traced and W.cv.enable:GetBool() then scheduleRefresh() end
+		return
+	end
+	if not W.cv.enable:GetBool() then W.Stop() return end
+	if W.source then
+		restoreMaterials()
+		clearCategories()
+		restoreOptions()
+		W.White.Configure(W.state)
+	else
+		-- Rebind the current options before the first traced view. No surface rebuild.
+		W.Refresh()
+	end
 end)
 for _, c in pairs(W.cv) do
 	cvars.AddChangeCallback(c:GetName(), scheduleRefresh, "RTXWater")
@@ -689,7 +706,8 @@ function W.Start()
 		recoverOriginals()
 		W.recovered = true
 	end
-	if NativeLoaderRasterActive == true or not W.cv.enable:GetBool() then return end
+	if not W.cv.enable:GetBool() then return end
+	W.source = NativeLoaderRasterActive == true
 	if not W.Available() then
 		log("RTX Remix API not available; RTX Water stays off.")
 		return
@@ -716,19 +734,23 @@ function W.Start()
 		-- ripples first: they decide which tiles the static meshes leave out
 		W.Ripples.Update()
 		-- the native core keeps its meshes in persistent Remix instances: nothing to draw
-		if W.state and not W.state.native then
+		if W.source and NativeLoaderDX9Active then
+			W.Ripples.DrawSource()
+		elseif not W.source and W.state and not W.state.native then
 			W.Surface.Draw()
 			W.Ripples.Draw()
 		end
-		if not W.Ripples.resting then W.Splash.Draw() end
-		if W.Prints.count > 0 then W.Prints.Draw() end -- (they dry while the water rests)
-		if W.Lens.Busy() then W.Lens.Draw() end
+		if not W.source or NativeLoaderDX9Active then
+			if not W.Ripples.resting then W.Splash.Draw() end
+			if W.Prints.count > 0 then W.Prints.Draw() end -- (they dry while the water rests)
+			if W.Lens.Busy() then W.Lens.Draw() end
+		end
 		W.Native.Frame()
 		W.perf.draw = W.perf.draw * 0.98 + (SysTime() - t0) * 0.02
 	end)
 	-- gmRTX's material fixers can rebind textures; keep ours, and try again categories Remix refused
 	timer.Create("RTXWater_Maintain", 5, 0, function()
-		if W.running and W.state then
+		if W.running and not W.source and W.state then
 			setCategories()
 			applyMaterials(W.state)
 		end

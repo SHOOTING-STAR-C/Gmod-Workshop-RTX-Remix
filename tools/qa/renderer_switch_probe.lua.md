@@ -31,3 +31,8 @@ is on. On Construct and Flatgrass with the remaster mounted, it checks the
 actual texture slots, sky visibility and map timer on both sides of the switch.
 For the separate console overlay check, open the console without Q underneath
 and inspect the output pane with [the console pixel check](renderer_menu_pixels.py.md).
+
+The default profile also checks the submitted Source input size against the display,
+requires single-sample targets throughout, and verifies the model decal preference
+on return. When there is live water, the same plane and tracked contacts must survive
+with all traced material overrides released in Source.

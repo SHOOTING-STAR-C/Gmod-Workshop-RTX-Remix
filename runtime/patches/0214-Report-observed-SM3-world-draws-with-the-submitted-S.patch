@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
 Date: Sun, 27 Dec 2026 03:26:18 -0700
-Subject: [PATCH] Report observed SM3 world draws with the submitted Source
- view
+Subject: [PATCH 214/216] Report observed SM3 world draws with the submitted
+ Source view
 
 Report a paired vertex and pixel shader 3.0 observation through the existing presentation status word. The bit starts clear on each visit and clears on return to tracing. Other status fields retain their meaning.
 ---

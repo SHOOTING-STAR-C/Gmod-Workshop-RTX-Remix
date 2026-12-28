@@ -31,3 +31,5 @@ restore the original renderer and settings.
 
 The `dx9` scenario activates effects with the native family, delays the observed
 3.0 pair and checks that reporting the first pair does not reload materials.
+
+The `launch` and `profiles` scenarios drive the menu preference, independent Source settings and their reset. The harness simulates a direct MSAA edit and rejects any nonzero sample count or quality assigned by the controller.

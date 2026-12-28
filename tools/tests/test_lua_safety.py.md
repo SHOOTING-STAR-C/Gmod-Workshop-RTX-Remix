@@ -35,3 +35,5 @@ Reads only this repository; the C++ checks write and remove scratch folders unde
 The native source check removes the Alive 6 patch, the two earlier Alive patches and their predecessors in reverse order before verifying the Lua binding patch.
 
 The source replay removes the live shader changes, then the recovery changes and the earlier patches to reconstruct the original tree.
+
+The reverse application check starts with the Source impact mask patch before the Source shader change.

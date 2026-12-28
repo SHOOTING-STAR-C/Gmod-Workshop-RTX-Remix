@@ -8,6 +8,18 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Source shaders with RTX off
 
+- Choose **RTX Remix** or **Vanilla (Source)** on the main menu before starting a
+  map. RTX is selected at launch. Each panel has its own close button. The
+  renderer and diagnostics panels return the next time you start the game (#66).
+- **Q > RTX Remix > Remix settings > Common Remix settings** now has separate
+  controls for upscaling and frame generation in each renderer. Source starts
+  at full resolution with DLAA or FSR Native AA and follows the RTX frame
+  generator. You can change either choice without changing the other renderer.
+  MSAA stays off with RTX, upscaling or frame generation. Switching never
+  turns it back on for you.
+- Window cracks, bullet marks, holes in imported clothing and water interactions
+  carry over when switching renderers. Source draws the map's own water and
+  reflections. The switch keeps the current waves, contacts and drying marks.
 - Returning to RTX restores solid console and HUD backgrounds and brings back the
   remastered textures on Construct and Flatgrass. Their native skyboxes are used
   while Source lighting is selected.
@@ -25,6 +37,28 @@ Versions follow the loader's CMake project version once it ships; until then eve
   normal brightness with the game’s own DX9 shaders.
 - Turning RTX back on restores the fixed-function materials used for path tracing. The map,
   props and characters stay in place. Rebuilding materials may pause the game for a few seconds.
+
+### Active ragdolls, dance playback and camera effects
+
+- Moving a knocked-down NPC no longer makes walking sounds. Guinaifen and other
+  imported NPCs can return to their animation as soon as they have their feet
+  under them and room to stand. Killing one while it is down keeps the same
+  hair and clothing simulation and the bullet holes already on the body.
+  An arm caught at a ledge eases back into the standing pose.
+- In the Animation Player, you can turn the face toward the camera separately
+  from the eyes. Set the strength in percent, the turn limit in degrees and
+  the turn speed. Auto camera height adapts to taller and shorter dancers.
+  Z offset override keeps the dancer on the floor even through jumps and
+  raised stages, and adjusts the camera too.
+  A dancer killed during playback no longer leaves a solid obstacle.
+- Choosing your own music now checks its timing against the dance's original
+  track on your computer. A clear match fills in your offset. You can still
+  edit it, or switch off automatic matching in Playback.
+- First-person views filter out duplicate world arms and weapons while keeping
+  third-person views, shadows and reflections.
+- Open **RTX Remix > Remix settings > Post-processing** to adjust bloom, motion
+  blur, colour fringing, vignette and lens flare. Depth of field starts off.
+  Turn it on to focus at the centre of the screen or set the distance yourself.
 
 ### Life and Feelings · expressions, movement and nonverbal voices
 

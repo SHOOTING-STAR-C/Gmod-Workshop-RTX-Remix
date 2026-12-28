@@ -5,17 +5,40 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## Source profiles and impact masks, 28 December 2026 UTC
+
+[Patch 0217](patches/0217-Give-Source-independent-upscaling-and-presentation-s.patch)
+adds two preference-only actions to `NativeLoaderRasterV1`. Actions 4 and 5 choose RTX
+and Source for the next map. `NativeLoaderSourceProfileV1` takes three nibbles, low to
+high, for upscaler, quality and generator. Invalid values read back the previous word.
+Zero uses the live DLSS or FSR family at full resolution and follows the RTX frame generator.
+Source overrides take effect on the command stream and expire on exit. The ordinary
+Remix configuration and hardware checks still apply. [ADR 0629](../docs/decisions/0629-map-renderer-and-profiles.md)
+
+[Patch 0218](patches/0218-Draw-existing-character-damage-masks-in-the-Source-m.patch)
+compiles a separate masked pixel program only for marked material draws. It resolves
+pending writes to the same mask that RTX samples and uses the albedo UVs on the
+Source draw. The next unmarked draw restores the regular program and releases the
+extra binding. [ADR 0631](../docs/decisions/0631-source-impact-masks.md)
+
+## Depth of field, 28 December 2026 UTC
+
+[Patch 0210](patches/0210-Add-an-optional-depth-of-field-pass-to-the-HDR-scene.patch)
+adds an optional HDR depth-of-field pass before bloom. The four new post effects
+options control the switch, autofocus, manual distance and radius. The pass uses
+the existing post-processing targets. See [ADR 0626](../docs/decisions/0626-post-processing.md).
+
 ## Continuous GMod scene copies, 28 December 2026 UTC
 
-[Patch 0215](patches/0215-Require-consecutive-scene-copies-before-generating-G.patch)
+[Patch 0216](patches/0216-Require-consecutive-scene-copies-before-generating-G.patch)
 keeps the first real frames on the normal presentation path and resets
 DLSS-G history on resumption. The check is specific to GMod. The extended
 [`test_dlfg_hudless` replay](../tools/tests/test_dlfg_hudless.py.md) covers
-missing, replaced and consecutive scene copies. [ADR 0622](../docs/decisions/0622-source-switch-recovery.md).
+missing, replaced and consecutive scene copies. [ADR 0628](../docs/decisions/0628-source-switch-recovery.md).
 
 ## Agency and the spawn menu, 27 December 2026 UTC
 
-[Patch 0214](patches/0214-Restore-GMod-menu-vertices-and-trace-past-the-4K-ref.patch)
+[Patch 0215](patches/0215-Restore-GMod-menu-vertices-and-trace-past-the-4K-ref.patch)
 rebinds the fixed vertex shader after a programmable draw in the GMod dual shader
 profile. It extends 0211 to the 1024 × 1024 refraction target measured at 4K.
 Full-frame and rectangular reads still finish tracing. The extent cases run in
@@ -23,7 +46,7 @@ Full-frame and rectangular reads still finish tracing. The extent cases run in
 
 ## Source shader draws, 27 December 2026 UTC
 
-[Patch 0210](patches/0210-Reconstruct-the-Source-shader-camera-and-keep-DX9-sc.patch)
+[Patch 0211](patches/0211-Reconstruct-the-Source-shader-camera-and-keep-DX9-sc.patch)
 supports the programmable world camera, full-screen copies for refraction and the output-sized HUD.
 The package enables `d3d9.gmodSourceShaders` on its SM3 device. In this profile only, DXSO omits
 the vertex capture writes from programmable shaders. The engine supplies the traced geometry
@@ -31,17 +54,17 @@ through fixed-function draws. `test_source_camera` exercises the measured regist
 off-axis and invalid matrix rejection and fractional copy bounds. See
 [ADR 0599](../docs/decisions/0599-source-materials-on-the-live-device.md).
 
-[Patch 0211](patches/0211-Keep-the-GMod-HDR-scene-copy-ahead-of-traced-view-mo.patch)
+[Patch 0212](patches/0212-Keep-the-GMod-HDR-scene-copy-ahead-of-traced-view-mo.patch)
 preserves the intermediate 512 by 512 HDR scene copy during RTX frames without ending path
 tracing before the view model. It applies only to the dual shader profile.
 
-[Patch 0212](patches/0212-Reset-Source-FSR-interpolation-at-shader-switches-an.patch)
+[Patch 0213](patches/0213-Reset-Source-FSR-interpolation-at-shader-switches-an.patch)
 resets FidelityFX interpolation on the frame that changed renderer or camera. Source
 temporarily transitions the inputs to the layouts advertised to FidelityFX and restores
 them for reuse. `test_source_camera` checks context and frame-ID isolation, slot reuse,
 SDK resets and the layout changes for upscaling and generation.
 
-[Patch 0213](patches/0213-Report-observed-SM3-world-draws-with-the-submitted-S.patch)
+[Patch 0214](patches/0214-Report-observed-SM3-world-draws-with-the-submitted-S.patch)
 carries a paired 3.0 world draw from the current Source visit with the submitted
 scene. Bit 7 in `NativeLoaderRasterV1` reports the observation. The engine guard
 exposes it as the second result of `SourceShadersV1`. A return to tracing clears

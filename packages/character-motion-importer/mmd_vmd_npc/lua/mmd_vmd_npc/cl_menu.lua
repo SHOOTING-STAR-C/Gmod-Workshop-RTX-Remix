@@ -191,7 +191,11 @@ CreateClientConVar("mmd_vmd_npc_disable_spine_pelvis_correction", "0", true, fal
 CreateClientConVar("mmd_vmd_npc_start_delay", tostring(MMDVMDNPC.DefaultStartDelay or 2), true, false, L("mmd_vmd_npc.ui.start_delay"))
 CreateClientConVar("mmd_vmd_npc_thirdperson_distance", tostring(MMDVMDNPC.DefaultThirdPersonDistance or 120), true, false, L("mmd_vmd_npc.ui.thirdperson_distance"))
 CreateClientConVar("mmd_vmd_npc_thirdperson_height", tostring(MMDVMDNPC.DefaultThirdPersonHeight or 24), true, false, L("mmd_vmd_npc.ui.thirdperson_height"))
-CreateClientConVar("mmd_vmd_npc_eye_track", "1", true, false, L("mmd_vmd_npc.ui.enable_eye_tracking"))
+CreateClientConVar("mmd_vmd_npc_face_track", "0", true, true, L("mmd_vmd_npc.ui.face_track"))
+CreateClientConVar("mmd_vmd_npc_face_strength", "60", true, true, L("mmd_vmd_npc.ui.face_strength"), 0, 100)
+CreateClientConVar("mmd_vmd_npc_face_limit", "45", true, true, L("mmd_vmd_npc.ui.face_limit"), 0, 75)
+CreateClientConVar("mmd_vmd_npc_face_speed", "8", true, true, L("mmd_vmd_npc.ui.face_speed"), 0.1, 30)
+CreateClientConVar("mmd_vmd_npc_eye_track", "1", true, true, L("mmd_vmd_npc.ui.enable_eye_tracking"))
 CreateClientConVar("mmd_vmd_npc_eye_track_smooth", tostring(MMDVMDNPC.DefaultEyeTrackSmooth or 20), true, false, L("mmd_vmd_npc.ui.eye_smoothing"))
 CreateClientConVar("mmd_vmd_npc_eye_track_moveback", tostring(MMDVMDNPC.DefaultEyeTrackBoneMoveBack or 0.10), true, false, L("mmd_vmd_npc.ui.eye_moveback"))
 CreateClientConVar("mmd_vmd_npc_eye_track_pos_ud", tostring(MMDVMDNPC.DefaultEyeTrackBonePosUD or 0.5), true, false, L("mmd_vmd_npc.ui.eye_pos_ud"))
@@ -1737,14 +1741,15 @@ end
 local function apply_local_eye_tracking(ent, state, now)
     if not IsValid(ent) or not ent.ManipulateBonePosition or not state then return end
 
-    if not eye_tracking_enabled() then
+    local face = MMDVMDNPC.FaceTracking
+    local eyes = eye_tracking_enabled()
+    local targetWorld = (eyes or (face and face.Enabled())) and local_eye_tracking_target() or nil
+    if face then face.Update(ent, state, now, targetWorld, get_local_eye_attachment, setup_bones_now) end
+    if not eyes or not isvector(targetWorld) then
         reset_local_eye_tracking(ent, state.eyeTrack)
         state.eyeTrack = nil
         return
     end
-
-    local targetWorld = local_eye_tracking_target()
-    if not isvector(targetWorld) then return end
 
     local eyeState = state.eyeTrack
     if not eyeState then
@@ -2019,6 +2024,7 @@ local function stop_one_local_playback(ent, clearPose)
     local state = playbacks[ent]
     playbacks[ent] = nil
     if not state then return end
+    if state.faceTrack then MMDVMDNPC.FaceTracking.Reset(state.ent, state, setup_bones_now) end
     reset_local_eye_tracking(state.ent, state.eyeTrack)
     if MMDVMDNPC.SelfPlaybackCameraEnt == state.ent then
         deactivate_self_proxy_camera()
@@ -2065,6 +2071,13 @@ force_self_view_cleanup = function()
         hook.Run("MMDVMDNPCPlayStatusUpdated", MMDVMDNPC.PlayStatus)
     end
 end
+
+-- Without kept corpses Source creates the ragdoll on each client instead.
+hook.Add("CreateClientsideRagdoll", "MMDVMDNPCDancerCorpse", function(ent, body)
+    if IsValid(ent) and ent:IsNPC() and ent:GetNW2Bool("MMDVMDNPCDancing", false) and IsValid(body) then
+        body:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
+    end
+end)
 
 hook.Add("Think", "MMDVMDNPCLocalInterpolatedPlayback", function()
     resolve_pending_local_playbacks()
@@ -2260,6 +2273,8 @@ do
             if state.poseA then
                 apply_local_built_sample(ent, state.poseA, state.poseB, state.poseFraction, state.poseHeight or 0, true, state.poseTravelX, state.poseTravelY)
             end
+            local face = state.faceTrack
+            if face and face.applied then ent:ManipulateBoneAngles(face.bone, face.applied, false) end
             local eye = state.eyeTrack
             if eye and eye.eyeVec then
                 if eye.eyeBoneL ~= nil then ent:ManipulateBonePosition(eye.eyeBoneL, eye.eyeVec) end
@@ -2431,7 +2446,7 @@ local function has_eye_trackable_local_playback()
 end
 
 local function should_send_eye_track_camera_target()
-    if selected_eye_track_mode() == "off" then return false end
+    if selected_eye_track_mode() == "off" and not (MMDVMDNPC.FaceTracking and MMDVMDNPC.FaceTracking.Enabled()) then return false end
     if has_eye_trackable_local_playback() then return true end
 
     local status = MMDVMDNPC.PlayStatus and MMDVMDNPC.PlayStatus.status or ""

@@ -94,7 +94,8 @@ local luaWeapon = scenario ~= "first_engine" and scenario ~= "third_engine"
 local weapon = model()
 weapon.class = "gmod_tool"
 function weapon:GetClass() return self.class end
-function weapon:GetModel() return "models/weapons/w_toolgun.mdl" end
+local gunModel = "models/weapons/w_toolgun.mdl"
+function weapon:GetModel() return gunModel end
 function weapon:GetWeaponWorldModel() return "models/weapons/w_toolgun.mdl" end
 function weapon:GetParent() return nil end
 function weapon:GetParentAttachment() return 0 end
@@ -114,6 +115,7 @@ function player:GetViewEntity() return player end
 function player:ShouldDrawLocalPlayer() return thirdPerson end
 function player:SetupBones() calls.playerBones = calls.playerBones + 1 end
 function LocalPlayer() return player end
+function IsValid(v) return v and v.valid ~= false end
 
 ENT = {}
 assert(loadstring(source, "=rtx_pseudoweapon.lua"))()
@@ -132,17 +134,32 @@ check(calls.playerBones >= 3 and calls.weaponBones >= 3,
 if scenario == "draw" then
     check(copyModel and copyModel.RenderOverride, "the copy's model has no draw of its own")
     phase = "draw"
+    check(copyModel.RTXCustomDraw and ent.RTXCustomDraw and ent.RenderOverride, "fixups may replace the proxy's draw")
+    ent:RenderOverride()
+    check(calls.drawModel == 0, "the bone carrier drew a plain world weapon")
     copyModel.RenderOverride(copyModel)
+    local suffix = "_" .. util.CRC(weapon.class .. ":" .. gunModel)
     check(calls.captures == 2, "the first draw made " .. calls.captures .. " private textures, not 2")
-    check(created["pseudoweaponmaterial1_9"] and created["pseudoweaponmaterial2_9"],
+    check(created["pseudoweaponmaterial1" .. suffix] and created["pseudoweaponmaterial2" .. suffix],
         "the private materials were not made (legacy unique hashes 0)")
     check(calls.drawModel == 1 and calls.drawnWith == 2, "the copy was not drawn with its two private materials")
     check(overridesReset == 1 and next(overrides) == nil, "the material overrides were not put back after the draw")
     copyModel.RenderOverride(copyModel)
     copyModel.RenderOverride(copyModel)
     check(calls.captures == 2, "a later draw made the private textures again")
-    check(calls.registered["pseudoweaponmaterial1_9"] == 2 and calls.registered["pseudoweaponmaterial2_9"] == 2,
+    check(calls.registered["pseudoweaponmaterial1" .. suffix] == 2 and calls.registered["pseudoweaponmaterial2" .. suffix] == 2,
         "the materials were not registered until their hashes were known, then left alone")
+    thirdPerson = true
+    copyModel.RenderOverride(copyModel)
+    thirdPerson = false
+    gunModel = "models/weapons/w_other.mdl"
+    copyModel.RenderOverride(copyModel)
+    check(calls.drawModel == 3, "stale camera or changed model drew a proxy")
+    phase = "think"
+    ent:Think()
+    phase = "draw"
+    copyModel.RenderOverride(copyModel)
+    check(calls.captures == 4, "model change under the same class reused stale materials")
     -- A weapon change asks for new textures, made at the next draw and not before.
     weapon.class = "weapon_crowbar"
     phase = "think"
@@ -150,6 +167,6 @@ if scenario == "draw" then
     check(renderCalls.think == 0, "Think made render calls after a weapon change")
     phase = "draw"
     copyModel.RenderOverride(copyModel)
-    check(calls.captures == 4, "the next draw after a weapon change did not make the new textures")
+    check(calls.captures == 6, "the next draw after a weapon change did not make the new textures")
 end
 print("PASS " .. scenario)

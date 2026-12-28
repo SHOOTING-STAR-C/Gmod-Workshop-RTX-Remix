@@ -25,3 +25,5 @@ Meshes belong to the record; `Release(record)` destroys them.
 
 A live Source view uses the same native glass as an off-screen camera. Switching changes the
 sheet and shard draw materials while keeping each pane, its holes and its simulation.
+
+`Pass()` distinguishes a Source DX9 world from a fixed-shader camera. `Seen()` resolves the same mesh to a coloured pane or [VTF overlay](../../../../tools/glass/source_textures.py.md) in the former and a plain fallback in the latter. The regular RTX path keeps its original material objects.

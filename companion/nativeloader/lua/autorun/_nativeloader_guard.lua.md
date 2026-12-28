@@ -453,3 +453,5 @@ level. The version indicator is independent of these capabilities.
 
 The packaged paths include the opt-in Life diagnostics and the recording index parts. Existing
 rendering rules and the exact-path checks are unchanged.
+
+The Lua guard pins `mat_antialias` and `mat_aaquality` to zero even after a nonzero previous setting. Only the player's direct controls can request MSAA in an unscaled Source view. The renderer controller clears incompatible samples.

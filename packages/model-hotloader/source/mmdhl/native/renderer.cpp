@@ -759,7 +759,14 @@ static void applyGpuFailures(Instance& instance){
 static bool prepareDraw(Instance& instance,DrawJob& job,bool edges,RenderTint tint){
     if(renderSuspended)return false;
     instance.lastDrawFrame=renderFrame;
-    initialize();instance.ensureSnapshot();if(!instance.snapshot)return false;
+    initialize();
+    // Source's hardware palette has a single, whole-part index buffer. The
+    // mask and its lining need the split topology and posed vertices below.
+    // Ask for those vertices only for this instance while a mask exists.
+    job.damage=instance.damage?instance.damage->drawState():nullptr;
+    if(!remixFixedFunction&&job.damage&&!job.damage->parts.empty())instance.requireCpuVertices();
+    else instance.ensureSnapshot();
+    if(!instance.snapshot)return false;
     job.instance=instance.id;job.model=instance.model;job.snapshot=instance.snapshot;job.rest=instance.gpuRest;
     job.frame=renderFrame;job.renderView=instance.renderView;job.sourceRig=instance.sourceRig!=nullptr;job.frozen=instance.frozen;job.edges=edges;job.tint=tint;
     job.rigScale=instance.sourceRig?instance.sourceRig->scale:1.f;
@@ -781,8 +788,6 @@ static bool prepareDraw(Instance& instance,DrawJob& job,bool edges,RenderTint ti
         }
         job.remixCut=instance.remixCutout;
     }
-    // Bullet damage: the parts with holes, their masks and damaged triangles (immutable, shared with queued draws).
-    job.damage=instance.damage?instance.damage->drawState():nullptr;
     if(instance.wet)job.wet=instance.wet->draws();
     if(job.damage&&std::any_of(job.damage->parts.begin(),job.damage->parts.end(),[](const damage::DrawState::Part& p){return p.beneath!=nullptr;})){
         job.lining=damage::lining();
@@ -922,10 +927,11 @@ struct WetScope {
 // further in: 2 where the clothing is the body (the character's skin), 3 inside something else that is closed (dark).
 static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const unsigned> parts,int damagePass){
     const auto& snapshot=job.snapshot;const auto& model=*job.model;unsigned part=parts[0];
-    if(remixFixedFunction&&parts.size()>1){
+    if(parts.size()>1&&(remixFixedFunction||(job.damage&&std::any_of(parts.begin(),parts.end(),
+        [&](unsigned p){return job.damage->find(p)!=nullptr;})))){
         for(auto single:parts){unsigned one[]={single};executeItem(job,draw,one);}return;
     }
-    // Bullet damage (damage.hpp): masks exist only under RTX Remix, which draws each part alone (above). A damaged part
+    // Bullet damage (damage.hpp): both shader families draw damaged parts separately. A damaged part
     // draws its other triangles without the mask, then the triangles a shot touched with it, so a part whose texels
     // other triangles share (a mirrored sleeve) keeps them whole.
     const damage::DrawState::Part* damagedPart=job.damage&&parts.size()==1?job.damage->find(part):nullptr;

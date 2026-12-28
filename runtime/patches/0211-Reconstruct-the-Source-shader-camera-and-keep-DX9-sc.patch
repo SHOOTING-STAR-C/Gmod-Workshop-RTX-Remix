@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
 Date: Sun, 27 Dec 2026 00:22:41 -0700
-Subject: [PATCH] Reconstruct the Source shader camera and keep DX9 screen
- copies in the live renderer
+Subject: [PATCH 211/216] Reconstruct the Source shader camera and keep DX9
+ screen copies in the live renderer
 
 Use the primary world depth and camera constants with the existing DLSS, FSR and presentation queues. Preserve secondary passes, reset history between shader families and leave fixed-function water estimates out of native water draws.
 ---
@@ -436,10 +436,10 @@ index 3d2e0d66e..f02f04221 100644
  
    class GmodRaster {
 diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
-index e3773dd28..dbf2b7cb9 100644
+index cfe683c0e..5fd72abdc 100644
 --- a/tests/rtx/unit/meson.build
 +++ b/tests/rtx/unit/meson.build
-@@ -797,6 +797,11 @@ test('test_attenuation', exe, env: test_env)
+@@ -802,6 +802,11 @@ test('test_attenuation', exe, env: test_env)
  
  tests += exe
  

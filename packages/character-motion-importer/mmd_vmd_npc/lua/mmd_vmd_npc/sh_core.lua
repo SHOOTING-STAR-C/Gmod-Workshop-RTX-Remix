@@ -1338,3 +1338,112 @@ function MMDVMDNPC.Chat(ply, message)
         print(message)
     end
 end
+
+-- The motion owns the head pose. Aim relative to that pose, using the
+-- character's eyes as the forward frame (the head bone axes vary by model).
+do
+    local face = {}
+    MMDVMDNPC.FaceTracking = face
+
+    local function setting(ply, name, fallback)
+        local n
+        if CLIENT then
+            local cv = GetConVar(name)
+            if cv then n = cv:GetFloat() end
+        elseif IsValid(ply) and ply.GetInfoNum then
+            n = tonumber((ply:GetInfoNum(name, fallback)))
+        end
+        return n and n == n and n or fallback
+    end
+
+    function face.Enabled(ply)
+        return setting(ply, "mmd_vmd_npc_face_track", 0) ~= 0
+    end
+
+    -- The eye controls remain independent when only the head uses the bridge.
+    function face.Eyes(ply)
+        return setting(ply, "mmd_vmd_npc_eye_track", 1) ~= 0
+    end
+
+    local function matches(a, b)
+        return a and b and math.abs(math.NormalizeAngle(a.p - b.p)) < 0.01
+            and math.abs(math.NormalizeAngle(a.y - b.y)) < 0.01
+            and math.abs(math.NormalizeAngle(a.r - b.r)) < 0.01
+    end
+
+    -- On pause the previous adjustment is still on the bone. Never read it
+    -- as an authored key on the next update or accumulate another turn.
+    function face.Reset(ent, state, setup)
+        local f = state.faceTrack
+        state.faceTrack = nil
+        if f and IsValid(ent) and f.model == ent:GetModel() and matches(ent:GetManipulateBoneAngles(f.bone), f.applied) then
+            ent:ManipulateBoneAngles(f.bone, f.base, SERVER)
+            if setup then setup(ent) end
+        end
+    end
+
+    function face.Turn(dir, strength, limit)
+        -- Fade out across the back of the head to avoid a left/right snap.
+        local yaw = math.deg(math.atan2(dir.y, dir.x))
+        local pitch = -math.deg(math.atan2(dir.z, math.sqrt(dir.x * dir.x + dir.y * dir.y)))
+        local amount = math.Clamp(strength, 0, 100) * 0.01 * math.Clamp((155 - math.abs(yaw)) / 45, 0, 1)
+        local side = math.Clamp(limit, 0, 75)
+        local up = math.min(35, side * 0.65)
+        return math.Clamp(pitch * amount, -up, up), math.Clamp(yaw * amount, -side, side)
+    end
+
+    local function compose(parent, child)
+        local _, a = LocalToWorld(vector_origin, child, vector_origin, parent)
+        return a
+    end
+
+    local function relative(parent, child)
+        local _, a = WorldToLocal(vector_origin, child, vector_origin, parent)
+        return a
+    end
+
+    function face.Update(ent, state, now, target, attachment, setup)
+        local ply = state.initiator or state.ply
+        local f = state.faceTrack
+        if not face.Enabled(ply) or not isvector(target) or not ent.GetManipulateBoneAngles or not ent.ManipulateBoneAngles then
+            if f then face.Reset(ent, state, setup) end
+            return
+        end
+        if not f or f.model ~= ent:GetModel() then
+            local bone = ent:LookupBone("ValveBiped.Bip01_Head1")
+            if not bone or bone < 0 then return end
+            f = { bone = bone, parent = ent.GetBoneParent and ent:GetBoneParent(bone), model = ent:GetModel(), pitch = 0, yaw = 0 }
+            state.faceTrack = f
+        end
+        local base = ent:GetManipulateBoneAngles(f.bone)
+        if not base then return end
+        if matches(base, f.applied) then base = f.base end
+        local head = ent:GetBoneMatrix(f.bone)
+        if not head then return end
+        local eyes = attachment(ent)
+        local origin = eyes and eyes.Pos or head:GetTranslation()
+        local parent = f.parent and f.parent >= 0 and ent:GetBoneMatrix(f.parent)
+        local reference = parent and parent:GetAngles() or ent:GetAngles()
+        if not f.eyeInHead then
+            -- The server can return the previous tick's attachment even after
+            -- SetupBones. Measure the fixed axes once, before the first turn.
+            local world = head:GetAngles()
+            f.bind = compose(relative(reference, world), relative(base, angle_zero))
+            f.eyeInHead = relative(world, eyes and eyes.Ang or ent:GetAngles())
+            f.inverse = relative(f.eyeInHead, angle_zero)
+        end
+        local authored = compose(compose(reference, f.bind), base)
+        local dir = WorldToLocal(target, angle_zero, origin, compose(authored, f.eyeInHead))
+        if not dir or dir:LengthSqr() < 0.01 then return end
+        local pitch, yaw = face.Turn(dir, setting(ply, "mmd_vmd_npc_face_strength", 60), setting(ply, "mmd_vmd_npc_face_limit", 45))
+        if pitch ~= pitch or yaw ~= yaw then return end
+        local dt = math.Clamp(now - (f.last or now), 0, 0.1)
+        f.last = now
+        local alpha = 1 - math.exp(-dt * math.Clamp(setting(ply, "mmd_vmd_npc_face_speed", 8), 0.1, 30))
+        f.pitch, f.yaw = f.pitch + (pitch - f.pitch) * alpha, f.yaw + (yaw - f.yaw) * alpha
+        local delta = compose(compose(f.eyeInHead, Angle(f.pitch, f.yaw, 0)), f.inverse)
+        f.base, f.applied = base, compose(base, delta)
+        ent:ManipulateBoneAngles(f.bone, f.applied, SERVER)
+        setup(ent)
+    end
+end

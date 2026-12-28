@@ -1,5 +1,134 @@
 # Research notes
 
+## Renderer profile and effect checks, 28 December 2026 UTC
+
+- Runtime patch 0217 in `rtx_gmod_raster.cpp` selects DLSS FullResolution or
+  FSR NativeAA independently of RTX. At 3840 × 2160 in the isolated client,
+  the logged input was 3840 × 2160 for both, 2560 × 1440 for FSR Quality and
+  2227 × 1253 for DLSS Balanced. The independent DLSS-G run confirmed 293
+  interpolations with RTX frame generation off. A second visit following
+  RTX confirmed 243. Switching to Source FSR with generation off retained
+  the live RTX DLSS and DLSS-G selections. See `out/sm3/review-64/lab/profile01`.
+- The first 720p RTX FSR quality change was refused by the fixes client. Its
+  `remix_option_policy.h` accepted the DLSS quality setting only. With the
+  single-option change in `licenses/oversized-skinning/fsr-quality`, the
+  runtime's cloud render extent changed from 1280 × 720 at Native AA to
+  853 × 480 at Quality (`lab/effects01`). The `fg01` presenter test
+  confirmed FSR interpolation both independently and following RTX.
+- `nlglass/look.lua:51` distinguishes a programmable Source scene from a
+  fixed-shader render target. The same window record showed a crack after
+  the first hit in RTX, two in Source, and both in RTX again. Two groups
+  of three concrete impact decals remained distinct through the return.
+  The Construct water plane in this copy was at Z = -160. Sampling inside
+  its polygons at (-1952, 2225) showed both a splash and a spreading wake.
+  The simulation kept the same plane and contact table while
+  `rtx_water/cl_core.lua:681` released all six saved material overrides,
+  then rebound all six. Evidence in `lab/fx02`.
+- `mmdhl/native/renderer.cpp:766` requests posed vertices only on damaged
+  Source instances. In the original hardware path the masked draw count
+  stayed at 393 through two more hits. With the split passes and runtime
+  patch 0218, four hits painted 2,137, 1,369, 941 and 3,418 texels. The
+  test moved from one hardware-skinned instance to zero while damaged and
+  back to one after the clear. The four mask allocations returned to zero.
+  Evidence in `lab/impact01`, `lab/impactcpu01` and `lab/impactfinal01`.
+- `nativeloader_renderer.lua:123` publishes the Source profile after the
+  sample-count check. On the 4K field client, the 24 Agency and 32 Construct
+  samples held `mat_antialias` and `mat_aaquality` at 0. The two maps restored
+  39 observed values on return to RTX. In 70 motion samples the text region
+  had zero changed pixels above the 16-level threshold, while the scene
+  changed by up to 77.35 levels on average. See `runs/agency64/checked.json`
+  and `runs/construct64/checked.json` under `out/sm3/review-64`.
+
+## Recovery, dance playback and focus, 28 December 2026
+
+On the offline stage the native controller and Lua ran on six imported citizen
+rigs at 66 and 120 ticks per second with two settings profiles. The first
+96 knockdowns at four seeds included 24 returns to the ground after an attempted
+rise. Correcting the time since the hit alone left 19. In two more ledge cases,
+Linlong's hips rose but a lagging joint cancelled the rise. Both were still down
+after 135 seconds. With the final changes, both entered the return blend by
+6.93 seconds. All 960 trials across five scenes and eight seeds reached
+ordinary NPC control by 38 seconds. Some needed a retry. The stage simulates
+the game's physics. See the Model Hotloader's `mmdhl/sv_active.lua` at
+`K.finishRise` (line 1704) and `K.riseObstructed` (line 2898).
+
+On public build 27128702 in `gm_construct`, Guinaifen returned to NPC movement
+13.26 seconds after reaching the floor. Moving the second Guinaifen recorded
+zero steps. Death preserved the same physical body, client instance 2, generation
+4, fitted rig and one painted hole. Previously `actors.lua` allocated another
+generation when notified of death. See `actors.lua:584` and `active.lua:169`.
+
+A test motion with a 35-unit stage and camera on Guinaifen gave a standing
+reference of 56.28 units. Override changed the pelvis adjustment from +32.6 to
+-2.4 and the camera followed by 35 units. Switching off auto camera height
+raised it 7.72 units. After death none of the 18 shadow bodies remained at
+0.4 seconds. The ordinary Life corpse used collision group 11. See
+`sh_ground.lua:644` and the dancer death hooks in `sv_commands.lua`.
+
+The initial full-strength face test turned the head only about halfway
+to a target 36.6 degrees away. The server reported an eye attachment that
+still included the previous turn. The correction at `sh_core.lua:1405` uses
+the current parent and the sampled head key.
+
+A 16-second noise fixture had a copy at 35 percent level starting 731 ms later.
+In-game analysis at `cl_align.lua:31` and `cl_align.lua:61` matched it after
+9.01 seconds. The measured 720 ms lag and a +350 ms reference offset gave
+-370 ms for the copy. The comparison uses the game's
+[FFT](https://wiki.facepunch.com/gmod/IGModAudioChannel:FFT) on two local
+[file channels](https://wiki.facepunch.com/gmod/sound.PlayFile).
+
+The generic draw fix could install a viewmodel override and replace the
+weapon helper's private draw. The original trigger of issue 60 was unspecified.
+The filter at `cl_rtx_misc.lua:164` checks the local world pass. In the public
+PoC, 2,487 sampled first-person frames each had one viewmodel pre-draw
+callback. The third-person sample had none. Looking down with the tool gun
+and .357 showed one weapon and a player shadow.
+
+The generated runtime option table at `277b700b2` added four entries. All
+734 shader declarations passed binding checks. The page at
+`nativeloader_menu.lua:424` opened in the spawn menu. At 1600 by 900 the sum
+of the mean absolute horizontal and vertical greyscale differences over the
+distant tower was 8.77 with depth of field off and 1.68 with close focus.
+Over the weapon it was 22.74 and 22.50. Centre autofocus brought detail
+back to the paving near the crosshair (1.75 to 6.04).
+
+The second public test, package digest `35310bce`, held the head within 0.1
+degrees of the target after one second with eye tracking off. It confirmed
+the 35-unit floor correction and removed all 18 colliders on death. A
+fresh comparison of the noise fixture gave 11 ms error for WAV and MP3
+with a delayed start and 13 ms for an OGG trimmed by 547 ms. These results
+are for a time shift at unchanged tempo. The dev copy, build 27327625,
+opened the page and toggled the effect without Lua errors. The public
+and dev files matched all 2,902 and 2,861 depot entries after uninstall.
+
+Checking every limb revealed that two ledge cases at 66 and 120 ticks per
+second could return an arm more than 49 units in one tick. The constrained
+handoff in [0627](decisions/0627-recover-a-lagging-limb.md) now starts at
+the measured hand and ends on the animation. The largest single step of
+any body during the two blends was 0.992 and 0.556 units respectively.
+In the revised 960 trials, the median time to NPC control was 9.02 seconds
+and the maximum was 31.75. The largest head and hip steps at the transition
+were 2.16 and 1.84 units. The stage does not reproduce the game's foot IK.
+Ordinary returns on stairs can still have different foot heights. The
+earlier source references are for `4b33d37c9`. The later checks are at
+`active_ways.lua:93`, `sv_active.lua:2904` and `sh_ground.lua:646`.
+
+In the public test of `12bb15fca` the camera had the full 35-unit correction
+on the first measured frame. The active ragdoll kept the same instance and
+generation for 2,413 frames after a lethal bullet. The painted count went
+from one to two on the frame after death. Across 2,482 first-person frames
+the weapon pre-draw hook ran once per frame. At 1600 by 900, the standard
+tool panel cut off the percentage and the angle unit in the first two
+face sliders (`mmd_vmd_npc.lua:1193` in the tool). Their short labels keep
+the units next to the values.
+
+Local evidence is under `out/qa63` in the gameplay worktree. See
+[0622](decisions/0622-active-recovery-and-death.md),
+[0623](decisions/0623-animation-player-pose-and-camera.md),
+[0624](decisions/0624-match-local-music.md),
+[0625](decisions/0625-local-world-draw.md) and
+[0626](decisions/0626-post-processing.md).
+
 ## Model reloads before the first switch, 28 December 2026 UTC
 
 The manifests of Workshop build `94f79c92` and field build `67fdb797` match for
@@ -32,7 +161,7 @@ Evidence in the primary checkout's `out/sm3/field-28/runs`.
   quiet-machine evidence those older reports are inconclusive.
 - In the fork's `src/dxvk/rtx_render/rtx_dlfg.cpp`, the queue accepted an
   interpolation request even if the matching HUD-less copy was unavailable.
-  [Patch 0215](../runtime/patches/0215-Require-consecutive-scene-copies-before-generating-G.patch)
+  [Patch 0216](../runtime/patches/0216-Require-consecutive-scene-copies-before-generating-G.patch)
   checks the frame IDs on enqueue and the current copy again on consumption.
   In `construct03`, the first scene was frame 3723, the swapchain was recreated
   and interpolation began at 3728. In `flat02`, `mirror02` and `agency03`
@@ -56,7 +185,7 @@ Evidence in the primary checkout's `out/sm3/field-28/runs`.
   physically in the room the Source entity was active and it became dormant
   again in RTX. The mounted Invisible Physgun add-on was left enabled.
 
-See [the field report](handover/sm3-field-28-report.md) and [ADR 0622](decisions/0622-source-switch-recovery.md).
+See [the field report](handover/sm3-field-28-report.md) and [ADR 0628](decisions/0628-source-switch-recovery.md).
 
 ## Main menu on startup, 27 December 2026 UTC
 
@@ -146,7 +275,7 @@ The private records are in `out/sm3/layouts02.log` and `out/sm3/game/runs`.
 **FSR interpolation.** The bundled FidelityFX `ffx_framegeneration.h:132` marks the prepare
 reset as unused. `ffx_provider_framegeneration.cpp:429,449` uses the dispatch reset.
 The Vulkan backend in `ffx_vk.cpp:2819–2838` restores registered input states. The
-[callback and transitions](../runtime/patches/0212-Reset-Source-FSR-interpolation-at-shader-switches-an.patch)
+[callback and transitions](../runtime/patches/0213-Reset-Source-FSR-interpolation-at-shader-switches-an.patch)
 therefore associate the history change with the actual presenter frame and balance the
 Source input transitions on return. The unit cases in `test_source_camera` check both paths.
 
@@ -167,7 +296,7 @@ was (12.87, 14.22, 8.18). Selecting the registered DX9 family at that same level
 in `dx90two` gave (104.22, 113.88, 69.12) and `Water_DX9_HDR` without a paired
 3.0 observation. In `dx80probe` the game reported `HDR_TYPE_NONE` and the fixed
 fallback was lit. The [device check](../engine_guard/material_mode.cpp) at lines
-273–280 admits the game's own DX9 shaders at level 90. [Patch 0213](../runtime/patches/0213-Report-observed-SM3-world-draws-with-the-submitted-S.patch)
+273–280 admits the game's own DX9 shaders at level 90. [Patch 0214](../runtime/patches/0214-Report-observed-SM3-world-draws-with-the-submitted-S.patch)
 separately reports a world draw with 3.0 vertex and pixel shaders through bit 7 of
 the submitted scene's status word. `observer95` observed it on each Source visit
 and saw it clear on each RTX return.

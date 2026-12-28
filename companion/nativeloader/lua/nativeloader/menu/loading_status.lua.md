@@ -4,7 +4,7 @@ On a switchable renderer the initial shader change can invalidate the dynamic
 background that the game has just created. One second after loading the menu
 guard, the script requests the next background if the fixed family and menu
 are ready. It leaves the original slideshow, game settings and files intact.
-See [ADR 0622](../../../../../docs/decisions/0622-source-switch-recovery.md).
+See [ADR 0628](../../../../../docs/decisions/0628-source-switch-recovery.md).
 
 R24 ([ADR 0134](../../../../../docs/decisions/0134-what-a-map-load-is-doing.md)): what the game is doing while a map
 loads. Garry's Mod's loading screen says only "Loading resources" or "Starting Lua", and during a blocking phase such
@@ -86,3 +86,5 @@ wait should take, learned from the loads before.
 
 Tested by [`tools/tests/test_loading_status.py`](../../../../../tools/tests/test_loading_status.py.md), which also checks
 that no companion menu script uses a name GMod's Lua reserves (`continue`).
+
+`NativeLoaderLoadStatus.Translate` shares the already loaded menu catalog with the [Map renderer panel](renderer.lua.md). This has no effect on load timing or history.

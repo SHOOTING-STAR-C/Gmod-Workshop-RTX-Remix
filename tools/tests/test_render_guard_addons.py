@@ -97,6 +97,11 @@ class BundledMaterialPathTests(unittest.TestCase):
                 virtual = "lua/" + rel.split("/lua/", 1)[1].lower()
                 self.assertNotIn(virtual, expected, "bundled virtual path collision: " + rel)
                 expected.add(virtual)
+                # Audio matching has no reason to bypass the ordinary material checks.
+                if index.parent.name == "character-motion-importer" and virtual == "lua/mmd_vmd_npc/cl_align.lua":
+                    self.assertNotRegex(source.read_text(encoding="utf-8"),
+                                        r"\b(?:Material|CreateMaterial|GetRenderTarget(?:Ex)?)\s*\(")
+                    ordinary.add(virtual)
                 # R20-C deliberately uses the ordinary rendering API, covered by R20-D's general
                 # compatibility work. Shipping a new part must not silently expand exemptions.
                 if (index.parent.name == "fixes" and virtual == "lua/rtx_water/previous_native.lua") or (
@@ -112,7 +117,7 @@ class BundledMaterialPathTests(unittest.TestCase):
                 expected.add(virtual)
                 # ADR 0597. The switch queues a mode and restores cvars. It draws nothing and
                 # must not become a trusted origin for materials, textures or render targets.
-                if virtual == "lua/autorun/client/nativeloader_renderer.lua":
+                if virtual in {"lua/autorun/client/nativeloader_renderer.lua", "lua/nativeloader/menu/renderer.lua"}:
                     self.assertNotRegex(source.read_text(encoding="utf-8"),
                                         r"\b(?:Material|CreateMaterial|GetRenderTarget(?:Ex)?)\s*\(")
                     ordinary.add(virtual)
@@ -128,5 +133,6 @@ class BundledMaterialPathTests(unittest.TestCase):
         self.assertEqual(len(actual), len(set(actual)), "duplicate exemptions")
         self.assertGreater(len(expected), 300)
         self.assertIn("lua/autorun/client/nativeloader_renderer.lua", ordinary)
+        self.assertIn("lua/mmd_vmd_npc/cl_align.lua", ordinary)
         self.assertTrue(ordinary.isdisjoint(actual), "ordinary paths cannot receive material exemptions")
         self.assertEqual(set(actual), expected - ordinary)

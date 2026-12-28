@@ -33,8 +33,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "1dce6924fc5f82cf269c476859d3b351c9194f30b0f3ee87a18f638f97a03c38",
-  "built_from": "HEAD -> codex/sm3-field-28 eedc37893 (with what the rest of this record names)",
+  "d3d9.dll": "6999140280631b3dc50e4995360108f3cedd629fb3fbf3b9fe890eaae5ddf485",
+  "built_from": "HEAD -> codex/sm3-review-64 692e7f047 (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -268,12 +268,15 @@
    "patches/0207-Include-the-finite-value-helper-in-the-CPU-projectio.patch": "4f746f59a51eaa58e4327e9d88bd231e371e4902084572a0b0cf7f4c1177f859",
    "patches/0208-Exercise-the-water-flag-in-the-translucent-material-.patch": "2fe327072ae8283701a1ef2312ebe0b8ef509fc21862992da968ffd73f6116a9",
    "patches/0209-Switch-GMod-to-Source-lighting-with-temporal-upscali.patch": "b4fb70ca5060d84963922909d9f95579d8234448e48b5d9368f7c5f473e614d3",
-   "patches/0210-Reconstruct-the-Source-shader-camera-and-keep-DX9-sc.patch": "679dc77da0bb7b52a8a18a2b5b7276d374ef3190b511bd1dcb9036f691027cd0",
-   "patches/0211-Keep-the-GMod-HDR-scene-copy-ahead-of-traced-view-mo.patch": "2b243b302fd4c49a16671ea0f9a14bd13815b893a17069ceccd7640f9bc4d664",
-   "patches/0212-Reset-Source-FSR-interpolation-at-shader-switches-an.patch": "1135fbbfc526ca81049429e8909031ef69bbbb0c71387418333e80d16b3537e5",
-   "patches/0213-Report-observed-SM3-world-draws-with-the-submitted-S.patch": "c5435d00fb3c1161cef3c659910f9a8a5b66f8fda9f1db4b88866e2a3309568e",
-   "patches/0214-Restore-GMod-menu-vertices-and-trace-past-the-4K-ref.patch": "b40ed7591f37a6f860fb1de5368860aa5c9ebdb9b17f80058804abcade6d7481",
-   "patches/0215-Require-consecutive-scene-copies-before-generating-G.patch": "32ab8ee3d29d873524619292c451ca1e953584600bd16ccb0f4631725031e0ff",
+   "patches/0210-Add-an-optional-depth-of-field-pass-to-the-HDR-scene.patch": "5a7af05791d096857c540915e1c59042d028367066ce73a2894ba9400c247e94",
+   "patches/0211-Reconstruct-the-Source-shader-camera-and-keep-DX9-sc.patch": "256491d2e2e764b9bf632fa615198ae5fe814cfc2fc066c4c3a2f5b3825da243",
+   "patches/0212-Keep-the-GMod-HDR-scene-copy-ahead-of-traced-view-mo.patch": "e320c28c10ba90911535b7c617666f2d4decfefb6a9aaa4e7440be07a916e066",
+   "patches/0213-Reset-Source-FSR-interpolation-at-shader-switches-an.patch": "22ed5484c5ec05cb422ea550ecc6e25a6c6f7b4721eb9c0ff78823770a8a55af",
+   "patches/0214-Report-observed-SM3-world-draws-with-the-submitted-S.patch": "9974e605e8a2039ceccb3670819dbe68cd2ff143901c202d8767593d376b30a1",
+   "patches/0215-Restore-GMod-menu-vertices-and-trace-past-the-4K-ref.patch": "0a402d2b4a721f5a4a44735c398210a58b3d51fe71b2143fea35260f04cd97fe",
+   "patches/0216-Require-consecutive-scene-copies-before-generating-G.patch": "6710ae20a5b843bfd7ddb9e1ddac12a9fb9ff0d34d349300e61749543ff6a6ee",
+   "patches/0217-Give-Source-independent-upscaling-and-presentation-s.patch": "44224b809fc845718091fdb35a91fa142e6c6579315a975414abd5a2dd7055fb",
+   "patches/0218-Draw-existing-character-damage-masks-in-the-Source-m.patch": "c77e82ef05c309b37b22cd46733ffd98dfd9ef1e883fe28cddd7a975567a34a5",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

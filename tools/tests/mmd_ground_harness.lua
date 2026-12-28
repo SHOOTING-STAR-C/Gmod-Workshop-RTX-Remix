@@ -251,7 +251,7 @@ local function animated_of(built)
     return animated
 end
 -- shape: what Ground.PlaceFeet would give; by default the real shoe.
-local function solve(body, built, shape)
+local function solve(body, built, shape, locked)
     if shape == nil then
         shape = { sole = body.sole }
         for _, side in ipairs({ "L", "R" }) do
@@ -261,7 +261,7 @@ local function solve(body, built, shape)
     end
     local rest = rest_of(body)
     local solver = assert(G.NewBody(rest, animated_of(built), shape or { sole = body.sole }), "no body")
-    local job = G.NewJob(built, solver, rest, ID.Pelvis)
+    local job = G.NewJob(built, solver, rest, ID.Pelvis, locked)
     check(G.RunJob(job, math.huge), "the job did not finish")
     return solver, job.offsets
 end
@@ -399,6 +399,10 @@ elseif scenario == "stage" then
         near((heights(body, built, solver, offsets, 130)), high, high > 0 and 0.1 or 1.5, "height on a stage at " .. high)
         near((worst(body, built, solver, offsets, 1, 50)), 0, 0.1, "soles before the stage")
         near((worst(body, built, solver, offsets, 215, 260)), 0, 0.15, "soles after the stage")
+        solver, offsets = solve(body, built, nil, true)
+        local unit = G.Range(offsets)
+        local locked = G.Decode(G.Encode(offsets, unit), #offsets, unit)
+        near((worst(body, built, solver, locked, 1, 260)), 0, 0.1, "override removes stage at " .. high)
     end
 elseif scenario == "sizes" then
     -- The same dance on small, large and differently built bodies, a character at half and at twice its size among them.
@@ -609,6 +613,8 @@ elseif scenario == "choices" then
     ply.info = {}
     ground.since = clock - 0.2
     near(G.Offset(ground, ply, 3, 3, 0, clock), -1.4, 1e-9, "offset half way through the easing")
+    ground.locked, ground.since = true, clock
+    near(G.Offset(ground, ply, 3, 3, 0, clock), -0.4, 1e-9, "full override on first measured frame")
     near(G.Offset({ base = -2.4 }, ply, 3, 3, 0, clock), -2.4, 1e-9, "offset before the heights are there")
 elseif scenario == "capture" or scenario == "writers" then
     -- An entity that the engine above poses, with the game's matrices.
@@ -740,7 +746,7 @@ elseif scenario == "capture" or scenario == "writers" then
                 Receive = function(name, fn) env.receivers[name] = fn end,
                 Start = function(name) current = { name = name } end,
                 Send = function() wire[#wire + 1] = current end, SendToServer = function() end, Broadcast = function() end,
-                BytesLeft = function() return 0 end,
+                BytesLeft = function() return env.reading and #env.reading * 4 or 0 end,
             }
             for _, kind in ipairs({ "String", "Bool", "Float", "Double", "UInt", "Int", "Entity", "Vector", "Angle", "Data" }) do
                 env.net["Write" .. kind] = function(value) current[#current + 1] = value end
@@ -774,6 +780,69 @@ elseif scenario == "capture" or scenario == "writers" then
         sv.include("mmd_vmd_npc/sv_commands.lua")
         cl.include("mmd_vmd_npc/cl_menu.lua")
         local S, C = sv.MMDVMDNPC, cl.MMDVMDNPC
+        -- Real rotations in an eye frame turned 90 degrees from the head,
+        -- with a 15 degree key already on the bone. Repeating a paused pose
+        -- must not add the previous look again.
+        local function tracking(env)
+            local F = env.MMDVMDNPC.FaceTracking
+            local zero = { x = 0, y = 0, z = 0 }
+            local function a(p, y, r) return { p = p or 0, y = y or 0, r = r or 0 } end
+            local function mat(angle) return from_angles(angle.p, angle.y, angle.r) end
+            local function vec(x, y, z)
+                return { x = x, y = y, z = z, LengthSqr = function() return x*x + y*y + z*z end }
+            end
+            local settings = { mmd_vmd_npc_face_track = 1, mmd_vmd_npc_eye_track = 0, mmd_vmd_npc_face_limit = 28, mmd_vmd_npc_face_strength = 100 }
+            local vars = env.GetConVar
+            env.GetConVar = function(k)
+                if settings[k] then return { GetFloat = function() return settings[k] end } end
+                return vars(k)
+            end
+            local actor = { pose = a(0, 15), GetModel = function() return "rig" end, LookupBone = function() return 3 end }
+            function actor:GetAngles() return a() end
+            function actor:GetBoneParent() return 2 end
+            function actor:GetBoneMatrix(i) return { GetAngles = function() return a(0, i == 2 and 0 or 90) end } end
+            function actor:GetManipulateBoneAngles() return self.pose end
+            function actor:ManipulateBoneAngles(i, value, network) check(i == 3 and network == env.SERVER, "face writer") self.pose = value end
+            local state = { initiator = { GetInfoNum = function(_, k, fallback) return settings[k] or fallback end } }
+            local function eyes() return { Ang = a(), Pos = zero } end
+            local old = { env.LocalToWorld, env.WorldToLocal, env.isvector, env.Angle, env.angle_zero, env.vector_origin }
+            env.isvector, env.Angle, env.angle_zero, env.vector_origin = function(v) return v ~= nil end, a, a(), zero
+            env.LocalToWorld = function(_, child, _, parent) return zero, a(to_angles(times(mat(parent), mat(child)))) end
+            env.WorldToLocal = function(v, child, _, parent)
+                local m = turned(mat(parent))
+                return vec(apply(m, v.x, v.y, v.z)), a(to_angles(times(m, mat(child))))
+            end
+            check(not F.Eyes(state.initiator), "head can track without eyes")
+            local function step(t, target) F.Update(actor, state, t, target, eyes, function() end) end
+            for i = 1, 150 do step(i / 60, vec(2, 5, 0)) end
+            near(actor.pose.y, 43, 0.01, "bounded yaw on an authored pose")
+            -- A stale attachment still contains the previous correction.
+            -- A new authored key must not turn only halfway to the target.
+            eyes = function() return { Ang = a(0, 28), Pos = zero } end
+            for i = 1, 150 do
+                actor.pose = a(0, 15)
+                step(2.5 + i / 60, vec(10, 5, 0))
+            end
+            near(actor.pose.y, 15 + math.deg(math.atan(.5)), .01, "cached attachment does not halve the turn")
+            eyes = function() return { Ang = a(), Pos = zero } end
+            settings.mmd_vmd_npc_face_track = 0
+            step(5.1, vec(0, 1, 0))
+            near(actor.pose.y, 15, 0.01, "untick returns the animated pose")
+            settings.mmd_vmd_npc_face_track = 1
+            for i = 1, 150 do step(5.1 + i / 60, vec(1, 0, 2)) end
+            near(math.abs(actor.pose.r), 28 * .65, 0.01, "eye pitch follows the bone axes")
+            step(8, nil)
+            near(actor.pose.r, 0, 0.01, "expired camera")
+            near(select(2, F.Turn(vec(-1, 0, 0), 100, 75)), 0, 0.01, "directly behind")
+            step(9, vec(0, 1, 0))
+            actor.pose = a(0, -32)
+            F.Reset(actor, state)
+            near(actor.pose.y, -32, 0.01, "another writer keeps its turn")
+            env.GetConVar = vars
+            env.LocalToWorld, env.WorldToLocal, env.isvector, env.Angle, env.angle_zero, env.vector_origin = unpack(old,1,6)
+        end
+        tracking(sv)
+        tracking(cl)
 
         local body = make_body(LONG)
         local dancer, seen = entity(body), entity(body)      -- the same entity on the server and on the player's client
@@ -907,6 +976,22 @@ elseif scenario == "capture" or scenario == "writers" then
         ply.info.mmd_vmd_npc_ground_feet, cl.vars.mmd_vmd_npc_ground_feet.value = 1, "1"
         run(1)
         near(sole(dancer), 4, 0.35, "soles with the setting on and a height of 4")
+        local initial = state.ground.offsets
+        ply.info.mmd_vmd_npc_z_override, cl.vars.mmd_vmd_npc_z_override.value = 1, "1"
+        run(1)
+        local g = C.Ground.ForEntity(seen)
+        check(g.locked and g.offsets and state.ground.offsets ~= initial, "override reused ordinary offsets")
+        near(g.reference, state.ground.reference, 1e-6, "standing height sent to camera")
+        g.offsets, g.base, g.since, g.scale, g.fps, g.gap = { -4, -8, -40 }, 0, 0, 1.25, 30, 1
+        local track = { frameStart = 10, fps = 60 }
+        for _, reference in ipairs({ 48, 64, 80 }) do
+            g.reference = reference
+            near(C.Ground.CameraLift(seen, track, 11, true), reference - 64 + 1 - 2 * 1.25, .001, "camera height and locked stage")
+            near(C.Ground.CameraLift(seen, track, 13, false), 1 - 4 * 1.25, .001, "hold across a cut with auto off")
+        end
+        ply.info.mmd_vmd_npc_z_override, cl.vars.mmd_vmd_npc_z_override.value = 0, "0"
+        run(1)
+        check(state.ground.offsets == initial and not C.Ground.ForEntity(seen).locked, "ordinary cache not restored")
         -- A model that cannot be read dances all the same, lowered by the constant.
         S.StopPlayback(dancer, true)
         ply.info.mmd_vmd_npc_height_offset, cl.vars.mmd_vmd_npc_height_offset.value = 0, "0"

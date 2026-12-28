@@ -28,3 +28,5 @@ luajit tools\tests\rtx_water_health_harness.lua <lua\rtx_water> crc <folder of t
 **Arguments:** the `lua/rtx_water` folder, a scenario, and for `crc`, `tags_ok` and `tags_copy` the folder of the
 unpacked tag VTFs (`<name>.vtf`). **Output:** `PASS <scenario>`; an error and a non-zero exit otherwise.
 **Writes:** nothing.
+
+The `faces` case switches twice with an active simulation. It checks the original textures and visibility during Source maintenance, the traced bindings after return and exactly one stop on explicit shutdown.

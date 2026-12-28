@@ -41,3 +41,7 @@ When Face Poser has frozen a live expression, the temporary edit belongs to the 
 The shared handoff helper uses the pre-capture weights and scale for both ordinary corpses and Active Ragdoll
 stand-ins. A client-only corpse reads the same baseline from the entity. Other choices, including unrelated morph
 edits made since selection, continue to follow the source. See [Face Poser](faceposer.lua.md).
+
+When an active body dies, the death event keeps the existing binding if the former actor,
+life generation and asset still match. The body retains its fitted rig, current material edits,
+client physics and damage. A fresh corpse still inherits the actor's presentation.

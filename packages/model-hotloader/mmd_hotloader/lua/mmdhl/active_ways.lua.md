@@ -26,3 +26,10 @@ Who goes which way:
 A tick of its own (`MMDHL.ActiveWays`) runs while somebody is on the way, also after the switch went off, and is gone with the
 last one. The test `ways_out` in [hotloader_active_harness.lua](../../../../../tools/tests/hotloader_active_harness.lua.md) walks
 through every one of these and measures how far the drawn hips and head go between two ticks: 1.3 units at most, 4 allowed.
+
+Begin accepts the prechecked animation pose of a successful get-up. This keeps
+the landing in place while a limb far from its target blends from its actual pose.
+
+For a standing handoff, the difference between the fitted skeleton and the measured
+positions is interpolated at both ends. This also accounts for a constrained arm that
+the get-up clip could not bring to the ideal joint.

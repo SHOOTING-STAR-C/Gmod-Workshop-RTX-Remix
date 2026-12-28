@@ -579,6 +579,14 @@ if SERVER then
  end)
  local function inherit(source,corpse)
   if not mmdhl.IsMMD(source) or not IsValid(corpse) then return end
+  -- A fatal hit on an active body announces the same entity to other add-ons.
+  -- Its fitted rig, simulation and painted hits already belong to this life.
+  if corpse.MMDHLKilled and corpse:GetNW2Entity('MMDHLFormerActor')==source
+     and corpse:GetNW2Int('MMDHLFormerGeneration',0)==source:GetNW2Int('MMDHLGeneration',0)
+     and corpse:GetNW2Int('MMDHLGeneration',0)>0 and mmdhl.GetAsset(corpse)==mmdhl.GetAsset(source) then
+   mmdhl.NoteCarrier(corpse)
+   return
+  end
   -- The engine has already created and posed its corpse. Do not SetModel,
   -- Spawn, alter velocities, replace the corpse or change cleanup ownership.
   corpse:SetNW2String('MMDHLAsset',mmdhl.GetAsset(source)) corpse:SetNW2String('MMDHLRig',source:GetNW2String('MMDHLRig')) corpse:SetNW2String('MMDHLRole','corpse') corpse:SetNW2Int('MMDHLGeneration',mmdhl.NewGeneration())

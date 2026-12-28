@@ -174,7 +174,56 @@ function R.Add(plane, x, y, amp, lambda, speed, decay, delay)
 	}
 end
 
+-- Source renders its own reflective surface. Keep a bounded history of real
+-- disturbances, including ones just before a switch, to draw over that surface.
+-- Never replay an impulse into the simulation when the renderer changes.
+local rings, nextRing = {}, 1
+local wakeMaterial, up
+local function ring(plane, x, y, power)
+	if not R.enabled or not plane or power <= 0 or (R.strength or 1) <= 0 then return end
+	local e = rings[nextRing] or {}
+	rings[nextRing] = e
+	nextRing = nextRing % 32 + 1
+	e.t, e.plane, e.x, e.y, e.power = CurTime(), plane, x, y, math.Clamp(power, 0.2, 3)
+	e.pos, e.checked = nil, nil
+end
+
+function R.DrawSource()
+	if not R.enabled or not next(rings) then return end
+	local now, eye = CurTime(), EyePos()
+	local bound = false
+	for i, e in pairs(rings) do
+		local t = now - e.t
+		local life = 1.4 + e.power * 0.65
+		if t < 0 or t > life then
+			rings[i] = nil
+		else
+			local x, y, z = e.x, e.y, e.plane.z
+			local r = (3 + 27 * t) * sqrt(e.power)
+			-- Check the shore a few times a second, never project across a wall.
+			if not e.checked or now >= e.checked then
+				e.checked = now + 0.1
+				e.inside = S.PlaneAt(x + r, y, z - 1, z + 1) == e.plane and S.PlaneAt(x - r, y, z - 1, z + 1) == e.plane
+					and S.PlaneAt(x, y + r, z - 1, z + 1) == e.plane and S.PlaneAt(x, y - r, z - 1, z + 1) == e.plane
+			end
+			if e.inside and eye.z > z and (eye.x - x)^2 + (eye.y - y)^2 < 2200^2 then
+				if not bound then
+					wakeMaterial = wakeMaterial or Material("effects/splashwake1")
+					up = up or Vector(0, 0, 1)
+					render.SetMaterial(wakeMaterial)
+					bound = true
+				end
+				e.pos = e.pos or Vector(x, y, z + 0.35)
+				e.colour = e.colour or Color(190, 225, 235)
+				e.colour.a = min(180, 116 * e.power * (1 - t / life)^2)
+				render.DrawQuadEasy(e.pos, up, r * 2, r * 2, e.colour, i * 57)
+			end
+		end
+	end
+end
+
 function R.Clear()
+	rings, nextRing = {}, 1
 	R.resting = false
 	if R.native and RTXWaterNative then RTXWaterNative.ClearRipples() end
 	for i = #sources, 1, -1 do sources[i] = nil end
@@ -974,6 +1023,7 @@ end
 -- Parts of a body hit the water (h: cl_contacts.lua's C.hit, with the events it was made of).
 function R.Hit(h, E, count, stride)
 	gather(h, E, count, stride, 1)
+	if h.speed > 55 then ring(h.plane, h.x, h.y, h.speed / 180) end
 	if h.speed > 90 and h.area > 60 then R.Stir() end
 	eachDent(h, E, count, stride, 1, dent)
 end
@@ -1008,6 +1058,7 @@ function R.Blast(plane, x, y, depth, radius)
 	local size = math.Clamp(radius / 200, 0.2, 2)
 	local near = math.Clamp(1 - abs(depth) / max(radius, 1), 0, 1)
 	if near <= 0 then return end
+	ring(plane, x, y, 2 * size * near)
 	if R.native then
 		local s = R.strength or 1
 		RTXWaterNative.AddImpulse(plane.index, x, y, min(13 * size * near * s, 26), 42 * size)
@@ -1073,6 +1124,7 @@ end
 -- train of rings, and a spout of spray.
 function R.Shot(plane, x, y, dir, power)
 	R.Wake()
+	ring(plane, x, y, power)
 	if R.native then
 		-- the cavity runs along the shot's path under the water: at a slant, a row of dents
 		-- along it, 3 units apart

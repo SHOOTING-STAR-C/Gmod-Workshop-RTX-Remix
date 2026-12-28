@@ -20,3 +20,5 @@ register a categorized slot once; a shared material whose player tags are off is
 again, and one not drawn yet is looked up less and less often until its hashes appear.
 
 The model override fixture now includes the weak owner table used to restore another add-on’s renderer.
+
+The fixer fixture also protects hands, both viewmodel classes and both local shadow helpers.

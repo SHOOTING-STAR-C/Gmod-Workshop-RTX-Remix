@@ -23,9 +23,17 @@ ENT.AdminSpawnable	= false
 
 local pseudoweapon
 local materialSuffix = ""  -- Unique suffix for material names
-local prevclassname = ""
+local prevclassname, previousModel = "", nil
+
+-- The carrier supplies bones only. Its child is the sole renderer and uses
+-- private textures, so the original model cannot leak into the main camera.
+ENT.RTXCustomDraw = true
+function ENT:Draw() end
+ENT.DrawTranslucent = ENT.Draw
 
 function ENT:Initialize()
+	self.RenderOverride = self.Draw
+	prevclassname, previousModel = "", nil
 	if pseudoweapon then
 		pseudoweapon:Remove()
 	end
@@ -42,6 +50,8 @@ function ENT:Initialize()
 	self:SetMoveType( MOVETYPE_NONE )
 
 	pseudoweapon = ClientsideModel(weaponmodel)
+	pseudoweapon.RTXCustomDraw = true
+	pseudoweapon:SetNoDraw(true)
 	pseudoweapon:SetParent(self)
 	pseudoweapon:AddEffects( EF_BONEMERGE ) 
 	pseudoweapon.RenderOverride = PseudoweaponRender
@@ -59,7 +69,14 @@ local registered = {}
 -- cannot be told from other weapons, so it showed in the player's own first-person view and the body copy with it.
 -- Until they exist the copy draws nothing.
 function PseudoweaponRender(self)
-	if NativeLoaderRasterActive == true then return end
+	if NativeLoaderRasterActive == true or self ~= pseudoweapon then return end
+	local player = LocalPlayer()
+	if not IsValid(player) or not player:Alive() or player:GetObserverMode() ~= OBS_MODE_NONE
+		or player:GetViewEntity() ~= player or player:ShouldDrawLocalPlayer() then return end
+	local weapon = player:GetActiveWeapon()
+	if not weapon:IsValid() or weapon:GetClass() ~= prevclassname or weapon:GetModel() ~= previousModel
+		or weapon:GetWeaponWorldModel() == "" or not GetConVar("rtx_pseudoweapon"):GetBool() then return end
+	if not (RemixCategoryManager and RemixCategoryManager.RegisterPlayerProxyMaterial) then return end
 	if materialsWanted and MaterialSet then
 		materialsWanted = false
 		MaterialSet()
@@ -69,14 +86,13 @@ function PseudoweaponRender(self)
 		render.MaterialOverrideByIndex( k-1, v )
 	end
 	render.SuppressEngineLighting( true )
-	self:DrawModel()
+	local ok, err = pcall(self.DrawModel, self)
 	render.SuppressEngineLighting( false )
 	render.MaterialOverrideByIndex()
-	if RemixCategoryManager and RemixCategoryManager.RegisterPlayerProxyMaterial then
-		for _, v in pairs(materialtable) do
-			local name = v:GetName()
-			if not registered[name] then registered[name] = RemixCategoryManager.RegisterPlayerProxyMaterial(name) end
-		end
+	if not ok then ErrorNoHalt("[gmRTX] Weapon proxy draw: " .. tostring(err) .. "\n") return end
+	for _, v in pairs(materialtable) do
+		local name = v:GetName()
+		if not registered[name] then registered[name] = RemixCategoryManager.RegisterPlayerProxyMaterial(name) end
 	end
 end
 
@@ -184,6 +200,9 @@ function ENT:Think()
 			weaponmodel = LocalPlayer():GetActiveWeapon():GetModel()
 		end
 		pseudoweapon = ClientsideModel(weaponmodel)
+		pseudoweapon.RTXCustomDraw = true
+		pseudoweapon:SetNoDraw(true)
+		prevclassname, previousModel = "", nil
 		pseudoweapon:SetParent(self)
 		pseudoweapon:AddEffects( EF_BONEMERGE )
 		pseudoweapon.RenderOverride = PseudoweaponRender
@@ -195,6 +214,7 @@ function ENT:Think()
 			pseudoweapon:Remove()
 		end
 		self:Remove()
+		return
 	end
 
 	if LocalPlayer():GetActiveWeapon():IsValid() and pseudoweapon != nil and LocalPlayer():Alive() then
@@ -206,8 +226,9 @@ function ENT:Think()
 			LocalPlayer():SetupBones()
 			LocalPlayer():GetActiveWeapon():SetupBones()
 		end)
-		if prevclassname != LocalPlayer():GetActiveWeapon():GetClass() then--or LocalPlayer():GetActiveWeapon():GetModel() != self:GetModel() then
-			prevclassname = LocalPlayer():GetActiveWeapon():GetClass()
+		local active = LocalPlayer():GetActiveWeapon()
+		if prevclassname ~= active:GetClass() or previousModel ~= active:GetModel() then
+			prevclassname, previousModel = active:GetClass(), active:GetModel()
 			self:RemoveEffects( EF_BONEMERGE )
 			self:SetModel(LocalPlayer():GetActiveWeapon():GetModel())
 			self:SetParent(LocalPlayer():GetActiveWeapon():GetParent(), LocalPlayer():GetActiveWeapon():GetParentAttachment())
@@ -225,7 +246,7 @@ function ENT:Think()
 			
 			-- Generate deterministic suffix based on weapon class so the same weapon produces the same hash
 			local weaponClass = LocalPlayer():GetActiveWeapon():GetClass() or "unknown"
-			materialSuffix = "_" .. util.CRC(weaponClass)
+			materialSuffix = "_" .. util.CRC(weaponClass .. ":" .. (previousModel or ""))
 			print("[gmRTX] - Weapon changed, material suffix: " .. materialSuffix .. " (" .. weaponClass .. ")")
 			
 			-- Clear material table and recreate materials, at the copy's next draw (inside the frame, ADR 0252)

@@ -1,0 +1,259 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 15:01:21 -0700
+Subject: [PATCH] Draw existing character damage masks in the Source material
+ pass
+
+Compile a separate pixel shader only for a masked draw. Sample the current mask with the material albedo UVs, cut the hole after derivatives and restore the original shader even when the game reuses its material. Keep the regular shader cache and traced draws unchanged.
+---
+ src/d3d9/d3d9_device.cpp                     |  2 +
+ src/d3d9/d3d9_rtx.cpp                        | 49 ++++++++++++++++++++
+ src/d3d9/d3d9_rtx.h                          |  1 +
+ src/d3d9/d3d9_shader.cpp                     |  9 ++--
+ src/dxso/dxso_compiler.cpp                   | 26 ++++++++++-
+ src/dxso/dxso_modinfo.h                      |  4 +-
+ src/dxvk/rtx_render/rtx_fork_damage_mask.cpp | 30 ++++++++++++
+ src/dxvk/rtx_render/rtx_fork_damage_mask.h   |  3 ++
+ 8 files changed, 118 insertions(+), 6 deletions(-)
+
+diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
+index b65436b9b..fc18de0d7 100644
+--- a/src/d3d9/d3d9_device.cpp
++++ b/src/d3d9/d3d9_device.cpp
+@@ -8056,6 +8056,8 @@ namespace dxvk {
+       UpdateFixedFunctionPS();
+     }
+ 
++    if (unlikely(m_rtx.IsGmodRaster())) m_rtx.BindRasterDamage();
++
+     const uint32_t depthTextureMask = m_depthTextures & usedTextureMask;
+     if (depthTextureMask != m_lastSamplerDepthMode)
+       UpdateSamplerDepthModeSpecConstant(depthTextureMask);
+diff --git a/src/d3d9/d3d9_rtx.cpp b/src/d3d9/d3d9_rtx.cpp
+index 5e85c8c3b..7c9c66081 100644
+--- a/src/d3d9/d3d9_rtx.cpp
++++ b/src/d3d9/d3d9_rtx.cpp
+@@ -28,6 +28,7 @@
+ #include <cassert>
+ #include <cstring>
+ #include <limits>
++#include <unordered_map>
+ #include <utility>
+ 
+ namespace dxvk {
+@@ -60,10 +61,58 @@ namespace dxvk {
+     bool finished = false;
+     bool programmable = false;
+     bool reportedSM3 = false;
++    bool masked = false;
++    std::unordered_map<const DxvkShader*, Rc<DxvkShader>> maskedShaders;
+   };
+ 
++  // The hotloader already separates affected and unaffected triangles and
++  // scopes a mask to the former. D3D9 may reuse a pixel shader across those
++  // draws, so restore it even when the game never calls SetPixelShader again.
++  void D3D9Rtx::BindRasterDamage(bool leaving) {
++    auto& batch = *m_gmodRaster;
++    const auto handle = leaving ? 0 : fork_hooks::damageMaskForRaster();
++    if (likely(!handle && !batch.masked)) return;
++    constexpr uint32_t slot = computeResourceSlotId(DxsoProgramTypes::PixelShader,
++      DxsoBindingType::Image, caps::MaxTexturesPS);
++    static_assert(slot + 1 == getSWVPBufferSlot());
++    const auto* shader = m_parent->UseProgrammablePS() ? d3d9State().pixelShader->GetCommonShader() : nullptr;
++    const auto mode = m_parent->GetPixelShaderPermutation();
++    const auto normal = shader ? shader->GetShader(mode) : Rc<DxvkShader>();
++    if (handle && normal != nullptr && shader->GetInfo().majorVersion() >= 2 &&
++        (shader->GetShaderMask().samplerMask & 1u) && !(shader->GetShaderMask().samplerMask & (1u << caps::MaxTexturesPS))) {
++      auto [it, added] = batch.maskedShaders.try_emplace(normal.ptr());
++      if (added) {
++        DxsoModuleInfo info;
++        info.options = m_parent->m_dxsoOptions;
++        info.sourceDamage = true;
++        D3D9CommonShader variant;
++        if (SUCCEEDED(m_parent->CreateShaderModule(&variant, VK_SHADER_STAGE_FRAGMENT_BIT,
++            reinterpret_cast<const DWORD*>(shader->GetBytecode().data()), &info)))
++          it->second = variant.GetShader(mode);
++      }
++      if (it->second != nullptr) {
++        m_parent->EmitCs([handle, normal, slot, variant = it->second](DxvkContext* ctx) {
++          const bool ok = fork_hooks::bindRasterDamage(*static_cast<RtxContext*>(ctx), handle, slot);
++          ctx->bindShader(VK_SHADER_STAGE_FRAGMENT_BIT, ok ? variant : normal);
++          if (ok) { ONCE(Logger::info("[Source raster] bound a character impact mask")); }
++        });
++        batch.masked = true;
++        return;
++      }
++    }
++    if (batch.masked) {
++      m_parent->EmitCs([normal, slot](DxvkContext* ctx) {
++        if (normal != nullptr) ctx->bindShader(VK_SHADER_STAGE_FRAGMENT_BIT, normal);
++        ctx->bindResourceView(slot, nullptr, nullptr);
++        ctx->bindResourceSampler(slot, nullptr);
++      });
++      batch.masked = false;
++    }
++  }
++
+   void D3D9Rtx::nextRasterFrame(bool requested) {
+     if (requested != IsGmodRaster()) {
++      if (m_gmodRaster && m_gmodRaster->masked) BindRasterDamage(true);
+       // Exactly one transition between two complete batches, even if Lua toggles twice during a draw.
+       m_parent->EmitCs([requested](DxvkContext* ctx) {
+         GmodRaster::setActive(*static_cast<RtxContext*>(ctx), requested);
+diff --git a/src/d3d9/d3d9_rtx.h b/src/d3d9/d3d9_rtx.h
+index 43ddcad4c..81110fa2a 100644
+--- a/src/d3d9/d3d9_rtx.h
++++ b/src/d3d9/d3d9_rtx.h
+@@ -220,6 +220,7 @@ namespace dxvk {
+     // The game draws the scene, then Remix reconstructs it before UI.
+     bool IsGmodRaster() const { return m_gmodRaster != nullptr; }
+     bool IsGmodShaderRaster() const;
++    void BindRasterDamage(bool leaving = false);
+     void AdjustRasterBlit(VkImageBlit& region, D3D9CommonTexture* src, D3D9CommonTexture* dst);
+     void AdjustRasterViewport(VkViewport& viewport, VkRect2D& scissor) const;
+ 
+diff --git a/src/d3d9/d3d9_shader.cpp b/src/d3d9/d3d9_shader.cpp
+index a708e78a9..933232c1d 100644
+--- a/src/d3d9/d3d9_shader.cpp
++++ b/src/d3d9/d3d9_shader.cpp
+@@ -120,9 +120,12 @@ namespace dxvk {
+ 
+     DxsoAnalysisInfo info = module.analyze();
+ 
+-    DxvkShaderKey lookupKey = DxvkShaderKey(
+-      ShaderStage,
+-      Sha1Hash::compute(pShaderBytecode, info.bytecodeByteLength));
++    // Leave every normal shader's key untouched. A masked copy of the same
++    // program needs its own entry in both the module and pipeline caches.
++    constexpr char variant[] = "GMod Source damage 1";
++    const Sha1Data chunks[] = { { pShaderBytecode, info.bytecodeByteLength }, { variant, sizeof(variant) } };
++    DxvkShaderKey lookupKey = DxvkShaderKey(ShaderStage, pDxbcModuleInfo->sourceDamage
++      ? Sha1Hash::compute(2, chunks) : Sha1Hash::compute(pShaderBytecode, info.bytecodeByteLength));
+ 
+     // Use the shader's unique key for the lookup
+     { std::unique_lock<dxvk::mutex> lock(m_mutex);
+diff --git a/src/dxso/dxso_compiler.cpp b/src/dxso/dxso_compiler.cpp
+index b6f13a025..b504cf391 100644
+--- a/src/dxso/dxso_compiler.cpp
++++ b/src/dxso/dxso_compiler.cpp
+@@ -695,6 +695,12 @@ namespace dxvk {
+ 
+     this->setupRenderStateInfo();
+     this->emitPsSharedConstants();
++    // Slot 16 is outside the game's sixteen pixel samplers, immediately before
++    // the software vertex processing buffer. Never take a slot from the game.
++    if (m_moduleInfo.sourceDamage) {
++      static_assert(caps::MaxTexturesPS < std::tuple_size_v<decltype(m_samplers)>);
++      emitDclSampler(caps::MaxTexturesPS, DxsoTextureType::Texture2D);
++    }
+ 
+     this->emitFunctionBegin(
+       m_ps.functionId,
+@@ -705,12 +711,12 @@ namespace dxvk {
+ 
+     // We may have to defer kill operations to the end of
+     // the shader in order to keep derivatives correct.
+-    if (m_analysis->usesKill && m_moduleInfo.options.useDemoteToHelperInvocation) {
++    if (!m_moduleInfo.sourceDamage && m_analysis->usesKill && m_moduleInfo.options.useDemoteToHelperInvocation) {
+       // This extension basically implements D3D-style discard
+       m_module.enableExtension("SPV_EXT_demote_to_helper_invocation");
+       m_module.enableCapability(spv::CapabilityDemoteToHelperInvocationEXT);
+     }
+-    else if (m_analysis->usesKill && m_analysis->usesDerivatives) {
++    else if (m_moduleInfo.sourceDamage || (m_analysis->usesKill && m_analysis->usesDerivatives)) {
+       m_ps.killState = m_module.newVarInit(
+         m_module.defPointerType(m_module.defBoolType(), spv::StorageClassPrivate),
+         spv::StorageClassPrivate, m_module.constBool(false));
+@@ -3132,6 +3138,22 @@ void DxsoCompiler::emitControlFlowGenericLoop(
+         result.id = m_module.opSelect(typeId, shouldProj, result.id, nonProjResult);
+       }
+ 
++      // Sample the same per-part RGBA mask as the path tracer, at the
++      // actual base colour UVs, before the original lighting instructions.
++      // Defer the discard to the pixel shader epilogue to preserve derivatives.
++      if (m_moduleInfo.sourceDamage && samplerIdx == 0 && !depth && !projDivider &&
++          samplerType == SamplerTypeTexture2D && result.type.ccount == 4) {
++        auto& damage = m_samplers[caps::MaxTexturesPS].color[SamplerTypeTexture2D];
++        const uint32_t mask = emitSample(false, typeId, damage, texcoordVar, 0, 0, imageOperands);
++        const uint32_t channel = 3;
++        const uint32_t alpha = m_module.opCompositeExtract(m_module.defFloatType(32), mask, 1, &channel);
++        const uint32_t flag = m_module.defBoolType();
++        const uint32_t cut = m_module.opFOrdLessThan(flag, alpha, m_module.constf32(0.5f));
++        const uint32_t before = m_module.opLoad(flag, m_ps.killState);
++        m_module.opStore(m_ps.killState, m_module.opLogicalOr(flag, before, cut));
++        result.id = m_module.opFMul(typeId, result.id, mask);
++      }
++
+ // NV-DXVK start: Replacement material texture support for Terrain Baking
+       auto postprocessColorOutputTextureRead = [&](uint32_t textureValue) -> uint32_t {
+ 
+diff --git a/src/dxso/dxso_modinfo.h b/src/dxso/dxso_modinfo.h
+index 410c90f38..06a94028e 100644
+--- a/src/dxso/dxso_modinfo.h
++++ b/src/dxso/dxso_modinfo.h
+@@ -12,6 +12,8 @@ namespace dxvk {
+    */
+   struct DxsoModuleInfo {
+     DxsoOptions options;
++    // A separate, on-demand version of a Source model shader for a draw carrying an impact mask.
++    bool sourceDamage = false;
+   };
+ 
+-}
+\ No newline at end of file
++}
+diff --git a/src/dxvk/rtx_render/rtx_fork_damage_mask.cpp b/src/dxvk/rtx_render/rtx_fork_damage_mask.cpp
+index 722792df2..8a2b3e8ed 100644
+--- a/src/dxvk/rtx_render/rtx_fork_damage_mask.cpp
++++ b/src/dxvk/rtx_render/rtx_fork_damage_mask.cpp
+@@ -393,6 +393,36 @@ namespace dxvk {
+       }
+     }
+ 
++    uint64_t damageMaskForRaster() {
++      if (damage_mask::t_mask) {
++        ++damage_mask::t_drawsSinceSet;
++        damage_mask::g_drawsMasked.fetch_add(1, std::memory_order_relaxed);
++      }
++      return damage_mask::t_mask;
++    }
++
++    bool bindRasterDamage(RtxContext& ctx, uint64_t handle, uint32_t slot) {
++      using namespace damage_mask;
++      std::shared_ptr<MaskRecord> mask;
++      std::vector<MaskRect> rects;
++      {
++        std::lock_guard lock(g_mutex);
++        const auto it = g_masks.find(handle);
++        if (it == g_masks.end()) {
++          g_staleDraws.fetch_add(1, std::memory_order_relaxed);
++          return false;
++        }
++        mask = it->second;
++        rects = takePendingLocked(*mask);
++      }
++      writeRects(&ctx, *mask, rects);
++      ctx.bindResourceView(slot, mask->view, nullptr);
++      ctx.bindResourceSampler(slot, ctx.getResourceManager().getSampler(
++        VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_LINEAR, VK_SAMPLER_ADDRESS_MODE_REPEAT));
++      g_drawsBound.fetch_add(1, std::memory_order_relaxed);
++      return true;
++    }
++
+     void damageMaskResolveForDraw(RtxContext& ctx, DrawCallState& drawCall) {
+       using namespace damage_mask;
+       drawCall.damageMaskTextureIndex = kDamageMaskInvalidTextureIndex;
+diff --git a/src/dxvk/rtx_render/rtx_fork_damage_mask.h b/src/dxvk/rtx_render/rtx_fork_damage_mask.h
+index de8920210..348105d03 100644
+--- a/src/dxvk/rtx_render/rtx_fork_damage_mask.h
++++ b/src/dxvk/rtx_render/rtx_fork_damage_mask.h
+@@ -34,6 +34,9 @@ namespace dxvk {
+     void damageMaskUnregisterDevice(DxvkDevice* device);
+     // The D3D9 thread, a draw that goes to the ray tracer: attaches the calling thread's mask, or none.
+     void damageMaskAttachToDraw(DrawCallState& drawCall);
++    // Source uses the same mask on the original draw, without a ray tracing surface.
++    uint64_t damageMaskForRaster();
++    bool bindRasterDamage(RtxContext& ctx, uint64_t handle, uint32_t slot);
+     // The render thread, before a draw reaches the scene: writes the mask's pending rectangles and binds the mask to a
+     // slot of the texture table (DrawCallState::damageMaskTextureIndex).
+     void damageMaskResolveForDraw(RtxContext& ctx, DrawCallState& drawCall);

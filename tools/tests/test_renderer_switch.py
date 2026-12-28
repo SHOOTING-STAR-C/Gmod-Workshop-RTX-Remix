@@ -15,6 +15,47 @@ LUAJIT = shutil.which('luajit') or (str(LOCAL) if LOCAL.is_file() else None)
 
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')
 class RendererSwitchTests(unittest.TestCase):
+    def test_menu_choice_and_independent_session_visibility(self):
+        script = CONTROL.parents[2] / 'nativeloader/menu/renderer.lua'
+        code = r'''
+        MENU_DLL = true
+        local playing, loading, rtx, writes, payload, installed = false, false, true, 0
+        function IsInGame() return playing end
+        function IsInLoading() return loading end
+        function IsValid(x) return x ~= nil end
+        function isbool(x) return type(x) == "boolean" end
+        function isfunction(x) return type(x) == "function" end
+        util = { TableToJSON = function(t) payload = t return "{}" end }
+        pnlMainMenu = {Call = function(_, code) installed = code end}
+        timer = {Create = function(_, _, _, f) f() end}
+        local function launch(value)
+            if value ~= nil then assert(isbool(value)) rtx, writes = value, writes+1 end
+            return rtx
+        end
+        dofile(arg[1])
+        assert(not payload.available and installed:find("native%-loader%-diagnostics"))
+        nlengineguard = { LaunchRTXV1 = launch }
+        local m = NativeLoaderMapRenderer
+        m.Install()
+        assert(payload.available and payload.rtx and not payload.hidden and not payload.debugHidden)
+        m.Choose("0") assert(writes == 0)
+        m.Choose(false) assert(writes == 1 and not payload.rtx)
+        m.Hide(true) assert(payload.debugHidden and not payload.hidden)
+        m.Hide(false) assert(payload.hidden and payload.debugHidden)
+        playing = true m.Choose(true)
+        playing, loading = false, true m.Choose(true)
+        assert(writes == 1 and not rtx)
+        loading = false m.Install()
+        assert(not payload.rtx and payload.hidden and payload.debugHidden)
+        NativeLoaderMapRenderer, rtx = nil, true
+        dofile(arg[1])
+        assert(payload.rtx and not payload.hidden and not payload.debugHidden)
+        NativeLoaderMapRenderer.Hide(false)
+        assert(payload.hidden and not payload.debugHidden)
+        '''
+        result = subprocess.run([LUAJIT, '-', str(script)], input=code, text=True, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
     def test_gui_backing_is_restored_without_repeating_the_material_scan(self):
         # Keep the actual material names and callbacks in the production file.
         # A missing backing leaves the console text visible over the live scene.
@@ -55,7 +96,7 @@ class RendererSwitchTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
     def test_switch(self):
-        for case in ('vanilla', 'old', 'normal', 'own', 'map', 'rapid', 'shutdown', 'queued', 'busy', 'sm3', 'reversed',
+        for case in ('profiles', 'launch', 'vanilla', 'old', 'normal', 'own', 'map', 'rapid', 'shutdown', 'queued', 'busy', 'sm3', 'reversed',
                      'reenter', 'turnaround', 'timings', 'dx9', 'leaving', 'agency', 'agency-leave',
                      'agency-stock', 'agency-other', 'agency-replaced', 'agency-changed',
                      'tags', 'tags-flat', 'tags-expired', 'tags-paused', 'tags-leave', 'tags-error', 'tags-unrelated'):

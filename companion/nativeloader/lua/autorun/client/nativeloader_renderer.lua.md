@@ -6,6 +6,22 @@ It registers nothing in an older package. `nativeloader_rtx 0` selects Source li
 `nativeloader_rtx 1` selects path tracing. `nativeloader_rtx_toggle` switches between them. This
 client choice is not archived. It needs no Steam launch option.
 
+The [home page](../../nativeloader/menu/renderer.lua.md) chooses the next map's renderer.
+Source presentation starts before map setup completes. The normal shader barrier still applies.
+With `SourceProfileV1` three saved client convars select the Source profile.
+
+| Convar | Values from zero |
+|---|---|
+| `nativeloader_source_upscaler` | Follow RTX, off, DLSS, FSR |
+| `nativeloader_source_quality` | Full resolution, quality, balanced, performance, ultra performance |
+| `nativeloader_source_frame_generation` | Follow RTX, off, DLSS-G, FSR 3 |
+
+`nativeloader_source_reset` sets all three to zero. The profile is applied as a unit. Full resolution
+uses DLAA or FSR Native AA. The Source profile never writes the RTX preset. The controller requests
+zero for an unsafe sample count or AA quality and waits for the engine before a switch. It never
+restores a previous MSAA value. The player can set MSAA manually when Source is active with both
+reconstruction and frame generation off.
+
 The controller reads the submitted renderer and waits for it to acknowledge the request. It remembers
 the current visibility and lighting settings and restores those exact values when returning or leaving.
 It delays Source shadows until both time and frames have advanced. `NativeLoaderRendererChanged`
@@ -25,7 +41,7 @@ DX9 screen effects at the player's chosen level. `NativeLoaderSM3Active` additio
 the observed pair. Both flags clear when the return starts.
 When returning, restore fixed-function materials before the sky, water and path tracer. A reversal
 can precede a queued console command, so its saved value follows the change in that same queue.
-On entry the water and skinning settings get a frame to take effect before the material request.
+On entry the water, model decals and skinning settings get a frame to take effect before the material request.
 On return the controller suspends Source screen effects before requesting fixed materials.
 It waits for the queued restores, sends the request to trace and waits for the runtime to
 acknowledge a traced frame before servicing another Source request. The latest checkbox
@@ -45,4 +61,4 @@ registration. On Construct and Flatgrass, an active settings timer is paused
 for Source. The controller checks the timer's remaining time because the game's
 pause function can return no value. The return to RTX rebinds map textures
 and categories before tracing resumes. Exit skips all material edits.
-[ADR 0622](../../../../../docs/decisions/0622-source-switch-recovery.md).
+[ADR 0628](../../../../../docs/decisions/0628-source-switch-recovery.md).

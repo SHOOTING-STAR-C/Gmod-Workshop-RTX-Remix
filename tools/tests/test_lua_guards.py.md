@@ -54,3 +54,5 @@ cd tools; python -m unittest discover -s tests -p test_lua_guards.py -v
   (the default map configs' `rtx:` lines, the content packs' profiles), and none may be refused.
 
 Reads only this repository; the C++ checks write and remove a scratch folder under `out\tmp`. Exit codes: unittest's.
+
+The compiled policy regression accepts the five exposed `rtx.fsr.preset` values and rejects other values and unrelated FSR names.

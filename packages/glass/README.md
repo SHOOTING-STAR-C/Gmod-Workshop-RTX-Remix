@@ -9,8 +9,15 @@ textures, NOLOD) go into the add-on, `mods/nlglass_rtx` into `rtx-remix/mods`. T
 python tools/glass/textures.py --out <tmp>/mods/nlglass_rtx/textures
 python tools/glass/materials.py --out <tmp>/mods/nlglass_rtx
 python tools/glass/tags.py --out <tmp>/materials/nlglass
+python tools/glass/source_textures.py --out <tmp>/converted
+Copy-Item -Recurse <tmp>/converted/glass/materials/nlglass/source <tmp>/materials/nlglass/
 python -E -s tools/inputs.py import glass --root <tmp>/mods=mods --root <tmp>/materials=materials --prune
 ```
+
+The [Source texture converter](../../tools/glass/source_textures.py.md) reads the indexed DDS inputs.
+When changing the original atlases, import those DDS files before converting them.
+The original VTFs remain the traced tags. The extra VTFs in `materials/nlglass/source`
+let Source draw the same geometry and alpha cutouts during a live renderer change.
 
 The tag of `crack` also stands in `rtx.decalTextures`, the picture `dust` in `rtx.particleTextures`
 ([`classic_remix_defaults.conf`](../runtime/layers/classic_remix_defaults.conf)). A new tag needs its line in the part's

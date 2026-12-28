@@ -1295,7 +1295,7 @@ function scenarios.switch()
  w=game('server',true)
  w.set('mmdhl_active_ragdoll',1)
  check(w.M.active==true and w.required==1 and w.called('Open')==1 and w.globals.MMDHLActiveStatus=='on','on')
- check(w.hookCount('MMDHL.Active')==20,'20 hooks, got '..w.hookCount('MMDHL.Active'))
+ check(w.hookCount('MMDHL.Active')==21,'21 hooks, got '..w.hookCount('MMDHL.Active'))
  for _,event in ipairs({'Tick','EntityTakeDamage','PostEntityTakeDamage','OnNPCKilled','EntityRemoved','OnEntityCreated','MMDHLActorCreated','ShouldCollide','PhysgunPickup','OnPhysgunPickup','PhysgunDrop','OnPhysgunReload',
   'StartCommand','GravGunPunt','GravGunPickupAllowed','AllowPlayerPickup','PreCleanupMap','ShutDown','EntityFireBullets'}) do check(w.hooks[event] and w.hooks[event]['MMDHL.Active'],event) end
  check(w.hooks.Think==nil or w.hooks.Think['MMDHL.Active']==nil,'no frame hook')
@@ -1326,6 +1326,22 @@ function scenarios.switch()
  rag.nw.MMDHLPhysicsTestCopy=true check(rest.Filter(rest,rag,NULL)==false,'not the physics editor\'s copy')
  check(c.required==0 and next(c.sents)==nil,'a client never loads the module, nor makes the shapes\' class')
  -- While this player pulls a character with the physics gun, the wheel is the pull's length, not the next weapon.
+ for _,realm in ipairs({w,c}) do
+  local steps=realm.hooks.EntityEmitSound['MMDHL.Active']
+  local npc=realm.char({asset='asset'})
+  local d={Entity=npc,SoundName='player/footsteps/wood1.wav'}
+  check(steps(d)==nil,'normal steps audible')
+  npc:SetNW2Bool('MMDHLActiveTaken',true)
+  check(steps(d)==false,'hidden steps')
+  d.SoundName=[[*Sound\NPC\Footsteps\hardboot_generic1.wav]]
+  check(steps(d)==false,'hidden hard boots')
+  d.SoundName='ambient/other.wav'
+  check(steps(d)==nil,'non steps pass')
+  d.OriginalSoundName='NPC_CombineS.FootstepLeft'
+  check(steps(d)==false,'scripted steps')
+  npc:SetNW2Bool('MMDHLActiveTaken',false)
+  check(steps(d)==nil,'returned actor')
+ end
  local bind=c.hooks.PlayerBindPress['MMDHL.Active']
  local me=c.entity('player')
  check(bind(me,'invnext')==nil,'the wheel is the weapons\' otherwise')
@@ -1702,6 +1718,18 @@ function scenarios.npc()
  local rag=w.created[1]
  local st=rag and A.Driven()[rag]
  check(#w.created==1 and st and st.npc==npc and st.char==c and A.Waiting(npc),'a body stands in')
+ do
+  local saved={st.phase,st.upright,st.trunk,st.onFeet}
+  st.upright,st.trunk,st.onFeet=1,1,true
+  check(A.CanStep(rag),'upright')
+  for _,phase in ipairs({'floor','down','rise','limp','return'}) do st.phase=phase check(not A.CanStep(rag),phase) end
+  st.phase='react'
+  for _,flag in ipairs({'drag','held','carried','swim','muscle','falling','dead'}) do
+   st[flag]=true check(not A.CanStep(rag),flag) st[flag]=nil
+  end
+  st.trunk=.1 check(not A.CanStep(rag),'lying horizontally')
+  st.phase,st.upright,st.trunk,st.onFeet=saved[1],saved[2],saved[3],saved[4]
+ end
  check(rag.inherited==npc and rag.DoNotDuplicate==true and rag.spawned,'the character\'s look goes to the body')
  local spawn=w.last('Spawn')
  near(spawn[3][4*6+3],30+38-4) near(spawn[3][4*6+5],4) near(spawn[3][1]-spawn[4][1],100*.015,1e-6,'in its pose, moving as the NPC moved')
@@ -5176,6 +5204,64 @@ function scenarios.smooth_rise()
  near(D.Soon(up,20,dt),D.TRACK_SOON,1e-9) near(D.Soon(up,20.075,dt),D.TRACK_SOON/2,1e-9) near(D.Soon(up,20.15,dt),dt,1e-9) near(D.Soon(up,20.29,dt),dt,1e-9)
  near(D.Soon({phase='react'},20,dt),dt,1e-9) near(D.Soon({phase='return'},20,dt),dt,1e-9) near(D.Soon({phase='rise'},20,1/10),1/10,1e-9,'never under a tick')
  w.set('mmdhl_active_ragdoll',0) check(not w.errors,w.errors)
+end
+
+-- A completed get-up on a clear floor must not start another balancing
+-- cycle. Do not bypass a hold, unsupported feet, a ceiling or a new hit.
+function scenarios.rise_return()
+ local w=game('server',true,{drive=true})
+ w.ground=0 w.set('mmdhl_active_ragdoll',1)
+ local A=w.M local K=A.server
+ local npc=w.char({asset='asset',health=100,full=100})
+ npc:TakeDamageInfo(w.damage(5))
+ local rag=w.created[1] local st=A.Driven()[rag]
+ local pose={}
+ A.Place(st.bind,st.bind.stand,60,10,0,0,pose)
+ A.SeatRise(st.bind,st.rig,pose,function() return 0 end,1)
+ for i=0,17 do
+  local k,ph=i*6,st.bodies[i]
+  ph.pos=Vector(pose[k+1],pose[k+2],pose[k+3]) ph.ang=Angle(pose[k+4],pose[k+5],pose[k+6]) ph.vel=Vector()
+ end
+ st.phase,st.clip,st.gameFar='rise',true,24
+ local old=pose[103] pose[103]=old+24
+ check(not K.riseObstructed(st,pose),'a bent leg alone is not a ceiling')
+ pose[1]=pose[1]+15 check(K.riseObstructed(st,pose),'trunk blocked') pose[1]=pose[1]-15
+ st.held=true check(K.riseObstructed(st,pose),'a held foot matters') st.held=nil
+ pose[103]=old
+ local gap=6
+ A.SupportGap=function() return gap end
+ check(not K.finishRise(st,w.now),'unsupported feet')
+ gap=.2
+ w.sweepInside=true check(not K.finishRise(st,w.now),'a low ceiling') w.sweepInside=false
+ for _,flag in ipairs({'held','drag','swim','dead','frozen','externalPin','externalGrip','stay'}) do
+  st[flag]=true check(not K.finishRise(st,w.now),flag) st[flag]=nil
+ end
+ st.bodies[0].vel=Vector(0,0,160) check(not K.finishRise(st,w.now),'still flying') st.bodies[0].vel=Vector()
+ st.gameFar=0
+ local renewed=w.called('Renew')
+ check(K.finishRise(st,w.now) and st.phase=='return' and not st.clip,'uses the ordinary return blend')
+ check(st.returnFor>0 and w.called('Renew')==renewed,'no second balance cycle')
+ for i=0,17 do near(st.returnFrom[i*6+3],st.bodies[i]:GetPos().z,1e-6,'physical start of the blend') end
+ rag:TakeDamageInfo(w.damage(4))
+ check(st.phase=='react' and A.Waiting(npc),'new hit interrupts the blend')
+ st.phase,st.clip,st.gameFar='rise',true,49
+ st.bodies[0].vel=Vector()
+ st.bodies[11].pos=st.bodies[11].pos+Vector(0,0,42)
+ local start=st.bodies[11]:GetPos().z
+ w.sweepInside=true check(not K.finishRise(st,w.now),'no staged return into a ceiling') w.sweepInside=false
+ check(K.finishRise(st,w.now) and st.phase=='cross' and A.Ways.list[st],'staged finish for a lagging limb')
+ near(st.crossFrom[11*6+3],start,1e-6,'staged blend starts at the actual hand')
+ check(st.crossFor>.35 and not st.id,'the hand has time to travel')
+ local previous=st.bodies[11]:GetPos()
+ for i=1,math.floor(st.crossFor*66) do
+  w.advance(1/66) w.tick()
+  local now=st.bodies[11]:GetPos()
+  check(now:Distance(previous)<4,'the hand must not snap on frame '..i..': '..now:Distance(previous))
+  previous=now
+ end
+ w.home(npc)
+ check(not A.Waiting(npc) and not npc.nodraw,'it gets back to the NPC')
+ w.set('mmdhl_active_ragdoll',0)
 end
 
 -- What the arms do of their own must not push the body: what the chest is given takes the turn of the whole body about its

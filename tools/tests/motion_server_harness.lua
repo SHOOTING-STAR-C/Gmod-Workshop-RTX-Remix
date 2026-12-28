@@ -483,6 +483,23 @@ elseif scenario=='ragdoll_collision' then
   'a pair without two bodies or a body and the map is not left to the engine')
  M().StopPlayback(dancer,true)
  check(#colliders_of(dancer)==0 and dancer.group==COLLISION_GROUP_NONE and dancer.phys.collides==true,'the stop did not give the box back')
+ -- Either order of Source's death notifications. Colliders disappear as
+ -- soon as the still-valid dancer dies and no longer obstruct the player.
+ for _,first in ipairs({true,false}) do
+  local dead=entity('npc',{model=dancer:GetModel()})
+  local corpse=entity('prop_ragdoll')
+  local announce=hooks.CreateEntityRagdoll.MMDVMDNPCDancerCorpse
+  dance(attacker,dead)
+  check(#colliders_of(dead)==18 and M().DancingFlags[dead],'dancing before first Think')
+  if first then announce(dead,corpse) end
+  hooks.OnNPCKilled.MMDVMDNPCDancerDeath(dead)
+  if not first then announce(dead,corpse) end
+  check(corpse.group==COLLISION_GROUP_DEBRIS and dead.group==COLLISION_GROUP_DEBRIS,'dead dancer blocks players')
+  check(not M().Playbacks[dead] and not dead.phys.collides and #colliders_of(dead)==0,'dead dancer kept a solid hull or colliders')
+  local unrelated=entity('prop_ragdoll')
+  announce(dancer,unrelated)
+  check(unrelated.group==nil,'normal corpse changed')
+ end
  -- Turned off in the tool: the box, as before.
  attacker.info={mmd_vmd_npc_ragdoll_collision=0}
  dance(attacker,dancer)

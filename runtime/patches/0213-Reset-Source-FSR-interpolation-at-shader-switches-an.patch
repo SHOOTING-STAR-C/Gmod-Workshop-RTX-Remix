@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
 Date: Sun, 27 Dec 2026 01:50:21 -0700
-Subject: [PATCH] Reset Source FSR interpolation at shader switches and restore
- raster input layouts
+Subject: [PATCH 213/216] Reset Source FSR interpolation at shader switches and
+ restore raster input layouts
 
 Deliver Source camera cuts and renderer changes through the exact FidelityFX dispatch frame. Keep the SDK's own reset and the traced path's normal handling. Return the Source inputs to their declared Vulkan layouts after both upscaling and generation preparation, including failed dispatches.
 ---
@@ -16,7 +16,7 @@ Deliver Source camera cuts and renderer changes through the exact FidelityFX dis
  create mode 100644 src/dxvk/rtx_render/rtx_gmod_fsr.h
 
 diff --git a/src/dxvk/meson.build b/src/dxvk/meson.build
-index 43b00a5f8..ddf3b9a88 100644
+index 7d4655765..c6f3998e9 100644
 --- a/src/dxvk/meson.build
 +++ b/src/dxvk/meson.build
 @@ -262,6 +262,7 @@ dxvk_src = files([

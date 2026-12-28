@@ -55,7 +55,7 @@ function A.Configure(s)
 	A.air = A.enabled or (A.bubbles and s.interaction == true)
 	-- (single bubbles are 4 to 10 millimetres across; the core before the one that says why the queue refused makes them three times as large)
 	A.single = A.core and RTXWaterNative.Stats().refused == nil and 0.35 or 1
-	W.Clouds.Configure(A.enabled and not A.core)
+	W.Clouds.Configure((A.enabled and not A.core) or (W.source and A.air) or false)
 	if not A.enabled then A.Clear() end
 end
 
@@ -79,7 +79,12 @@ end
 function A.Throw(kind, plane, x, y, z, nx, ny, speed, wide, dx, dy, dz, delay, size, amount, life)
 	if not A.enabled and not (A.bubbles and kind == A.BREATH) then return end
 	A.total = A.total + 1
-	if not A.core then return W.Clouds.Throw(kind, plane, x, y, z, nx, ny, speed, wide, dx, dy, dz, delay, size, amount, life) end
+	-- The traced core keeps the simulation. Source needs the ordinary mesh version
+	-- of the same event since it cannot display persistent Remix instances.
+	if not A.core or W.source then
+		W.Clouds.Throw(kind, plane, x, y, z, nx, ny, speed, wide, dx, dy, dz, delay, size, amount, life)
+		if not A.core then return end
+	end
 	if A.count > 0 and (A.count >= CALL or A.plane ~= plane) then A.Send() end
 	local q, o = QUEUE, A.count * 16
 	q[o + 1], q[o + 2], q[o + 3], q[o + 4], q[o + 5], q[o + 6], q[o + 7], q[o + 8] = kind, x, y, z, nx, ny, speed, wide

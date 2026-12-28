@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
 Date: Mon, 28 Dec 2026 01:57:44 -0700
-Subject: [PATCH] Require consecutive scene copies before generating GMod
- frames
+Subject: [PATCH 216/216] Require consecutive scene copies before generating
+ GMod frames
 
 Present real frames through startup and missing HUD-less input. Start DLSS-G with reset history after the in-flight slots have valid images. Preserve the requested setting and count the frames actually queued.
 ---

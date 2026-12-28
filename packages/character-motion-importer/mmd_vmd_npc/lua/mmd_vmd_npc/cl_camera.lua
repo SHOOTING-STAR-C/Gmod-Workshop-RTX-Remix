@@ -17,6 +17,7 @@ MMDVMDNPC.CameraDebugPreview = MMDVMDNPC.CameraDebugPreview or nil
 
 CreateClientConVar("mmd_vmd_npc_camera_key", "0", true, false, "Key code that toggles the imported camera animation view")
 CreateClientConVar("mmd_vmd_npc_camera_auto", "1", true, false, "Automatically enter the imported camera animation when a dance you start has one")
+CreateClientConVar("mmd_vmd_npc_cam_auto_height", "1", true, false, "Adjust camera motion to the dancer's standing height")
 CreateClientConVar("mmd_vmd_npc_cam_scale", "1", true, false, "Camera animation: legacy uniform position scale (migrated into the per-axis scales)")
 CreateClientConVar("mmd_vmd_npc_cam_scale_x", "1", true, false, "Camera animation: position scale forward")
 CreateClientConVar("mmd_vmd_npc_cam_scale_y", "1", true, false, "Camera animation: position scale left")
@@ -467,6 +468,10 @@ local function camera_view_for(track, anchorEnt, frame)
 
     x, y, z, p, yw, r, fov = apply_global_transform(x, y, z, p, yw, r, fov)
 
+    local ground = MMDVMDNPC.Ground
+    if ground and ground.CameraLift then
+        z = z + ground.CameraLift(anchorEnt, track, frame, convar_number("mmd_vmd_npc_cam_auto_height", 1) ~= 0)
+    end
     local anchorPos, anchorAng = anchor_transform(anchorEnt, track)
     local worldPos, worldAng = LocalToWorld(Vector(x, y, z), Angle(p, yw, r), anchorPos, anchorAng)
     local shiftX, shiftY = camera_shift_at(track, frame)

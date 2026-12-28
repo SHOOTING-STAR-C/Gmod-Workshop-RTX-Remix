@@ -23,7 +23,7 @@ the package and its 2,702 extracted files.
 
 ## What changed
 
-[ADR 0622](../decisions/0622-source-switch-recovery.md) covers the
+[ADR 0628](../decisions/0628-source-switch-recovery.md) covers the
 [remaster handoff](../../companion/nativeloader/lua/autorun/client/nativeloader_renderer.lua),
 the solid VGUI brushes, the initial background refresh and DLSS-G history
 in the runtime fork at `eedc37893`. The earlier [main menu fix](main-menu-sm3-report.md)

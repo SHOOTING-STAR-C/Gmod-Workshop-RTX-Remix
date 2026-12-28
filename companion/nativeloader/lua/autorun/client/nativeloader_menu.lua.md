@@ -185,3 +185,13 @@ presenter confirms interpolation. The panel itself never writes a Remix preset t
 The status line waits for both the game view and the material family. It shows `DX9`
 with the game shaders and `SM 3.0` once the runtime has observed a paired version 3.0
 world draw on this visit. The setting and console binding are unchanged.
+
+The Post-processing page under Remix settings shares the master and flare controls with
+Common Remix settings. It covers depth of field, autofocus, manual focus, motion blur,
+colour fringing, vignette and bloom. The default is to leave each setting to Remix.
+Opening the page writes nothing. The command nativeloader_remix_reset_post clears only
+this page's saved choices for the next map start and leaves the global replay switch alone.
+
+## Renderer profiles
+
+Common Remix settings separates the persistent Vanilla (Source) controls from the existing RTX overrides. The Source selector, quality and frame generation lists and their reset use the [renderer controller](nativeloader_renderer.lua.md). The RTX list also exposes the five standard FSR quality levels. Clearing one set leaves the other intact.

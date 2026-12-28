@@ -24,15 +24,40 @@ else
 end
 -- The materials a server may name: its own choice of glass, never a file of another add-on's making.
 L.Glass={["nlglass/clear"]=true,["nlglass/green"]=true,["nlglass/bronze"]=true,["nlglass/grey"]=true,["nlglass/blue"]=true,["nlglass/frost"]=true}
--- Cameras, monitors and scopes that draw into a picture of their own are drawn by the game, not by Remix: our tag textures
--- would be black boards there. Such a view gets the game's own glass, and nothing of what is laid on it. raster is asked for
--- once a pass, by each draw hook.
+-- Keep the same pane, impact and debris meshes across shader changes. An
+-- off-screen view under fixed shaders still needs the plain glass fallback.
 L.Raster=Material("models/props_combine/health_charger_glass")
+local detailed=L.Traced and file.Exists("materials/nlglass/source/crack.vtf","GAME")
+local source={}
+local function overlay(name)
+    return CreateMaterial("nlglass_source_"..name,"UnlitGeneric",{["$basetexture"]="nlglass/source/"..name,
+        ["$translucent"]="1",["$nocull"]="1",["$vertexalpha"]="1",["$vertexcolor"]="1"})
+end
+local function prepare()
+    for _,kind in ipairs({"Crack","Crush","Edge","Wire","Craze","Crumb","Pile"}) do
+        source[L[kind]]=overlay(string.lower(kind))
+    end
+    source[L.Material("nlglass/frost")]=overlay("frost")
+    local tints={clear="[0.69 0.81 0.85]",green="[0.33 0.65 0.52]",bronze="[0.66 0.44 0.24]",grey="[0.28 0.32 0.36]",blue="[0.24 0.48 0.75]"}
+    for name,colour in pairs(tints) do
+        local glass=CreateMaterial("nlglass_source_"..name,"UnlitGeneric",{["$basetexture"]="models/debug/debugwhite",
+            ["$translucent"]="1",["$alpha"]=name=="clear" and "0.08" or "0.21",["$color"]=colour,["$nocull"]="1",
+            ["$envmap"]="env_cubemap",["$envmaptint"]="[0.10 0.10 0.10]"})
+        local path="nlglass/"..name
+        source[L.Material(path)],source[L.Lying(path,glass)]=glass,glass
+        if name=="clear" then source[L.Rain]=glass end
+    end
+end
 function L.Pass()
-    L.raster=L.Traced and (NativeLoaderRasterActive==true or render.GetRenderTarget and render.GetRenderTarget()~=nil) or false
+    L.source=detailed and NativeLoaderDX9Active==true
+    if L.source and not source[L.Crack] then prepare() end
+    L.raster=L.Traced and not L.source and (NativeLoaderRasterActive==true or render.GetRenderTarget and render.GetRenderTarget()~=nil) or false
     return L.raster
 end
-function L.Seen(material) return L.raster and L.Raster or material end
+function L.Seen(material)
+    if L.source then return source[material] or L.Raster end
+    return L.raster and L.Raster or material
+end
 local byName={}
 -- What has left its frame: one thin sheet of the same colour (debris_mesh.lua, Build).
 local lying={["nlglass/clear"]="lying",["nlglass/green"]="lying_green",["nlglass/bronze"]="lying_bronze",["nlglass/grey"]="lying_grey",["nlglass/blue"]="lying_blue"}

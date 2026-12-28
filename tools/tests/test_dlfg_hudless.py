@@ -13,7 +13,7 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[2]
 PATCHES = sorted((REPO / 'runtime' / 'patches').glob('0094-*.patch'))
-HISTORY_PATCHES = sorted((REPO / 'runtime' / 'patches').glob('0215-*.patch'))
+HISTORY_PATCHES = sorted((REPO / 'runtime' / 'patches').glob('0216-*.patch'))
 VS = Path(os.environ.get('ProgramFiles(x86)', 'C:/Program Files (x86)')) / 'Microsoft Visual Studio/2022/BuildTools'
 HANDOFF = 'src/dxvk/rtx_render/rtx_dlfg_hudless.h'
 HISTORY = 'src/dxvk/rtx_render/rtx_gmod_dlfg_history.h'

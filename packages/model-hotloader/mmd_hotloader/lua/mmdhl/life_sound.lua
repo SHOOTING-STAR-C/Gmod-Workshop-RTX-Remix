@@ -426,6 +426,8 @@ B.TREAD,B.TREADS=22,.28   -- units a second; seconds between two steps of a foot
 function tread(st,data)
  local index=indexOf(st,data.PhysObject)
  if index~=14 and index~=17 or data.HitEntity==st.ent then return end
+ local active=mmdhl.active
+ if not (active and active.CanStep and active.CanStep(st.ent)) then return end
  local now=CurTime()
  if now<(st.nextTread[index] or 0) or abs(data.HitNormal.z)<.6 then return end
  local m=B.SurfaceAt(data.TheirSurfaceProps) if not m or m==0 then return end
@@ -898,6 +900,8 @@ if CLIENT then
   if not ground then return end
   local ent=d.Entity
   if not IsValid(ent) or not shod[ent] or B.Volume()<=0 then return end
+  -- This listener can run before the active controller's sound filter.
+  if ent:GetNW2Bool('MMDHLActiveTaken',false) then return false end
   if trodden(ent,ground,clamp((ent:GetVelocity():Length()-50)/190,0,1),ent) then return false end
  end
  net.Receive(B.NET_STEP,function()

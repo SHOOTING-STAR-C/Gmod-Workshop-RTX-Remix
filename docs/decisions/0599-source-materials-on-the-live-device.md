@@ -69,7 +69,7 @@ and omits the live material switch. The older presentation control remains avail
 
 ## Presentation
 
-[Runtime patch 0210](../../runtime/patches/0210-Reconstruct-the-Source-shader-camera-and-keep-DX9-sc.patch)
+[Runtime patch 0211](../../runtime/patches/0211-Reconstruct-the-Source-shader-camera-and-keep-DX9-sc.patch)
 reconstructs the world camera from the shader registers. It rejects bad matrices and excludes
 the weapon depth range from world tracking. Water and screen effects can copy the back buffer
 while the scene is still drawing. Their off-screen targets keep their original dimensions.
@@ -77,13 +77,13 @@ A reconstructed scene uses the final main depth attachment. Shader-family change
 the old temporal history. Source's own water pass supplies its reflections. DXSO omits vertex
 capture output for the opt-in GMod shader path, where those draws are rasterized.
 
-[Patch 0211](../../runtime/patches/0211-Keep-the-GMod-HDR-scene-copy-ahead-of-traced-view-mo.patch)
+[Patch 0212](../../runtime/patches/0212-Keep-the-GMod-HDR-scene-copy-ahead-of-traced-view-mo.patch)
 keeps the HDR effects copy ahead of first-person draws. The game still gets its square image.
 Only that intermediate copy, identified by its back buffer source, lack of rectangles, target
 format and 512 by 512 extent, stops forcing an early RTX composite. Screen readbacks and the
 full-frame copy keep their existing behaviour.
 
-[Patch 0212](../../runtime/patches/0212-Reset-Source-FSR-interpolation-at-shader-switches-an.patch)
+[Patch 0213](../../runtime/patches/0213-Reset-Source-FSR-interpolation-at-shader-switches-an.patch)
 passes a Source history reset to the FidelityFX interpolation callback with its exact
 64-bit frame ID and context. The SDK's own reset is preserved. All four Source upscaler
 inputs and both generation inputs return to their declared Vulkan image layouts after
@@ -92,7 +92,7 @@ dispatch, including when the SDK returns an error.
 The device supports SM3. The individual program versions are the ones the game selects for
 each material. For example, the Source SDK has [model shader 3 variants](https://github.com/ValveSoftware/source-sdk-2013/blob/master/src/materialsystem/stdshaders/vertexlitgeneric_dx9_helper.cpp#L800-L811)
 and a [water vertex shader 2 variant](https://github.com/ValveSoftware/source-sdk-2013/blob/master/src/materialsystem/stdshaders/water.cpp#L216-L219).
-[Patch 0213](../../runtime/patches/0213-Report-observed-SM3-world-draws-with-the-submitted-S.patch)
+[Patch 0214](../../runtime/patches/0214-Report-observed-SM3-world-draws-with-the-submitted-S.patch)
 keeps the observation of a paired vertex and pixel shader 3.0 draw with the scene
 sent to the command stream. The second result of `SourceShadersV1` requires the
 active Source family and the observation from this visit. The menu can therefore

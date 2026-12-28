@@ -40,3 +40,9 @@ The [renderer switch](../../docs/decisions/0597-in-game-renderer-switch.md) only
 a mode and restores settings. Its exact client path belongs to the ordinary group. This
 test rejects direct material or render-target creation there and still compares the entire
 remaining inventory against the production guard.
+
+The Animation Player's local timing helper uses only the normal policy. Require
+its indexed path outside the exemption list and fail if it requests materials
+or render targets.
+
+Both the client renderer controller and the home page are ordinary Lua paths. The check rejects a new material exemption for either.

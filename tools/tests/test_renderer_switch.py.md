@@ -21,3 +21,5 @@ that the stock-mode flag is restored only when the controller still owns it.
 The Construct and Flatgrass cases cover texture bindings and the timer that can
 overwrite them. A separate LuaJIT run checks that returning to RTX repairs the
 console brushes when enabled and never repeats the full particle and effect scans.
+
+The menu fixture checks both close buttons, page reloads, a fresh launch and calls during play or loading. The client cases check the saved Source profile, the two shader families and the single-sample requirement.
