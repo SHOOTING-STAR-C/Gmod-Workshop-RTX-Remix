@@ -163,3 +163,68 @@ An occasional failure in the ordinary social test led to separate queue
 traces and a deterministic collision test. [Decision 0620](../decisions/0620-returned-gaze.md)
 explains the resulting server-only correction. A hand gesture and return
 look both remain visible. A manually controlled gaze still wins.
+
+## Results from the isolated evaluation
+
+28 December 2026 UTC. The product remained on `codex/alive-recovery` at
+`033ca8f0663f6f461ae3dd4008edec0b2137ffd4`. The standalone version used
+`codex/eeer-recovery` at `8d0ffdb107f1d9945d367d50b9f2cede38b6dfc4`.
+The private build records contain the machine-specific hashes, actor
+selections, shots and reproduction commands. Neither package includes the
+optional updater. No publication or field installation was performed.
+
+### Checked results
+
+- The Release suite passed 64 native and 3,944 Python cases with seven
+  recorded skips. One of those, the decision-index check, then passed in
+  the checkout with the full references. The other skips needed optional
+  symbols, external test data, historical update material or symbolic-link
+  permission. No permission or protection setting changed.
+- The Hotloader build passed 53 native tests. An independent comparison
+  passed 80 native checks and 120 packaged Lua scenarios. The standalone
+  suite passed 318 cases on the source and 318 on the extracted package.
+  The separate contact tests covered 96 ownership and 720 mixed-resource
+  decisions. Rebuilding the RTX archive reproduced all 2,698 payloads.
+- Sixteen complete single-player functional runs produced 113 screenshots.
+  The five expression choices reached the rendered character, including
+  reinforcement on the second hit. Dance, held ending, interruption,
+  delayed pose edits, scale restoration, manual resume and a Sandbox
+  save across a different spawn default all passed. The three observed
+  standalone versions preserved the separation between imported and
+  ordinary actors. The oldest does not provide player steering.
+- The short four-stage trial requested 20 and 14 seconds. The character's
+  actual intervals were 27.125 and 14.150 seconds. A later contact after
+  15.12 seconds of passive state reached the hands, lids and displaced
+  air. The owner declined the extended run. No three-minute live result
+  is claimed. The independent passive threshold, freeze, duplication,
+  revival and physics-gun checks passed. All four observed live reductions
+  from six active slots to one retained the aimed contact.
+- The main two-player test passed 308 checks. Repeated rig binding passed
+  318. The guest had no administrator rights. Supplemental missing and
+  stale bank trials used a shared computer after the owner released the
+  exclusive window. Their original exclusivity checks remain visible
+  separately from the functional results. The 27 simulated combinations
+  of the three current, older or absent archives passed 373 checks.
+
+### Short timing comparison
+
+At the owner's request the comparison stopped after two matched pairs at
+1920 by 1080 in `gm_construct`. Each launch used the same 11 scenes and
+120 Hz simulation, with frame generation off. The two pairs reverse the
+order. One approved navigation process was present throughout and used
+one core with no recorded graphics work. The original load monitor marked
+the other process. These results are contextual. Neither of two incomplete
+or busy high-resolution attempts contributes.
+
+Across 87,765 intervals, the median with 20 characters changed from 12.32
+to 12.45 ms. The largest median increase was about 0.38 ms during impacts
+on passive bodies. Background CPU use also rose by 2.55 percentage points
+in that scene. The slowest group-scene percentile reported here, p99, was
+17.23 ms in the reference and 19.11 ms in the trial. No sampled interval
+exceeded 33⅓ ms. A different map or frame-generation mode needs its own
+measurement. The limited comparison cannot establish broad equivalence.
+
+The [earlier scope and safety boundary](#local-delivery-only) still apply.
+A future public package needs a separate release decision and follow-up on
+the unchanged release-update component. Keep the private audio and test
+artifacts outside Git.

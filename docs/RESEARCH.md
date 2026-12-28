@@ -2,6 +2,22 @@
 
 ## Life and Feelings recovery, 28 December 2026 UTC
 
+The [evaluation results](handover/alive-reevaluation.md#results-from-the-isolated-evaluation)
+cover the final controller at `033ca8f06`. Its `life_server.lua:883` only
+acknowledges a return look that reaches the outgoing target. In game, one
+neighbor looked across after 5.125 seconds and the other answered after
+5.925. With 19 uninjured witnesses the controller reached all 19 in six
+events. After a repeated-hit exercise the same six events used 21 of
+30 places. The first two events recorded 37 pain deferrals in total.
+The remaining four filled all five places.
+
+Two nonverbal injury recordings had approximately 805 and 416 additional
+milliseconds of audible material at close range in the stereo game output.
+The second was masked at the far point. Across twelve plays the largest
+difference between the pitched file duration and the internal mouth deadline
+fell from 28.84 ms to 0.49 ms. The game's movie capture has its own audio
+offset, so this does not establish physical playback latency.
+
 In `d6e5f67a0`, `life_model.lua:1010` and `life_server.lua:1272` could
 queue two looks for the same server turn. A captured example chose a
 friend at 11.05 seconds, immediately replaced that look with a place and

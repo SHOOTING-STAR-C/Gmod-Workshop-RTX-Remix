@@ -7,6 +7,14 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-28 UTC · Codex · [Private evaluation results](alive-reevaluation.md#results-from-the-isolated-evaluation)**.
+  Tested `033ca8f06` on `codex/alive-recovery` with standalone `8d0ffdb10`
+  on `codex/eeer-recovery`. The Release suite, four-stage sequence, manual
+  poses and isolated host and guest checks passed. The owner shortened
+  the timing comparison and declined an extended stage run. Both
+  supplemental audio trials retain their actual load verdicts. The owner
+  decides on deployment separately. Keep this package out of publication.
+
 - **2026-12-28 UTC · Codex · [Return glances](../decisions/0620-returned-gaze.md)**.
   On `codex/alive-recovery` a delayed hand gesture no longer cancels a
   nearby character's social response on the same turn. A 24-run fixture

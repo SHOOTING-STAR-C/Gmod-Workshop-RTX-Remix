@@ -1,5 +1,11 @@
 # Roadmap
 
+**2026-12-28 UTC · [Private evaluation ready](handover/alive-reevaluation.md#results-from-the-isolated-evaluation).**
+The `codex/alive-recovery` product at `033ca8f06` and `codex/eeer-recovery`
+at `8d0ffdb10` have separate, reversible local packages. The owner retained
+the nonverbal mix. Publication, a future loader update and any installation
+outside the private test copies remain separate decisions.
+
 **2026-12-27 UTC · [Life and Feelings recovery](handover/alive-reevaluation.md).**
 Local evaluation on `codex/alive-recovery`. Reconnect expression controls, retain quiet
 breathing, restore nonverbal performances, separate physical responses from mortality,

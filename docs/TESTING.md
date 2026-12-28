@@ -2,6 +2,13 @@
 
 ## Life and Feelings recovery, 28 December 2026 UTC
 
+See the [isolated evaluation](handover/alive-reevaluation.md#results-from-the-isolated-evaluation)
+for the actual scope. The trial ran the two packages in separate single-player
+and loopback sessions. Preserve the distinction between archive checks,
+simulated API calls, emitted sounds and a recorded game mix. Report whether
+another process was active. A functional result does not qualify a timing
+or change the project's crash-evidence rule.
+
 For reciprocal gaze keep the original `pair` timing and direction checks.
 The `motion_return_glance` case places the return and the hand gesture on
 one turn and verifies the target that clients can actually receive. It also
