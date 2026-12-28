@@ -8,6 +8,9 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Life and Feelings · local evaluation
 
+- If you lower a movement limit during several simultaneous reactions,
+  the character you are looking at keeps priority among those contacts.
+
 - In a crowd, the character under your crosshair keeps priority for audible
   reactions and movement. A distant impact no longer interrupts a nearby
   direct response. Nearby witnesses notice first and others take turns.

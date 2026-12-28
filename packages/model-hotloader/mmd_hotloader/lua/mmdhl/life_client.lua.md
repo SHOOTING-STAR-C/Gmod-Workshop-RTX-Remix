@@ -150,3 +150,7 @@ no mapping button. See [decision 0618](../../../../../docs/decisions/0618-native
 A new impulse on a local corpse also upgrades a running automatic motion.
 Under contention the client supplies its own aiming target to the same
 priority comparison used for server bodies.
+
+When a reduction in the movement or passive limit displaces active
+contacts, the controller ranks them using the current aim. A stable
+limit causes no extra aim sampling.

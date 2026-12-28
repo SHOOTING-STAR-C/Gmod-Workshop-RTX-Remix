@@ -1439,7 +1439,10 @@ local function bearing(now)
   elseif p.over or p.place then p.over,p.place=nil,nil end
  end
  if n>0 then capacity() end
- L.Rank(movers,n)
+ -- A smaller live cap may leave several direct reactions competing for
+ -- one place. Sample the current aim only when places actually disappear.
+ local trim=n>1 and ((movers.moving or 0)>movers.limit or (movers.dead or 0)>movers.passive)
+ L.Rank(movers,n,trim and Life.MotionTargets(movers,true))
  for i=1,n do
   local x=movers[i] local p=x.who
   if x.ready then wake(p.ent)

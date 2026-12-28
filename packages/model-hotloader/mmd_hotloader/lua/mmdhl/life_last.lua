@@ -428,13 +428,13 @@ local function nearer(a,b)
  if a.key==b.key then return (a.id or 0)<(b.id or 0) end
  return a.key<b.key
 end
-function L.Rank(list,n)
+function L.Rank(list,n,targets)
  for i=#list,n+1,-1 do list[i]=nil end
  local total,passive,nerves=list.limit or L.BODIES,list.passive or L.DEADS,list.nerves or L.DEADS
  local used,laid,pulses=0,0,0
  for i=1,n do
   local x=list[i]
-  x.key=priority(x.far,x.visible,x.direct,not x.who.over)
+  x.key=priority(x.far,x.visible,x.direct,not x.who.over,targets and targets[x.who.ent])
   if (x.who.place or 1)>0 then
    used=used+1
    if x.dead then laid=laid+1 if not x.direct then pulses=pulses+1 end end

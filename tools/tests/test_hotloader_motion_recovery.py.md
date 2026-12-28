@@ -23,3 +23,7 @@ Twenty nearby observers receive repeated hits through the server's damage
 callback. Check turns, cooldowns, line of sight, pose and awareness. A second
 case fills one, four or six motors and changes the current aiming target.
 Both scenarios use the existing stand-ins and write no extra files.
+
+The `trim_focus` scenario changes the target between six active contacts
+and a reduction of either budget to one. It checks all six positions and
+verifies the aim query stops when there is no further contention.

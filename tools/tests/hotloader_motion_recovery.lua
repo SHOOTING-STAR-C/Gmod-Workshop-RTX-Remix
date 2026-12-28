@@ -376,6 +376,39 @@ function S.motion_observers()
  Life.Happen=original
 end
 
+function S.motion_trim_focus()
+ local Life,make,shoot,player=motionScene()
+ local actors,people={},{}
+ for i=1,6 do
+  local e,p=make(145+i*53)
+  Life.SetRest(p,'dead') actors[i],people[i]=e,p
+ end
+ pass(1.4)
+ local traces=0
+ function player:GetEyeTrace() traces=traces+1 return self.trace or {} end
+ for _,name in ipairs({'moving_budget','passive_budget'}) do
+  for i=1,6 do
+   for _,q in ipairs(people) do B.Rest(q.b) end
+   setMotion('moving_budget',6) setMotion('passive_budget',6)
+   pass(1.5)
+   player.trace={Entity=actors[7-i]}
+   for _,e in ipairs(actors) do shoot(e,28,52) end
+   pass(.13)
+   check(Life.movers.moving==6 and Life.movers.dead==6,'expected six simultaneous contacts')
+   -- Aim can move since admission. A trim must test the current view.
+   player.trace={Entity=actors[i]}
+   setMotion(name,1) pass(.16)
+   check(Life.movers.moving==1 and Life.movers.dead==1,'lowered cap was not enforced')
+   for k,q in ipairs(people) do
+    check((not not(q.b.on and not q.over))==(k==i),'live cap lost focus '..i..' to '..k)
+   end
+  end
+ end
+ local before=traces
+ pass(2.5)
+ check(traces==before,'steady state polled for gaze after a trim')
+end
+
 function S.motion_direct_view()
  local Life,make,shoot,player=motionScene()
  local a,b={},{}

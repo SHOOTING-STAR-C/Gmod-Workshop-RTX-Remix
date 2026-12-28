@@ -803,7 +803,10 @@ local function rank()
   elseif q.over or q.place then q.over,q.place=nil,nil end
  end
  if n>0 then capacity() end
- L.Rank(movers,n)
+ -- A smaller live cap may leave several direct reactions competing for
+ -- one place. Sample the current aim only when places actually disappear.
+ local trim=n>1 and ((movers.moving or 0)>movers.limit or (movers.dead or 0)>movers.passive)
+ L.Rank(movers,n,trim and Life.MotionTargets(movers,true))
  for i=1,n do
   local q=movers[i].who
   if q.over and q.place==0 and CurTime()>=(q.waitingTill or 0) then B.Rest(q.body) end

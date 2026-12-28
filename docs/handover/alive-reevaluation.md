@@ -149,3 +149,10 @@ observers and full budgets. The production observer loop now reaches all
 20 actors in the spaced-hit regression. The projected audibility check
 affects priority only. The new movement comparison protects the actor in
 view against a competing distant landing or shot.
+
+## A live change of limit
+
+The ranking pass used to compare only distance when an active cap was
+lowered. It now uses the same ordering as contact admission. A new focus
+query runs only when the existing slots exceed the new limit and several
+actors still compete. The synthetic check changes aim before each reduction.

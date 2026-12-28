@@ -56,6 +56,9 @@ class MotionRecoveryTests(unittest.TestCase):
     def test_witnesses_use_the_nearest_and_rotate_eligible_peers(self):
         self.run_cases('observers')
 
+    def test_an_active_limit_change_resamples_focus_only_under_contention(self):
+        self.run_cases('trim_focus')
+
     def test_direct_motion_stays_with_the_current_visible_target(self):
         self.run_cases('direct_view')
 

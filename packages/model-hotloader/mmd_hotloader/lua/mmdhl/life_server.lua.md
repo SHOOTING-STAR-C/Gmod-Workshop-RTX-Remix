@@ -230,3 +230,7 @@ actors unable to react leave their places free. The previous visibility,
 hearing and cooldown rules still apply. The trace counts reach, obstruction,
 state, cooldown and capacity. A direct impact uses the shared movement
 priority only if it needs a new slot.
+
+When a reduction in the movement or passive limit displaces active
+contacts, the controller ranks them using the current aim. A stable
+limit causes no extra aim sampling.

@@ -2,6 +2,13 @@
 
 ## Life and Feelings recovery, 28 December 2026 UTC
 
+At `54a6745c2`, reducing an active movement limit used the distance
+comparison alone in `life_last.lua:431`. A separate replay switched focus
+across six characters and lowered the overall or passive limit to one,
+two, four or five. The count was right in 48 cases. The current actor
+lost its place in 24. Resampling aim only on reduction kept the selected
+contact and the correct count in all 48.
+
 At `153e82a06`, `life_server.lua:2295` took the first five eligible rows.
 In twelve simulated worlds with 20 observers and 16 hits 3.1 seconds apart,
 15 observers per world never reacted. The revised path reached all 20.

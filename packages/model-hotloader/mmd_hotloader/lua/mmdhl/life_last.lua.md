@@ -108,3 +108,7 @@ Competing contacts use the shared 1,100-unit watcher range, visibility
 and the supplied set of targeted bodies. `L.Takes` can replace an equivalent
 direct contact with a fresher one. An unseen distant impact cannot take
 the motor from a nearby direct contact. Automatic pulses still yield first.
+
+When a reduction in the movement or passive limit displaces active
+contacts, the controller ranks them using the current aim. A stable
+limit causes no extra aim sampling.

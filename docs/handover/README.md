@@ -7,6 +7,11 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-28 UTC · Codex · [Changing movement limits](../decisions/0619-life-crowd-priority.md)**.
+  The same direct-contact priority now applies to an active limit reduction
+  on `codex/alive-recovery`. All 48 independent reductions kept the selected
+  contact. Verify a live change on the private test copy.
+
 - **2026-12-28 UTC · Codex · [Crowd responses](../decisions/0619-life-crowd-priority.md)**.
   The `codex/alive-recovery` branch corrects witness order and protects
   the listener's target at the voice and movement limits. Recheck the
