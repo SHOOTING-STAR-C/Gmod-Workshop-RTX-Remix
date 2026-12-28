@@ -29,31 +29,58 @@ local function setting(name,default)
  if Life and Life.Number and Life.DEFAULTS and Life.DEFAULTS['mmdhl_life_'..name]~=nil then return Life.Number(name) end
  return default
 end
--- What somebody chose before in the author's add-ons, for their carriers there: a voice (data/eeer_injury_voice) and skin or cloth
--- (data/eeer_body_impact). All sizes and copies of a character share their file's name: by it they are found, and of several the one that
--- was used last counts. Read once, when it is first asked for; those files are never written.
+-- Look up the host's sliders only at an actual vocal cue, also for a client-only body.
+if mmdhl.life and mmdhl.life.model then
+ function mmdhl.life.model.VoiceRate(kind)
+  return setting(kind=='idle' and 'idle_frequency' or 'reaction_frequency',100)/100
+ end
+end
+-- Read-only migration from EEER. Exact paths are independent, including explicit silence.
+-- Keep the latest automatic assignment for a new size, never another path's manual override.
+local function carrier(path)
+ if not isstring(path) then return end
+ path=path:lower():gsub('\\','/')
+ local name=path:match('^models/mmd/%x+/([^/]+)%.mdl$')
+ if name then return path,name end
+end
 function B.Before(model)
+ local path,name=carrier(model)
+ if not path then return end
  local all=B.before
- if not all then
-  all={voice={},skin={},at={}} B.before=all
-  local function each(path,take)
-   local t=util.JSONToTable(file.Read(path,'DATA') or '')
-   for name,v in pairs(istable(t) and t or {}) do
-    name=isstring(name) and name:lower():match('^models/mmd/%x+/([^/]+)%.mdl$')
-    if name then take(name,v) end
+ if not all or not all.manual then
+  all={voice={},skin={},automatic={},familySkin={},manual={}}
+  local function each(source,take)
+   local t=util.JSONToTable(file.Read(source,'DATA') or '')
+   for key,v in pairs(istable(t) and t or {}) do
+    local full,base=carrier(key)
+    if full then take(full,base,v) end
    end
   end
-  for _,path in ipairs({'eeer_injury_voice/assignments.json','eeer_injury_voice/overrides.json'}) do
-   each(path,function(name,v)
-    -- (What was chosen by hand has no time and wins.)
-    local at=istable(v) and (tonumber(v.at) or 2^40) or nil
-    if at and isstring(v.persona) and at>=(all.at[name] or 0) then all.voice[name],all.at[name]=v.persona,at end
+  for _,source in ipairs({'assignments','overrides'}) do
+   each('eeer_injury_voice/'..source..'.json',function(full,base,v)
+    if not istable(v) then return end
+    local id=v.bank=='none' and 'none' or isstring(v.persona) and v.persona
+    if not id or id=='' then return end
+    all.voice[full]=id
+    if source=='overrides' then all.manual[full]=id end
+    if source=='assignments' and id~='none' then
+     local at,prior=tonumber(v.at) or 0,all.automatic[base]
+     if not prior or at>prior.at or at==prior.at and full<prior.path then
+      all.automatic[base]={voice=id,at=at,path=full}
+     end
+    end
    end)
   end
-  each('eeer_body_impact/skin_models.json',function(name,v) if v=='bare' or v=='clothed' then all.skin[name]=v end end)
+  each('eeer_body_impact/skin_models.json',function(full,base,v)
+   if v~='bare' and v~='clothed' then return end
+   all.skin[full]=v
+   local prior=all.familySkin[base]
+   if prior==nil then all.familySkin[base]=v elseif prior~=v then all.familySkin[base]=false end
+  end)
+  B.before=all
  end
- local name=isstring(model) and model:lower():match('([^/]+)%.mdl$')
- return name and all.voice[name] or nil,name and all.skin[name] or nil
+ local automatic=all.automatic[name]
+ return all.voice[path] or automatic and automatic.voice or nil,all.skin[path] or all.familySkin[name] or nil
 end
 
 -- What a surface is. The game's names and those of common add-ons; then a word in the name; then the kind the game gives it.
@@ -119,14 +146,16 @@ function B.Sounding() return B.Here() and (B.said==nil and setting('body_sounds'
 -- Where our bodies struck in the last second, in turn: x, y, z, when. Two dozen places for each body, 64 at least.
 B.PLACES=64
 local places,placeAt,placedAt={},0,-10
+local struckBy=setmetatable({},{__mode='v'})
 for i=1,B.PLACES*4 do places[i]=-1e9 end
 local function room(count)
  local want=min(1536,max(64,24*count))
  for i=B.PLACES*4+1,want*4 do places[i]=-1e9 end
  B.PLACES=max(B.PLACES,want)
 end
-local function mark(at,now)
+local function mark(at,now,st)
  placeAt=placeAt%B.PLACES+1
+ struckBy[placeAt]=st
  local p=(placeAt-1)*4
  places[p+1],places[p+2],places[p+3],places[p+4],placedAt=at.x,at.y,at.z,now,now
 end
@@ -138,7 +167,10 @@ function B.StruckAt(at)
  for _=1,B.PLACES do
   local q=(p-1)*4
   if now-places[q+4]>1 then return false end  -- (those before it are older still)
-  if (x-places[q+1])^2+(y-places[q+2])^2+(z-places[q+3])^2<=1 then return true end
+  if (x-places[q+1])^2+(y-places[q+2])^2+(z-places[q+3])^2<=1 then
+   local st=struckBy[p]
+   if st and bodies[st.ent]==st then return true end
+  end
   p=p>1 and p-1 or B.PLACES
  end
  return false
@@ -166,7 +198,7 @@ local function contact(ent,data)
  end
  local st=bodies[ent] if not st then return end
  local ours=data.PhysObject
- if B.sounds then mark(ours:GetPos(),CurTime()) end
+ if B.sounds then mark(ours:GetPos(),CurTime(),st) end
  if v<B.HEARD then return end
  local normal,own,other=data.HitNormal,data.OurOldVelocity,data.HitEntity
  local into=own:Dot(normal)
@@ -268,11 +300,18 @@ flush=function()
     end
    end
    for i=1,n*STRIDE do l[i]=nil end
-   if count>0 then
+   -- With an unreported listener the server keeps the game's own thud.
+   -- A second body message would double it on every equipped listener.
+   local send=count>0 and B.sounds
+   if send and SERVER and not B.Everybody() then
+    -- Keep only light touches, which have no stock counterpart.
+    for i=1,count do if chosen[i].speed>=B.THUD then send=false break end end
+   end
+   if send then
     B.count.contacts=B.count.contacts+n B.count.sent=B.count.sent+count
     tell(st.ent,count,chosen)
-    for i=1,count do chosen[i].pos=nil end
    end
+   for i=1,count do chosen[i].pos=nil end
   else for i=1,n*STRIDE do l[i]=nil end end
  end
 end
@@ -304,13 +343,13 @@ local function slides(st,material,loud,speed,now)
  -- (What is heard goes on until it is all but gone; what nobody would hear does not begin. Close by a heel is heard that pushes over the floor.)
  if loud<((st.slide or 0)==0 and .3 or .2)*(st.close and .17 or 1) then loud=0 end
  local strength=clamp(floor(sqrt(loud)*31+.5),0,31) speed=clamp(floor(speed/16),0,31)
- if strength==0 then material=0 end
+ if strength==0 or SERVER and material~=0 and not B.Everybody() then material,strength,speed=0,0,0 end
  if material==0 and (st.slide or 0)==0 then return end
  -- What has not changed is said again now and then: a loop that hears nothing goes quiet by itself.
  if material==st.slide and abs(strength-st.slideStrength)<2 and abs(speed-st.slideSpeed)<3 and now<st.slideAt then return end
  st.slide,st.slideStrength,st.slideSpeed,st.slideAt=material,strength,speed,now+.28
  B.count.slides=B.count.slides+1
- tellSlide(st.ent,material,strength,speed)
+ st.heardSlide=tellSlide(st.ent,material,strength,speed)
 end
 local gravity=600
 -- What all of her weighs, looked at again every five seconds (a player may make her heavier).
@@ -398,13 +437,19 @@ end
 
 -- The game's own sounds, by their names (the answer for a name is kept).
 local kinds,kindCount={},0
-local function kindOf(name)
+local function stockPath(name)
  local n=string.lower(name)
- if n:find('physics/',1,true) then
-  if n:find('physics/body/body_medium_',1,true) or n:find('physics/flesh/flesh_',1,true) then
-   if n:find('scrape',1,true) then return 'scrape' elseif n:find('impact',1,true) and not n:find('bullet',1,true) then return 'thud' end
-  end
- elseif n:find('vo/npc/',1,true) or (n:find('npc/combine_soldier/',1,true) or n:find('npc/metropolice/',1,true)) and not n:find('gear',1,true) then return 'speech' end
+ if n:find('\\',1,true) then n=n:gsub('\\','/') end
+ if n:find('^[#%*%)%^]') then n=n:gsub('^[#%*%)%^]+','') end
+ if n:sub(1,6)=='sound/' then n=n:sub(7) end
+ return n
+end
+local function kindOf(name)
+ local n=stockPath(name)
+ if n=='physics/body/body_medium_scrape_rough_loop1.wav' or n=='physics/body/body_medium_scrape_smooth_loop1.wav'
+    or n=='physics/flesh/flesh_scrape_rough_loop.wav' then return 'scrape' end
+ if n:find('^physics/body/body_medium_impact_hard[1-6]%.wav$') or n:find('^physics/body/body_medium_impact_soft[1-7]%.wav$')
+    or n:find('^physics/flesh/flesh_impact_hard[1-6]%.wav$') then return 'thud' end
  return false
 end
 local function kindFor(name)
@@ -418,8 +463,120 @@ end
 -- Whether a thud or a scrape of the game's is one of our bodies'. Its flesh thud comes from the world, not from the ragdoll, at the place
 -- its body had when it struck; only its scrape names her. (A flesh sound that names her is somebody's own: a kick, a punch.)
 local function ours(d,kind)
- if IsValid(d.Entity) then return kind=='scrape' and bodies[d.Entity]~=nil end
+ if IsValid(d.Entity) then
+  local st=kind=='scrape' and bodies[d.Entity]
+  return st and st.slide~=0 and (SERVER or st.heardSlide)
+ end
  return kind=='thud' and d.Pos~=nil and B.StruckAt(d.Pos)
+end
+
+-- A server sound never reaches the client's EntityEmitSound hook. For the few stock lines
+-- we can replace, send an exact numeric description of the original alongside the cue. A
+-- listener who cannot start the cue can then play that line locally. Unknown speech stays
+-- with the engine. Names, arbitrary paths and sentence indices never cross this channel.
+B.NET_VOICE='MMDHL.BodyVoice'
+local stock,byStem={},{}
+local prefixes={'','*',')','^','#'}
+local function addStock(class,folder,names,moment,sentence)
+ for name in names:gmatch('%S+') do
+  local stem=folder..name
+  local row={code=#stock+1,stem=stem,class=class,moment=moment,sentence=sentence,pain=moment:sub(1,4)=='hurt'}
+  stock[row.code],byStem[stem]=row,row
+ end
+end
+for _,folder in ipairs({'vo/npc/male01/','vo/npc/female01/'}) do
+ addStock('npc_citizen',folder,'ow','hurt1')
+ addStock('npc_citizen',folder,'pain myleg mygut imhurt hitingut','hurt2')
+ addStock('npc_citizen',folder,'uhoh incoming headsup strider watchout getdown takecover ohno gethellout runforyourlife','startle')
+ addStock('npc_citizen',folder,'help no scream wetrustedyou','fear')
+ addStock('npc_citizen',folder,'fantastic finally nice yeah gotone goodgod likethat','laugh')
+ addStock('npc_citizen',folder,'ok lead ready squad holddown leadon imsticking letsgo hi hello','yes')
+ addStock('npc_citizen',folder,'question answer vquestion vanswer gordead','hum')
+end
+for _,v in ipairs({{'npc_combine_s','combine_soldier','COMBINE_'},{'npc_metropolice','metropolice','METROPOLICE_'}}) do
+ addStock(v[1],'npc/'..v[2]..'/','pain','hurt2')
+ addStock(v[1],'npc/'..v[2]..'/','die','hurt3')
+ addStock(v[1],v[3],'PAIN','hurt2',true)
+ addStock(v[1],v[3],'DIE','hurt3',true)
+end
+addStock('player','player/','pl_pain pl_fallpain','hurt1')
+function B.MatchStock(d)
+ local sentence=(tonumber(d.SentenceIndex) or -1)>=0
+ local name=sentence and d.OriginalSoundName or d.SoundName
+ if not isstring(name) or not IsValid(d.Entity) then return end
+ local prefix,stem,digits
+ if sentence then
+  stem,digits=name:match('^([A-Z_]+)(%d%d?)$')
+  prefix=''
+ else
+  prefix,stem,digits=name:lower():match('^([*%)^#]?)([%w_/]-)(%d?%d?)%.wav$')
+ end
+ local row=stem and byStem[stem]
+ if not row or row.class~=d.Entity:GetClass() or (row.sentence==true)~=sentence then return end
+ for i,value in ipairs(prefixes) do
+  if prefix==value then return row,i,#digits,tonumber(digits) or 0 end
+ end
+end
+if SERVER then
+ util.AddNetworkString(B.NET_VOICE)
+ local ready=setmetatable({},{__mode='k'})
+ net.Receive(B.NET_VOICE,function(bits,ply)
+  if bits~=3 or not IsValid(ply) then return end
+  local version,sentences=net.ReadUInt(2),net.ReadBool()
+  ready[ply]=version==2 and (sentences and 2 or 1) or nil
+ end)
+ function B.EveryVoice(sentence)
+  -- Do not reuse the body bank acknowledgement or a cached player count. The player
+  -- who just joined may have no voices, including the host of a listen server.
+  for _,ply in ipairs(player.GetHumans()) do
+   if not ready[ply] or sentence and ready[ply]<2 then return false end
+  end
+  return true
+ end
+ function B.Offer(d,ent,row,prefix,width,value,moment,dice,strength,reuse)
+  local code=mmdhl.life.MOMENT_AT[moment]
+  if not code or not IsValid(ent) or not IsValid(d.Entity) then return false end
+  local pos=d.Pos or d.Entity:GetPos()
+  net.Start(B.NET_VOICE)
+  net.WriteUInt(d.Entity:EntIndex(),13) net.WriteUInt(ent:EntIndex(),13) net.WriteVector(pos)
+  net.WriteUInt(row.code,8) net.WriteUInt(prefix,3) net.WriteUInt(width,2) net.WriteUInt(value,7)
+  net.WriteUInt(clamp(floor(d.SoundLevel or 75),0,255),8) net.WriteUInt(clamp(floor(d.Pitch or 100),0,255),8)
+  net.WriteUInt(clamp(floor((d.Volume or 1)*255+.5),0,255),8)
+  net.WriteUInt(code,6) net.WriteUInt(dice%4096,12) net.WriteUInt(clamp(floor(strength*15+.5),0,15),4)
+  net.WriteBool(reuse)
+  net.SendPAS(pos)
+  return true
+ end
+else
+ net.Receive(B.NET_VOICE,function()
+  local emitter,ent,pos=Entity(net.ReadUInt(13)),Entity(net.ReadUInt(13)),net.ReadVector()
+  local row,prefix,width,value=stock[net.ReadUInt(8)],prefixes[net.ReadUInt(3)],net.ReadUInt(2),net.ReadUInt(7)
+  local level,pitch,volume=net.ReadUInt(8),net.ReadUInt(8),net.ReadUInt(8)/255
+  local cue,dice,strength,reuse=net.ReadUInt(6),net.ReadUInt(12),net.ReadUInt(4)/15,net.ReadBool()
+  if not row or not prefix or width>2 or value>=10^width then return end
+  local Life=mmdhl.life
+  local r=Life and Life.here and Life.here[ent]
+  local moment=Life and Life.MOMENTS[cue]
+  local voice=Life and Life.voice
+  local why='no_owner'
+  if r and voice and moment and (moment==row.moment or row.pain and Life.model.PAIN[moment]) then
+   local ok,seconds,reason=pcall(voice.Play,r,moment,strength,dice,true,reuse)
+   if ok and seconds then return end
+   why=ok and reason or 'play_error'
+  end
+  local suffix=width==0 and '' or width==2 and string.format('%02d',value) or tostring(value)
+  local original=prefix..row.stem..suffix..(row.sentence and '' or '.wav')
+  local source=IsValid(emitter) and emitter:GetClass()==row.class and emitter:EntIndex() or 0
+  if row.sentence then EmitSentence(original,pos,source,CHAN_VOICE,volume,level,0,pitch)
+  else
+   EmitSound(original,pos,source,CHAN_VOICE,volume,level,0,pitch)
+   if r and voice and voice.Words then
+    local seconds=SoundDuration(row.stem..suffix..'.wav') or 0
+    if seconds>=.15 and seconds<=30 then voice.Words(r,floor(seconds*5000/max(50,pitch)+.5),dice) end
+   end
+  end
+  if Life and Life.Trace then Life.Trace(ent,'voice',row.moment,'stock_replayed','code',row.code,'why',why) end
+ end)
 end
 
 -- A body comes and goes: its record, its callback, its place in the row. True when it is one of ours, with a carrier's 18 bodies.
@@ -437,7 +594,10 @@ end
 local function untrack(ent)
  local st=bodies[ent] if not st then return end
  bodies[ent]=nil
- if IsValid(ent) and st.callback then ent:RemoveCallback('PhysicsCollide',st.callback) end
+ if IsValid(ent) then
+  if st.callback then ent:RemoveCallback('PhysicsCollide',st.callback) end
+  if st.slide~=0 and B.sounds then tellSlide(ent,0,0,0) end
+ end
  for i=#row,1,-1 do if row[i]==st then table.remove(row,i) end end
 end
 local function watchSlides(on)
@@ -446,7 +606,6 @@ end
 
 if SERVER then
  for _,name in ipairs({B.NET_HIT,B.NET_SLIDE,B.NET_STEP,B.NET_SPLASH,B.NET_HERE}) do util.AddNetworkString(name) end
- local actors={}      -- every NPC that is one of ours, also one that a body stands in for
  function tell(ent,count,chosen)
   net.Start(B.NET_HIT,true)
   net.WriteUInt(ent:EntIndex(),13) net.WriteUInt(count,2)
@@ -468,13 +627,12 @@ if SERVER then
  end
 
  -- The game's own sounds --------------------------------------------------------------------------------------------------------
- -- The thud of a body of ours, and what a citizen or soldier of the game would say, cry and die with in her place while she has a voice
- -- of her own; the life layer hears that a line was said and answers in her way. A citizen's lines are files; what a soldier says, and its
- -- pain and death, are sentences: the hook gets those as 'invalid.wav' with a number and their name beside it.
+ -- Life's server hook is the only owner of speech. This hook handles physical sounds only.
  -- A guest who has not got the sounds (no RTX package) would hear nothing where the game's are silenced. So they stay for all as long as
  -- such a one plays here; each game that has the sounds says so once.
  local has=setmetatable({},{__mode='k'})
  local everybody,askedAt=true,-1
+ local function membership(ply) has[ply]=nil askedAt=-1 end
  net.Receive(B.NET_HERE,function(_,ply) if IsValid(ply) then has[ply]=true askedAt=-1 end end)
  function B.Everybody()
   if game.SinglePlayer() then return true end
@@ -496,16 +654,7 @@ if SERVER then
  local function emitted(d)
   local name=d.SoundName if not name then return end
   local kind=kindFor(name)
-  local sentence=not kind and (tonumber(d.SentenceIndex) or -1)>=0
-  if not kind and not sentence then return end
-  local ent=d.Entity
-  if sentence or kind=='speech' then
-   if not IsValid(ent) or not actors[ent] or not B.Speaks(ent) or not B.Everybody() then return end
-   local Life=mmdhl.life
-   if Life.Line then Life.Line(ent,sentence and 'sentence' or name) end
-   return false
-  end
-  if B.sounds and ours(d,kind) and B.Everybody() then B.count.muted=B.count.muted+1 return false end
+  if kind and B.sounds and ours(d,kind) and B.Everybody() then B.count.muted=B.count.muted+1 return false end
  end
 
  -- Into the water -------------------------------------------------------------------------------------------------------------------
@@ -529,22 +678,35 @@ if SERVER then
  end
 
  -- Who is here --------------------------------------------------------------------------------------------------------------------
+ local listening
  local function hang()
-  local any=next(bodies)~=nil
-  if any or next(actors)~=nil then hook.Add('EntityEmitSound','MMDHL.BodySound',emitted) else hook.Remove('EntityEmitSound','MMDHL.BodySound') end
-  local sounds=any and B.sounds
-  if sounds then hook.Add('OnEntityWaterLevelChanged','MMDHL.BodySound',wet) else hook.Remove('OnEntityWaterLevelChanged','MMDHL.BodySound') end
+  local sounds=next(bodies)~=nil and B.sounds==true
+  if listening==sounds then return end
+  listening=sounds
+  if sounds then
+   hook.Add('EntityEmitSound','MMDHL.BodySound',emitted)
+   hook.Add('OnEntityWaterLevelChanged','MMDHL.BodySound',wet)
+   hook.Add('PlayerInitialSpawn','MMDHL.BodySound',membership)
+   hook.Add('PlayerDisconnected','MMDHL.BodySound',membership)
+  else
+   askedAt=-1
+   hook.Remove('EntityEmitSound','MMDHL.BodySound')
+   hook.Remove('OnEntityWaterLevelChanged','MMDHL.BodySound')
+   hook.Remove('PlayerInitialSpawn','MMDHL.BodySound')
+   hook.Remove('PlayerDisconnected','MMDHL.BodySound')
+  end
   watchSlides(sounds)
  end
- local function drop(ent) untrack(ent) actors[ent]=nil end
+ local function drop(ent) untrack(ent) end
  local function take(ent,who)
   if not B.on or not IsValid(ent) then return end
   local kind=who.kind
-  if (kind=='ragdoll' or kind=='corpse' or kind=='body') and not who.hidden and ent:GetClass()=='prop_ragdoll' then track(ent,who)
-  elseif kind=='npc' then actors[ent]=true
+  local life=mmdhl.life
+  if (kind=='ragdoll' or kind=='corpse' or kind=='body') and not who.hidden and ent:GetClass()=='prop_ragdoll'
+     and (not life or not life.Serves or life.Serves(kind)) then track(ent,who)
   else drop(ent) end
  end
- -- With the life layer the bodies are watched whatever is heard of them: she feels a landing, and the game's lines are not hers. The
+ -- With the life layer the bodies are watched even if sounds are off, so she still feels a landing. The
  -- setting, or a missing archive, ends the sounds alone.
  function B.Wanted()
   local Life=mmdhl.life
@@ -557,9 +719,14 @@ if SERVER then
   if on==(B.on==true) and sounds==(B.sounds==true) then return end
   local was=B.on==true
   if B.sounds~=nil and sounds~=B.sounds then net.Start(B.NET_HERE) net.WriteBool(sounds) net.Broadcast() end
+  if B.sounds and not sounds then
+   for _,st in pairs(bodies) do st.slide,st.heardSlide=0,nil end
+   placedAt=-10
+   if placeAt>0 then places[placeAt*4]=-1e9 end
+  end
   B.on,B.sounds=on,sounds
   if on and not was then for ent,who in pairs(mmdhl.Characters and mmdhl.Characters() or {}) do take(ent,who) end
-  elseif was and not on then for ent in pairs(bodies) do drop(ent) end for ent in pairs(actors) do drop(ent) end end
+  elseif was and not on then for ent in pairs(bodies) do drop(ent) end end
   hang()
  end
  hook.Add('MMDHLCharacterAppeared','MMDHL.BodySound',function(ent,who) B.Refresh() take(ent,who) hang() end)
@@ -568,6 +735,22 @@ if SERVER then
  cvars.AddChangeCallback('mmdhl_life_body_sounds',function() timer.Simple(0,B.Refresh) end,'MMDHL.BodySound')
  local Life=mmdhl.life
  if Life then
+  -- Group changes do not respawn the actor. Follow the authoritative ownership
+  -- transition on the same entity, including the return to the original add-on.
+  hook.Add('MMDHLLifeOwns','MMDHL.BodySound',function(ent,owned)
+   local who=owned and mmdhl.Characters and mmdhl.Characters()[ent]
+   if who then take(ent,who) else drop(ent) end
+   hang()
+  end)
+  -- A replicated group convar has no listener callback. Reuse the existing
+  -- settings message for NPC shoes and client-only corpses on actual changes.
+  local function groups()
+   if not Life.Number then return end
+   net.Start(B.NET_HERE) net.WriteBool(B.Sounding())
+   net.WriteBool(Life.Number('npcs')~=0) net.WriteBool(Life.Number('corpses')~=0) net.Broadcast()
+  end
+  cvars.AddChangeCallback('mmdhl_life_npcs',groups,'MMDHL.BodySound')
+  cvars.AddChangeCallback('mmdhl_life_corpses',groups,'MMDHL.BodySound')
   Life.ImpactsComeFrom='sound'
   if Life.parts then Life.parts[#Life.parts+1]={on=function() B.Refresh() end,off=function() B.Refresh() end} end
  end
@@ -578,6 +761,10 @@ if CLIENT then
   hook.Remove('InitPostEntity','MMDHL.BodySound')
   -- (A server without the Hotloader does not know the name.)
   if NLSounds and NLSounds.Open and NLSounds.Open('bodies') and util.NetworkStringToID(B.NET_HERE)~=0 then net.Start(B.NET_HERE) net.SendToServer() end
+  local v=NLSounds and NLSounds.Voices
+  if v and v.BANK_VERSION==2 and v.Here and v.Here() and mmdhl.life and mmdhl.life.voice and CreateSound and util.NetworkStringToID(B.NET_VOICE)~=0 then
+   net.Start(B.NET_VOICE) net.WriteUInt(v.BANK_VERSION,2) net.WriteBool(EmitSentence~=nil) net.SendToServer()
+  end
  end)
  -- How loud each part is heard: its level in dB (how far), and what a hard landing of it weighs.
  B.LEVEL={76,78,73,69,75,72}
@@ -673,7 +860,9 @@ if CLIENT then
    local loop=S.Loop('slide.'..(B.Bare(ent,2) and 'b' or 'c')..'.'..ground,ent) if not loop then return end
    l={loop=loop,material=material} loops[ent]=l
   end
-  l.loop:Set(loud*B.Volume(),90+22*min(speed/240,1.2),.12)
+  local gain=loud*B.Volume()
+  l.loop:Set(gain,90+22*min(speed/240,1.2),.12)
+  return gain>0 and not l.loop.gone
  end
  net.Receive(B.NET_SLIDE,function()
   local ent,material,loud,speed=Entity(net.ReadUInt(13)),net.ReadUInt(5),(net.ReadUInt(5)/31)^2,net.ReadUInt(5)*16
@@ -695,15 +884,15 @@ if CLIENT then
   local S=NLSounds if not S or not S.Play then return nil end
   local name='step.'..(shod[ent] or B.Shoes(ent))..'.'..ground
   if not S.Has(name) then return nil end
-  S.Play(name,at,strength,nil,B.Volume())
-  return true
+  return S.Play(name,at,strength,nil,B.Volume())
  end
  local function stepped(d)
   local name=d.SoundName
   local ground=grounds[name]
   if ground==nil then
    if groundCount>=2048 then for k in pairs(grounds) do grounds[k]=nil end groundCount=0 end
-   local word=isstring(name) and name:lower():match('footsteps/(%a+)%d*%.wav$')
+   local path=isstring(name) and stockPath(name)
+   local word=path and (path:match('^player/footsteps/(%a+)%d*%.wav$') or path:match('^npc/footsteps/(%a+)%d*%.wav$'))
    ground=word and GROUNDS[word] or false grounds[name or '']=ground groundCount=groundCount+1
   end
   if not ground then return end
@@ -723,7 +912,7 @@ if CLIENT then
  function tell(ent,count,chosen)
   for i=1,count do local c=chosen[i] B.Hit(ent,c.index,c.material,c.speed,c.own,c.under,c.pos,i==1,ent) end
  end
- function tellSlide(ent,material,strength,speed) B.Slide(ent,material,(strength/31)^2,speed*16) end
+ function tellSlide(ent,material,strength,speed) return B.Slide(ent,material,(strength/31)^2,speed*16) end
  function tellStep() end
  -- Into the water: nobody tells of it here, so it is looked at with the sliding, by the speed it had the time before.
  local function wet(st,now)
@@ -760,7 +949,16 @@ if CLIENT then
   end
   S.Ready(list) S.Ready('body.weight_'..(B.FLOOR[ground] or 'soft'))
  end
+ local npcSounds,corpseSounds
  local function here(ent,who)
+  if who then
+   local life=mmdhl.life
+   local actor=who.kind
+   local permit
+   if actor=='npc' then permit=npcSounds elseif actor=='corpse' then permit=corpseSounds end
+   if permit==false or permit==nil and life and life.Serves and not life.Serves(actor) then who=nil end
+  end
+  if not who and loops[ent] then loops[ent].loop:Stop(.15) loops[ent]=nil end
   local kind=who and who.kind=='npc' and not who.hidden and B.Audible() and B.Shoes(ent) or nil
   shod[ent]=kind~='shoe' and kind or nil
   if who and (who.kind=='npc' or who.kind=='ragdoll' or who.kind=='corpse' or who.kind=='body') and B.Audible() then B.Ahead(ent) end
@@ -782,7 +980,11 @@ if CLIENT then
   end
   for ent,who in pairs(mmdhl.Characters and mmdhl.Characters() or {}) do if IsValid(ent) then here(ent,who) end end
  end
- net.Receive(B.NET_HERE,function() B.said=net.ReadBool() changed() end)
+ net.Receive(B.NET_HERE,function(bits)
+  B.said=net.ReadBool()
+  if (bits or 0)>=3 then npcSounds,corpseSounds=net.ReadBool(),net.ReadBool() end
+  changed()
+ end)
  if mmdhl.life and mmdhl.life.parts then local parts=mmdhl.life.parts parts[#parts+1]={on=changed,off=changed} end
  hook.Add('MMDHLCharacterAppeared','MMDHL.BodySound',here)
  hook.Add('MMDHLCharacterChanged','MMDHL.BodySound',here)
@@ -804,11 +1006,13 @@ if CLIENT then
  end
  -- Skin or cloth, one choice a character, kept on this computer; until there is one, what was chosen in the author's add-on, else cloth.
  B.SKINS='mmd_hotloader/life_skins.json'
- local skins
+ local skins,readable
  local function choices()
   if skins then return skins end
   skins={}
-  local saved=util.JSONToTable(file.Read(B.SKINS,'DATA') or '')
+  local raw=file.Read(B.SKINS,'DATA')
+  local saved=util.JSONToTable(raw or '')
+  readable=not raw or raw=='' or istable(saved)
   for asset,skin in pairs(istable(saved) and saved or {}) do if isstring(asset) and #asset==64 and (skin=='bare' or skin=='clothed') then skins[asset]=skin end end
   return skins
  end
@@ -822,9 +1026,22 @@ if CLIENT then
  end
  function B.SetSkin(asset,skin)
   if not isstring(asset) or #asset~=64 or skin~=nil and skin~='bare' and skin~='clothed' then return false end
-  choices()[asset]=skin
-  file.CreateDir('mmd_hotloader')
-  if next(skins)==nil then file.Delete(B.SKINS) else file.Write(B.SKINS,util.TableToJSON(skins)) end
+  local before=choices()[asset]
+  local life=mmdhl.life
+  if not readable then
+   if life and life.SaveProblem then return life.SaveProblem(B.SKINS) end
+   return false
+  end
+  if before==skin then return true end
+  skins[asset]=skin
+  local ok
+  if life and life.SavePreference then ok=life.SavePreference(B.SKINS,next(skins) and skins or nil)
+  else
+   file.CreateDir('mmd_hotloader')
+   if next(skins)==nil then ok=file.Delete(B.SKINS)~=false
+   else local data=util.TableToJSON(skins) ok=data and file.Write(B.SKINS,data)~=false end
+  end
+  if not ok then skins[asset]=before return false,'save_failed' end
   for ent,who in pairs(mmdhl.Characters and mmdhl.Characters() or {}) do if IsValid(ent) and who.kind=='npc' then here(ent,who) end end
   return true
  end
@@ -833,16 +1050,37 @@ end
 -- The voices (life_voice.lua asks; the table is the sound add-on's). Empty without it.
 do
  local none={}
- local function voices() return NLSounds and NLSounds.Voices end
+ local function voices()
+  local v=NLSounds and NLSounds.Voices
+  -- A previously loaded bank index could map a new take number to an old word.
+  if v and NLSounds.voiceData and v.BANK_VERSION~=2 then return nil end
+  return v
+ end
+ local noOverrides=false
+ local function knownVoice(id)
+  if id=='none' then return id end
+  for _,v in ipairs(id and mmdhl.lifeVoices.List() or none) do if v.id==id then return id end end
+ end
  mmdhl.lifeVoices={
   List=function() local v=voices() return v and v.List() or none end,
   Clip=function(voice,moment,n) local v=voices() return v and v.Clip(voice,moment,n) or nil end,
+  Alternate=function(voice,moment,n)
+   local v=voices()
+   return v and (v.Alternate or v.Clip)(voice,moment,n) or nil
+  end,
   -- A number for Clip that goes through all takes of a moment before one comes again.
-  Dice=function(voice,moment) local v=voices() return v and v.Dice(voice,moment) or math.random(0,4095) end,
+  Dice=function(voice,moment,actor) local v=voices() return voice and v and v.Dice and v.Dice(voice,moment,actor) or math.random(0,4095) end,
   -- The voice somebody gave a character before (by a model of it), in the author's own voice add-on; nil without one.
-  Before=function(model)
-   local id=B.Before(model)
-   for _,v in ipairs(id and mmdhl.lifeVoices.List() or none) do if v.id==id then return id end end
+  Before=function(model) return knownVoice(B.Before(model)) end,
+  -- An exact manual entry, including a silent model. Never infer a manual choice.
+  Override=function(model)
+   local path=carrier(model) if not path then return end
+   if not B.before or not B.before.manual then
+    if noOverrides then return end
+    if not file.Exists('eeer_injury_voice/overrides.json','DATA') then noOverrides=true return end
+    B.Before(path)
+   end
+   return knownVoice(B.before.manual[path])
   end,
   -- Has the few of her clips that will be heard first handed over to the engine ahead (client). True once that is done.
   Ready=function(voice) local v=voices() return not v or not v.Ready or v.Ready(voice) end,
@@ -855,11 +1093,15 @@ do
  -- from a hand's height -36, thrown -28. With half the air four decibels less, with a quarter seven.
  -- (moment, loudness at nothing and at the hardest, how it bends; from where a middle and a heavy one is heard)
  local PUSHED={hit={'puff',.2,1,1.23,.3,.7},foot={'sink',.3,1,1,.4,.7},drop={'slump',.15,.8,1.1,.35,.7}}
- function mmdhl.lifeVoices.Puff(how,s,left)
+ function mmdhl.lifeVoices.Puff(how,s,left,response)
   s,left=clamp(tonumber(s) or 0,0,1),clamp(tonumber(left) or 1,0,1)
   local P=PUSHED[how] or PUSHED.hit
   if not (s>0 and left>=.08) then return nil end
-  local loud=(P[2]+(P[3]-P[2])*s^P[4])*left^.6
+  -- The caller already scaled the impact for the chosen reaction strength.
+  -- Use that strength to select the tier, but scale the resulting level just once.
+  local level=clamp(tonumber(response) or 1,0,1)
+  local base=level>0 and min(1,s/level) or 0
+  local loud=(P[2]+(P[3]-P[2])*base^P[4])*left^.6*level
   -- (life_voice.lua plays these at .12+.88 of what the message says, in fifteenths.)
   local said=(loud-.12)/.88
   if said<.034 then return nil end
@@ -867,6 +1109,12 @@ do
   return P[1]..(heavy>=P[6] and 3 or heavy>=P[5] and 2 or 1),min(1,said)
  end
  if CLIENT then
+  -- Verify the actual mounted clip once before the first start. A partially mounted
+  -- archive can still contain its probe. Failed lookups may succeed after a remount.
+  function mmdhl.lifeVoices.Available(clip)
+   if not clip.present then clip.present=file.Exists('sound/'..clip.path,'GAME') end
+   return clip.present
+  end
   -- Breath. life_voice.lua says who and when (the natives know when a chest begins to move); this is how it is heard. A sound on an entity
   -- lies at its feet, a metre and a half from whoever leans over her; breath comes from her mouth and is nobody's business from further away.
   -- Loudness is what one hears right at the mouth with the slider where it is delivered, against one's own running step (-41 LUFS):
@@ -885,7 +1133,11 @@ do
   end
   local function part(loud,reach,d) return loud*clamp((reach-d)/(reach*.4),0,1) end
   -- How loud a breath is, 0 to 1, d units from the mouth, before the engine takes its own for the distance.
-  function A.Loud(wind,hurt,d) return max(part(A.EASE,A.EASE_REACH,d),part(A.WIND*wind,A.WIND_REACH,d),part(A.HURT*hurt,A.HURT_REACH,d)) end
+  function A.Loud(wind,hurt,d,idle,effort)
+   idle=idle or setting('breath_idle',100)/100
+   effort=effort or setting('breath_effort',100)/100
+   return max(part(A.EASE*idle,A.EASE_REACH,d),part(A.WIND*wind*effort,A.WIND_REACH,d),part(A.HURT*hurt,A.HURT_REACH,d))
+  end
   -- One stroke of a chest: way 'in' or 'out'; wind 0 (at ease) to 1 (has just run); hurt 0 to 1, 2 for somebody unconscious; depth 0 to 1; seconds the stroke lasts; at: her
   -- mouth, if the caller knows it. Gain follows the stage. True when it sounds.
   function mmdhl.lifeVoices.Breathe(ent,voice,way,wind,hurt,depth,seconds,at,gain)

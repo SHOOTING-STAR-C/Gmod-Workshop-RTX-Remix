@@ -4990,6 +4990,17 @@ function scenarios.life_layer()
  w.advance(.3) A.Acts.Feed(st,w.now) check(bodies[#bodies][1]=='driven','and it begins anew when she gets up')
  -- A living character of the layer's is left alone too.
  local other=w.char({asset='asset',health=40,full=40,pos=Vector(300,6,100)}) local was=w.M.Acts.Theirs check(was(rag)==true and was(other)==false and was(nil)~=true,'each asked by itself')
+ -- A group can change during a frame. The old cached owner must yield before any hit is processed.
+ mmdhl.life.ownerRevision=10
+ check(was(rag),'owner before a switch')
+ theirs=false mmdhl.life.ownerRevision=11
+ check(not was(rag),'the new owner must be seen at the same game time')
+ theirs=true mmdhl.life.ownerRevision=12
+ check(was(rag),'re-enabled at the same game time')
+ w.set('mmdhl_active_ragdoll_eyes',0) tick(2)
+ check(not st.gazePoint,'eye target must be released while Life owns the face')
+ w.set('mmdhl_active_ragdoll_eyes',1) tick(3)
+ check(st.gazePoint and st.gazePoint.x==50,'tracking resumes after the switch')
  -- Every way out gives her hands back.
  n=#hands A.Acts.Forget(st) check(#hands==n+1 and hands[#hands][1]==nil and hands[#hands][2]==nil,'however she is let go') A.Acts.Forget(st) check(#hands==n+1,'once') w.tick()
  -- The layer switched off: today's face again.
@@ -5810,6 +5821,25 @@ function scenarios.hand_wound_targets()
   w.advance(.18)
  end
  check(w.called('Shot')==4,'all four shots still reach the engine')
+ -- The first wrist exception is separate from the player's choice. A torso
+ -- injury must still give the engine its impulse if either response is off.
+ local enabled=0
+ mmdhl.life={Owns=function(e) return e==rag end,Number=function() return enabled end,
+  DEFAULTS={mmdhl_life_guard_wound='1',mmdhl_life_grip='1'}}
+ for i=0,1 do
+  enabled=i
+  st.hitBody,st.hitBodyAt=2,w.now
+  A.React(st,'shot',st.bodies[2]:GetPos(),Vector(1,0,0),4,NULL,190,false,A.DMG.BULLET)
+  check(st.handGuard==(i==0),'respect reach choice on the driven body')
+  st.gesture=nil
+  check(A.Acts.Gesture(st,'sore',.4)==(i==1),'hand toward the wound uses the same choice')
+  st.hands=nil st.phase='react' st.hitAt=w.now st.gun={kept=true,size='small'}
+  A.Guns.BodyHands(st,nil,w.now,false)
+  local left,right=A.HandStates({phase='react',holding=true,hit=i==0 and 100 or 0})
+  check(st.hands==A.HandCode(left,right),'finger setting keeps the weapon grip')
+  st.gun=nil w.advance(.18)
+ end
+ check(w.called('Shot')==6,'opting out of the reach must keep the shot')
  w.set('mmdhl_active_ragdoll',0);check(not w.errors,w.errors)
 end
 

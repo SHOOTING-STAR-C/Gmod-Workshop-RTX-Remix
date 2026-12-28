@@ -94,7 +94,7 @@ local faceLabels={
  face_dying={'Dying','Strength of the final expression before the face is released.'},
  eyes={'Track with the eyes','Let the eyes follow a nearby target during a reaction.'},
  eye_range={'Eye tracking range','Maximum distance to any eye target, in Source units.'},
- face_eeer={'Allow EEER facial animation','Optional facial animation from EEER between hits. Dynamic Active Ragdoll owns the face and gaze by default.'},
+ face_eeer={'Use EEER facial settings','Life can use EEER mouth mappings for this model. With Life off, EEER can animate between hits.'},
 }
 local function faceText(name,tooltip)
  local key='active.'..name..(tooltip and '.tooltip' or '')
@@ -152,6 +152,10 @@ local function rows(ui)
  serverRow(slider(ui,'mmdhl_active_ragdoll_eye_speed',faceText('eye_speed'),5,240,0,faceText('eye_speed',true)))
  serverRow(slider(ui,'mmdhl_active_ragdoll_eye_hold',faceText('eye_hold'),0,8,2,faceText('eye_hold',true)))
  ui.text(faceText('expression_group'),true)
+ if mmdhl.life and mmdhl.life.active then
+  local enabled=mmdhl.life.FaceControlsAvailable
+  ui.text(enabled and not enabled() and L'life.face.older' or L'life.face.owner')
+ end
  serverRow(slider(ui,'mmdhl_active_ragdoll_ground_writhe',faceText('ground_writhe'),0,100,0,faceText('ground_writhe',true)))
  serverRow(ui.check('mmdhl_active_ragdoll_face',faceText('face'),faceText('face',true)))
  serverRow(slider(ui,'mmdhl_active_ragdoll_face_strength',faceText('face_strength'),0,100,0,faceText('face_strength',true)))

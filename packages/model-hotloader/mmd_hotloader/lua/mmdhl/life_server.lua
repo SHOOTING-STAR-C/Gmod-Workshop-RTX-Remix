@@ -21,21 +21,36 @@ local out={}          -- events of this tick
 
 -- Choices for a character, kept for good: {[asset]={temper=,voice=}} ------------------------------------------------------
 Life.CHOICES='mmd_hotloader/life_characters.json'
-local choices,choicesDirty
+local choices,choicesDirty,choicesWritable
 local function hexId(v) return isstring(v) and #v==64 and not v:find('[^0-9a-f]') end
 local function allChoices()
  if choices then return choices end
  choices={}
- local saved=util.JSONToTable(file.Read(Life.CHOICES,'DATA') or '')
- for asset,c in pairs(istable(saved) and istable(saved.characters) and saved.characters or {}) do
-  if hexId(asset) and istable(c) then choices[asset]={temper=K.TemperIndex(c.temper) and c.temper or nil,voice=isstring(c.voice) and #c.voice<=32 and c.voice or nil,own=c.own==true or nil} end
+ local raw=file.Read(Life.CHOICES,'DATA')
+ local saved=util.JSONToTable(raw or '')
+ local valid=istable(saved) and istable(saved.characters)
+ choicesWritable=not raw or raw=='' or valid and (tonumber(saved.version) or 1)<=2
+ if not choicesWritable then MsgN('[Model Hotloader] Kept the unreadable or newer character choices file. Only automatic choices can be made in this session.') end
+ for asset,c in pairs(valid and saved.characters or {}) do
+  if hexId(asset) and istable(c) then
+   -- Until version 2 either edit set the same flag. Treat both fields as chosen in that case.
+   local both=c.own==true and not (c.ownVoice or c.ownTemper)
+   choices[asset]={temper=K.TemperIndex(c.temper) and c.temper or nil,
+    voice=isstring(c.voice) and #c.voice<=32 and c.voice or nil,own=c.own==true or nil,
+    ownVoice=both or c.ownVoice==true or nil,ownTemper=both or c.ownTemper==true or nil,
+    importedVoice=c.importedVoice==true or nil}
+  end
  end
  return choices
 end
+local function writeChoices(requester)
+ if not choicesWritable then return Life.SaveProblem(Life.CHOICES,requester) end
+ return Life.SavePreference(Life.CHOICES,{version=2,characters=choices},true,requester)
+end
 local function saveChoices()
- if choicesDirty then return end
+ if not choicesWritable or choicesDirty then return end
  choicesDirty=true
- timer.Create('MMDHL.LifeChoices',2,1,function() choicesDirty=nil file.CreateDir('mmd_hotloader') file.Write(Life.CHOICES,util.TableToJSON({version=1,characters=choices},true)) end)
+ timer.Create('MMDHL.LifeChoices',2,1,function() choicesDirty=nil writeChoices() end)
 end
 -- The voices there are (lane of life_voices.lua): {{id=,name=,gender=,temper=}, ...}, none without them.
 function Life.Voices() local v=mmdhl.lifeVoices return v and v.List and v.List() or {} end
@@ -73,24 +88,28 @@ function Life.VoiceFor(asset,gender,height)
 end
 -- The voice somebody had for this model in the Workshop's voice add-on (its two files, read once, never written): what they
 -- chose by hand first, then what it had drawn.
-local before
-local function voiceBefore(model)
+local before,explicit
+local function voiceBefore(model,manualOnly)
  if not isstring(model) or model=='' then return nil end
- -- (Lane sound's file knows more of a model's names than one path.)
- local theirs=mmdhl.lifeVoices and mmdhl.lifeVoices.Before
+ -- Only an exact manual override can supersede an automatic voice already in a Life save.
+ local theirs=mmdhl.lifeVoices and mmdhl.lifeVoices[manualOnly and 'Override' or 'Before']
  if theirs then local id=theirs(model) return id and (id=='none' or Life.VoiceIndex(id)>0) and id or nil end
  if not before then
-  before={}
+  before,explicit={},{}
   for _,name in ipairs({'assignments','overrides'}) do
    local saved=util.JSONToTable(file.Read('eeer_injury_voice/'..name..'.json','DATA') or '')
    for path,v in pairs(istable(saved) and saved or {}) do
     -- (bank none: somebody had silenced this model.)
     local voice=istable(v) and (v.bank=='none' and 'none' or isstring(v.persona) and v.persona) or nil
-    if voice and isstring(path) and mmdhl.IsCarrierModel(path) then before[path:lower()]=voice end
+    if voice and isstring(path) and mmdhl.IsCarrierModel(path) then
+     local key=path:lower()
+     before[key]=voice
+     if name=='overrides' then explicit[key]=voice end
+    end
    end
   end
  end
- local id=before[model:lower()]
+ local id=(manualOnly and explicit or before)[model:lower()]
  return id and (id=='none' or Life.VoiceIndex(id)>0) and id or nil
 end
 -- What a model is given: its temper and voice, chosen once and kept.
@@ -98,18 +117,37 @@ function Life.ChoiceOf(asset,gender,model,ent)
  if not hexId(asset) then return {temper='balanced'} end
  local c=allChoices()[asset]
  if not c then c={} choices[asset]=c end
- if not c.voice then local had=voiceBefore(model) if had then c.voice=had saveChoices() end end
+ if not c.ownVoice and not c.importedVoice and c.voice~='none' then
+  local manual=voiceBefore(model,true)
+  if manual then
+   c.voice,c.importedVoice=manual,true
+   if Life.Trace then Life.Trace(ent,'settings','voice','imported','silent',manual=='none') end
+   saveChoices()
+  elseif not c.voice then
+   local had=voiceBefore(model,false)
+   if had then c.voice=had saveChoices() end
+  end
+ end
  if not c.voice then local v=Life.VoiceFor(asset,gender,heightOf(ent)) if v then c.voice=v.id if not c.temper and v.temper then c.temper=K.TemperIndex(v.temper) and v.temper or nil end saveChoices() end end
  if not c.temper then c.temper=K.TEMPERS[K.OwnTemper(K.Hash(asset))].id saveChoices() end
  return c
 end
-function Life.Choose(asset,what,value)
+function Life.Choose(asset,what,value,requester)
  if not hexId(asset) or what~='temper' and what~='voice' then return false end
- local c=allChoices()[asset] if not c then c={} choices[asset]=c end
  if what=='temper' and value~=nil and not K.TemperIndex(value) then return false end
  if what=='voice' and value~=nil and value~='none' and Life.VoiceIndex(value)==0 then return false end
- c[what]=value c.own=true
- saveChoices()
+ local old=allChoices()[asset]
+ local flag=what=='voice' and 'ownVoice' or 'ownTemper'
+ -- Confirming an automatic value for the first time is an edit. Picking it again is not.
+ if old and old[flag] and old[what]==value then return true end
+ local c={}
+ for k,v in pairs(old or {}) do c[k]=v end
+ c[what],c.own,c[flag]=value,true,true
+ if what=='voice' then c.importedVoice=nil end
+ choices[asset]=c
+ -- Keep the last accepted choice and any pending automatic batch on failure.
+ if not writeChoices(requester) then choices[asset]=old return false,'save_failed' end
+ if choicesDirty then timer.Remove('MMDHL.LifeChoices') choicesDirty=nil end
  for _,p in pairs(cast) do if p.asset==asset then Life.Dress(p) end end
  return true
 end
@@ -121,7 +159,7 @@ local function wanted(ent,who)
  local d=ent.EntityMods and ent.EntityMods[Life.MODIFIER]
  if not istable(d) then return {} end
  return {seed=isnumber(d.seed) and d.seed>=1 and d.seed<65536 and floor(d.seed) or nil,temper=isstring(d.temper) and K.TemperIndex(d.temper) and d.temper or nil,
-  voice=isstring(d.voice) and #d.voice<=32 and d.voice or nil,rest=(d.rest=='asleep' or d.rest=='lifeless' or d.rest=='awake' or d.rest=='dead') and d.rest or nil}
+  voice=isstring(d.voice) and #d.voice<=32 and d.voice or nil,rest=(d.rest=='asleep' or d.rest=='lifeless' or d.rest=='awake' or d.rest=='dead' or d.rest=='passive') and d.rest or nil}
 end
 local function store(p)
  if not duplicator or not IsValid(p.ent) then return end
@@ -147,13 +185,18 @@ function Life.Dress(p)
 end
 local function newPerson(ent,who)
  local want=wanted(ent)
- local m=K.New(want.seed or math.random(1,65535),1,CurTime())
+ -- A saved seed always wins. An explicit comparison seed applies only to a fresh spawn.
+ local seed=floor(number('seed'))
+ local m=K.New(want.seed or seed>0 and seed or math.random(1,65535),1,CurTime())
  local p={ent=ent,kind=who.kind,asset=who.asset,m=m,b=B.New(),want=want,gender=genderOf(ent),moods={},facts={},list={},pool={},ctx={},vis={},feel={},nextAt=0,nextStep=0,lookCount=0,born=CurTime(),rest=who.kind=='ragdoll' and want.rest or nil}
  Life.Dress(p)
  return p
 end
 -- What networked numbers an entity had from us are taken back.
-local function undress(ent)
+local function undress(ent,p)
+ -- A hidden actor can return on the very same entity. Invalidating just the
+ -- networked fields would leave their cached values suppressing the next send.
+ p.sentA,p.sentB,p.sentLook,p.sentAt,p.sentWho,p.boneOf=nil,nil,nil,nil,nil,nil
  if not IsValid(ent) then return end
  for _,name in ipairs({Life.A,Life.B,Life.LOOK,Life.WHO}) do if ent:GetNW2Int(name,0)~=0 then ent:SetNW2Int(name,0) end end
 end
@@ -172,7 +215,7 @@ local function handed(p,now) local said=p.ent.MMDHLKilled L.Down(p.m,now,istable
 local function put(p,ent,who)
  local old=p.ent
  if cast[old]==p then cast[old]=nil end
- if old~=ent then undress(old) p.sentA,p.sentB,p.sentLook,p.sentWho=nil,nil,nil,nil p.boneOf=nil end
+ if old~=ent then undress(old,p) end
  local down=p.driven and not who.driven and p.m.plan~=nil
  p.ent,p.kind,p.driven,p.dancing,p.neckOn=ent,who.kind,who.driven,who.dancing,nil
  cast[ent]=p
@@ -184,7 +227,7 @@ end
 local function leave(ent,keep)
  local p=cast[ent] if not p then return end
  cast[ent]=nil
- impacts(p,false) undress(ent)
+ impacts(p,false) undress(ent,p)
  if IsValid(ent) and ent:IsRagdoll() then Life.Float(ent,false) end
  if keep then away[ent]=p end
  return p
@@ -199,7 +242,10 @@ end
 -- those it drives, leaves what it knows in ent.MMDHLKilled: {by=, part= 0..17, amount=, head=, blast=, speed=, running=}.
 local function dying(p,now)
  local m,ent=p.m,p.ent
- if L.Stage(m)>1 and m.state~='out' then return end
+ if m.passive and not m.plan and m.state=='going' then
+  -- This is the first actual mortal hit. The earlier passive threshold started no clock.
+  K.SetState(m,now,'out')
+ elseif L.Stage(m)>1 and m.state~='out' then return end
  local said=istable(ent.MMDHLKilled) and ent.MMDHLKilled or K.NOTHING
  local fresh=p.lastAt and now-p.lastAt<1.5
  -- (Where it struck: this layer's own word whenever it knows the place, yes or no; the other engine's only when it does not. A burst that ended
@@ -207,6 +253,7 @@ local function dying(p,now)
  local head,blast
  if fresh and (p.lastBone~=nil or p.lastKind~='shot') then head=p.lastHead==true else head=said.head==true end
  if fresh then blast=p.lastBlast==true else blast=said.blast==true end
+ head=head and number('headshot')~=0
  local sudden=blast and .9 or head and .82 or 0
  if fresh then sudden=max(sudden,clamp(((p.lastShare or 0)-.55)*1.1,0,.85)) end
  local part=fresh and Life.PartOf(Life.BonesOf(ent),p.lastBone) or isnumber(said.part) and B.PART[said.part] or nil
@@ -216,16 +263,35 @@ local function dying(p,now)
  local speed=max(Vector(v.x,v.y,0):Length()*.8,isnumber(said.speed) and said.speed or 0,p.ranAt and now-p.ranAt<.6 and p.ran or 0)
  local own=p.kind=='ragdoll'
  local f=p.facts
+ local support=false
+ local motion=number('death_motion')~=0
+ if motion and not own and not p.driven and not head and not blast and not p.heldBy and not f.lifted and math.abs(v.z)<110 and ent:IsRagdoll() then
+  -- A foot within one step of solid ground can still take some weight.
+  for foot=14,17,3 do
+   local ph=ent:GetPhysicsObjectNum(foot)
+   if IsValid(ph) then
+    local at=ph:GetPos()
+    local t=util.TraceLine({start=at,endpos=at-Vector(0,0,11),filter=ent,mask=MASK_SOLID})
+    if t.Hit and (not t.HitNormal or t.HitNormal.z>.45) and not t.StartSolid then support=true break end
+   end
+  end
+ end
  K.Die(m,now,sudden,number('dying'),{
   part=part,
   bone=fresh and p.lastBone or nil,kind=fresh and p.lastKind or nil,
   by=fresh and IsValid(p.lastBy) and p.lastBy or IsValid(said.by) and said.by or m.by,
-  head=head and number('headshot')~=0,
+  head=head,quietChance=number('quiet_chance')/100,quietStrength=number('quiet_strength')/100,
+  guardWound=number('guard_wound')~=0,grip=number('grip')~=0,organic=number('organic')~=0,
+  deathStiff=number('death_stiff')~=0,motion=motion,support=support,amount=fresh and p.lastAmount or said.amount,
   speed=speed,leg=speed>L.STANDS_FAR and ent:IsRagdoll() and legBehind(ent,v) or nil,
   up=not own,lies=own and not f.lifted,air=f.lifted==true,held=p.heldBy~=nil,
-  driven=p.driven==true,runs=number('run_on')~=0,twitch=number('twitch')/100,out=number('out'),
+  driven=p.driven==true,runs=number('run_on')~=0,twitch=m.passive and 0 or number('twitch')/100,out=number('out'),
   -- (Twice what kills her, by a blast: it was close by.)
   gone=m.state=='out' or blast and fresh and (p.lastShare or 0)>=2})
+ if Life.Trace and m.plan then
+  Life.Trace(ent,'motion','plan','begin','quiet',m.plan.quiet,'strength',m.plan.quietStrength,
+   'part',part,'posture',m.plan.motion,'stage3',m.plan.t3-now,'stage4',m.plan.t4-now,'seed',m.seed)
+ end
  p.heldBy=nil p.try=nil
  -- (Kept with her body: a copy or a save of it is dead, and so is she when the layer comes back to it.)
  if ent:IsRagdoll() then p.rest='dead' store(p) end
@@ -272,7 +338,9 @@ local function settle(ent,who)
   local of=who.of
   p=away[ent] away[ent]=nil
   -- (A new life has a mind of its own, whatever the last one left.)
-  if p and who.kind=='player' and p.generation~=who.generation then p=nil end
+  if p and (p.asset~=who.asset or who.kind=='player' and p.generation~=who.generation) then p=nil end
+  -- A model choice can change during a period with no one on screen.
+  if p and p.ent==ent then Life.Dress(p) end
   if not p and of and (who.kind=='body' or who.kind=='corpse') then
    p=cast[of] or away[of]
    if p and p.asset~=who.asset then p=nil end
@@ -313,24 +381,56 @@ end
 -- Others are told whose she is now (docs of the handshake: ADR 0531).
 function Life.Tell(ent,owned)
  Life.ForgetOwners()
+ if Life.Trace then Life.Trace(ent,'owner','handoff',owned and 'acquired' or 'released','revision',Life.ownerRevision) end
  if Life.quiet then return end
  local ok,err=pcall(hook.Run,'MMDHLLifeOwns',ent,owned)
  if not ok then ErrorNoHalt('[Model Hotloader] MMDHLLifeOwns: '..tostring(err)..'\n') end
 end
+-- Declining voluntary responses is independent of death. Until a mortal injury, stage 3
+-- has no deadline here. After one, it shares the plan's existing end. No old reach, cry
+-- or twitch can play again after the switch. A saved ragdoll remembers which mode it is in.
+local function passive(p,now,quiet)
+ local m=p.m
+ if m.passive or m.state=='dead' or p.rest=='lifeless' and not quiet then return end
+ local plan=m.plan
+ if plan then
+  plan.stage,plan.t2,plan.t3='lets',min(plan.t2,now),min(plan.t3,now)
+  plan.nerve,plan.stiffAt,plan.release,plan.twitch,plan.awake=nil,nil,nil,0,0
+ else
+  p.rest='passive'
+  if not quiet then store(p) end
+ end
+ m.passive,m.awake,m.fading=true,0,.7
+ m.water,m.air,m.underFor=nil,1,0
+ if Life.swimmers then Life.swimmers[p]=nil end
+ K.Drop(m) K.LookAway(m,now,1e6) K.SetState(m,now,'going')
+ -- Release existing hand targets even if the triggering event is too small to move a limb.
+ K.Do(m,now,{hands={'limp','limp'},tag='passive'})
+ p.neckOn,p.lifts,p.try,p.bout=nil,nil,nil,nil
+ if p.b.head then p.b.head[4]=0 end
+ B.ReleaseIntent(p.b,now)
+ p.nextAt,p.nextStep=0,0
+ if Life.Trace then Life.Trace(p.ent,'motion','passive','threshold','damage',p.processed or 0,'mortalDamage',m.harm or 0,'hasClock',plan~=nil) end
+end
 -- Awake, asleep or lifeless: a ragdoll's own state, chosen by the player who made it.
 function Life.SetRest(p,rest,quiet)
  if p.kind~='ragdoll' then return false end
+ if rest=='passive' then passive(p,CurTime(),quiet) return true end
  if rest~='awake' and rest~='asleep' and rest~='lifeless' and rest~='dead' then rest='awake' end
  p.rest=rest
  if rest~='awake' then p.neckOn=nil if p.b.head then p.b.head[4]=0 end end
  local now=CurTime()
  -- (Killed before it was saved or copied: still so. Brought to life: whatever was, is over.)
- if rest=='dead' then p.m.plan=nil K.SetState(p.m,now,'dead') p.m.awake=0 K.Drop(p.m) K.LookAway(p.m,now,1e6)
+ if rest=='dead' then B.Rest(p.b) p.m.plan=nil K.SetState(p.m,now,'dead') p.m.awake=0 K.Drop(p.m) K.LookAway(p.m,now,1e6)
  elseif p.m.state=='dead' or p.m.state=='dying' or p.m.state=='going' then
   -- Restart with empty targets. The last jerk and delayed sounds belonged to the previous body.
   p.b,p.neckOn,p.lifts=B.New(),nil,nil
+  p.processed,p.m.passive,p.directUntil,p.place,p.over,p.waitingTill=nil,nil,nil,nil,nil,nil
+  p.nextStep=0
   K.Revive(p.m,now,.6)
   if rest=='awake' and not quiet then
+   -- A revive can follow an impact before the last packed state reached the client.
+   K.Do(p.m,now,{tag='resume'})
    -- Let the restored state reach the client before playing its first breath.
    local act=K.Happen(p.m,now,'sigh',.4)
    if act then act.tag='relief' K.Do(p.m,now+.18,act) end
@@ -350,12 +450,14 @@ local SECONDS={hurt1=.6,hurt2=.8,hurt3=1,hurt4=.9,strain=.9,fear=.7,sigh=.9,yawn
 -- Which take of a sound: lane sound's bag, where every take has its turn before one comes again; else any.
 local function diceFor(p,moment)
  local v=mmdhl.lifeVoices
- return v and v.Dice and p.voice and p.voice~='none' and v.Dice(p.voice,moment) or math.random(0,4095)
+ return v and v.Dice and p.voice and p.voice~='none' and v.Dice(p.voice,moment,p) or math.random(0,4095)
 end
 local function clipSeconds(p,moment,dice)
  local v=mmdhl.lifeVoices
  local clip=v and v.Clip and p.voice and p.voice~='none' and v.Clip(p.voice,moment,dice)
- return clip and clip.seconds or SECONDS[moment] or .5
+ if clip and clip.seconds then return clip.seconds*100/K.Pitch(dice,clip) end
+ -- Without an adapter the model can still schedule gestures in a soundless installation.
+ if not mmdhl.bodySound then return SECONDS[moment] or .5 end
 end
 local function look(p,l,seconds,now)
  local m=p.m
@@ -363,9 +465,8 @@ local function look(p,l,seconds,now)
  if l.kind=='wound' and not l.bone then return end
  K.LookAt(m,now,seconds,{ent=l.ent,pos=l.pos,bone=l.bone,kind=l.kind,interest=l.interest,key=l.key})
 end
--- How many who are awake stand near each player. A small sound nobody asked for is sweet from one and a nuisance from a room
--- full: where there are more than Life.FEW it is never made, and near one player not twice within half a minute. Asked by
--- somebody, only the one who is meant answers aloud (Life.Asks marks her); the others nod.
+-- Count the nearby company once per second. Explicit interactions take precedence
+-- over idle cooldowns. The host can adjust the crowd limit or remove it entirely.
 Life.FEW,Life.ROOM=3,520
 local company,hushed,countAt=setmetatable({},{__mode='k'}),setmetatable({},{__mode='k'}),0
 local function count(now)
@@ -377,12 +478,29 @@ local function count(now)
  end
 end
 Life.Company=company
+local function voiceFrequency(name,old,value)
+ local idle=name=='mmdhl_life_idle_frequency'
+ local before,after=(tonumber(old) or 100)/100,(tonumber(value) or 100)/100
+ if before==after then return end
+ local now=CurTime()
+ if idle then
+  for ply,at in pairs(hushed) do hushed[ply]=K.RetimeVoice(at,now,before,after) end
+ end
+ for _,p in pairs(cast) do K.VoiceChanged(p.m,now,idle,before,after) end
+end
+cvars.AddChangeCallback('mmdhl_life_idle_frequency',voiceFrequency,'MMDHL.LifeVoice')
+cvars.AddChangeCallback('mmdhl_life_reaction_frequency',voiceFrequency,'MMDHL.LifeVoice')
 function Life.Asks(p) p.askedTill=CurTime()+4 end
 local function heardWell(p,own,now)
- local near=p.near if not IsValid(near) then return not own end
+ local near=p.near if not IsValid(near) then return not own,'no_listener' end
  local n=company[near] or 0
- if own then return n<=Life.FEW and now>=(hushed[near] or 0) end
- return n<=1 or now<(p.askedTill or 0)
+ if own then
+  local limit=number('idle_crowd')
+  if limit>0 and n>limit then return false,'crowd' end
+  if now<(hushed[near] or 0) then return false,'listener_gap',hushed[near] end
+  return true
+ end
+ return n<=1 or now<(p.askedTill or 0),'bystander'
 end
 local function bones(p) if not p.boneOf then p.boneOf=Life.BonesOf(p.ent) end return p.boneOf end
 Life.HAND_BODY={handL=7,handR=11} -- physics bodies
@@ -391,10 +509,11 @@ Life.BODY_OF={chest=2,head=3,armL=5,foreL=6,handL=7,armR=9,foreR=10,handR=11}
 local function handFree(p) return (p.kind=='npc' or p.kind=='player') and (p.grips or 0)==0 and not p.posed and not p.dancing and not p.driven and p.m.state=='awake' end
 -- The nearest player's eyes, for what should be done where one sees it; nil: nobody is near enough to see a hand move.
 Life.SEES=1100
-local function watcher(p)
- local at,best,bestD=p.ent:WorldSpaceCenter(),nil,Life.SEES*Life.SEES
- for _,ply in ipairs(player.GetHumans()) do if ply~=p.ent then local eye=ply:EyePos() local d=eye:DistToSqr(at) if d<bestD then best,bestD=eye,d end end end
- return best
+local function watcher(p,at)
+ local best,bestD,who=nil,Life.SEES*Life.SEES,nil
+ at=at or p.ent:WorldSpaceCenter()
+ for _,ply in ipairs(player.GetHumans()) do if ply~=p.ent then local eye=ply:EyePos() local d=eye:DistToSqr(at) if d<bestD then best,bestD,who=eye,d,ply end end end
+ return best,bestD,who
 end
 Life.Watcher=watcher
 -- Of somebody's two hands (bodies 7, 11) or feet (14, 17) the one nearer to a place: true for the left one.
@@ -425,9 +544,107 @@ local function eyesFree(p,now)
  return not (ent:IsNPC() and ent.GetEnemy and IsValid(ent:GetEnemy()))
 end
 local function carried(p) return IsValid(p.heldBy) or IsValid(p.movedBy) end
+-- Most turns finish in arrival order without a single priority comparison. Only a
+-- full list can displace an older event. Keep the survivors in their original order.
+local Delivery={}
+function Delivery.priority(e)
+ local ev,v,h=e.ev,e.v,e.hands
+ if ev=='death' or ev=='wake' or ev=='faint' or ev=='release' or e.phase and not ev then return 8 end
+ if h then
+  for i=1,2 do
+   local hand=h[i]
+   if hand=='limp' or hand=='leave' or h[1]=='auto' and h[2]=='auto' then return 7 end
+  end
+ end
+ if v=='words' or ev=='hit' or ev=='press' or ev=='land' then return 6 end
+ if h or ev=='lift' or ev=='drop' or ev=='reach' or ev=='hold' or ev=='hint' then return 5 end
+ if v then return (K.RANK[v] or 0)>=3 and 5 or (K.RANK[v] or 0)>=1 and 4 or 3 end
+ if ev=='blink' or ev=='wink' or ev=='nod' or ev=='shake' or ev=='tilt' then return 0 end
+ if ev=='nerve' or ev=='stiff' or ev=='bubbles' then return 1 end
+ return 2
+end
+function Delivery.slot(list,e)
+ local lowest=Delivery.priority(e)
+ if lowest==0 then return end
+ local slot,duplicate
+ for i=1,#list do
+  local old=list[i]
+  local rank=old.rank
+  if rank==nil then rank=Delivery.priority(old) old.rank=rank end
+  if rank<lowest then
+   slot,lowest=i,rank
+   if rank==0 then break end
+  elseif not duplicate and rank==lowest and rank>=6 and old.ent==e.ent and old.ev==e.ev and old.bone==e.bone then
+   -- Keep a fresh update of an already represented limb when all slots are direct.
+   duplicate=i
+  end
+ end
+ if slot or duplicate then return slot or duplicate end
+ if lowest==6 and K.TOUCHES[e.ev] then
+  -- A volley on one limb must not claim the last slot from a different limb or
+  -- actor. Only an all-direct tie needs this bounded table. Never replace a line.
+  local seen,oldest={}
+  for i=1,#list do
+   local old=list[i]
+   if old.rank==6 and K.TOUCHES[old.ev] then
+    if not IsValid(old.ent) then return i end
+    oldest=oldest or i
+    local bone=old.bone
+    if not bone or bone<0 or bone>63 then bone=64 end
+    local key=(old.ent:EntIndex()*64+Life.EVENT_AT[old.ev])*65+bone
+    if seen[key] then return seen[key] end
+    seen[key]=i
+   end
+  end
+  return oldest
+ end
+end
+-- Preserve the immediate one-voice reservation within a turn. If capacity drops
+-- that cue for every listener, undo only its changes, leaving a newer line intact.
+function Delivery.cancel(e,why)
+ local p=e.speaker
+ if not p then return end
+ local m=p.m
+ if m==e.mind then
+  local key='v:'..e.v
+  if m.last[key]==e.booked then m.last[key]=e.priorLast end
+  if m.spokeAt==e.booked and m.spokeMoment==e.v and m.spokeTill==e.bookedTill and p.lastVoiceDice==e.dice then
+   m.spokeAt,m.spokeTill,m.spokeRank,m.spokeMoment=e.priorAt,e.priorTill,e.priorRank,e.priorMoment
+   p.lastVoiceDice=e.priorDice
+  end
+  if e.newQuiet and m.quietTill==e.newQuiet then m.quietTill=e.priorQuiet end
+  if e.newOwn and m.ownTill==e.newOwn then m.ownTill,m.ownScaled=e.priorOwn,e.priorScaled end
+ end
+ if e.listener and hushed[e.listener]==e.newHush then hushed[e.listener]=e.priorHush end
+ if Life.Trace then Life.Trace(e.ent,'voice',e.v,why or 'capacity_unheard') end
+ e.speaker=nil
+end
+function Delivery.full(list,e,recipient)
+ local slot=Delivery.slot(list,e)
+ local dropped=e
+ if slot then dropped=table.remove(list,slot) list[#list+1]=e end
+ if recipient then dropped.capped=true else Delivery.cancel(dropped) end
+ if Life.Trace then
+  local outcome=recipient and (slot and 'recipient_displaced' or 'recipient_full') or (slot and 'server_displaced' or 'server_full')
+  Life.Trace(dropped.ent,'queue',dropped.ev or dropped.v or 'state',outcome,'limit',#list,'kept',slot and (e.ev or e.v or 'state') or nil)
+ end
+ return slot~=nil
+end
+function Delivery.queue(e)
+ if #out>=Life.MOST_EVENTS*2 then return Delivery.full(out,e,false) end
+ out[#out+1]=e
+ return true
+end
 local function show(p,act,now)
+ if act.puff and number('reactions')<=0 then return end
  -- A hand can pick the body up between two beats. Discard the pending one without replaying it on release.
  if act.autoPulse and (carried(p) or number('twitch')<=0) then return end
+ if act.pose=='wound' and number('guard_wound')==0 then act.pose=nil end
+ if act.hands and number('grip')==0 and (act.tag=='dying' or act.tag=='faint' or act.tag=='lets') then
+  -- A release is still needed if the player switched grips off halfway through a gesture.
+  for i=1,2 do if act.hands[i]=='fist' or act.hands[i]=='spread' then act.hands[i]='auto' end end
+ end
+ if act.tag=='balance' and (carried(p) or p.pins and p.pins>0 or p.m.state~='dying') then return end
  if (act.pose=='roll' or act.pose=='releasepose' or act.pose=='cheek') and carried(p) then return end
  local m,e=p.m,nil
  -- (It waits for its moment some seconds, then it is forgotten.)
@@ -450,25 +667,68 @@ local function show(p,act,now)
  -- One who stands puts a hand on the place that hurts (the natives reach for it); a ragdoll's muscles do it (Life.Pose).
  local reach=act.pose=='wound' and act.bone~=nil and p.kind=='npc' and handFree(p) and (act.s or 0)>=.28
  if ev=='hold' and not handFree(p) then ev=nil end
- -- (Somebody plays a player's character: it cries out, but it does not hum, sigh or yawn into their ear.)
- if v and p.kind=='player' and (K.RANK[v] or 0)<2 and m.distress<.3 then v=nil end
+ -- Quiet reactions to other characters are a listening choice. Do not let
+ -- ordinary breathing bypass the separate short-range breath controller.
+ local can,reason,again,quiet,own,scaled
+ if v and p.kind=='player' and (K.RANK[v] or 0)<2 and not K.PLAYER_REACTIONS[v] and m.distress<.3 then v,reason=nil,'quiet_player' end
  -- (A sound an older set of voices does not have.)
  if v and act.instead then local w=mmdhl.lifeVoices if not (w and w.Clip and p.voice and p.voice~='none' and w.Clip(p.voice,v,0)) then v=act.instead end end
- if v and (act.own or K.RANK[v]==0) and not heardWell(p,act.own,now) then v=nil end
- if v and K.MaySpeak(m,now,v,act.own) then
-  if act.own and p.near then hushed[p.near]=now+math.Rand(18,35) end
-  e={ev=ev or reach and 'reach' or nil,v=v,vs=act.vs,dice=diceFor(p,v)}
-  K.Spoke(m,now,v,clipSeconds(p,v,e.dice))
- elseif ev or act.hands or reach then e={ev=ev or reach and 'reach' or nil} end
+ if v and (act.own or K.RANK[v]==0) then
+  local heard,why,untilAt=heardWell(p,act.own,now)
+  if not heard then v,reason,again=nil,why,untilAt end
+ end
+ if v then
+  if p.voice=='none' then reason='silent'
+  elseif mmdhl.bodySound and not p.voice then reason='no_voice'
+  elseif #out>=Life.MOST_EVENTS*2 and not Delivery.slot(out,{ent=p.ent,ev=ev,v=v,hands=act.hands,bone=act.bone}) then
+   reason='event_limit'
+   if Life.Trace and not ev and not act.hands then Life.Trace(p.ent,'queue',v,'server_full','limit',#out) end
+  else
+   quiet,own,scaled=m.quietTill,m.ownTill,m.ownScaled
+   can,reason,again=K.MaySpeak(m,now,v,act.own)
+  end
+ end
+ if can then
+  local dice=diceFor(p,v)
+  local seconds=clipSeconds(p,v,dice)
+  if seconds then
+   e={ev=ev or reach and 'reach' or nil,v=v,vs=act.vs,dice=dice,
+    speaker=p,mind=m,booked=now,priorLast=m.last['v:'..v],priorDice=p.lastVoiceDice,
+    priorAt=m.spokeAt,priorTill=m.spokeTill,priorRank=m.spokeRank,priorMoment=m.spokeMoment}
+   if quiet~=m.quietTill then e.priorQuiet,e.newQuiet=quiet,m.quietTill end
+   if own~=m.ownTill then e.priorOwn,e.priorScaled,e.newOwn=own,scaled,m.ownTill end
+   if act.own and p.near then
+    e.listener,e.priorHush=p.near,hushed[p.near]
+    e.newHush=now+math.Rand(18,35)/max(.01,K.VoiceRate('idle'))
+    hushed[p.near]=e.newHush
+   end
+   K.Spoke(m,now,v,seconds)
+   e.bookedTill,p.lastVoiceDice=m.spokeTill,dice
+   reason='scheduled'
+  else
+   -- MaySpeak reserves social quiet before the adapter checks availability.
+   m.quietTill,m.ownTill,m.ownScaled=quiet,own,scaled
+   reason='missing_take'
+  end
+ end
+ if Life.Trace and act.v then
+  Life.Trace(p.ent,'voice',act.v,reason or 'suppressed','state',m.state,'strength',act.vs or .5,'untilAt',again or m.spokeTill,
+    'nearby',company[p.near] or 0,'repeated',act.ongoing and m.ongoingN or 0,'dice',e and e.dice or -1)
+ end
+ local queued=false
+ if not e and (ev or act.hands or reach or act.tag=='resume') then e={ev=ev or reach and 'reach' or nil} end
  if e then
   local bone=act.bone if isstring(bone) then bone=bones(p)[Life.BODY_OF[bone]] end
   local dir=act.dir if act.way then dir=Vector(act.way[1],act.way[2],act.way[3]):GetNormalized() end
   e.ent,e.s,e.dir,e.bone,e.hands,e.air,e.seed=p.ent,act.s,dir,bone,act.hands,act.air,math.random(0,255)
-  if #out<Life.MOST_EVENTS*2 then out[#out+1]=e end
+  if Life.STATE_EVENTS[e.ev] or act.tag=='resume' or act.tag=='passive' then
+   e.phase=m.state=='out' and L.Stage(m)==3 and 'going' or m.state
+  end
+  queued=Delivery.queue(e)
  end
  -- Air she lets go of, water she coughs up; and, once, how to help her.
- if act.bubbles and #out<Life.MOST_EVENTS*2 then out[#out+1]={ent=p.ent,ev='bubbles',s=act.s or .5,bone=BUBBLE[act.bubbles],seed=math.random(0,255)} end
- if act.spit and #out<Life.MOST_EVENTS*2 then out[#out+1]={ent=p.ent,ev='spit',s=act.spit,seed=math.random(0,255)} end
+ if act.bubbles then Delivery.queue({ent=p.ent,ev='bubbles',s=act.s or .5,bone=BUBBLE[act.bubbles],seed=math.random(0,255)}) end
+ if act.spit then Delivery.queue({ent=p.ent,ev='spit',s=act.spit,seed=math.random(0,255)}) end
  if act.pose then Life.Pose(p,act,now) end
  -- (Whoever stands on her feels it, where lane ragdoll's part says how.)
  if act.shoves then
@@ -481,6 +741,7 @@ local function show(p,act,now)
   end
  end
  if act.gesture then Life.Gesture(p,act.gesture) end
+ return queued and e.v~=nil
 end
 Life.Show=show
 -- A gesture of the game's own animations over whatever an NPC does: a wave, the arms before the face. Only for one who stands
@@ -546,13 +807,25 @@ local function flush()
   local mine={}
   for i=1,n do
    local e=out[i]
-   if IsValid(e.ent) and #mine<Life.MOST_EVENTS and (e.only==nil or e.only==ply) and (e.ent==ply or ply:TestPVS(e.ent)) then mine[#mine+1]=e end
+   if IsValid(e.ent) and (e.only==nil or e.only==ply) and (e.ent==ply or ply:TestPVS(e.ent)) then
+    if #mine<Life.MOST_EVENTS then mine[#mine+1]=e else Delivery.full(mine,e,true) end
+   end
   end
   if #mine>0 then
-   net.Start(Life.NET) net.WriteUInt(#mine,5) for i=1,#mine do Life.WriteEvent(mine[i]) end net.Send(ply)
+   net.Start(Life.NET) net.WriteUInt(#mine,5)
+   for i=1,#mine do
+    local e=mine[i]
+    if n>Life.MOST_EVENTS and e.speaker then e.sent=true end
+    Life.WriteEvent(e)
+   end
+   net.Send(ply)
   end
  end
- for i=1,n do out[i]=nil end
+ for i=n,1,-1 do
+  local e=out[i]
+  if e.capped and not e.sent and e.speaker then Delivery.cancel(e) end
+  out[i]=nil
+ end
 end
 Life.Flush=flush
 -- What moves her, for the natives.
@@ -565,15 +838,22 @@ local function moves(p)
  if p.kind=='npc' or p.kind=='player' then return p.posed and 'posed' or 'living' end
  return p.posed and 'posed' or 'limp'
 end
+local motionChanged
 local function publish(p,now)
  local ent,m=p.ent,p.m
  local stage=p.rest=='lifeless' and 1 or L.Stage(m)
- if stage~=(p.stage or 1) then local before=p.stage or 1 p.stage=stage Life.Told('MMDHLLifeStage',ent,stage,before) end
+ if stage~=(p.stage or 1) then
+  local before=p.stage or 1 p.stage=stage
+  if stage>=2 and p.b.on then motionChanged(p,now,stage) end
+  Life.Told('MMDHLLifeStage',ent,stage,before)
+  if Life.Trace then Life.Trace(ent,'motion','stage',m.state,'was',before,'stage',stage,'passive',m.passive==true,'posed',p.still==true) end
+ end
  local alive=p.rest~='lifeless' and (not p.still or p.m.state=='dead' or p.m.state=='going')
  local who=alive and p.who or 0
  if who~=p.sentWho then ent:SetNW2Int(Life.WHO,who) p.sentWho=who end
  if not alive then if p.sentA~=0 or p.sentB~=0 or p.sentLook~=0 then ent:SetNW2Int(Life.A,0) ent:SetNW2Int(Life.B,0) ent:SetNW2Int(Life.LOOK,0) p.sentA,p.sentB,p.sentLook=0,0,0 end return end
  local a,b=K.Pack(m,K.Moods(m,p.moods),moves(p),p.posedFace,p.posedEyes)
+ a=a+Life.STATE_MARK
  if a~=p.sentA then ent:SetNW2Int(Life.A,a) p.sentA=a end
  if b~=p.sentB then ent:SetNW2Int(Life.B,b) p.sentB=b end
  local l,v=m.look,0
@@ -728,6 +1008,20 @@ local function tools(p,now)
  p.still=ent:IsRagdoll() and not p.driven and not p.dancing and (p.frozen or p.posed or p.posedFace and p.kind=='ragdoll' and not ent.MMDHLBeforeFace or ent:GetNWBool('IsStatue',false))
 end
 local people=player.GetAll
+-- Attention settings belong to the host. A scan already has the player's distance,
+-- field angle and line of sight. Reuse these, including for the retained target.
+local attentionAt,attentionRange,attentionArc,attentionHold,attentionIdle
+local function attention(now)
+ if now~=attentionAt then
+  local get=mmdhl.active and mmdhl.active.Setting
+  attentionAt=now
+  attentionRange=get and get('eye_range',900) or 900
+  attentionArc=get and get('attention_arc',110) or 110
+  attentionHold=get and get('eye_hold',1.5) or 1.5
+  attentionIdle=not get or get('idle',1)~=0
+ end
+ return attentionRange,attentionArc,attentionHold,attentionIdle
+end
 -- What there is to see, one entry each; the tables are used again at her next turn (K.ChooseLook copies what it takes).
 local function note(p,key,kind,d,off,ent,pos,gazes)
  local list,pool=p.list,p.pool
@@ -748,6 +1042,9 @@ local function gather(p,now,dt)
  local ent,m,f=p.ent,p.m,p.facts
  for k in pairs(f) do f[k]=nil end
  f.twitch=number('twitch')/100
+ if m.plan then
+  f.guardWound,f.grip,f.organic=number('guard_wound')~=0,number('grip')~=0,number('organic')~=0
+ end
  for i=#p.list,1,-1 do p.list[i]=nil end
  local head,front,way=headOf(p)
  p.head,p.front=head,front
@@ -816,13 +1113,25 @@ local function gather(p,now,dt)
  f.faceDown=f.lying and f.prone and front and front.z<-.54 and not p.posedFace and not p.posedEyes
  if p.hangs then f.lifted=f.lifted or heightOver(mid)>24 end
  if held then note(p,held,'holder',100,0,held) end
- -- People.
- local best,bestD
+ -- People. A range of zero disables social tracking only. A threat or a
+ -- physical interaction still reaches the mind, including when gaze is off.
+ local range,arc,hold,idle=attention(now)
+ local current=m.look
+ local tracked=current and (current.kind=='player' or current.kind=='speaks') and current.ent
+ local best,bestD,retained
  for _,ply in ipairs(people()) do
   if ply~=own and ply:Alive() then
    local eye=ply:EyePos() local d=eye:Distance(head)
    if d<Life.NEAR and (not best or d<bestD) then best,bestD=ply,d end
-   if d<Life.NEAR then
+   if d>=Life.NEAR and idle and d<=range then
+    -- A deliberately larger eye range does not expand the expensive near,
+    -- weapon, sound or physics checks. Reuse the existing visibility cache.
+    local off=math.deg(math.acos(clamp(front:Dot((eye-head)/max(d,1)),-1,1)))
+    if off<=arc+(ply==tracked and 18 or 0) and sees(p,ply,head,eye,now) then
+     if ply==tracked then retained=true end
+     note(p,ply,'player',d,off,ply)
+    end
+   elseif d<Life.NEAR then
     local to=(eye-head)/max(d,1)
     local off=math.deg(math.acos(clamp(front:Dot(to),-1,1)))
     local seen=sees(p,ply,head,eye,now)
@@ -836,7 +1145,10 @@ local function gather(p,now,dt)
      f.threat=max(f.threat or 0,(.55+.35*(1-d/700))*(1-.35*max(0,K.Trust(m,ply)-.35))) m.by=m.by or ply
      note(p,ply,'threat',d,off,ply)
     elseif points=='camera' and now>=(p.photoAt or 0) then p.photoAt=now+math.Rand(9,16) Life.Asks(p) Life.Happen(ent,'photo',.8,{by=ply})
-    elseif points~='camera' and seen and off<115 and ply~=held then note(p,ply,now-(p.spoke and p.spoke[ply] or -100)<2 and 'speaks' or 'player',d,off,ply,nil,s[ply]) end
+    elseif points~='camera' and seen and idle and d<=range and off<=arc+(ply==tracked and 18 or 0) and ply~=held then
+     if ply==tracked then retained=true end
+     note(p,ply,now-(p.spoke and p.spoke[ply] or -100)<2 and 'speaks' or 'player',d,off,ply,nil,s[ply])
+    end
     -- Somebody walks into her; a light in her eyes.
     if d<52 and now>=(p.bumpAt or 0) and ply:GetVelocity():Dot(to)<-110 then p.bumpAt=now+1.4 Life.Asks(p) Life.Happen(ent,'bump',.6,{by=ply,dir=-to})
     elseif seen and d<420 and miss<6 and off<60 and now>=(p.lightAt or 0) and ply.FlashlightIsOn and ply:FlashlightIsOn() then p.lightAt=now+1.6 Life.Happen(ent,'dazzle',1-d/560,{by=ply}) end
@@ -852,13 +1164,19 @@ local function gather(p,now,dt)
     if seen then
      -- Somebody new, or back after a while.
      local met=p.met or {} p.met=met
-     if d<420 and off<115 then
+     if idle and d<420 and d<=range and off<=arc then
       if now-(met[ply] or -100)>25 and now-p.born>1.5 then Life.Happen(ent,'notice',clamp(1-d/520,.2,1),{by=ply}) end
       met[ply]=now
      elseif met[ply] and d<650 then met[ply]=max(met[ply],now-12) end
     end
    end
   end
+ end
+ -- A player leaving the view does not pin the old target. A threat or a
+ -- deliberately requested look still takes priority over a social glance.
+ if tracked and current==m.look then
+  if not retained then K.LookAway(m,now,0)
+  elseif current.since then current.untill=max(current.untill,current.since+hold) end
  end
  if own then f.near,f.friend,f.gazed=300,true,0
  elseif best and sees(p,best,head,best:EyePos(),now) then f.near,f.friend,f.gazed=bestD,K.Trust(m,best)>.1,p.stare and p.stare[best] or 0 K.SeenFor(m,best,now,dt*.25)
@@ -903,6 +1221,7 @@ local function gather(p,now,dt)
  f.sleeps=p.kind=='ragdoll' and p.rest~='lifeless' and not p.frozen
  f.bed=p.rest=='asleep' f.who=best
  f.scale=number('lasting')/100 f.hostile=p.hostile
+ f.composure=p.hostile and number('composure')/100 or nil
  tools(p,now)
  return f
 end
@@ -983,15 +1302,17 @@ local function serve(p,now)
     if m.state=='dead' then L.Nerves(m,now,true)
     elseif m.state=='dying' or m.state=='going' then L.Step(m,now) end
     K.Drop(m)
-   end
+   else K.Drop(m) end
+   m.puff=nil
+   if p.b.on then B.Rest(p.b) end
    publish(p,now) p.nextAt=now+1 return false
   end
  end
- if m.state=='dead' then
+ if m.state=='dead' or m.passive and not m.plan then
   -- (Nothing is worked out for her any more: only when a nerve is due, and what was done to her.)
-  if p.rest~='dead' and ent:IsRagdoll() then p.rest='dead' store(p) end
-  if p.was~='dead' then p.was='dead' p.neckOn,p.lifts=nil,nil if p.b.head then p.b.head[4]=0 end end
-  if m.plan and now>=(m.plan.next or 0) then local A=mmdhl.anatomy local st=A and A.Tracked and A.Tracked()[p.ent] if st then local _,lz=B.Lies(A,st) m.upper=lz end end
+  if m.state=='dead' and p.rest~='dead' and ent:IsRagdoll() then p.rest='dead' store(p) end
+  if p.was~=m.state then p.was=m.state p.neckOn,p.lifts=nil,nil if p.b.head then p.b.head[4]=0 end end
+  if m.plan and m.plan.next and now>=m.plan.next then local A=mmdhl.anatomy local st=A and A.Tracked and A.Tracked()[p.ent] if st then local _,lz=B.Lies(A,st) m.upper=lz end end
   local due=L.Nerves(m,now,carried(p) or number('twitch')<=0)
   while true do local act=K.Due(m,now) if not act then break end show(p,act,now) end
   publish(p,now)
@@ -1010,12 +1331,20 @@ local function serve(p,now)
   local dt=min(now-(p.stepAt or now),1) p.stepAt=now
   local f=gather(p,now,dt)
   K.Step(m,now,f)
-  local ongoing,loud if not p.dancing then ongoing,loud=K.Ongoing(m,now) end
-  if ongoing then local pulls=ongoing=='strain' show(p,{ev=pulls and 'effort' or nil,s=pulls and clamp(.35+.6*m.strain-.4*m.tired,.2,1) or .7,v=ongoing,vs=(.3+.5*m.distress)*loud,pose=pulls and 'pull' or ongoing=='shiver' and not p.heldBy and 'hug' or nil},now) end
+  local ongoing,loud,move,audible if not p.dancing then ongoing,loud,move,audible=K.Ongoing(m,now) end
+  if ongoing then
+   if Life.Trace and not audible then
+    Life.Trace(p.ent,'voice',ongoing,'reaction_rate','rate',K.VoiceRate('reaction'),'untilAt',m.soundAgain or 0)
+   end
+   local pulls=move and ongoing=='strain'
+   show(p,{ev=pulls and 'effort' or nil,s=pulls and clamp(.35+.6*m.strain-.4*m.tired,.2,1) or .7,
+    v=audible and ongoing or nil,ongoing=true,vs=(.3+.5*m.distress)*loud,
+    pose=pulls and 'pull' or move and ongoing=='shiver' and not p.heldBy and 'hug' or nil},now)
+  end
   if not p.dancing and not p.posedFace then
    pair(p,now)
    local c=p.ctx
-   c.near,c.hands,c.stands,c.lies=f.near,not p.posed and (p.grips or 0)==0,not ent:IsRagdoll() and (f.speed or 0)<15,f.lying and f.near and f.near<450 and not p.b.on
+   c.near,c.hands,c.stands,c.lies=f.near,not p.posed and (p.grips or 0)==0,not ent:IsRagdoll() and (f.speed or 0)<15,f.lying and f.near and f.near<450 and not p.b.on and number('organic')~=0
    if not c.place then c.place=placeFor(p) end
    K.Idle(m,now,c,number('lively')/100*(p.nearest and 1 or .3))
   end
@@ -1028,6 +1357,8 @@ local function serve(p,now)
   if (m.state=='dying' or m.state=='going') and p.b.on and Life.Crowded(p) then B.Let(p.b,now,nil,.3) if p.b.head then p.b.head[4]=0 end end
   if m.state=='dying' and not p.driven and now>=(p.watchedAt or 0) then p.watchedAt=now+K.Span(m,5) Life.StandBy(p,now) end
   Life.Water(p,now) Life.Carry(p,now) Life.Under(p,now) Life.Neck(p,now) Life.Face(p,now)
+  if p.kind=='ragdoll' and number('reflex')~=0 then Life.RestingReflex(p,now)
+  elseif p.reflexAt then p.reflexAt=nil end
   local far=not p.nearest and not (p.heldBy or p.moving or Life.swimmers[p])
   p.nextStep=now+(far and Life.WAIT or busy(p) and Life.BUSY or Life.EASY)*math.Rand(.9,1.1)
  end
@@ -1061,7 +1392,37 @@ local function treads(ply,now)
  end
 end
 Life.LAID=600
+local function wake(ent) for i=0,ent:GetPhysicsObjectCount()-1 do local ph=ent:GetPhysicsObjectNum(i) if IsValid(ph) and ph:IsMotionEnabled() then ph:Wake() end end end
 local movers={} Life.movers=movers
+local function capacity()
+ L.Limits(movers,number('moving_budget'),number('passive_budget'),number('nerve_budget'))
+ Life.BODIES,Life.NERVES=movers.limit,movers.nerves
+end
+local function inSight(p,ply,eye,now)
+ -- Use the existing line-of-sight cache and the engine's visibility set. Do not add a
+ -- trace per body every time the crowd is ranked. A second viewer can see around a wall.
+ if not ply or not eye then return nil end
+ local v=p.vis[ply]
+ local known=v and now<v.till
+ if known and v.ok then return true end
+ if not known then
+  if (movers.moving or 0)<(movers.nerves or L.DEADS) and (movers.pressure or 0)<=.5 then return nil end
+  if not ply.TestPVS or ply:TestPVS(p.ent) then return true end
+ end
+ local at
+ for _,other in ipairs(player.GetHumans()) do
+  if other~=ply then
+   at=at or p.ent:GetPos()
+   if other:EyePos():DistToSqr(at)<Life.SEES*Life.SEES then
+    local seen=p.vis[other]
+    if seen and now<seen.till then
+     if seen.ok then return true end
+    elseif not other.TestPVS or other:TestPVS(p.ent) then return true end
+   end
+  end
+ end
+ return false
+end
 local function bearing(now)
  if now<bearingAt then return end bearingAt=now+.1
  -- Who of the dying and the dead may move now.
@@ -1070,11 +1431,23 @@ local function bearing(now)
   local state=p.m.state
   if p.b.on and (state=='dying' or state=='going' or state=='dead') and IsValid(ent) then
    n=n+1 local x=movers[n] if not x then x={} movers[n]=x end
-   local at,far=ent:GetPos(),math.huge for _,ply in ipairs(people()) do far=min(far,ply:EyePos():DistToSqr(at)) end
-   x.who,x.far,x.dead=p,far,state~='dying'
+   local eye,far,ply=watcher(p,ent:GetPos())
+   x.who,x.far,x.dead,x.id=p,eye and far or math.huge,state~='dying',ent:EntIndex()
+   x.direct=now<(p.directUntil or 0)
+   x.visible=eye and inSight(p,ply,eye,now)
+   if not eye then x.visible=false end
   elseif p.over or p.place then p.over,p.place=nil,nil end
  end
+ if n>0 then capacity() end
  L.Rank(movers,n)
+ for i=1,n do
+  local x=movers[i] local p=x.who
+  if x.ready then wake(p.ent)
+  elseif p.over and p.place==0 and now>=(p.waitingTill or 0) then
+   B.Rest(p.b) p.neckOn=nil
+   if Life.Trace then Life.Trace(p.ent,'motion','slot','expired','distance2',x.far,'visible',x.visible==true) end
+  end
+ end
  for _,ply in ipairs(people()) do
   local on=ply:GetGroundEntity()
   if IsValid(on) and cast[on] and on:IsRagdoll() then Life.Burden(on) elseif ply:Alive() and ply:OnGround() then treads(ply,now) end
@@ -1100,7 +1473,7 @@ local function turn()
  for _,p in pairs(cast) do if now>=p.nextAt then n=n+1 due[n]=p end end
  for i=#due,n+1,-1 do due[i]=nil end
  if n>2 then table.sort(due,longer) end
- local began=SysTime()
+ local began=SysTime() local late=false
  for i=1,n do
   local p=due[i]
   local ok,worked=pcall(serve,p,now)
@@ -1111,9 +1484,13 @@ local function turn()
    -- (Three within a few minutes: one now and then is forgotten.)
    if now-(p.failedAt or -999)>120 then p.failed=0 end p.failedAt=now
    p.failed=(p.failed or 0)+1 p.nextAt=now+5*p.failed
-   if p.failed>=3 then p.rest='lifeless' if IsValid(p.ent) then undress(p.ent) end end
-  elseif worked then left=left-1 if left<=0 or SysTime()-began>Life.SLICE then break end end
+   if p.failed>=3 then p.rest='lifeless' undress(p.ent,p) end
+  elseif worked then
+   left=left-1 late=SysTime()-began>Life.SLICE
+   if left<=0 or late then break end
+  end
  end
+ if late or (movers.pressure or 0)>0 then L.Pressure(movers,late) end
  flush()
 end
 
@@ -1124,20 +1501,63 @@ Life.Person=person
 function Life.Happen(ent,kind,s,o)
  if ent==nil then if kind=='bang' and o and isvector(o.pos) then Life.Bang(o.pos,s,o.by) return true end return false end
  s=tonumber(s)
- local p=person(ent) if not p or p.rest=='lifeless' or p.still and kind~='death' then return false end
+ local p=person(ent) if not p or p.rest=='lifeless' then return false end
  local now=CurTime()
+ -- A sleeping body is no longer polled for tools. Check it on the next real contact.
+ if K.TOUCHES[kind] and (p.m.state=='dead' or p.m.passive) and IsValid(p.ent) then tools(p,now) end
+ if p.still and kind~='death' then
+  if Life.Trace then Life.Trace(ent,'motion',kind,'posed','frozen',p.frozen==true) end
+  return false
+ end
  if p.dancing and kind~='hit' then return false end
  if K.Absent(p.m) then
   -- Manipulation is not an impact. Keep receiving independent shots and real falls after release.
   if kind=='lift' or kind=='release' or kind=='drop' then return false end
   if (kind=='land' or kind=='press') and IsValid(p.movedBy) and (not o or not IsValid(o.by) or o.by==p.movedBy) then return false end
  end
- if p.m.state=='dead' then if number('reactions')==0 or not K.TOUCHES[kind] then return false end p.touchedAt=now end
- if p.m.state=='going' and number('reactions')==0 then return false end
+ if p.m.state=='dead' or p.m.state=='going' and kind~='death' then
+  if not K.TOUCHES[kind] then return false end
+  p.touchedAt=now
+  if number('reactions')<=0 then
+   if Life.Trace then Life.Trace(ent,'motion',kind,'disabled','reactions',0) end
+   return false
+  end
+ end
+ if p.b.twitch and p.b.twitch.rest and (K.TOUCHES[kind] or kind=='lift') then
+  -- A physical event interrupts an idle contraction. Keep the head target.
+  for i=#p.b.layers,1,-1 do if p.b.layers[i]==p.b.twitch then table.remove(p.b.layers,i) break end end
+  p.b.twitch=nil
+ end
  local act=K.Happen(p.m,now,kind,s,o)
+ if act and p.m.plan and p.m.plan.motion and ((kind=='land' and (s or 0)>.1) or kind=='hit' and now-p.m.plan.at>.12) then
+  K.Drop(p.m,'balance') B.Let(p.b,now,'stumble',.14) B.Let(p.b,now,'tone',.14) p.m.plan.motion=nil
+ end
  if act and K.Absent(p.m) and K.TOUCHES[kind] then
   local part=o and o.part or act.bone and Life.PartOf(bones(p),act.bone) or nil
-  local stage,left=Life.Struck(p.m,act,kind,part,now,p.facts.under or p.facts.mouth)
+  if kind=='hit' and not act.pose and B.JERK[part] then act.pose='jerk' act.part=part end
+  local wet=p.facts.under or p.facts.mouth
+  if p.m.state=='dead' or p.m.passive then
+   -- Water may have changed since the final ordinary update.
+   local ph=IsValid(p.ent) and p.ent:GetPhysicsObjectNum(3)
+   if IsValid(ph) then wet=wetAt(ph:GetPos()) end
+  end
+  -- A real fall already moves the body. One small yielding motion of the struck joints
+  -- can follow it, never a cascade of rebounds from the same fall or a fresh recoil.
+  if kind=='land' and part and (s or 0)>.16 and now>=(p.yieldAt or 0) and
+     now-(p.m.last.hit or -10)>1 and not carried(p) then
+   act.pose,act.k,act.part='jerk',(.16+.22*s)*(.4+.6*L.Reflex(p.m,now)),part
+   p.yieldAt=now+1.2
+  end
+  -- Send the release with the first contact. A separate later limp cue would
+  -- erase the fresh hand reflex, especially on a limb hit with no displaced air.
+  if p.m.passive then
+   for _,pending in ipairs(p.m.queue) do
+    if pending.tag=='passive' then act.hands=pending.hands K.Drop(p.m,'passive') break end
+   end
+  end
+  local stage,left=Life.Struck(p.m,act,kind,part,now,wet)
+  if Life.Trace then Life.Trace(p.ent,'motion',kind,'received','stage',stage,'part',part,'request',s,
+   'event',act.s,'response',act.response,'motor',act.k,'air',act.air or 0,'reserve',left,'wet',wet==true) end
   if stage>=3 then Life.Told('MMDHLLifeBlow',p.ent,stage,kind,part,act.s,act.dir,act.air or 0,left) end
  end
  if act then show(p,act,now) end
@@ -1146,6 +1566,9 @@ function Life.Happen(ent,kind,s,o)
  p.nextAt,p.nextStep=0,min(p.nextStep,now+.05)
  local strong=(kind=='hit' and (s or 0)>.25 and 'pain') or (kind=='drop' and 'fear') or ((kind=='startle' or kind=='miss') and 'startle') or ((kind=='release' or kind=='sigh') and 'relief') or
   (kind=='greet' and 'joy') or ((kind=='faint' or kind=='wake' or kind=='death') and kind) or nil
+ -- A post-consciousness hit is a physical response. Notify listeners through LifeBlow
+ -- above without also announcing a new emotion or authorizing a second pain voice.
+ if strong=='pain' and K.Absent(p.m) then strong=nil end
  if strong and now>=(p.toldAt or 0) then
   p.toldAt=now+1
   local ok,err=pcall(hook.Run,'MMDHLLifeFeeling',p.ent,strong,s or .5)
@@ -1159,8 +1582,18 @@ function Life.Stage(ent)
  local stage=L.Stage(p.m) return (stage>1 or not p.still) and stage or nil
 end
 -- Silent interactions still reset the cleanup timer, even when only a limb moved and the root sleeps.
-function Life.Touched(ent)
- local p=person(ent) if p then p.touchedAt=CurTime() end
+function Life.Touched(ent,faceChanged)
+ local p=person(ent) if not p then return end
+ local now=CurTime()
+ p.touchedAt=now
+ if faceChanged and p.ent==ent and IsValid(ent) then
+  -- Capture and Resume are complete transactions. Read the restored base once,
+  -- including on a sleeping body. Do not clear a genuine, pre-existing pose.
+  p.toolsAt=0 tools(p,now)
+  publish(p,now)
+  p.nextAt,p.nextStep=0,0
+  if Life.Trace then Life.Trace(ent,'face','tool',ent.MMDHLBeforeFace and 'capture' or 'resume','manual',p.posedFace==true) end
+ end
 end
 function Life.Held(ent)
  local p=person(ent) return p~=nil and IsValid(p.movedBy)
@@ -1211,8 +1644,7 @@ function Life.Say(ent,moment,s,own)
  local p=person(ent) if not p or not Life.MOMENT_AT[moment or ''] or p.rest=='lifeless' then return false end
  -- (Asked once, in show: for a quiet sound the asking counts as having spoken.)
  local now=CurTime()
- show(p,{v=moment,vs=s or .5,own=own},now)
- return p.m.last['v:'..moment]==now
+ return show(p,{v=moment,vs=s or .5,own=own},now)==true
 end
 function Life.Hands(ent,by,left,right)
  local p=person(ent) if not p then return false end
@@ -1253,10 +1685,28 @@ local function stirring()
  end
  return n
 end
+-- Optional EEER-style idle contractions are independent of the post-injury pulse train.
+-- Use the same turn and the existing idle movement budget. A held or sleeping character
+-- never accumulates missed contractions to play on release.
+function Life.RestingReflex(p,now)
+ local m,f=p.m,p.facts
+ if p.driven or m.state~='awake' or p.still or not f.lying or f.held or
+    not f.near or f.near>450 or m.distress>.2 or (p.pins or 0)>0 then p.reflexAt=nil return end
+ if not p.reflexAt then p.reflexAt=now+K.Rand(m,4,9) return end
+ if now<p.reflexAt then return end
+ p.reflexAt=now+K.Rand(m,7,16)
+ if #p.b.layers>0 or not p.b.on and stirring()>=Life.NECKS or number('muscles')==0 then return end
+ local chain=K.Rand(m)<.5 and 'fore' or 'calf'
+ local left=K.Rand(m)<.5
+ -- This is a slow, held contraction. The shorter post-injury pulses have a separate clock.
+ local deg=K.Rand(m,6,15)
+ Life.Pose(p,{pose='nerve',rest=true,pair=K.Rand(m)<.28,chain=chain,left=left,deg=deg,
+  rise=K.Rand(m,.7,1.1),hold=K.Rand(m,1.8,2.4),fall=K.Rand(m,2.5,3)},now)
+end
 local OWN_IDEA={knee=true,lay=true,settle=true,hug=true}
 -- What needs no will; and how many of the dead may move by it at a time (a fight leaves three or four at once, and one looks at all).
 local NERVES={releasepose=true,roll=true,nerve=true,stiff=true,fence=true,shocked=true,sinks=true,stretch=true,jerk=true,pressed=true,slack=true,cough=true,pumped=true}
-Life.NERVES=4
+Life.NERVES=L.DEADS
 -- Movements on purpose are led (life_body.lua, lead): how much harder the muscles pull for each degree. The quiet ones of somebody at
 -- ease gently: without it a knee that should be drawn up went half a unit.
 local LED={comes_up=7,gather=L.LED,heave=L.LED,press_up=7,paddle=L.LED,surface=L.LED,wipe=L.LED,cough=L.LED,cough_front=7,knee=3,lay=3,hug=3}
@@ -1265,55 +1715,119 @@ local OVER={press_up=2.4,cough_front=2.4,comes_up=2.4,claw=2}
 -- Movements that lift her own chest off the ground. Somebody weak needs all she has for them and does them all the same: with two fifths of
 -- her strength, just after drowning, all of them were played and nothing was to be seen. Never more than somebody has who is well.
 Life.RISES={press_up=true,cough_front=true,comes_up=true}
-local function nerving(p)
- local n,far=0,p.nearest or 1e9 for _,q in pairs(cast) do if q~=p and q.b.on and (q.m.state=='dead' or q.m.state=='going') and (q.nearest or 1e9)<=far then n=n+1 end end
- return n
-end
--- After a fight many die at once: the nearest Life.BODIES of them move, the others lie there and breathe.
-Life.BODIES=6
+Life.BODIES=L.BODIES
 local function crowded(p)
- local n,far=0,p.nearest or 1e9
- for _,q in pairs(cast) do if q~=p and q.b.on and (q.m.state=='dying' or q.m.state=='going' or q.m.state=='dead') and (q.nearest or 1e9)<=far then n=n+1 end end
- return n>=Life.BODIES
+ return p.over or not p.b.on and (movers.moving or 0)>=(movers.limit or L.BODIES)
 end
 Life.Crowded=crowded
 function Life.Muscles(ent)
  local p=cast[ent]
  if not p or not p.b.on then return nil end
- local place=(p.over or p.place) and L.Place(p,engine.TickInterval()) or 1 if place<=0 then return nil end
- -- (A wish that stands is worked out anew eight times a second, not each tick.)
  local b,now=p.b,CurTime()
- if b.stands and now<(b.again or 0) then return b end
+ local place=(p.over or p.place and p.place<1) and L.Place(p,engine.TickInterval()) or 1
+ if place<=0 then
+  if now>=(p.waitingTill or 0) then B.Rest(b) p.neckOn=nil end
+  return nil
+ end
+ -- A still request is evaluated eight times a second unless it is being faded out.
+ if place==1 and b.stands and now<(b.again or 0) then return b end
  b.again=now+.12
  local k=strong(p)
- if k<=0 then b.on=false for i=#b.layers,1,-1 do b.layers[i]=nil end return nil end
+ if k<=0 then B.Rest(b) return nil end
  b.strength=k*place
- return B.Step(b,now) and b or nil
+ if B.Step(b,now) then return b end
+ if Life.Trace then Life.Trace(ent,'motion','muscles','settled','stage',L.Stage(p.m)) end
 end
-local function wake(ent) for i=0,ent:GetPhysicsObjectCount()-1 do local ph=ent:GetPhysicsObjectNum(i) if IsValid(ph) and ph:IsMotionEnabled() then ph:Wake() end end end
+local function refuse(p,name,reason)
+ if Life.Trace then Life.Trace(p.ent,'motion',name,reason,'state',p.m.state,'posed',p.still==true,'driven',p.driven==true) end
+end
+local function admit(p,now,name,direct)
+ local eye,far,ply=watcher(p)
+ if not direct and not eye then refuse(p,name,'distance') return false end
+ if direct then
+  p.directUntil=now+1.4
+  if p.b.on and not p.over then L.Contact(movers,p) end
+ end
+ if p.b.on and not p.over then return true end
+ local brief=name=='nerve'
+ if not direct and not brief and p.over and p.b.on then refuse(p,name,'waiting') return false end
+ capacity()
+ local visible=eye and inSight(p,ply,eye,now)
+ local ok,lost=L.Takes(movers,p,p.m.state~='dying',direct,now,eye and far or math.huge,visible,brief)
+ if Life.Trace then
+  Life.Trace(p.ent,'motion',name,ok and (p.over and 'waiting' or 'admitted') or 'budget',
+   'direct',direct,'visible',visible==true,'distance2',far,'moving',movers.moving or 0,
+   'passive',movers.dead or 0,'automatic',movers.pulses or 0,'pressure',movers.pressure or 0)
+  if lost then Life.Trace(lost.ent,'motion','slot',direct and 'yielded_to_contact' or 'yielded_to_nearer_pulse') end
+ end
+ return ok
+end
+-- A stage can change between rankings. Transfer an occupied slot immediately, before
+-- this tick's joint step can turn six conscious movements into six passive ones.
+motionChanged=function(p,now,stage)
+ local dead=stage>=3
+ if dead then B.ReleaseIntent(p.b,now) p.neckOn=nil end
+ for i=1,#movers do
+  local x=movers[i]
+  if x.who==p and x.taken and x.dead==dead then return end
+ end
+ capacity()
+ local eye,far,ply=watcher(p)
+ local direct=now<(p.directUntil or 0)
+ local ok=L.Takes(movers,p,dead,direct,now,eye and far or math.huge,eye and inSight(p,ply,eye,now))
+ if not ok then
+  B.Rest(p.b) p.place,p.over,p.neckOn=0,true,nil
+  if Life.Trace then Life.Trace(p.ent,'motion','class','budget','stage',stage) end
+ end
+end
 -- Starts a pose that an act asks for, by what is so with her.
 function Life.Pose(p,act,now)
  if p.kind~='ragdoll' and p.kind~='corpse' then return end
- local k=strong(p) if k<=0 then return end
- local A=mmdhl.anatomy
- local st=A and A.active and A.Tracked and A.Tracked()[p.ent] if not st then return end
  local name=act.pose
- -- (Held in place by hand in two places or more, somebody is posing her: only a blow moves her then.)
- if (p.pins or 0)>1 and name~='flinch' and name~='jerk' then return end
+ local k=strong(p) if k<=0 then return refuse(p,name,'inactive') end
+ local A=mmdhl.anatomy
+ local st=A and A.active and A.Tracked and A.Tracked()[p.ent] if not st then return refuse(p,name,'no_joints') end
+ local direct=name=='jerk' or name=='flinch' or name=='shocked' or name=='pressed'
+ if act.response and number('reactions')<=0 then return refuse(p,name,'disabled') end
+ if (name=='wound' or name=='press') and number('guard_wound')==0 then return refuse(p,name,'disabled') end
+ if (name=='knee' or name=='lay' or name=='small') and number('organic')==0 then return refuse(p,name,'disabled') end
+ if (p.pins or 0)>1 and name~='flinch' and name~='jerk' then return refuse(p,name,'pinned') end
  local state=p.m.state
- if state~='awake' and state~='dying' and state~='under' then
-  if not NERVES[name] or name~='jerk' and name~='pressed' and (not watcher(p) or (state=='dead' or state=='going') and (nerving(p)>=Life.NERVES or crowded(p))) then return end
- end
- -- (Nor does anybody who is far from everybody: a body that moves costs its physics, and she holds on for a minute.)
- if state=='dying' and (crowded(p) or not watcher(p)) then return end
- -- (What a blow does to a body is there at once, whoever else moves.)
- if (state=='dying' or state=='going' or state=='dead') and not p.b.on and name~='jerk' and name~='shocked' and name~='flinch' then L.Takes(Life.movers,p,state~='dying') end
+ if state~='awake' and state~='dying' and state~='under' and not NERVES[name] then return refuse(p,name,'stage') end
+ if name~='slack' and (state=='dying' or state=='going' or state=='dead') and not admit(p,now,name,direct) then return end
+ if (state=='out' or state=='asleep') and not direct and not watcher(p) then return refuse(p,name,'distance') end
  -- (On her front, where the ground is in the way of a bend, some movements go another way.)
  if name=='cough' or name=='raise' then local fz=B.Lies(A,st) if fz and fz<-.35 then name=name=='cough' and 'cough_front' or 'press_up' act.pose=name end end
  -- Her last moments, and what nerves do (life_last.lua).
- if name=='jerk' then act.part=Life.PartOf(bones(p),act.bone) act.s=act.k or act.s end
+ if name=='jerk' or name=='flinch' then
+  act.part=act.part or Life.PartOf(bones(p),act.bone)
+  act.s=act.k or act.s
+  if act.dir and isvector(act.dir) then
+   local fx,fy,fz,ux,uy,uz=B.Chest(A,st)
+   if fx then
+    local d=act.dir
+    act.lateral=d.x*(uy*fz-uz*fy)+d.y*(uz*fx-ux*fz)+d.z*(ux*fy-uy*fx)
+   end
+  end
+ end
  local layer=L.Pose(p.b,now,act,function() return B.Angles(A,st) end,p.m,function(joint) return B.Lifts(A,st,joint) end)
- if layer~=nil then if layer then wake(p.ent) end return end
+ if layer~=nil then
+  if layer and not p.over then wake(p.ent) end
+  if Life.Trace then
+   local joint,travel
+   if layer then
+    for key,v in pairs(layer.angles) do
+     local d=layer.lead and layer.base and v-(layer.base[B.AT[key]] or 0) or v
+     if not travel or math.abs(d)>math.abs(travel) then joint,travel=key,d end
+    end
+   end
+   Life.Trace(p.ent,'motion',name,layer and 'motor' or 'no_target','part',act.part,
+    'strength',act.s,'slot',p.place or 1,'chain',act.chain,'joint',joint,'degrees',travel,
+    'rise',layer and layer.rise,'hold',layer and layer.hold,'fall',layer and layer.fall,
+    'lateral',act.lateral,'limited',layer and layer.limited)
+  end
+  return
+ end
  if OWN_IDEA[name] and not p.b.on and stirring()>=Life.NECKS then return end
  local o={give=clamp(.45+.65*(act.s or .5),.3,1),mirror=act.mirror or act.left==false}
  -- (Who comes to on her front has her face to whoever is beside her, and lies on her cheek then.)
@@ -1338,7 +1852,7 @@ function Life.Pose(p,act,now)
  elseif name=='brace' then if not p.falling and not p.facts.lifted then return end
  elseif name=='duck' and p.m.timid>.6 and (act.s or 0)>.6 then name='guard' end
  B.Play(p.b,now,name,o)
- wake(p.ent)
+ if not p.over then wake(p.ent) end
 end
 -- How many ragdolls move by muscle at a time without anything having happened to them (a head turned to somebody, a knee drawn
 -- up): a body that moves costs its physics. The rest look with their eyes. (One that is held, threatened or sees somebody
@@ -1469,7 +1983,7 @@ function Life.Water(p,now)
   -- (Those near her see it; and whoever could help is told how, once in a game.)
   if stage=='struggle' then Life.Care(p,.7,nil) end
  elseif stage=='struggle' and (x or 0)>.5 and not p.told then p.told=true tellsDrowning(p,stage,x) elseif (x or 0)<=.5 then p.told=nil end
- if stage=='out' and m.water.dry and IsValid(p.near) and (p.nearest or 1e9)<130 and not p.hinted then p.hinted=true out[#out+1]={ent=ent,ev='hint',s=0,only=p.near} end
+ if stage=='out' and m.water.dry and IsValid(p.near) and (p.nearest or 1e9)<130 and not p.hinted then p.hinted=Delivery.queue({ent=ent,ev='hint',s=0,only=p.near}) end
  local active=mmdhl.active
  local able=p.kind=='ragdoll' and not p.driven and (p.pins or 0)<2 and number('drown')~=0 and (stage=='hold' or stage=='struggle' or stage==nil and m.state=='awake' and p.wetSince~=nil and p.surface~=nil and not f.lying)
   and not (active and active.Has and active.Has(ent)) and strong(p)>0
@@ -1623,6 +2137,7 @@ function Life.Neck(p,now)
   if give>.1 then
    if (held or sits) and uz and uz>.35 then flex=raised(p,st,flex) else p.lifts=nil end
    -- (In steps, so that a wish can stand: life_body.lua.)
+   if m.state=='dying' and not b.on and not admit(p,now,'neck',false) then return end
    B.Head(b,flex,side,turn,floor(give*10+.5)/10)
    if not p.neckOn then p.neckOn=true wake(p.ent) end
    return
@@ -1685,6 +2200,14 @@ local function feelHits()
   hurting[p]=nil
   if IsValid(p.ent) and p.rest~='lifeless' then
    local amount=0 for _,v in pairs(h.by) do amount=max(amount,v) end
+   -- Processed damage has no decay and counts each pellet up to the EEER-compatible
+   -- per-hit cap. It does not inherit the mortality model's body-part multipliers.
+   local threshold=number('passive_after')
+   if threshold>0 and h.processed and not p.driven and not p.still and p.m.state~='dead' and not p.m.passive
+      and (p.kind=='ragdoll' or p.kind=='corpse') and not p.m.water then
+    p.processed=(p.processed or 0)+h.processed
+    if p.processed>=threshold then passive(p,now) publish(p,now) end
+   end
    local full=h.full
    local share=full>0 and amount/full or amount/110
    local s=clamp(max(share*2.2,min(1,amount/45)*.72),.06,1)
@@ -1698,15 +2221,16 @@ local function feelHits()
    if s>.16 and p.m.state~='dead' then Life.Care(p,s,h.from) end
    -- A ragdoll of the library has no health: what she takes adds up. (A fall or a throw knocks her out, no more.)
    -- (Not the hit that struck her down itself, which is worked out here a moment after it: it would take its own share, and a shotgun all.)
-  local goes=(p.m.state=='dying' or p.m.state=='going') and not p.still and p.m.plan and now-p.m.plan.at>.12
+   local goes=(p.m.state=='dying' or p.m.state=='going') and not p.still and p.m.plan and now-p.m.plan.at>.12
    -- (A second deadly hit ends it, any other takes its share of what is left.)
-   if goes and (amount>=70 or h.kind=='blast' and amount>=40 or h.kind=='shot' and amount>=5 and Life.PartOf(bones(p),h.bone)=='head') then
+   if goes and (amount>=70 or h.kind=='blast' and amount>=40 or number('headshot')~=0 and h.kind=='shot' and amount>=5 and Life.PartOf(bones(p),h.bone)=='head') then
     -- (One of the same burst, or of the same moment, is no second death.)
     if now-p.m.plan.at<L.BURST and number('out')>0 then L.Fells(p.m,now,number('out')) else L.End(p.m,now) end p.nextAt,p.nextStep=0,0
    elseif goes and not h.own then L.Hurry(p.m,now,amount/60) end
    if p.kind=='ragdoll' and not p.driven and not p.still and h.kind~='crush' and h.kind~='fall' then
     local mortal,part=number('mortal'),Life.PartOf(bones(p),h.bone)
-    if mortal>0 and p.m.state~='dead' and p.m.state~='dying' and p.m.state~='going' then
+    if mortal>0 and (p.m.passive and not p.m.plan and p.m.state=='going' or
+       p.m.state~='dead' and p.m.state~='dying' and p.m.state~='going') then
      local aimed=h.kind=='shot' or h.kind=='blow'
      local sum=K.Harm(p.m,now,amount*(aimed and part=='head' and 3 or aimed and part and part:find('^[al][re][mg]') and .5 or 1))
      if sum>=mortal or number('headshot')~=0 and h.kind=='shot' and part=='head' and amount>=5 then Life.Kill(p) end
@@ -1744,6 +2268,13 @@ local function hurt(ent,dmg,took)
   h={by={},full=0} hurting[p]=h
  end
  h.by[ent]=(h.by[ent] or 0)+amount
+ -- Only an independent hit on this body counts. An NPC's lethal hit can be reported
+ -- after its rig has changed into a corpse. Its fall is not another player action.
+ if ent==p.ent and (p.kind=='ragdoll' or p.kind=='corpse') and not p.driven and
+    not p.still and not p.m.passive and p.m.state~='dead' and kind~='fall' and kind~='crush' and
+    number('passive_after')>0 then
+  h.processed=(h.processed or 0)+min(amount,max(.1,number('passive_cap')))
+ end
  if not (h.worst and h.worst>=amount) then
   h.worst=amount h.kind=kind
   local who=dmg:GetAttacker() h.from=IsValid(who) and who~=ent and who~=p.ent and (who:IsPlayer() or who:IsNPC()) and who or nil
@@ -1757,6 +2288,7 @@ local function hurt(ent,dmg,took)
  if ent:IsNPC() or ent:IsPlayer() then h.full=max(h.full,ent:GetMaxHealth()) end
  -- (Kept at once: a character that dies of it is asked before the hit is worked out.)
  p.lastBone,p.lastBy,p.lastKind=h.bone,h.from,h.kind if not ent:IsRagdoll() then p.ran,p.ranAt=max(pace(ent),ent:IsNPC() and ent:IsMoving() and p.facts and p.facts.speed or 0),CurTime() end
+ p.lastAmount=h.by[ent]
  p.lastAt,p.lastShare,p.lastHead,p.lastBlast=CurTime(),h.full>0 and h.by[ent]/h.full or h.by[ent]/110,h.kind=='shot' and h.bone~=nil and h.bone==bones(p)[3],h.kind=='blast' and h.by[ent]>.5*max(1,h.full)
 end
 -- Those near her who see it, or hear her.
@@ -1929,6 +2461,8 @@ local function grab(ply,ent)
  if K.Absent(p.m) then
   -- Do not deliver an earlier, queued landing as a consequence of picking the body up.
   coming[p],struck[p]=nil,nil
+  if p.b.on then B.Rest(p.b) end
+  p.directUntil,p.waitingTill=nil,nil
   return
  end
  -- (By which part: where the player looks.)
@@ -1943,7 +2477,9 @@ local function letGo(ply,ent)
   if IsValid(ph) and ph:GetVelocity():Length()>380 then Life.Watch(ent,ply) end
   return
  end
- if p.movedBy==ply then p.movedBy=nil p.touchedAt=CurTime() p.setDown=p.touchedAt+.12 end
+ if p.movedBy==ply then
+  p.movedBy=nil p.touchedAt=CurTime() p.setDown=p.touchedAt+.12 p.toolsAt=0
+ end
  if p.heldBy==nil or p.heldBy~=ply then return end
  p.heldBy,p.heldBody=nil,nil
  if K.Absent(p.m) then return end
@@ -2038,48 +2574,96 @@ local function used(ply,key)
  if p and CurTime()>=(p.usedAt or 0) then p.usedAt=CurTime()+1.2 Life.Asks(p) Life.Happen(tr.Entity,p.m.state=='asleep' and 'touch' or 'greet',.7,{by=ply}) flush() end
 end
 local loudAt=0
--- The game's own cries of a citizen, soldier or player: with a voice of her own she does not need a stranger's. What an NPC
--- says stays.
-local STOCK={'^vo/npc/%a+01/pain','^vo/npc/%a+01/ow','^vo/npc/%a+01/myleg','^vo/npc/%a+01/mygut','^vo/npc/%a+01/imhurt','^vo/npc/%a+01/hitingut','^npc/[%w_]+/pain%d','^npc/[%w_]+/die%d','^vo/npc/%a+01/no0','^player/pl_pain','^player/pl_fallpain'}
--- (While somebody plays along who does not have our sounds, the game's own stay: life_sound.lua knows.)
-local function heardByAll() local body=mmdhl.bodySound return not body or not body.Everybody or body.Everybody()==true end
+-- This is the only stock voice decision. Preserve unknown lines, alerts, custom NPCs
+-- and player chat. Body contact eligibility says nothing about voice availability.
 local function stockCry(d)
  local ent=d.Entity
  local p=IsValid(ent) and person(ent)
- if not p or p.rest=='lifeless' or not p.voice or p.voice=='none' or Life.VoiceIndex(p.voice)==0 or not heardByAll() then return false end
- -- (A soldier's radio, pain and death are sentences: they have a number and no name. Where lane sound's file is, it hears them.)
- if (d.SentenceIndex or -1)>=0 then Life.Line(ent,'sentence') return true end
- local name=(d.SoundName or ''):lower():gsub('^[^%w]+','')
- for i=1,#STOCK do if name:find(STOCK[i]) then return true end end
- return false
+ local body=mmdhl.bodySound
+ if not p or p.rest=='lifeless' or not body or not body.MatchStock then return false end
+ local row,prefix,width,value=body.MatchStock(d)
+ if not row then
+  if Life.Trace and ((tonumber(d.SentenceIndex) or -1)>=0 or (d.SoundName or ''):find('vo/',1,true)) then
+   Life.Trace(ent,'voice','stock','unknown_kept')
+  end
+  return false
+ end
+ local mode=number(row.pain and 'stock_injury' or 'stock_speech')
+ local m,now=p.m,CurTime()
+ -- A reliable stock offer can precede this tick's ordinary hit message. Match
+ -- the exact reservation, also when another actor uses the same take.
+ local pending,slot
+ if row.pain and mode~=2 and K.PAIN[m.spokeMoment] then
+  for i=#out,1,-1 do
+   local e=out[i]
+   if e.speaker==p and e.mind==m and e.booked==m.spokeAt and e.bookedTill==m.spokeTill
+    and e.v==m.spokeMoment and e.dice==p.lastVoiceDice then pending,slot=e,i break end
+  end
+ end
+ local function decide(replaced,reason)
+  if Life.Trace then Life.Trace(ent,'voice',row.moment,reason,'stock',row.code,'mode',mode,'suppress',replaced) end
+  if row.pain and mode~=2 then
+   -- Stock pain can precede or follow PostEntityTakeDamage. Keep one voice for this
+   -- hit, including when a guest without the package needs the original.
+   if pending and reason~='stock_special' then
+    -- Preserve the booking when the reliable message now owns the cue.
+    -- Otherwise the game kept its own sound. No duplicate in either case.
+    if not replaced then Delivery.cancel(pending,'stock_kept') end
+    pending.speaker,pending.v,pending.vs,pending.dice,pending.rank=nil,nil,nil,nil,nil
+    if not (pending.ev or pending.hands or pending.air or pending.phase or pending.dir or pending.bone) then table.remove(out,slot) end
+   end
+   K.Drop(m,'cry')
+   m.stockPainUntil=now+.32
+  end
+  return replaced
+ end
+ if mode==0 then return decide(false,'stock_selected') end
+ if mode==2 then return decide(true,'stock_muted') end
+ if not p.voice or p.voice=='none' or Life.VoiceIndex(p.voice)==0 then return decide(false,'stock_unassigned') end
+ if p.dancing or p.posed or m.state~='awake' and not (row.pain and m.state=='dying') then return decide(false,'stock_stage') end
+ if not body.EveryVoice(row.sentence) then return decide(false,'stock_guest') end
+ if bit.band(d.Flags or 0,7)~=0 or (d.SoundTime or 0)>now or (d.Volume or 1)<=0 then return decide(false,'stock_special') end
+ local v,vs=row.moment,row.pain and .65 or .4
+ local reuse=row.pain and K.PAIN[m.spokeMoment] and now<m.spokeTill or false
+ if reuse then
+  v=m.spokeMoment
+  if pending then vs=pending.vs or .5 end
+ elseif row.pain then
+  -- Preserve the actual cue and its strength where the damage handler ran first.
+  for _,act in ipairs(m.queue) do if act.tag=='cry' and K.PAIN[act.v] then v,vs=act.v,act.vs or vs break end end
+ end
+ local voices=mmdhl.lifeVoices
+ local dice=reuse and p.lastVoiceDice or diceFor(p,v)
+ local clip=voices and voices.Clip and voices.Clip(p.voice,v,dice)
+ if not clip or not clip.path or not clip.seconds or clip.seconds<=0 then return decide(false,'stock_no_take') end
+ if not reuse then
+  local allowed,why=K.MaySpeak(m,now,v)
+  if not allowed then return decide(false,'stock_'..why) end
+ end
+ local ok,offered=pcall(body.Offer,d,p.ent,row,prefix,width,value,v,dice,vs,reuse)
+ if not ok or not offered then return decide(false,'stock_send_failed') end
+ if not reuse then
+  p.lastVoiceDice=dice
+  K.Spoke(m,now,v,clip.seconds*100/K.Pitch(dice,clip))
+ end
+ return decide(true,reuse and 'stock_already_playing' or 'stock_offered')
 end
 Life.StockCry=stockCry
--- A line the game wants her to say. One with a voice of her own does not say it (life_sound.lua mutes the game's speech for
--- her and calls this): she answers with a small sound of hers, by what the line is about. One without says it, and the clients
--- move her lips for as long as it lasts.
-local ANSWER={{'startle','uhoh','incoming','headsup','strider','watchout','getdown','takecover','ohno','gethellout','runforyourlife'},{'fear','help','no0','scream','wetrustedyou'},
- {'laugh','fantastic','finally','nice','yeah','gotone','goodgod','likethat'},{'yes','ok','lead','ready','squad','holddown','leadon','imsticking','letsgo','hi0','hello'},{'hum','question','answer','vquestion','vanswer','gordead','sentence'}}
-function Life.Line(ent,name)
- local p=IsValid(ent) and person(ent)
- if not p or p.rest=='lifeless' or p.m.state~='awake' or not p.voice or p.voice=='none' or Life.VoiceIndex(p.voice)==0 then return end
- local now=CurTime()
- if now<(p.lineAt or 0) then return end p.lineAt=now+.5
- name=tostring(name or ''):lower():match('([^/]+)$') or ''
- for _,a in ipairs(ANSWER) do
-  for i=2,#a do if name:find(a[i],1,true) then if math.random()<(a[1]=='hum' and .35 or .8) then Life.Asks(p) Life.Say(ent,a[1],.4,a[1]=='hum') end return end end
- end
-end
+-- Explicit requests from an add-on still pass the same class and availability checks.
+function Life.Line(ent,name) return stockCry({Entity=ent,SoundName=name}) end
 local function words(d)
  local ent=d.Entity local p=IsValid(ent) and person(ent)
  if not p or p.rest=='lifeless' or p.m.state~='awake' then return end
- local name=(d.SoundName or ''):gsub('^[^%w]+','') if not name:lower():find('^vo/') then return end
- if p.voice and p.voice~='none' and Life.VoiceIndex(p.voice)>0 and heardByAll() then Life.Line(ent,name) return end
+ local name=(d.SoundName or ''):gsub('^[^%w]+','')
+ local path=name:lower()
+ if not path:find('^vo/') and not path:find('^npc/[%w_]+/vo/') then return end
  local seconds=SoundDuration and tonumber(SoundDuration(name)) or 0
  if seconds<.15 or seconds>30 then return end
  seconds=seconds*100/clamp(d.Pitch or 100,50,200)
  local now=CurTime()
  K.Words(p.m,now,seconds)
- if #out<Life.MOST_EVENTS*2 then out[#out+1]={ent=p.ent,v='words',vs=clamp(d.Volume or 1,0,1),dice=min(4095,floor(seconds*50+.5)),seed=math.random(0,255)} end
+ -- The engine is already speaking. Only its mouth cue competes for a packet.
+ Delivery.queue({ent=p.ent,v='words',vs=clamp(d.Volume or 1,0,1),dice=min(4095,floor(seconds*50+.5)),seed=math.random(0,255)})
 end
 Life.Words=words
 local function heard(d)
@@ -2104,14 +2688,14 @@ end
 local hooks={
  MMDHLCharacterAppeared=function(ent,who) Life.Come(ent,who) end,
  MMDHLCharacterChanged=function(ent,who,was)
-  settle(ent,who)
+  Life.Come(ent,who)
   -- One of them begins to dance: those near her turn to look.
   if who.dancing and not (was and was.dancing) and cast[ent] then
    local at=headOf(cast[ent])
    for other,q in pairs(cast) do if other~=ent and not q.dancing then local head=headOf(q) if head:Distance(at)<700 and clear(head,at) then Life.Happen(other,'dance',.8,{by=ent}) end end end
   end
  end,
- MMDHLCharacterGone=function(ent,who) if cast[ent] then leave(ent) end away[ent]=nil if not mmdhl.AnyCharacter() then Life.Rest() end end,
+ MMDHLCharacterGone=function(ent,who) if cast[ent] then leave(ent) end away[ent]=nil Life.CheckCast() end,
 }
 -- Who has somebody or something on her feels it (life_burden.lua).
 local function burdened(ent,load)
@@ -2144,6 +2728,8 @@ end
 function Life.Rest()
  if not Life.going then return end
  Life.going=nil
+ L.Rank(movers,0) movers.pressure=nil
+ for i=#due,1,-1 do due[i]=nil end
  timer.Remove('MMDHL.Life')
  for event in pairs(events) do hook.Remove(event,'MMDHL.Life') end
  hook.Remove('Tick','MMDHL.LifeTurn') for p in pairs(turning) do turning[p]=nil end
@@ -2152,13 +2738,29 @@ function Life.Rest()
  for i=#things,1,-1 do things[i]=nil end for i=#flying,1,-1 do flying[i]=nil end for i=#out,1,-1 do out[i]=nil end
  for k in pairs(hurting) do hurting[k]=nil end for k in pairs(struck) do struck[k]=nil end
 end
-function Life.Come(ent,who) settle(ent,who) if next(cast)~=nil then Life.Go() end end
--- A setting says who is served: everybody looked at again.
-function Life.Recast() if Life.active then for ent,who in pairs(mmdhl.Characters()) do settle(ent,who) end end end
+-- Only the served cast needs timers and hit hooks. A hidden NPC and its stand-in
+-- may exchange places in this tick. Let the exchange finish before draining events.
+local function checkRest()
+ Life.restPending=nil
+ if not next(cast) then Life.Rest() end
+end
+function Life.CheckCast()
+ if next(cast) then Life.Go()
+ elseif Life.going and not Life.restPending then
+  if not mmdhl.AnyCharacter() then Life.Rest()
+  else Life.restPending=true timer.Simple(0,checkRest) end
+ end
+end
+function Life.Come(ent,who) settle(ent,who) Life.CheckCast() end
+function Life.Recast()
+ if not Life.active then return end
+ for ent,who in pairs(mmdhl.Characters()) do settle(ent,who) end
+ Life.CheckCast()
+end
 Life.parts[#Life.parts+1]={
  on=function()
   for event,f in pairs(hooks) do hook.Add(event,'MMDHL.Life',f) end
-  if mmdhl.AnyCharacter() then Life.Go() Life.Recast() end
+  if mmdhl.AnyCharacter() then Life.Recast() end
  end,
  off=function()
   for event in pairs(hooks) do hook.Remove(event,'MMDHL.Life') end
@@ -2192,7 +2794,7 @@ local function asked(ply,ent,what,value)
  elseif what=='temper' or what=='voice' then
   value=value~='' and value or nil
   -- The host and admins choose for the model, for good; anybody else for this one character.
-  if ply:IsListenServerHost() or ply:IsAdmin() then Life.Choose(p.asset,what,value)
+  if ply:IsListenServerHost() or ply:IsAdmin() then Life.Choose(p.asset,what,value,ply)
   elseif value==nil or what=='temper' and K.TemperIndex(value) or what=='voice' and (value=='none' or Life.VoiceIndex(value)>0) then p.want[what]=value Life.Dress(p) store(p) end
  end
  flush()

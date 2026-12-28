@@ -126,7 +126,7 @@ function Editor:Think()
  if not IsValid(self.ent) and not self.removed and not self.building then self.removed=true self:Sync() end
  if self.previewAt and RealTime()>=self.previewAt then self:RunPreview() end
  if self.pollAt and RealTime()>=self.pollAt then self.pollAt=nil self:RunPreview() end
- if IsValid(self.ent) and self.state and not self.building and self.ent:GetNW2String('MMDHLRig','')~=self.state.base then if not self.stale then self.stale=true self:Sync() end end
+ if IsValid(self.ent) and self.state and not self.building and (mmdhl.CarrierRigKey and mmdhl.CarrierRigKey(self.ent) or self.ent:GetNW2String('MMDHLRig',''))~=self.state.base then if not self.stale then self.stale=true self:Sync() end end
  if mmdhl.RequestCollisionMesh and GetConVar('mmdhl_physics_editor_actual'):GetBool() and IsValid(self.ent) then mmdhl.RequestCollisionMesh(self.ent) end
 end
 -- Reopens with the server's state; edits made meanwhile stay in the draft.

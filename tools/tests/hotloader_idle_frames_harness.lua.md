@@ -64,3 +64,12 @@ their arguments and results. An ordinary client model becomes a player copy and 
 
 `shadow_remix`, `shadow_source` and `shadow_unknown` count proxy bounds changes, Source
 shadow materials and registrations on the two renderers, with a live toggle or an unavailable switch.
+
+## Repeated multiplayer ragdolls
+
+The `identity` case keeps the existing entity index and fresh generation test
+separate from the current model, full key and creation ID checks. It exercises
+missing and cleared fields, simultaneous bodies, malformed records, a change
+from a prior model, an ordinary replacement and delayed delivery. The
+`server_identity` case checks initial publication, changes, cleanup and no
+extra sends for unrelated actors, single-player or unchanged bodies.

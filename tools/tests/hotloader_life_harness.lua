@@ -268,8 +268,8 @@ end
 
 -- Strength: whoever has health of her own gets it back with that, and does not faint on her feet.
 function S.strength()
- -- (Hurt, an enemy looks angry and not afraid; a friend looks hurt.)
- do mind_() local function face(hostile) local m=K.New(21,K.TemperIndex('shy'),0) for i=1,20 do if i==3 or i==9 then K.Happen(m,i*.1,'hit',.6,{by='you'}) end K.Step(m,i*.1,{near=200,health=.8,threat=.7,hostile=hostile}) end return K.Moods(m,{}) end
+ -- At full combat composure the original hostile contrast must be unchanged.
+ do mind_() local function face(hostile) local m=K.New(21,K.TemperIndex('shy'),0) for i=1,20 do if i==3 or i==9 then K.Happen(m,i*.1,'hit',.6,{by='you'}) end K.Step(m,i*.1,{near=200,health=.8,threat=.7,hostile=hostile,composure=1}) end return K.Moods(m,{}) end
   local friend,enemy=face(nil),face(true) check(enemy.anger>enemy.pain and enemy.anger>.5 and enemy.fear<friend.fear*.5 and friend.pain>friend.anger,'an enemy: anger '..enemy.anger..', pain '..enemy.pain..', fear '..enemy.fear..'; a friend: '..friend.anger..', '..friend.pain..', '..friend.fear) end
  -- (A strain that goes on is heard less and less.)
  do mind_() local k=K local held,louds=k.New(9,1,0),{}
@@ -675,13 +675,13 @@ function S.cast()
  mmdhl.lifeVoices.List=function() return {{id='one',gender='female'},{id='two',gender='female'}} end
  for i,want in ipairs({{('a'):rep(64),'models/mmd/aaaa/x.mdl','two'},{('b'):rep(64),'models/mmd/bbbb/x.mdl','none'}}) do local e=E.new('npc_citizen',{rig=rig,model=want[2],pos=Vector(-900*i,0,0)}) comes(e,'npc',{asset=want[1]}) check(Life.cast[e].voice==want[3],'the voice she had: '..tostring(Life.cast[e].voice)) goes(e) end
  p.voice='one' local function says(n) return hook.Run('EntityEmitSound',{Entity=doll,SoundName=n,SoundLevel=80,Volume=1}) end
- check(says('vo/npc/female01/pain05.wav')==false and says(')vo/npc/female01/ow02.wav')==false and says('npc/combine_soldier/pain2.wav')==false,'no stranger cries for her') check(says('vo/npc/female01/hi01.wav')==nil and says('physics/body/body_medium_impact_soft1.wav')==nil,'what else sounds, sounds')
- -- A line the game wants her to say is answered in her own voice.
- pass(20) p.m.last={} p.m.spokeTill,p.m.quietTill=-100,-100 local answered=0 for i=1,30 do sent={} p.m.last={} p.m.spokeTill,p.m.quietTill=-100,-100 Life.Line(doll,'vo/npc/female01/leadon01.wav') pass(1) if told(Life,function(e) return e.v=='yes' end) then answered=answered+1 end end check(answered>10,'answers herself: '..answered..' of 30')
+ check(says('vo/npc/female01/pain05.wav')==nil and says(')vo/npc/female01/ow02.wav')==nil and says('npc/combine_soldier/pain2.wav')==nil,'no stock-line adapter: keep pain') check(says('vo/npc/female01/hi01.wav')==nil and says('physics/body/body_medium_impact_soft1.wav')==nil,'what else sounds, sounds')
+ -- No body adapter is present in this scenario. The integrated voice harness checks actual replacement.
+ pass(20) p.m.last={} p.m.spokeTill,p.m.quietTill=-100,-100 local answered=0 for i=1,30 do sent={} p.m.last={} p.m.spokeTill,p.m.quietTill=-100,-100 Life.Line(doll,'vo/npc/female01/leadon01.wav') pass(1) if told(Life,function(e) return e.v=='yes' end) then answered=answered+1 end end check(answered==0,'no competing substitute without the playback adapter')
  p.voice='none' check(says('vo/npc/female01/pain05.wav')==nil,'silent: the game\'s own')
  -- A line of the game's moves her lips for as long as it lasts.
  SoundDuration=function(n) return n:find('question') and 2.4 or n:find('hi01') and .5 or 60 end
- pass(20) sent={} says(')vo/npc/female01/question04.wav') pass(.1) do local e=told(Life,function(e) return e.v=='words' end) check(e and e.dice==120,'2.4 seconds of lips: '..tostring(e and e.dice)) end check(not K.MaySpeak(p.m,clock,'hum'),'she does not hum over it') sent={} says('vo/npc/female01/broken.wav') pass(.1) check(not told(Life,function(e) return e.v=='words' end),'a length nobody knows: nothing') p.voice='one' sent={} says('vo/npc/female01/question04.wav') pass(.1) check(not told(Life,function(e) return e.v=='words' end),'no lips for a line that is not heard')
+ pass(20) sent={} says(')vo/npc/female01/question04.wav') pass(.1) do local e=told(Life,function(e) return e.v=='words' end) check(e and e.dice==120,'2.4 seconds of lips: '..tostring(e and e.dice)) end check(not K.MaySpeak(p.m,clock,'hum'),'she does not hum over it') sent={} says('vo/npc/female01/broken.wav') pass(.1) check(not told(Life,function(e) return e.v=='words' end),'a length nobody knows: nothing') p.voice='one' sent={} says('vo/npc/female01/question04.wav') pass(.1) check(told(Life,function(e) return e.v=='words' and e.dice==120 end),'a voice assignment alone must not silence a stock line or its lips')
  sent={} p.m.last={} p.m.spokeTill=-100 Life.Say(doll,'hurt1',.5) pass(.1) do local e=told(Life,function(e) return e.v=='hurt1' end) check(e and e.dice==77,'the take is drawn from the bag') end mmdhl.lifeVoices=nil
  -- A voice near the pitch of somebody her size, and not the same one for everybody.
  mmdhl.lifeVoices={List=function() local l={} for i=1,12 do l[i]={id='v'..i,gender='female',hz=190+i*20} end l[13]={id='m1',gender='male',hz=120} return l end}
@@ -1000,6 +1000,12 @@ function S.page()
  her.nw={MMDHLLifeWho=K.PackWho(9,4,1),MMDHLLifeA=0,MMDHLLifeB=0} comes(her,'npc',{instance=7}) pass(.3) check(Life.Aimed()==her,'she stands before you')
  CreateConVar('mmdhl_active_ragdoll_push','60','','',0,100)
  mmdhl.BuildLifeSettings({},function(v) return v end,{},{}) for _=1,3 do pass(.6) for _,p in ipairs(rows) do if p.Think then p:Think() end end end
+ for _,p in ipairs(rows) do
+  if p.kind=='combo' and p.MMDHLConVar then
+   check(p.choices and #p.choices>=2 and type(p.OnSelect)=='function','selectable options for '..p.MMDHLConVar)
+   shown[p.MMDHLConVar]=true
+  end
+ end
  for name in pairs(Life.DEFAULTS) do if name~='mmdhl_life_ragdoll_state' then check(shown[name],'a row for '..name) end end
  local voice,temper for _,p in ipairs(rows) do if p.label=='life.voice' then voice=p elseif p.label=='life.temper' then temper=p end end
  check(voice.text=='One  ·  Quiet' and #voice.choices==3,'her voice: '..tostring(voice.text)) check(temper.text=='life.temper.shy' and #temper.choices==#K.TEMPERS,'her temper: '..tostring(temper.text))
@@ -1390,8 +1396,10 @@ function S.stages()
  mind_() waterWorld()
  -- By the clock, with the settings as they are made: 45 and 35 seconds.
  local holds,outs,least,most,early,gap,kinds,words,runs={},{},1e9,0,0,0,{},0,120
+ local recurringFear,recurringCough=0,0
  for seed=1,runs do
   local m=K.New(seed*41,1+seed%7,0) K.Step(m,.1,{near=100,who='you'}) K.Die(m,.1,seed%5==0 and .4 or .08,45,{part=seed%3==0 and 'chest' or seed%3==1 and 'belly' or 'legL',bone=5,up=true,by='you',out=35})
+  local previous={}
   local t,from,to,died,last,said,sayAt,sayVs,cough,fear,oh,acts=.1,nil,nil,nil,nil,nil,nil,1,0,0,0,0 local prone=seed%2==0
   while m.state~='dead' and t<300 do
    t=t+.05 K.Step(m,t,{near=100,who='you',prone=prone,upper=seed%4==1 and .8 or 0}) local stage=L.Stage(m)
@@ -1401,14 +1409,27 @@ function S.stages()
      if a.pose or a.look or a.finds or a.hands then if a.pose or a.look or a.finds then acts=acts+(t-from<12 and 1 or 0) kinds[a.pose or a.finds or a.look and a.look.kind]=true end gap=math.max(gap,t-last) last=t end
      check(a.pose~='reachout' and a.pose~='drag' and a.pose~='press_up' or prone,'she crawls on her back')
      if a.v and t-from>1 then words=words+1 check(({strain=true,tired=true,sigh=true,shiver=true,cough=true,oh=true,fear=true})[a.v],'she says '..a.v) check(a.v~=said,'twice in a row: '..a.v) check(not sayAt or t-sayAt>1.4,'so soon: '..a.v..' after '..(sayAt and t-sayAt or 0)) check(a.vs<=.5,'loud') said,sayAt=a.v,t
-      if a.v=='cough' then cough=cough+1 elseif a.v=='fear' then fear=fear+1 elseif a.v=='oh' then oh=oh+1 end end
+      if a.v=='cough' or a.v=='fear' then
+       local before=previous[a.v]
+       if before then
+        local age=before-from
+        local shortest=age<12 and 3 or age<35 and 6 or 10
+        check(t-before>=shortest-.1,'repeat before the next window: '..a.v..' '..(t-before))
+       end
+       previous[a.v]=t
+      end
+      if a.v=='cough' then check(seed%3~=2,'cough from a leg injury') cough=cough+1 elseif a.v=='fear' then fear=fear+1 elseif a.v=='oh' then oh=oh+1 end end
     elseif stage==3 then check(a.tag=='lets' or a.tag=='nerve','without a will she does: '..tostring(a.pose or a.v or a.finds)) check(not a.v and not a.look and not a.finds,'nor says or looks') end
     if a.ev=='death' then died=t check(a.v=='last','one long breath') end
    end
    if stage==3 and t-to>1.6 then check(m.look==nil,'her eyes follow something') end
   end
-  check(m.state=='dead' and to,'she dies: '..m.state) holds[#holds+1]=to-from outs[#outs+1]=t-to early=early+acts check(cough<=2 and fear<=1 and oh<=1,'too much: '..cough..' '..fear..' '..oh)
+  check(m.state=='dead' and to,'she dies: '..m.state) holds[#holds+1]=to-from outs[#outs+1]=t-to early=early+acts check(oh<=1,'repeated acknowledgement')
+  check(cough<=math.ceil((to-from)/12) and fear<=math.ceil((to-from)/15),'too dense over '..(to-from)..' seconds: '..cough..' coughs and '..fear..' fear cues')
+  if cough>2 then recurringCough=recurringCough+1 end
+  if fear>1 then recurringFear=recurringFear+1 end
  end
+ check(recurringFear>0 and recurringCough>0,'long declines permit a recurring response')
  local function of(list) table.sort(list) local s=0 for _,v in ipairs(list) do s=s+v end return list[1],s/#list,list[#list] end
  local a,b,c=of(holds) check(a>=20 and b>36 and b<50 and c<=77,string.format('she holds on for %.0f, %.0f, %.0f s',a,b,c)) print(string.format('  stage 2: %.0f to %.0f s, %.0f on average',a,c,b))
  a,b,c=of(outs) check(a>=13 and b>28 and b<42 and c<=56,string.format('then without a will for %.0f, %.0f, %.0f s',a,b,c)) print(string.format('  stage 3: %.0f to %.0f s, %.0f on average; longest stillness in stage 2 %.1f s; %.1f things in the first twelve seconds; %.1f words',a,c,b,gap,early/runs,words/runs))
@@ -1506,8 +1527,8 @@ function S.strikes()
  for _,x in ipairs({{5,BODY.head},{80,BODY.chest,DMG_BLAST},{90,BODY.belly}}) do local d=ragdoll({rig=rig}) comes(d,'ragdoll') pass(1) Life.Kill(Life.cast[d]) pass(1.4) check(Life.Stage(d)==2) shoot(d,x[1],x[2],x[3]) pass(.4) check(Life.Stage(d)==4,'a second deadly hit: '..tostring(Life.Stage(d))) goes(d) end
  -- A grenade strikes somebody down like a shot, close by like one in the head: never a doll at once.
  for _,x in ipairs({{90,2},{240,3}}) do local e=E.new('npc_citizen',{rig=rig,health=40}) comes(e,'npc') pass(1) shoot(e,x[1],BODY.chest,DMG_BLAST) e.health=0 hook.Run('OnNPCKilled',e) local d=ragdoll({rig=rig}) comes(d,'corpse',{of=e}) goes(e) pass(.4) check(Life.Stage(d)==x[2],'a grenade of '..x[1]..': '..tostring(Life.Stage(d))) local t_=0 while Life.Stage(d)<4 and t_<140 do pass(.25) t_=t_+.25 end check(t_>9,'she lies there for '..t_) goes(d) end
- -- The old switch: its 1, in a server's own settings, is all of it and not one percent; its 0 stays.
- RunConsoleCommand('mmdhl_life_reactions','1') pass(.1) check(Life.Number('reactions')==100,'1 is '..Life.Number('reactions')) RunConsoleCommand('mmdhl_life_reactions','0') pass(.1) check(Life.Number('reactions')==0) RunConsoleCommand('mmdhl_life_reactions','100') pass(.1)
+ -- The old switch is migrated only when reading an unversioned save. A fresh 1 means one percent.
+ RunConsoleCommand('mmdhl_life_reactions','1') pass(.1) check(Life.Number('reactions')==1,'new 1% was '..Life.Number('reactions')) RunConsoleCommand('mmdhl_life_reactions','0') pass(.1) check(Life.Number('reactions')==0) RunConsoleCommand('mmdhl_life_reactions','100') pass(.1)
  -- Asleep, as the user has them spawned: a hit wakes her into the first stage, a deadly one takes her through the others.
  RunConsoleCommand('mmdhl_life_ragdoll_state','1') local d=ragdoll({rig=rig}) comes(d,'ragdoll') pass(3) check(Life.cast[d].m.state=='asleep' and Life.Stage(d)==1,'asleep: '..Life.cast[d].m.state) shoot(d,20,BODY.belly) pass(.3) check(Life.cast[d].m.state=='awake','a hit wakes her: '..Life.cast[d].m.state) pass(9) shoot(d,60,BODY.belly) pass(1) shoot(d,60,BODY.belly) pass(.3) check(Life.Stage(d)==2,'and a deadly one: '..tostring(Life.Stage(d))) goes(d)
  d=ragdoll({rig=rig}) comes(d,'ragdoll') pass(3) shoot(d,120,BODY.belly) pass(.3) check(Life.Stage(d)==2,'out of her sleep: '..tostring(Life.Stage(d))) goes(d) RunConsoleCommand('mmdhl_life_ragdoll_state','0')
@@ -1837,6 +1858,492 @@ function S.cut_voice()
  check(orig.stopped==1 and not f.stopped and not Life.here[f].clip,'stop the carrier that played it')
  goes(orig) goes(f) goes(a) goes(b)
  check(not hooks.MMDHLLifeStage or not hooks.MMDHLLifeStage['MMDHL.LifeVoice'],'no leftover listener')
+end
+
+-- Only actors actually served by Life need the simulation timer. A host can turn
+-- one kind off, or back on, while everyone stays on the same map.
+function S.live_switch()
+ local Life=serverSide({times=true})
+ you()
+ RunConsoleCommand('mmdhl_life_npcs','0')
+ local one=E.new('npc_citizen',{rig=rig}) comes(one,'npc') pass(.35)
+ local function status(expected,where)
+  check(timer.Exists('MMDHL.Life')==expected,where..' simulation timer')
+  check((hooks.PostEntityTakeDamage and hooks.PostEntityTakeDamage['MMDHL.Life']~=nil or false)==expected,where..' damage hook')
+ end
+ status(false,'excluded')
+ RunConsoleCommand('mmdhl_life_npcs','1') pass(.35)
+ status(true,'first opted in')
+ check(Life.Owns(one) and (one.nw.MMDHLLifeWho or 0)~=0,'first character must reach the network')
+ local two=E.new('npc_citizen',{rig=rig}) comes(two,'npc')
+ RunConsoleCommand('mmdhl_life_npcs','0') pass(.35)
+ status(false,'last opted out')
+ check(not Life.Owns(one) and (one.nw.MMDHLLifeWho or 0)==0,'released face')
+ changes(one,{kind='ragdoll'}) pass(.35) status(true,'kind change')
+ changes(one,{hidden=true}) pass(.35) status(false,'last actor hidden')
+ changes(one,{hidden=false}) pass(.35) status(true,'actor returns')
+ goes(one) pass(.35) status(false,'last actor gone with an excluded NPC still here')
+ goes(two)
+end
+
+-- The entity can be hidden and shown without another body ever appearing.
+-- An awake server mind alone does not mean a client has an identity to draw.
+function S.resume_hidden()
+ local Life=serverSide({times=true})
+ local ply=you()
+ local one=E.new('npc_citizen',{rig=rig}) comes(one,'npc') pass(.8)
+ local first=Life.cast[one]
+ local function visible(expected,where)
+  local p=Life.cast[one]
+  check(p and p.asset==expected,where..' resolved current model')
+  check(p.who~=0 and one.nw[Life.WHO]==p.who,where..' voice and identity published')
+  check(p.sentA and p.sentA~=0 and one.nw[Life.A]==p.sentA,where..' state published')
+  check(one.nw[Life.B]==p.sentB and one.nw[Life.LOOK]==p.sentLook,where..' posture and gaze published')
+ end
+ visible(ASSET,'first')
+ for i=1,3 do
+  changes(one,{hidden=true}) pass(.35)
+  check(not Life.cast[one] and one.nw[Life.WHO]==0,'hidden actor leaked')
+  changes(one,{hidden=false}) pass(.4)
+  check(Life.cast[one]==first,'same model lost its state')
+  visible(ASSET,'returned '..i)
+ end
+ changes(one,{hidden=true}) pass(.35)
+ check(Life.Choose(ASSET,'voice','none'),'silent selection while hidden')
+ changes(one,{hidden=false}) pass(.4)
+ check(first.voice=='none','out-of-view assignment ignored')
+ visible(ASSET,'updated')
+ changes(one,{hidden=true}) pass(.35)
+ changes(one,{hidden=false,asset=OTHER,generation=2}) pass(.4)
+ visible(OTHER,'replacement')
+ check(first~=Life.cast[one] and first.m~=Life.cast[one].m,'replacement inherited another actor')
+ pass(5)
+ hook.Run('PostEntityTakeDamage',one,damage(10,DMG_BULLET,ply,{pos=Vector(0,0,52)}),true)
+ pass(.8) visible(OTHER,'hit after rest')
+ goes(one)
+end
+
+-- A local body has no server clock. Neither switch should restart its fall.
+function S.local_deadline()
+ SERVER,CLIENT=false,true
+ local native=mmdhl.native
+ dofile(STUB)(native)
+ you()
+ dofile(folder..'/life.lua')
+ local Life=mmdhl.life
+ local function make(id)
+  local e=E.new('class C_ClientRagdoll',{rig=rig,index=-1})
+  comes(e,'corpse',{instance=id})
+  return e
+ end
+ local function calls()
+  local n=0
+  for _,c in ipairs(native.lifeCalls) do
+   if c[1]=='LifeEvent' or c[1]=='LifeSpeak' and c[3] then n=n+1 end
+  end
+  return n
+ end
+ RunConsoleCommand('mmdhl_life_dying','3')
+ RunConsoleCommand('mmdhl_life_out','3')
+ local e=make(7) pass(.6)
+ local start=Life.here[e]
+ local seed,last=start.seed,start.mind.plan.t4
+ check(start.on and Life.Owns(e) and native.lifeStates[7])
+ RunConsoleCommand('mmdhl_life_corpses','0') pass(.8)
+ check(not Life.Owns(e) and not Life.Stage(e) and not native.lifeStates[7],'local corpse still has face')
+ check(not Life.Muscles(e) and not start.mind and not start.body,'local physics still enabled')
+ local nextOne=make(8) pass(.5)
+ check(not Life.Stage(nextOne) and not native.lifeStates[8],'new body started while disabled')
+ RunConsoleCommand('mmdhl_life_corpses','1') pass(.55)
+ local r=Life.here[e]
+ check(Life.Owns(e) and r.on and r.seed==seed and r.mind.plan.t4==last,'timeline reset on toggle')
+ check(Life.Owns(nextOne) and Life.Stage(nextOne) and native.lifeStates[8],'body added during opt-out never started')
+ check(Life.here[nextOne].mind.plan.at<clock-.9,'death was deferred until the setting changed')
+ RunConsoleCommand('mmdhl_life_show','0') pass(.55)
+ check(not timer.Exists('MMDHL.LifeWatch') and not native.lifeStates[7] and not native.lifeStates[8],'hidden writer active')
+ local hidden=make(9) pass(131)
+ local before=calls()
+ RunConsoleCommand('mmdhl_life_show','1') pass(.5)
+ for _,ent in ipairs({e,nextOne,hidden}) do
+  local q=Life.here[ent]
+  check(q and q.on and Life.Stage(ent)==4 and q.mind.plan.stage=='still','hidden time replayed a death')
+  check(q.mind.stateAt<clock-80,'passive age was reset')
+ end
+ check(Life.here[e].seed==seed and near(Life.here[e].mind.stateAt,last,.00001),'wrong seed or simulated age')
+ check(calls()==before,'late automatic event on resume')
+ for i=1,3 do
+  RunConsoleCommand('mmdhl_life_show','0') pass(.6)
+  RunConsoleCommand('mmdhl_life_show','1') pass(.6)
+  check(Life.Stage(e)==4 and Life.here[e].seed==seed and calls()==before,'settled actor restarted')
+ end
+ RunConsoleCommand('mmdhl_life_corpses','0') pass(.6)
+ changes(e,{asset=OTHER,instance=10,generation=4})
+ RunConsoleCommand('mmdhl_life_corpses','1') pass(.7)
+ check(Life.here[e].asset==OTHER and Life.Stage(e)~=4 and native.lifeStates[10],'new identity inherited old timeline')
+ goes(hidden) goes(e) goes(nextOne)
+ check(not timer.Exists('MMDHL.LifeWatch'),'watcher survived the last actor')
+end
+
+-- Client-only hidden objects can lose just their presentation while the entity
+-- remains alive. Use the real release predicate, including its five-second delay.
+function S.clock_matrix()
+ SERVER,CLIENT=false,true
+ local native=mmdhl.native dofile(STUB)(native) native.lifeClock=CurTime
+ you() dofile(folder..'/life.lua') local Life=mmdhl.life
+ local fh=assert(io.open(folder..'/carrier.lua','rb')) local carrier=fh:read('*a') fh:close()
+ local start=assert(carrier:find('local LocalHideRelease',1,true))
+ local finish=assert(carrier:find('-- Who is here',start,true))
+ assert(loadstring(carrier:sub(start,finish-1)))()
+ local function actor()
+  local e=E.new('class C_ClientRagdoll',{rig=rig,index=-1})
+  function e:GetNoDraw() return self.hidden or false end
+  function e:IsEffectActive() return self.effect or false end
+  e.MMDHLCorpse=true
+  return e
+ end
+ RunConsoleCommand('mmdhl_life_dying','180')
+ RunConsoleCommand('mmdhl_life_out','120')
+ RunConsoleCommand('mmdhl_life_seed','324')
+ RunConsoleCommand('mmdhl_life_twitch','100')
+ local calls=0
+ native.LifeEvent=function(...)calls=calls+1 return true end
+ native.LifeSpeak=function(i,track) if track then calls=calls+1 end return true end
+ local n,bad=0,0
+ local function expect(ok,reason) n=n+1 if not ok then print('FAIL',reason) bad=bad+1 end end
+ for i,which in ipairs({'partial','involuntary','settled','localoff','groupoff','effect','replacement','fresh','expired_off'}) do
+  local e=actor() local first=700+i*10
+  comes(e,'corpse',{instance=first}) pass(.4)
+  local r=Life.here[e] local t=r.mind.plan
+  local began,third,dead,seed=t.at,t.t3,t.t4,r.seed
+  if which=='effect' then e.effect=true else e.hidden=true end
+  check(not mmdhl.PresentationReleased(e),'too early')
+  pass(5.2)
+  if which=='localoff' then RunConsoleCommand('mmdhl_life_show','0') pass(.65) end
+  if which=='groupoff' then RunConsoleCommand('mmdhl_life_corpses','0') pass(.65) end
+  check(mmdhl.PresentationReleased(e),'not released')
+  goes(e)
+  expect(not timer.Exists('MMDHL.LifeWatch'),which..' retired')
+  local delay=which=='partial' and 1 or which=='involuntary' and third+8-CurTime() or dead+200-CurTime()
+  pass(math.max(1,delay),.25)
+  if which=='fresh' then e.valid=false e=actor() end
+  e.effect,e.hidden=false,false
+  check(not mmdhl.PresentationReleased(e),'show after hide')
+  if which=='expired_off' then RunConsoleCommand('mmdhl_life_show','0') end
+  local count=calls
+  comes(e,'corpse',{instance=first+1,asset=which=='replacement' and OTHER or ASSET})
+  if which=='localoff' or which=='expired_off' then RunConsoleCommand('mmdhl_life_show','1') end
+  if which=='groupoff' then RunConsoleCommand('mmdhl_life_corpses','1') pass(.65) end
+  local q=Life.here[e]
+  expect(q and q.on and q.seed==seed,which..' seed')
+  if which=='replacement' or which=='fresh' then
+   expect(Life.Stage(e)==2 and q.mind.plan.at>dead,which..' new owner')
+  else
+   local stage=which=='partial' and 2 or which=='involuntary' and 3 or 4
+   expect(q.mind.plan.at==began and q.mind.plan.t4==dead and q.mind.plan.t3==third,which..' deadlines')
+   expect(Life.Stage(e)==stage,which..' attained stage')
+   if stage==4 then
+    expect(q.mind.plan.stage=='still' and near(q.mind.stateAt,dead,1e-5),which..' at rest')
+    expect(calls==count,which..' no replay')
+   end
+  end
+  print(which,'stage',Life.Stage(e),'old',began,'now',q.mind.plan.at,'new events',calls-count)
+  goes(e)
+ end
+ print('matrix totals',n,bad)
+ check(bad==0,'release matrix')
+end
+
+local playerMoments={'sigh','hum','laugh','yes','oh','yawn','shiver'}
+local function testVoices()
+ return {List=function() return {{id='sample'}} end,
+  Clip=function(id,moment) return {path=moment,seconds=1,gain=1,env=string.rep(string.char(87),30),rate=30} end}
+end
+function S.player_cues()
+ local Life=serverSide({times=true,voices=testVoices()})
+ local host=you({pos=Vector(100,0,0)})
+ local player=you({host=false,pos=Vector(40,0,0),rig=rig})
+ local npc=E.new('npc_citizen',{rig=rig,pos=Vector(40,0,0)})
+ comes(npc,'npc') comes(player,'player') pass(1)
+ for _,e in ipairs({npc,player}) do
+  local p=Life.Person(e) p.want.voice='sample' Life.Dress(p)
+  for _,k in ipairs(playerMoments) do
+   p.m.last,p.m.ownTill,p.m.quietTill,p.m.spokeTill,p.m.spokeRank,p.m.spokeAt={},-100,-100,-100,-1,-100
+   Life.Asks(p) sent={}
+   check(Life.Say(e,k,.8,false),'explicit '..k..' dropped for '..e:GetClass())
+   Life.Flush()
+   local count=0
+   for _,msg in ipairs(messages(Life.NET)) do if msg.to==host then count=count+1 end end
+   check(count==1,'one event to the other listener')
+  end
+  goes(e)
+ end
+end
+function S.player_mix()
+ SERVER,CLIENT=false,true
+ local native=mmdhl.native
+ dofile(STUB)(native) native.lifeClock=CurTime
+ function native.LifeMouth() return 0,0,10 end
+ mmdhl.lifeVoices=testVoices()
+ local self=you()
+ local guest=you({host=false})
+ local npc=E.new('npc_citizen',{rig=rig})
+ dofile(folder..'/life.lua')
+ local Life=mmdhl.life local V,K=Life.voice,Life.model
+ for id,e in ipairs({self,guest,npc}) do
+  local m=K.New(id,1,clock)
+  e.nw[Life.WHO]=K.PackWho(id,1,1)
+  e.nw[Life.A],e.nw[Life.B]=K.Pack(m,{awake=1},'living',false,false)
+  comes(e,e==npc and 'npc' or 'player',{instance=id+7})
+ end
+ pass(.3)
+ local function try(e,k,ok)
+  local r=Life.here[e] V.Hush(r)
+  local got,why=V.Play(r,k,.8,0)
+  if ok then check(got and got>0,k..' unexpectedly muted '..tostring(why))
+  else check(not got and why=='player_mix',k..' ignored listener choice') end
+ end
+ try(self,'hum',false) try(guest,'hum',true)
+ for policy=0,3 do
+  RunConsoleCommand('mmdhl_life_player_reactions',tostring(policy))
+  for _,k in ipairs(playerMoments) do
+   try(self,k,policy>=2) try(guest,k,policy%2==1) try(npc,k,true)
+  end
+  try(self,'hurt2',true) try(guest,'startle',true)
+ end
+ goes(self) goes(guest) goes(npc)
+end
+
+function S.legacy_switch()
+ local originalCalls,polled=0,0
+ function RPE_RegisterSpawnedRagdollSupport() originalCalls=originalCalls+1 return true end
+ function RPE_ConfirmRagdollOrigin() return true end
+ local original=RPE_RegisterSpawnedRagdollSupport
+ local Life=serverSide({times=true})
+ local owns=Life.Owns
+ Life.Owns=function(ent) polled=polled+1 return owns(ent) end
+ mmdhl.active={Setting=function(_,default) return default end,Characters=function() return {} end,Driven=function() return {} end}
+ dofile(folder..'/active_eeer.lua')
+ local active=mmdhl.active.EEER
+ local other=ragdoll({rig=rig,model='models/test.mdl'})
+ local function ordinary(expected)
+  polled,originalCalls=0,0
+  check(RPE_RegisterSpawnedRagdollSupport(other)==true and originalCalls==1,'ordinary actor should reach the actual handler once')
+  check(polled==expected,'wrappers accumulated, Life asked '..polled..' times')
+ end
+ for i=1,20 do
+  active.Wrap() ordinary(1)
+  RunConsoleCommand('mmdhl_life','0') ordinary(0)
+  RunConsoleCommand('mmdhl_life','1') ordinary(1)
+  if i%2==0 then active.Unwrap() ordinary(1) end
+ end
+ active.Wrap()
+ RunConsoleCommand('mmdhl_life','0') active.Unwrap()
+ check(original==RPE_RegisterSpawnedRagdollSupport,'original restored')
+ ordinary(0)
+end
+
+local function diagnostics(name)
+ local run
+ concommand={Add=function(key,f) check(key==name,'unexpected trace command') run=f end}
+ dofile(folder..'/life_trace.lua')
+ local Life=mmdhl.life
+ check(not Life.Trace and Life.TraceReport().total==0 and not Life.TraceReport().enabled,'dormant after load')
+ return function(action,id,actor) run(actor or NULL,name,{action,id}) end
+end
+function S.trace_server()
+ local Life=serverSide({times=true})
+ local host=you() local guest=you({host=false})
+ local trace=diagnostics('mmdhl_life_trace_sv')
+ trace('on',nil,guest)
+ check(Life.Trace==nil,'guest may not start a host recording')
+ trace('on',nil,host)
+ local e=E.new('npc_citizen',{rig=rig}) comes(e,'npc') pass(.4)
+ local r=Life.TraceReport()
+ check(r.realm=='server' and r.enabled and r.total>=1 and #r.actors==1 and r.actors[1].owner=='life','first ownership event')
+ check(r.settings.mmdhl_life_weight==Life.Number('weight'),'effective setting')
+ trace('on',tostring(e:EntIndex()))
+ Life.Trace(host,'voice','test','ignored')
+ for i=1,500 do Life.Trace(e,'voice','hurt1','played','seq',i,'take','nlsounds/v/a.wav','foreign','a private message','actor',e) end
+ trace('off')
+ r=Life.TraceReport()
+ check(not Life.Trace and not r.enabled and r.counts['voice.hurt1.played']==500 and r.total==500,'counts survive overflow')
+ check(#r.events==384 and r.events[1].serial==117 and r.events[384].fields.seq==500,'ring should contain the latest events in order')
+ local row=r.events[1]
+ check(row.id==e:EntIndex() and row.owner=='life' and row.fields.take=='nlsounds/v/a.wav' and not row.fields.actor and row.fields.foreign=='[omitted]','only local fields')
+ local dst='mmd_hotloader/life_trace_server.json'
+ check(not files[dst],'nothing written automatically')
+ trace('save',nil,guest) check(not files[dst],'server file is not guest controlled')
+ trace('save',nil,host) check(util.JSONToTable(files[dst]).total==500,'saved local report')
+ trace('clear') check(Life.TraceReport().total==0 and files[dst],'clear only memory')
+ goes(e)
+end
+function S.trace_client()
+ SERVER,CLIENT=false,true
+ local native=mmdhl.native
+ dofile(STUB)(native) native.lifeClock=CurTime
+ you()
+ dofile(folder..'/life.lua') local Life=mmdhl.life K=Life.model
+ local trace=diagnostics('mmdhl_life_trace')
+ trace('on')
+ local e=E.new('npc_citizen',{rig=rig})
+ e.nw={MMDHLLifeWho=K.PackWho(9,4,0),MMDHLLifeA=0,MMDHLLifeB=0}
+ comes(e,'npc',{instance=7}) pass(.3)
+ local sampled=0
+ native.LifeInfo=function(id,details) check(id==7 and details,'native detail request') sampled=sampled+1 return {lids=.45,error='',face={blink=.45}} end
+ Life.Trace(e,'face','hit','winced','gain',.8)
+ check(sampled==0,'event capture must not build a native snapshot')
+ local s=Life.TraceReport(e:EntIndex())
+ check(sampled==1 and s.actors[1].native.lids==.45 and s.events[#s.events].fields.gain==.8,'native snapshot on request')
+ Life.here[e].locked=true
+ native.LifeInfo=function() error('unavailable') end
+ local a=Life.TraceReport().actors[1]
+ check(a.status=='native_error' and a.owner=='manual','failed snapshot does not hide the manual owner')
+ trace('clear') goes(e)
+end
+function S.snapshot_refresh()
+ local Life=serverSide({times=true}) you()
+ for _,kind in ipairs({'npc','ragdoll'}) do
+  local e=kind=='npc' and E.new('npc_citizen',{rig=rig}) or ragdoll({rig=rig})
+  comes(e,kind) pass(.2)
+  local p=Life.cast[e]
+  if kind=='ragdoll' then Life.SetRest(p,'dead') pass(.2) end
+  e.MMDHLBeforeFace={} e.weights={[1]=.54} p.toolsAt=CurTime()+.99
+  Life.Touched(e,true)
+  local function manual()
+   local _,_,posed=Life.model.Unpack(e.nw.MMDHLLifeA or 0,e.nw.MMDHLLifeB or 0,{})
+   return posed
+  end
+  check(p.posedFace and manual(),kind..' capture must publish its pose in the same tick')
+  e.weights[1]=0 e.MMDHLBeforeFace=nil
+  Life.Touched(e,true)
+  check(not p.posedFace and not manual(),kind..' resume must release the cached pose now')
+  check(p.nextAt<=CurTime(),'resume schedules a turn')
+  e.weights[1]=.19
+  Life.Touched(e,true)
+  check(p.posedFace and manual(),'the restored base can itself be a manual pose')
+  local expiry=p.toolsAt
+  e.weights[1]=0
+  Life.Touched(e)
+  check(p.posedFace and expiry==p.toolsAt,'ordinary touches do not rescan morphs')
+  goes(e)
+ end
+end
+-- Disposition and the expression an actor is willing to show are independent.
+function S.composure()
+ mind_()
+ local function faced(enemy,composure)
+  local m=K.New(21,K.TemperIndex('shy'),0)
+  local f={near=200,health=.8,hostile=enemy,composure=composure,feel={fear=.9,pain=.7}}
+  for i=1,60 do m.sad=.6 K.Step(m,i*.1,f) end
+  local a=K.Moods(m,{})
+  local first,second=K.Pack(m,a,'living',false,false)
+  local seen=K.Unpack(first,second)
+  local cue=K.Ongoing(m,7)
+  check((not not m.hostile)==enemy,'display setting changed disposition')
+  return a,seen,cue
+ end
+ local normal,_,speech=faced(false,0)
+ local open,full,cue=faced(true,0)
+ local halfway,mid=faced(true,.5)
+ local prior,old=faced(true,1)
+ for _,k in ipairs({'fear','sad','pain','anger'}) do
+  check(math.abs(normal[k]-open[k])<.001,'open expression differs in '..k..' '..open[k]..' '..normal[k])
+  check(math.abs(halfway[k]-(prior[k]+open[k])*.5)<.02,'midpoint not proportional for '..k)
+ end
+ check(prior.fear<.12 and prior.sad==0 and prior.pain<.39 and prior.anger>.78,'former hostile response')
+ check(cue==speech and speech=='fear','enemy can make the original fear call')
+ check(full.fear>mid.fear and mid.fear>old.fear and full.pain>old.pain and full.sad>old.sad,'intensities reach the listener')
+ local default=faced(true,nil)
+ check(math.abs(default.fear-halfway.fear)<.001,'default matches the visible slider')
+end
+function S.reserve()
+ mind_()
+ local function passive()
+  local x=K.New(703,1,0)
+  K.SetState(x,0,'dead') return x
+ end
+ local function sample(t)
+  local x=passive()
+  return K.Pressed(x,t,'press','chest',.6)
+ end
+ check(math.abs(sample(179.99)-sample(180.01))<.001,'a 20 ms difference must not halve a contact')
+ check(near(sample(10),.4,.0001) and near(sample(180),.3,.0001) and near(sample(210),.2,.0001),'early/middle/late filling')
+ local x=passive()
+ for i=1,2460 do
+  local t=i*.1
+  local volume=K.Lungs(x,t)
+  check(near(volume,sample(t)*2,.00001),'observing a resting body changed available air')
+ end
+ local y=passive()
+ local hit,base=K.Pressed(y,176,'hit','chest',.8)
+ local before=K.Lungs(y,176)
+ check(near(base-before,hit,.0001),'amount displaced')
+ local after=K.Lungs(y,176.1)
+ check(after>before and after<base*.5,'no instant refill')
+ local repeated=K.Pressed(y,176.1,'hit','chest',.8)
+ check(repeated<hit,'consecutive hits spend one reserve')
+ check(K.Pressed(y,208,'hit','chest',1)<.3,'late hit after a long rest')
+end
+-- A voice stream can precede a model assignment and outlive either client switch.
+function S.voice_chat_reentry()
+ SERVER,CLIENT=false,true
+ local native=mmdhl.native
+ dofile(STUB)(native)
+ local ply=you()
+ local speaking,queries=false,0
+ function ply:VoiceVolume() return .6 end
+ function ply:IsSpeaking() queries=queries+1 return speaking end
+ dofile(folder..'/life.lua')
+ local Life=mmdhl.life
+ local function arrive(ent,instance)
+  local m=Life.model.New(81,1,clock)
+  ent.nw.MMDHLLifeWho=Life.model.PackWho(81,1,0)
+  ent.nw.MMDHLLifeA,ent.nw.MMDHLLifeB=Life.model.Pack(m,Life.model.Moods(m,{}),'living',false,false)
+  comes(ent,ent:IsPlayer() and 'player' or 'npc',{instance=instance})
+  pass(.45)
+ end
+ local function tracks()
+  local n=0
+  for _,v in ipairs(native.lifeCalls) do if v[1]=='LifeSpeak' and v[3] then n=n+1 end end
+  return n
+ end
+ local function moving() return timer.Exists('MMDHL.LifeTalk') end
+ -- With no imported character there is no voice hook to see this start.
+ speaking=true
+ hook.Run('PlayerStartVoice',ply)
+ check(not moving(),'no voice timer before an assignment')
+ arrive(ply,7)
+ check(moving() and tracks()>0,'model assigned in the middle of a call')
+ local previous=tracks()
+ RunConsoleCommand('mmdhl_life_lips','0') pass(.6)
+ check(not moving() and tracks()==previous,'lips off stops sampling')
+ RunConsoleCommand('mmdhl_life_lips','1') pass(.4)
+ check(moving() and tracks()>previous,'lips resume without a new voice event')
+ previous=tracks()
+ RunConsoleCommand('mmdhl_life_show','0') pass(.35)
+ check(not moving() and tracks()==previous,'hidden actor releases chat')
+ RunConsoleCommand('mmdhl_life_show','1') pass(.45)
+ check(moving() and tracks()>previous,'shown again in the same call')
+ speaking=false hook.Run('PlayerEndVoice',ply) pass(.3)
+ check(not moving(),'normal end releases timer')
+ previous=queries pass(3)
+ check(queries==previous,'no perpetual IsSpeaking scan')
+ -- The client can still hear another actor while an unassigned player speaks.
+ local npc=E.new('npc_citizen',{rig=rig})
+ arrive(npc,9)
+ goes(ply) pass(.3)
+ speaking=true hook.Run('PlayerStartVoice',ply) pass(.3)
+ check(not moving(),'unassigned speaker does not start the clock')
+ previous=tracks()
+ arrive(ply,10)
+ check(moving() and tracks()>previous,'model assigned while other actors are active')
+ RunConsoleCommand('mmdhl_life_lips','0') pass(.2)
+ speaking=false hook.Run('PlayerEndVoice',ply)
+ previous=tracks()
+ RunConsoleCommand('mmdhl_life_lips','1') pass(.5)
+ check(not moving() and tracks()==previous,'a call ended while muted stays ended')
+ goes(ply) goes(npc) pass(.3)
+ check(not moving() and not hooks.PlayerStartVoice and not hooks.PlayerEndVoice,'no hooks or timer when the last model leaves')
 end
 
 STUB=arg[3]

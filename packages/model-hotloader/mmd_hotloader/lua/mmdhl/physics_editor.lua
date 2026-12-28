@@ -478,7 +478,7 @@ end
 -- The context menu shows its label through the game's own phrases.
 local function phrases() if language and language.Add then language.Add('mmdhl.physics_editor.menu',L'physics_editor.menu') end end
 phrases() hook.Add('MMDHL.LanguageChanged','MMDHL.PhysicsEditorPhrases',phrases) hook.Add('InitPostEntity','MMDHL.PhysicsEditorPhrases',phrases)
-local function editable(ent) return IsValid(ent) and ent:GetClass()=='prop_ragdoll' and mmdhl.IsMMD(ent) and ent:GetNW2Int('MMDHLNativeBodyCount',0)==18 end
+local function editable(ent) return IsValid(ent) and ent:GetClass()=='prop_ragdoll' and mmdhl.IsMMD(ent) and (mmdhl.CarrierBodyCount and mmdhl.CarrierBodyCount(ent) or ent:GetNW2Int('MMDHLNativeBodyCount',0))==18 end
 P.Editable=editable
 properties.Add('mmdhl_physics_editor',{
  MenuLabel='#mmdhl.physics_editor.menu',Order=606,MenuIcon='icon16/shape_handles.png',

@@ -271,6 +271,10 @@ function G.BodyHands(st,s,now,free)
   if s then o.shocked=s[S.shocked]~=0 o.burning=s[S.burning]~=0 o.catching=s[S.catching]~=0 end
   o.carried=st.carried==true
   o.hit=now-(st.hitAt or -math.huge)
+  if (o.hit<M.HAND_TENSE or o.shocked or o.burning) and not M.Acts.Allows(ent,'grip') then
+   -- Keep functional hand shapes such as catching a fall and holding a weapon.
+   o.hit,o.shocked,o.burning=nil,nil,nil
+  end
   code=M.HandCode(M.HandStates(o))
  end
  if st.hands~=code then st.hands=code ent:SetNW2Int('MMDHLActiveHands',code) end

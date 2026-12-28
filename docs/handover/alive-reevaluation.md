@@ -1,0 +1,111 @@
+# Life and Feelings and standalone EEER
+
+27 December 2026 UTC · Local evaluation · `codex/alive-recovery`
+
+## Scope
+
+The comparison starts at `9a81092ee`. The full source tree matches `cd86009b8`,
+including the renderer, earlier upload optimizations and the corrected masks.
+The temporary SM3 rollout was reverted outside this work. Its pilot timings are
+excluded. The other independently maintained project is on `codex/eeer-recovery`.
+Its local GMA is separate. A cached Workshop version and an updated loose add-on
+can be different products. Identify the actual mounted code for both realms.
+
+The player requested only nonverbal recorded reactions for this evaluation.
+The former dialogue experiment and recognizable lexical interjections remain
+outside the candidate. Stock speech, player chat and their lip handling remain.
+The evidence establishes software behavior and source history. It does not
+establish an earlier author's intent. No field installation or publication.
+
+## Implementation
+
+| Change and decision | Working paths and effect |
+|---|---|
+| [Actor ownership](../decisions/0610-life-ownership.md) | `life.lua`, `life_server.lua`, `life_client.lua` and the Active, Face Poser and EEER adapters keep one live writer. A controller releases manual regions on capture. Resume returns the pose to the character. Same-entity returns republish the state. A client-only timeline survives a display change. |
+| [Damage and movement](../decisions/0611-movement-and-damage.md) | `life_model.lua`, `life_last.lua` and `life_body.lua` keep cumulative damage, a fatal injury, temporary loss of awareness and a settled body distinct. The nearest useful limb leads an impact. Remaining air falls smoothly. Physical and scheduling limits remain explicit. |
+| [Profiles](../decisions/0612-expression-profiles.md) | The [version 6 interface](../../packages/model-hotloader/source/LIFE.md) connects real preferences, measured morphs, region ownership and handoffs. The editor uses the subject's complete identity. No model files are edited. |
+| [Voice selection and stock fallback](../decisions/0613-nonverbal-reactions.md) | `life_voice.lua`, `life_sound.lua`, `nlsounds` and the [sound builder](../../tools/sound/build_sounds.py.md) give each character a selection history, prioritize interaction and keep previous speech files under different paths. The confirmed local sound and its clock determine playback. |
+| [Saved choices](../decisions/0614-life-choices.md) | Versioned migration, full-path lookup, individual slot overrides and write verification. Seven languages cover the main controls. A server setting and a listener setting remain separate. |
+| [Material read](../decisions/0615-shared-derivative-read.md) | The same verified shared open covers a freshly supplied texture's header. A partial header still fails. |
+| [Repeated multiplayer spawns](../decisions/0616-repeat-ragdoll-identity.md) | A generation-bound lookup supplements missing network fields without a new recurring actor search. Server permissions remain authoritative. |
+
+The native source snapshot, its [patch sequence](../../packages/model-hotloader/source/Source.md),
+the four native files and two generated identity records belong together. An
+incremental build once retained an old object despite a newer staging copy. The
+independent mid-transition check caught it. The replacement build recompiled all
+eight changed source and test inputs. The archive check compares its actual DLL,
+worker and both identity records to that output.
+
+## Selection and compatibility
+
+The five archives now carry 7,577 physical recordings. The 6,032 voice and air
+files serve 40 designed voices in 43 cue groups. A shared path counts once. The
+remaining 1,545 body and environment files are unchanged. The current release has
+6,067 physical files. Additional aliases increase the selection for a cue without
+inflating either count. The sound part's [inventory and provenance](../../packages/sounds/README.md)
+describe the finished media. The masters and listening notes remain private.
+
+An original conversion shortened 118 existing sources. Among those, 114 contained
+recognizable words. The other four have their missing endings back. Of 1,327
+originals, 887 are present at full nonverbal duration, including eleven earlier
+holds. All 55 previously held effort clips have a context. Voiced effort is
+independent from resting breaths. There is no automatic request to a voice service.
+
+The default quiet breath master, single nearest breather, resting range, peak
+effort range and recovery interval stay at 45 percent, one, 24 units, 100 units
+and ten seconds. Keep the distinction between the gain of a source, its projected
+level, the duration of a pitched recording and the recorded mix. A timer ending
+accurately does not prove that audio reached the device.
+
+## Validation and limitations
+
+The [testing notes](../TESTING.md) describe the scenarios and the
+[observations](../RESEARCH.md) distinguish synthetic tests from gameplay. Run
+`python tools/check_repo.py` and the standard Release test pipeline on the
+isolated checkout. Repeat the native tests, then package and recheck the actual
+delivery. Use the [local diagnostics](../../packages/model-hotloader/mmd_hotloader/lua/mmdhl/life_trace.lua.md)
+on a test installation. Control the random seed for comparisons, leaving the
+default stochastic for normal play.
+
+A model needs a valid skeletal fit and suitable geometry. An inherited
+mapping may only name compatible mouth channels. A fully occupied queue with all
+distinct high-priority contacts still has a finite capacity. The earliest
+unsupported standalone version cannot steer a player's imported corpse. The
+current standalone handles the player controller. Test missing and partially
+shared effects independently from the character banks.
+
+## Local delivery only
+
+During evaluation, Defender quarantined the unmodified signed-release update
+component in a disposable cache and build inputs. No determination was made about
+that alert. Leave quarantine, protection, the public recipe and automatic
+publication controls untouched. The local comparison and candidate omit the
+**entire four-file optional loader update**. Both use the existing development
+bootstrap. The comparator's 2,696 other files match the released hashes exactly.
+An evaluation package cannot replace a loader update. Do not promote either
+GMA. Any public release needs a separate decision about the upstream component.
+
+Use only a newly verified test copy with private settings. Closing that copy ends
+the trial. Keep earlier settings separate, especially when an older build may
+reinterpret a one-percent value or rewrite model ownership flags. Direct edits to
+a repository linked to a personal game affect that game. Leave that checkout alone.
+
+## Follow-up on 28 December 2026 UTC
+
+A [geometry check](../decisions/0617-voiced-mouth-shapes.md) compared 133
+fitted models at two strengths. Forty-two had two closing-only shapes. The
+following test compared the actual displaced lips through recorded cries.
+The final pass also checks role swaps after disabling vowels. Removed and
+remapped openings are explicit editing choices.
+
+The body adapter now relinquishes physical sounds when the host releases a
+character group. In a simulated handoff, the preceding candidate played both
+sound handlers on 24 of 96 contacts. Standalone EEER also distinguishes actual
+stock impacts from unrelated effects, recognizes blink aliases without a static
+file on the guest, and selects only body, flesh or fall recordings that the
+listeners share. Decisions for overlapping limbs keep their contact origin.
+
+Selecting the same voice or expression profile repeatedly no longer rewrites
+the same file. During a slider drag the first value saves immediately. Changes
+within 80 ms share a write. Closing normally flushes a pending edit. A hard
+crash can lose the last change in that window.

@@ -714,7 +714,8 @@ local function react(st,kind,pos,force,amount,attacker,health,shaped,bits,ammo,c
   local from=pos-dir*40
   set=vary and M.ShotSet(bits,amount,ammo,st.weak) or (amount>=30 and 'POWERFUL_WEAPON' or '*')
   -- Its hand stays on the wound for nearly as long as it lingers (the engine's own count is 3 seconds).
-  if st.linger and st.linger>0 then N.Override(id,'shot','grabHoldTime',H.Hot(st) and .5 or M.WoundHold(st.linger)) end
+  local reach=A.Allows(st.ent,'guard_wound')
+  if reach and st.linger and st.linger>0 then N.Override(id,'shot','grabHoldTime',H.Hot(st) and .5 or M.WoundHold(st.linger)) end
   -- (It is not the count of its steps that takes it down: M.GivesWay, below.)
   if vary and health>0 and setting('step_limit',1)~=0 then
    N.Override(id,'shot','maxSteps',M.STEPS_ENOUGH)
@@ -722,7 +723,7 @@ local function react(st,kind,pos,force,amount,attacker,health,shaped,bits,ammo,c
   end
   -- A moving wrist is a poor IK target for the other arm. Its shot still delivers
   -- the impulse and injury while the previous reach releases.
-  st.handGuard=st.woundBody==7 or st.woundBody==11
+  st.handGuard=not reach or st.woundBody==7 or st.woundBody==11
   N.Override(id,'shot','reachForWound',st.handGuard and 0 or 1)
   if health>0 then startLook(st,attacker,pos-dir*400,now) end
   -- While freely balancing, the native shot task owns both the impulse and
@@ -1374,7 +1375,7 @@ local function handBack(st,why,placed)
  local c=st.char
  if c then
   c.nextIdleCheck=0
-  if M.active and IsValid(npc) and st.eyeYaw and setting('eyes',1)~=0 and setting('face',1)~=0 then
+  if M.active and IsValid(npc) and st.eyeYaw and not A.Theirs(npc) and setting('eyes',1)~=0 and setting('face',1)~=0 then
    c.eyeControl={ent=npc,livingEyes=true,eyeYaw=st.eyeYaw,eyeUp=st.eyeUp,eyeTime=CurTime(),updated=CurTime()}
   end
  end
@@ -2822,7 +2823,9 @@ local function face(st,now)
  if A.Theirs(st.ent) then
   if not st.faceTheirs then st.faceTheirs=true F.Release(st) end
   st.idleFace=setting('idle',1)~=0 and not dead and st.phase=='react' and not st.held and not st.aiming and not st.swim
-  if now>=(st.eyesNext or 0) then st.eyesNext=now+M.EYES_EVERY st.gazePoint=not dead and A.TheirLook(st.ent) or nil end
+  if dead or setting('eyes',1)==0 or setting('face',1)==0 then
+   st.gazePoint=nil st.eyesNext=nil
+  elseif now>=(st.eyesNext or 0) then st.eyesNext=now+M.EYES_EVERY st.gazePoint=A.TheirLook(st.ent) end
   return
  end
  st.faceTheirs=nil
@@ -3159,9 +3162,17 @@ local function flinching(now)
    F.ReleaseEyes(c.eyeControl) c.eyeControl=nil
   end
   if not byNPC[npc] and IsValid(npc) and npc:Health()>0 and setting('npcs',2)>0 then
-   -- (Whether the life layer has her face: asked five times a second, for it is not a small question.)
-   if now>=(c.theirsAt or 0) then c.theirsAt=now+.2 c.theirs=A.Theirs(npc) end
-   if c.theirs then if c.hitFace then F.ReleaseLiving(c) end
+   -- Keep the low polling rate between ownership transitions. A switch or handoff
+   -- can happen between two hits in a single tick, including while an NPC is idle.
+   local life=mmdhl.life
+   local revision=life and life.ownerRevision
+   if now>=(c.theirsAt or 0) or c.theirsRevision~=revision or c.theirsLife~=life then
+    c.theirsAt,c.theirsRevision,c.theirsLife=now+.2,revision,life
+    c.theirs=A.Theirs(npc)
+   end
+   if c.theirs then
+    if c.hitFace then F.ReleaseLiving(c) end
+    if c.eyeControl then F.ReleaseEyes(c.eyeControl) c.eyeControl=nil end
    elseif now>=(c.nextIdleCheck or 0) then F.Living(c,npc,now,takeable(npc)) end
   elseif c.hitFace then F.ReleaseLiving(c) end
   local f=c.flinch
@@ -3496,6 +3507,15 @@ local function releaseAll(why)
 end
 M.ReleaseAll=releaseAll
 function M.Driven() return actors end
+function M.CancelWoundReach()
+ for ent,st in pairs(actors) do
+  if st.id and st.woundBody and A.Theirs(ent) then
+   st.handGuard=true
+   N.Override(st.id,'shot','reachForWound',0)
+   N.Send(st.id,'shot reachForWound=false')
+  end
+ end
+end
 function M.Characters() return chars end
 function M.Waiting(npc) return byNPC[npc]~=nil end
 -- Puts a waiting NPC back where its body is, now, and takes its shapes off: for an add-on that needs the NPC itself

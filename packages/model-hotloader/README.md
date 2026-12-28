@@ -297,3 +297,19 @@ loads only on the host. See [the source history](source/Source.md) for the nativ
 [passive movement](../../docs/decisions/0591-impact-and-rest.md) share the existing settings and two
 networked mood values. For a first check, follow a hurt NPC through a fall, use Face Poser during
 a breath, then resume live expressions. An impact and an ordinary physics gun pickup should look different.
+
+## Local evaluation on 27 December 2026 UTC
+
+Open **Physics & Performance → Life and Feelings** to choose a model profile, test a
+reaction or adjust the host and listener controls. **Model expressions** opens next
+to the subject. The trial buttons act on the current character. Comfort can wake a
+sleeping or unconscious character. A captured expression or dance retains control.
+Use **Dynamic Active Ragdoll** for the shared reaction strengths, style and tracking.
+
+The [native interface](source/LIFE.md) describes version 6 and the corresponding
+[Lua layer](mmd_hotloader/lua/mmdhl/life.lua.md). The
+[local diagnostics](mmd_hotloader/lua/mmdhl/life_trace.lua.md) explain decisions
+about a face, sound or movement. [Repeated multiplayer bindings](../../docs/decisions/0616-repeat-ragdoll-identity.md)
+keep the identity of each new ragdoll. Previous servers still supply the old fields.
+The [separate sound part](../sounds/README.md) holds the nonverbal reaction tables.
+Speech from the game and live chat remain available independently.

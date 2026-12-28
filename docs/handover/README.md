@@ -7,6 +7,14 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-27 UTC · Codex · [Life and Feelings recovery](alive-reevaluation.md)**.
+  The isolated `codex/alive-recovery` worktree follows `9a81092ee`. Standalone EEER
+  has its own `codex/eeer-recovery` branch. See the report for the packet, pose,
+  sound and controller regressions, archive inspections and local evaluation
+  procedure. Private review recordings and gameplay evidence stay outside Git.
+  The optional loader update is excluded from these evaluation packages. Do not
+  promote these files to a release or change an installation from this handoff.
+
 - **2026-12-27 UTC · Codex · [RTX switch shipped](renderer-switch-report.md#distribution)**.
   `ef7d6f351` is on GitHub `main`. Workshop item 3829070317 now carries
   `0.0.0-dev.20261227043948+9fb3e055`. The subscription's SHA-256 matched the tested archive.

@@ -1,5 +1,12 @@
 # Roadmap
 
+**2026-12-27 UTC · [Life and Feelings recovery](handover/alive-reevaluation.md).**
+Local evaluation on `codex/alive-recovery`. Reconnect expression controls, retain quiet
+breathing, restore nonverbal performances, separate physical responses from mortality,
+preserve saved choices and validate the joint behavior with standalone EEER.
+The [decision index](decisions/README.md) lists the package decisions.
+Integration and deployment remain separate decisions.
+
 **2026-12-27 UTC · [RTX switch published](handover/renderer-switch-report.md#distribution).**
 The signed 1.1.1 loader runs the new Workshop package. Steam delivery and the field installation were verified.
 

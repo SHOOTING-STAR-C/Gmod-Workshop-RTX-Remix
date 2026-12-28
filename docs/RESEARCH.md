@@ -1,5 +1,51 @@
 # Research notes
 
+## Life and Feelings recovery, 28 December 2026 UTC
+
+These are observations from isolated comparisons. A decision in a source file
+can establish an effect without establishing its author's motive.
+
+- The optional update aside, every one of 2,696 comparison payloads matched
+  the original release. Voice assets have their own index. The release included
+  6,067 physical sounds. The revised five archives total 137,468,025 bytes for
+  7,577 files. All 6,032 voice and air files decoded. Re-encoding the selected
+  masters reproduced the stored files. The body and environment archives were
+  byte-identical. `pick.lua:220` associates the previous physical choice with
+  the live actor. The same file previously recurred in 165 of 10,274 eligible
+  injury-to-strain pairs. The revised bank and selector had no recurrence in
+  10,289 eligible pairs from the same 16,000 inputs. A different duration
+  changes whether the next event is eligible.
+- `life_server.lua:196` clears the send cache as well as the published fields.
+  In a simulated hide and return sequence the first proof still held a nonzero
+  local identity while the replicated identity stayed zero after five seconds.
+  `carrier.lua:166` addresses a separate real two-player problem. A host
+  missed five repeated bindings, a guest missed two, and both already had
+  the model. A binding record used 118 bytes for the tested rig.
+- `life_client.lua:979–1009` retains the local stage clock without a server
+  entity. A no-draw release after five seconds had restarted a final sequence.
+  Nine tests distinguish a living hidden object, a changed asset and a new
+  object. The original deadlines survive release on the same entity.
+- `life_sound.lua:455` and `life_sound.lua:701` handle exact physical paths
+  and membership of the active group. A joint server simulation with EEER found
+  24 double impacts in 96 combinations before the group fix. The same 96 cases
+  then issued the intended sound once, or left the game's original in charge.
+  The independent physical callback sweep included 12,864 off-target paths.
+- `life_face.cpp:163` measures the direction of a lip shape. Of 736 sample
+  fits, 133 had at least one of the four measured pain or clench shapes.
+  42 of those had two shapes opposing the normal opening. On a separate
+  illustrative model, a selected clench at 267 ms widened from 0.181 to
+  0.412 iris units during an overlapping cry. `life.cpp:2033` now blends
+  that cry with its active pose. `life.cpp:2136` accounts for jaw support
+  inside the existing combined mouth budget.
+- `life.lua:168` verifies writes. On simulated write refusal the earlier
+  transfer journal could advance without persisting either adopted setting.
+  The new transfer writes the proposed values first. Forty repeated edits
+  of the same accepted model choice produced no writes. Forty automatically
+  assigned actors still used one batch.
+
+See [the local report](handover/alive-reevaluation.md) for the exact scope
+and [the decision list](decisions/README.md) for related settings.
+
 ## Keeping the presentation path when the game lights the scene, 27 December 2026 UTC
 
 [Issue 28](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/28) needs more than

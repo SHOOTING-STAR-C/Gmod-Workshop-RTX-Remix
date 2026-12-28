@@ -1268,7 +1268,7 @@ wet::InstanceWet* wetOf(Instance& p){
  const auto body=wet::bodyOf(p);if(!body)return nullptr;
  p.wet=std::make_unique<wet::InstanceWet>(p.model);p.wet->anatomy=life::anatomyOf(p.model,p.sourceRig);p.wet->step(*body,std::numeric_limits<float>::quiet_NaN(),p.sourceTimestamp);return p.wet.get();
 }
-FUNCTION(LifeVersion) {LUA->PushNumber(5);return 1;} END_FUNCTION
+FUNCTION(LifeVersion) {LUA->PushNumber(6);return 1;} END_FUNCTION
 // Face Poser needs exactly what the client drew. Group morphs are still unexpanded here, or their children would
 // count twice when pasted. Copy only mapped facial channels, before pushing anything that could run a finalizer.
 FUNCTION(LifePose) {
@@ -1279,7 +1279,7 @@ FUNCTION(LifePose) {
   const auto& p=world().get(number(LUA,1));
   if(!p.life||p.life->failed()){LUA->PushNil();return 1;}
   const auto& weights=p.livedMorphs();
-  for(int i:p.life->anatomy().morph)if(i>=0&&size_t(i)<weights.size()&&std::isfinite(weights[size_t(i)])){
+  for(int i:p.life->facial().morph)if(i>=0&&size_t(i)<weights.size()&&std::isfinite(weights[size_t(i)])){
    ids[count]=i;values[count]=weights[size_t(i)];++count;
   }
  }
@@ -1302,6 +1302,30 @@ FUNCTION(LifeBody) {
  unsigned parts=life::partsOf(*body);if(given(LUA,3)){const float v=finiteArg(LUA,3,"parts");if(v<0||v>float(life::PartAll)||v!=std::floor(v))throw std::runtime_error("Invalid parts");parts=unsigned(v);}
  float seconds=.3f;if(given(LUA,4)){seconds=finiteArg(LUA,4,"seconds");if(seconds<0)throw std::runtime_error("Invalid seconds");}
  p.life->setBody(*body,parts,seconds);LUA->PushBool(true);return 1;
+} END_FUNCTION
+// The style and scale are local to the model. Stage is the existing replicated Life state.
+FUNCTION(LifeProfile) {
+ auto& p=lifeInstance(LUA,1);
+ const float style=finiteArg(LUA,2,"style"),strength=finiteArg(LUA,3,"strength"),stage=finiteArg(LUA,4,"stage");
+ if(style<-1||style>4||style!=std::floor(style)||strength<0||strength>150||stage<1||stage>4||stage!=std::floor(stage))throw std::runtime_error("Invalid expression profile");
+ const float effects=given(LUA,6)?finiteArg(LUA,6,"effect modes"):0.f;
+ if(effects<0||effects>63||effects!=std::floor(effects))throw std::runtime_error("Invalid effect modes");
+ for(int bit:{0,2,4})if(((unsigned(effects)>>bit)&3u)==3u)throw std::runtime_error("Unknown effect mode");
+ p.life->setProfile(int(style),strength*.01f,int(stage),LUA->IsType(5,GarrysMod::Lua::Type::Bool)&&LUA->GetBool(5),unsigned(effects));
+ LUA->PushBool(true);return 1;
+} END_FUNCTION
+// A batch replaces this instance's mouth map. All indices are zero based, like GetMorphWeight.
+// -1 omits a channel. Invalid geometry leaves the previous map intact. No pairs restores measured defaults.
+FUNCTION(LifeMouthMap) {
+ auto& p=lifeInstance(LUA,1);life::MouthMap map;
+ if(LUA->Top()>1)lifePairs(LUA,2,"LifeMouthMap",life::mouthKey,[&](life::Key k,double v){
+  if(v<-1||v>=double(p.model->morphs.size())||v!=std::floor(v))throw std::runtime_error("Invalid mouth index");
+  map.emplace_back(k,int(v));
+ });
+ const auto bad=p.life->setMouthMap(*p.model,map);
+ LUA->PushBool(!bad);
+ if(bad){LUA->PushNumber(int(*bad));return 2;}
+ return 1;
 } END_FUNCTION
 FUNCTION(LifeMood) {auto& p=lifeInstance(LUA,1);lifePairs(LUA,2,"LifeMood",life::moodNamed,[&](life::Mood m,double v){p.life->setMood(m,float(std::clamp(v,0.,1.)));});LUA->PushBool(true);return 1;} END_FUNCTION
 FUNCTION(LifeTemper) {auto& p=lifeInstance(LUA,1);lifePairs(LUA,2,"LifeTemper",life::temperNamed,[&](life::Temper t,double v){p.life->setTemper(t,float(std::clamp(v,0.,1.)));});LUA->PushBool(true);return 1;} END_FUNCTION
@@ -1361,7 +1385,7 @@ FUNCTION(LifeMouth) {btVector3 at,way;if(!lifeInstance(LUA,1).life->mouth(at,way
 FUNCTION(LifeInfo) {
  static Json held;static std::shared_ptr<const life::Anatomy> anatomy;
  if(!given(LUA,1)){held={{"characters",lifeTotals.characters},{"resting",lifeTotals.resting},{"ms",lifeTotals.ms}};lua_json::push(LUA,held);return 1;}
- {auto& p=lifeInstance(LUA,1);anatomy=p.life->anatomyKept();held=p.life->info();}
+ {auto& p=lifeInstance(LUA,1);anatomy=p.life->anatomyKept();held=p.life->info(LUA->IsType(2,GarrysMod::Lua::Type::Bool)&&LUA->GetBool(2));}
  lua_json::push(LUA,held);pushLifeHas(LUA,*anatomy);LUA->SetField(-2,"has");
  {const auto& p=world().get(number(LUA,1));if(p.wet)held=p.wet->info();else held=false;}
  lua_json::push(LUA,held);LUA->SetField(-2,"wet");return 1;
@@ -1668,7 +1692,7 @@ GMOD_MODULE_OPEN(){
         REGISTER(SetSecondaryTuning);REGISTER(SetSpringRelativeDamping);REGISTER(SetSecondaryWater);REGISTER(SetSecondaryBuoyancy);
         REGISTER(CapturePresentationBones);
         REGISTER(HasSourceError);
-        REGISTER(GetModelAnimationDiagnostics);REGISTER(DeleteAssets);REGISTER(PropReload);REGISTER(PropDerive);REGISTER(SubmitPresentationPose);REGISTER(SubmitPresentationBatch);REGISTER(SubmitPresentationMatrixBatch);REGISTER(MarkTeleport);REGISTER(GetAlignmentProbe);REGISTER(Draw);REGISTER(RenderStatus);REGISTER(CheckRenderer);REGISTER(RenderStats);REGISTER(GetLightingState);REGISTER(SetFlashlightOverlapGuard);REGISTER(SetSoftAlpha);REGISTER(RenderFrameStats);REGISTER(SetNativeVertexCache);REGISTER(SetCompactVertices);REGISTER(SetGpuSkinning);REGISTER(SetStreamedSkinning);REGISTER(SetMergedParts);REGISTER(SetPoseSmoothing);REGISTER(GetDrawAge);REGISTER(SetupSourceLighting);REGISTER(RegisterSourceShadow);REGISTER(RemoveSourceShadow);REGISTER(SetWorkers);REGISTER(GetWorkerCapabilities);REGISTER(SetSecondaryQuality);REGISTER(SetSecondaryWaitBudget);REGISTER(SetSecondaryMidphase);REGISTER(SetSecondarySleep);REGISTER(SetRenderSuspended);REGISTER(SetInstanceMaterials);REGISTER(DrawInstance);REGISTER(SetSecondaryBroadphase);REGISTER(PrepareFrame);REGISTER(LifeVersion);REGISTER(SetLife);REGISTER(LifeBody);REGISTER(LifeMood);REGISTER(LifeTemper);REGISTER(LifeGaze);REGISTER(LifeGazeSelf);REGISTER(LifeEvent);REGISTER(LifeSpeak);REGISTER(LifeHands);REGISTER(LifeReach);REGISTER(LifeBreath);REGISTER(LifePose);REGISTER(LifeInfo);REGISTER(LifeSettings);REGISTER(LifeView);REGISTER(SetWet);REGISTER(WetSettings);REGISTER(WetTouch);REGISTER(LifeMouth);REGISTER(SetHands);REGISTER(GetHandsInfo);REGISTER(SetHandsEnvironment);REGISTER(SetHandsProps);REGISTER(HandsMissingMeshes);REGISTER(HandsSetMesh);REGISTER(HandsLoadMap);REGISTER(HandsMapState);REGISTER(HandsFrameStats);REGISTER(HandsStaticProps);REGISTER(PruneRenderCache);REGISTER(DamageAvailable);REGISTER(DamageHit);REGISTER(DamageProbe);REGISTER(DamageClear);REGISTER(DamageRebuild);REGISTER(DamageCollect);REGISTER(DamagePrepare);REGISTER(DamageBeneath);REGISTER(DamageParts);REGISTER(DamageInfo);REGISTER(DamageStats);REGISTER(StartMainThreadSampling);REGISTER(ReadMainThreadSamples);REGISTER(CreateEditorPreview);REGISTER(DestroyEditorPreview);REGISTER(GetEditorPreviewBounds);REGISTER(DrawEditorPreview);REGISTER(GetMaterialMesh);REGISTER(GetMaterialPositions);REGISTER(SeparatorMesh);REGISTER(PropFromMesh);REGISTER(CreatePreview);REGISTER(ClearPreview);REGISTER(DrawPreview);
+        REGISTER(GetModelAnimationDiagnostics);REGISTER(DeleteAssets);REGISTER(PropReload);REGISTER(PropDerive);REGISTER(SubmitPresentationPose);REGISTER(SubmitPresentationBatch);REGISTER(SubmitPresentationMatrixBatch);REGISTER(MarkTeleport);REGISTER(GetAlignmentProbe);REGISTER(Draw);REGISTER(RenderStatus);REGISTER(CheckRenderer);REGISTER(RenderStats);REGISTER(GetLightingState);REGISTER(SetFlashlightOverlapGuard);REGISTER(SetSoftAlpha);REGISTER(RenderFrameStats);REGISTER(SetNativeVertexCache);REGISTER(SetCompactVertices);REGISTER(SetGpuSkinning);REGISTER(SetStreamedSkinning);REGISTER(SetMergedParts);REGISTER(SetPoseSmoothing);REGISTER(GetDrawAge);REGISTER(SetupSourceLighting);REGISTER(RegisterSourceShadow);REGISTER(RemoveSourceShadow);REGISTER(SetWorkers);REGISTER(GetWorkerCapabilities);REGISTER(SetSecondaryQuality);REGISTER(SetSecondaryWaitBudget);REGISTER(SetSecondaryMidphase);REGISTER(SetSecondarySleep);REGISTER(SetRenderSuspended);REGISTER(SetInstanceMaterials);REGISTER(DrawInstance);REGISTER(SetSecondaryBroadphase);REGISTER(PrepareFrame);REGISTER(LifeVersion);REGISTER(SetLife);REGISTER(LifeBody);REGISTER(LifeProfile);REGISTER(LifeMouthMap);REGISTER(LifeMood);REGISTER(LifeTemper);REGISTER(LifeGaze);REGISTER(LifeGazeSelf);REGISTER(LifeEvent);REGISTER(LifeSpeak);REGISTER(LifeHands);REGISTER(LifeReach);REGISTER(LifeBreath);REGISTER(LifePose);REGISTER(LifeInfo);REGISTER(LifeSettings);REGISTER(LifeView);REGISTER(SetWet);REGISTER(WetSettings);REGISTER(WetTouch);REGISTER(LifeMouth);REGISTER(SetHands);REGISTER(GetHandsInfo);REGISTER(SetHandsEnvironment);REGISTER(SetHandsProps);REGISTER(HandsMissingMeshes);REGISTER(HandsSetMesh);REGISTER(HandsLoadMap);REGISTER(HandsMapState);REGISTER(HandsFrameStats);REGISTER(HandsStaticProps);REGISTER(PruneRenderCache);REGISTER(DamageAvailable);REGISTER(DamageHit);REGISTER(DamageProbe);REGISTER(DamageClear);REGISTER(DamageRebuild);REGISTER(DamageCollect);REGISTER(DamagePrepare);REGISTER(DamageBeneath);REGISTER(DamageParts);REGISTER(DamageInfo);REGISTER(DamageStats);REGISTER(StartMainThreadSampling);REGISTER(ReadMainThreadSamples);REGISTER(CreateEditorPreview);REGISTER(DestroyEditorPreview);REGISTER(GetEditorPreviewBounds);REGISTER(DrawEditorPreview);REGISTER(GetMaterialMesh);REGISTER(GetMaterialPositions);REGISTER(SeparatorMesh);REGISTER(PropFromMesh);REGISTER(CreatePreview);REGISTER(ClearPreview);REGISTER(DrawPreview);
         REGISTER(FileAccessInfo);REGISTER(FileAccessPick);REGISTER(FileAccessRequest);REGISTER(FileAccessPoll);REGISTER(FileAccessRead);REGISTER(FileAccessPollRead);REGISTER(FileAccessList);REGISTER(FileAccessPollList);REGISTER(FileAccessRelease);REGISTER(FileAccessCancel);REGISTER(FileAccessGrants);REGISTER(FileAccessRevoke);REGISTER(FileAccessSetEnabled);
 #endif
 #ifndef MMDHL_SERVER

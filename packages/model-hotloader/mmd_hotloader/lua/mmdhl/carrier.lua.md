@@ -101,3 +101,15 @@ and a write cut short never becomes the index. Nothing is mounted, spawned or at
 
 While somebody's physics gun holds a character, `MMDHLPhysgunHeld` (networked) says so, and on the server `ent.MMDHLGrabbed` is the
 physics body of the ragdoll its beam has hold of ([anatomy.lua](anatomy.lua.md): a light limb that bears her).
+
+## Repeated bodies in multiplayer
+
+The server adds one `MMDHLBodyID` value when the existing character lifecycle reports
+a new or changed multiplayer `prop_ragdoll`. It carries the creation ID, generation,
+body count, model path checksum, full asset ID and full rig key. Names and paths stay
+local. The client uses the record only for missing fields on that exact body. A changed
+model or generation, conflicting key, explicit empty string or explicit zero body count
+invalidates it. Cached parsing stays on the entity. No new scan, timer or request runs.
+Older clients keep the existing fields. Without the new record a new client uses those
+fields as before. `CarrierRigKey(ent)` and `CarrierBodyCount(ent, fallback)` give the
+same verified identity to the editor, collision preview and Active Ragdoll menu.

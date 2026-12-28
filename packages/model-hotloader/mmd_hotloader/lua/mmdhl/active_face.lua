@@ -312,10 +312,18 @@ function F.Hit(st,now,amount,kind,attacker)
  local hold=M.Setting('hit_hold',1.4)
  owner.soreness=M.RememberPain(owner.soreness,now,severity,kind,M.Setting('pain_time',28))
  st.faceHitAt=now st.faceHitAmount=amount st.faceNext=0
- -- A volley accents one performance. A later blow gets a fresh choice after the crest.
- if cue and cue.forced==forced and now-cue.last<=math.max(.3,hold*.55) and now<=(cue.releaseAt or cue.at+.42*cue.pace) then
-  cue.releaseAt=math.max(cue.releaseAt or now,now+hold*cue.pace)
+ -- A burst keeps one expression whether Life or the legacy controller owns it.
+ -- An installation without the newer settings retains its previous timing.
+ local life=mmdhl.life
+ local shared=life and life.Number and life.DEFAULTS and life.DEFAULTS.mmdhl_life_hit_refresh
+ local gap=shared and life.Number('hit_refresh')*.001 or math.max(.3,hold*.55)
+ local extension=shared and life.Number('hit_extend')*.001
+ if cue and cue.forced==forced and gap>0 and now-cue.last<=gap and now<=(cue.releaseAt or cue.at+.42*cue.pace)
+  and (not extension or now-cue.at<=math.max(gap,extension)) then
+  local original=cue.firstRelease or cue.releaseAt or now
+  cue.releaseAt=extension and original+math.min(extension,now-cue.at) or math.max(cue.releaseAt or now,now+hold*cue.pace)
   cue.last=now cue.severity=math.min(1,math.max(cue.severity,severity)+.1)
+  if life and life.Trace then life.Trace(st.ent,'face','hit','active_refresh','style',cue.style,'strength',cue.severity) end
   return
  end
  local style=M.ChooseHitFace(severity,kind,owner.lastHitFace,math.Rand(0,1),forced,owner.timid)
@@ -323,6 +331,8 @@ function F.Hit(st,now,amount,kind,attacker)
  st.faceCue={style=style,at=now,last=now,severity=severity,pace=math.Rand(.89,1.11)*(.9+.22*severity),forced=forced}
  local styleTime=M.HIT_FACES[style]
  st.faceCue.releaseAt=now+(styleTime.attack+styleTime.hold+hold)*st.faceCue.pace
+ st.faceCue.firstRelease=st.faceCue.releaseAt
+ if life and life.Trace then life.Trace(st.ent,'face','hit','active','style',style,'strength',severity) end
  owner.lastCue=st.faceCue
  st.faceHitReport=true
 end

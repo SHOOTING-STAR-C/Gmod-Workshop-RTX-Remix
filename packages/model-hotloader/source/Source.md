@@ -659,6 +659,22 @@ face follows the chest through loss of awareness and recovery. The same patch ad
 morphs, breathing, distance, release timing and a floor supporting the jaw. Rebuild the same four files
 and regenerate both policy records. The first four returns of `LifeBreath` and the snapshot API are unchanged.
 
+## Expressions and handoffs on 27 December 2026
+
+Apply `alive-recovery-20261227.patch` after `alive6-20261225.patch`.
+The [Life API](LIFE.md) now offers version 6 face controls, optional per-character choices and a detailed
+snapshot for local diagnostics. The native layer measures additional eyelid and mouth shapes once during
+asset preparation. Hit sequences and mouth envelopes use elapsed time, including at a distance.
+The renderer and physics backends retain their existing input paths.
+
+In `native/assets.cpp` a texture that another worker has just published is opened through the cache’s
+existing reader. The header and size come from one handle. This keeps the streamed package build and
+avoids declaring a valid but briefly busy file damaged. `tests/shared_cache_tests.cpp` exercises
+concurrent loads, a held VTF and the refusal of a genuinely short VTF.
+
+Rebuild the two modules, shared runtime and worker together. Use their own `native_manifest.py` to
+regenerate both policy records. Run the `life` and `skin_stream` tests with the built runtime on PATH.
+
 ## Build
 
 ```powershell

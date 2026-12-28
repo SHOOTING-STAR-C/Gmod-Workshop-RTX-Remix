@@ -233,7 +233,7 @@ function cases.mask()
   env.cvars={AddChangeCallback=noop} env.EyePos=noop
   env.net.Receive=noop
   m.Characters=function() return {[e]={instance=1,kind=kind=='living' and 'npc' or 'ragdoll'}} end
-  local L={active=true,parts={},Number=function() return 1 end,Told=noop,
+  local L={active=true,parts={},Number=function() return 1 end,Told=noop,ForgetOwners=noop,
    A='A',B='B',WHO='MMDHLLifeWho',LOOK='look',last={Rank=noop}}
   m.life=L
   local K=setfenv(assert(loadfile(folder..'life_model.lua')),env)()

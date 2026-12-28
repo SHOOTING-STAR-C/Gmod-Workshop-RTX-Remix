@@ -67,6 +67,34 @@ int main(){
    const auto archive=cache/"assets"/id/"materials-v5.gma";const auto made=readFile(archive);auto once=root/"once.bin";writeAtomic(once,made,Commit::Once);const auto time=fs::last_write_time(once);std::this_thread::sleep_for(30ms);
    writeAtomic(once,Bytes(3,7),Commit::Once);check(readFile(once)==made&&fs::last_write_time(once)==time,"what is written once stays");
    size_t left=0;for(auto& f:fs::recursive_directory_iterator(cache))left+=f.path().filename().string().find(".tmp.")!=std::string::npos;check(left==0,"nothing half written is left behind");}
+#ifdef _WIN32
+  // The publisher can briefly own the VTF after its final name becomes visible.
+  // Reopen the actual derivative for an existing actor without regenerating it.
+  {
+   const auto folder=cache/"assets"/id;
+   const auto manifest=readJson(folder/"manifest.json");
+   std::string texture;
+   for(const auto& row:manifest.at("textures"))if(row.value("base","").size()==64){texture=row.at("base").get<std::string>();break;}
+   const auto file=cache/"textures"/(texture+".vtf"), archive=folder/"materials-v5.gma";
+   check(!texture.empty()&&fs::is_regular_file(file),"known fixture has a VTF");
+   const auto original=readFile(file);
+   fs::remove(archive);
+   HANDLE busy=CreateFileW(ioPath(file).c_str(),GENERIC_READ,0,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+   check(busy!=INVALID_HANDLE_VALUE,"hold the material during a rebuild");
+   std::thread release([busy]{std::this_thread::sleep_for(60ms);CloseHandle(busy);});
+   const auto why=failure([&]{prepareSourceMaterials(cache,id);});
+   release.join();
+   report(why,"a briefly busy texture is not reported as a damaged one");
+   check(readFile(file)==original&&fs::is_regular_file(archive),"valid texture retained and material archive published");
+   fs::remove(archive);
+   writeAtomic(file,Bytes(12,0));
+   std::string code;
+   try{prepareSourceMaterials(cache,id);}catch(const ImportError& e){code=e.code;}
+   check(code=="texture.derivative"&&!fs::exists(archive),"a short texture must still fail");
+   writeAtomic(file,original);
+   prepareSourceMaterials(cache,id);
+  }
+#endif
   {auto model=loadAsset(cache,import("tests/fixtures/native-cloth21.pmx"));auto rig=fitRig(*model,Json::object());const auto folder=cache/"rigs"/rig.key;
    report(together(3,[&](int){for(int i=0;i<6;i++){packageCarrier(cache,rig,{});readJson(folder/"rig.json");readFile(folder/"carrier.gma");}}),"one carrier packaged by three threads");
    const auto time=fs::last_write_time(folder/"carrier.gma");std::this_thread::sleep_for(30ms);packageCarrier(cache,rig,{});check(fs::last_write_time(folder/"carrier.gma")==time,"one that is there is not packaged again");

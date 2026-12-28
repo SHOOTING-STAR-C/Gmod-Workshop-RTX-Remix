@@ -56,6 +56,7 @@
   "cough": { "kind": "cry", "level": 70, "gain": 0.51 },
   "shiver": { "kind": "breath", "level": 64, "gain": 0.26 },
   "sigh": { "kind": "breath", "level": 64, "gain": 0.26 },
+  "winded": { "kind": "cry", "level": 68, "gain": 0.7 },
   "tired": { "kind": "breath", "level": 62, "gain": 0.32 },
   "yawn": { "kind": "cry", "level": 64, "gain": 0.32 },
   "hum": { "kind": "breath", "level": 64, "gain": 0.23 },

@@ -70,6 +70,8 @@ end
 -- air without a tone fits everybody) or from its nearest relative in pitch, turned to its own height (turn, percent).
 local V = {}
 S.Voices = V
+V.BANK_VERSION = 2
+V.ROOT = S.ROOT .. "v2/"
 V.MOUTH = {}
 do -- "#" is silence, "c" the loudest: 64 steps of characters that need no escape (no quotation mark, no backslash)
     local at = 0
@@ -92,6 +94,11 @@ function V.Here()
     if here == nil then
         here = true
         for _, name in ipairs({"cries", "women", "men"}) do
+            local archive = S.bank.archives[name]
+            if not archive or not archive.probe or archive.probe:sub(1, #V.ROOT) ~= V.ROOT then
+                here = false
+                break
+            end
             local there
             if CLIENT then there = S.Open(name) else there = S.Lies(name) end
             if not there then here = false end
@@ -114,7 +121,7 @@ local function add(list, v, from, moment, kind, most)
     for i, row in ipairs(rows) do
         if #list >= most then break end
         local ms, mouth, other = string.match(row, "^(%d+):([^|]*)|?(.*)$")
-        list[#list + 1] = {path = string.format("%sv/%s/%s.wav", S.ROOT, from, other ~= "" and other or string.format("%s_%02d", moment, i)), seconds = tonumber(ms) / 1000,
+        list[#list + 1] = {path = string.format("%s%s/%s.wav", V.ROOT, from, other ~= "" and other or string.format("%s_%02d", moment, i)), seconds = tonumber(ms) / 1000,
             env = (string.gsub(mouth, ".", function(c) return V.MOUTH[string.byte(c)] end)), rate = 30, kind = kind.kind,
             level = kind.level, gain = kind.gain, pitch = turn}
     end
@@ -137,6 +144,7 @@ local function build(v, moment)
     return false
 end
 local function clips(id, moment)
+    if not id or not S.voiceData.kinds[moment] then return false end
     local v = voice(id)
     if not v or not V.Here() then return false end
     local of = made[id]
@@ -164,26 +172,73 @@ function V.Clip(id, moment, n)
     if not list then return nil end
     return list[(floor(n or 0) % #list) + 1]
 end
--- A number for Clip that goes through all the takes before one comes again (whoever throws the dice asks for it here).
-local bags = {}
-function V.Dice(id, moment)
+-- A client may hear a voiced exertion cue instead of the shared tired breath.
+-- The supplied dice belong to the base cue. Rotate the other takes separately
+-- without changing the server's bag, its prewarmed first take or the network.
+local alternatives = {}
+function V.Alternate(id, moment, dice)
     local list = clips(id, moment)
-    local n = list and #list or 1
-    local key = id .. moment
-    local bag = bags[key]
-    local new = not bag
-    if new then bag = {} bags[key] = bag end
-    if #bag == 0 then
-        for i = 1, n do bag[i] = i - 1 end
-        for i = n, 2, -1 do local j = random(i) bag[i], bag[j] = bag[j], bag[i] end
-        if n > 1 and bag[n] == bag.last then bag[n], bag[1] = bag[1], bag[n] end
-        if new then
-            local first = V.First(id, moment)
-            for i = 1, n do if bag[i] == first then bag[i], bag[n] = bag[n], bag[i] break end end
+    if not list then return nil end
+    local group = alternatives[list]
+    if not group then
+        group = {}
+        for i, clip in ipairs(list) do group[i] = clip end
+        alternatives[list] = group
+    end
+    local count = group.left or 0
+    if count == 0 then count = #group end
+    local i = floor(dice or 0) % count + 1
+    if count > 1 and group[i] == group.previous then i = i % count + 1 end
+    group[i], group[count] = group[count], group[i]
+    group.left, group.previous = count - 1, group[count]
+    return group[count]
+end
+-- Each role has a shuffled bag. A physical take may appear in more than one
+-- role, so remember the most recent path on the actor as well. The weak key
+-- does not keep dead actors alive. Previews without an actor use the voice row.
+local bags = {}
+local recent = setmetatable({}, {__mode = "k"})
+local function fill(bag, n)
+    for i = 1, n do bag[i] = i - 1 end
+    for i = n, 2, -1 do local j = random(i) bag[i], bag[j] = bag[j], bag[i] end
+    if n > 1 and bag[n] == bag.last then bag[n], bag[1] = bag[1], bag[n] end
+end
+local function distinct(bag, list, previous)
+    local tail = #bag
+    if list[bag[tail] + 1].path ~= previous then return true end
+    local alternate
+    for i = tail - 1, 1, -1 do
+        if list[bag[i] + 1].path ~= previous then
+            alternate = i
+            if bag[i] ~= bag.last then break end
         end
+    end
+    if not alternate then return false end
+    bag[tail], bag[alternate] = bag[alternate], bag[tail]
+    return true
+end
+function V.Dice(id, moment, actor)
+    local list = clips(id, moment)
+    if not list or #list == 0 then return 0 end
+    local n, bag = #list, bags[list]
+    if not bag then
+        bag = {}
+        bags[list] = bag
+        fill(bag, n)
+        local first = V.First(id, moment)
+        for i = 1, n do if bag[i] == first then bag[i], bag[n] = bag[n], bag[i] break end end
+    elseif #bag == 0 then fill(bag, n) end
+    local owner = type(actor) == "table" and actor or byVoice[id]
+    local previous = recent[owner]
+    if previous and n > 1 and not distinct(bag, list, previous) and #bag < n then
+        -- The only remaining recording just played through another role. Count
+        -- it as heard, open a fresh bag and try once. A singleton stays playable.
+        fill(bag, n)
+        distinct(bag, list, previous)
     end
     local i = bag[#bag]
     bag[#bag] = nil
     bag.last = i
+    recent[owner] = list[i + 1].path
     return i + n * random(0, max(0, floor(4096 / n) - 1))
 end

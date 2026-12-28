@@ -159,6 +159,7 @@ A.LOWER=.55
 -- Begins one, or lets one that is on go on: seconds from now. how: a number the gesture knows (the strength of a guard,
 -- which arm).
 function A.Gesture(st,what,seconds,how)
+ if what=='sore' and not A.Allows(st.ent,'guard_wound') then return false end
  local now=CurTime()
  local g=st.gesture
  if g and g.what==what then g.till=max(g.till,now+seconds) g.how=how or g.how return true end
@@ -171,7 +172,7 @@ end
 function A.Arms(st,cmd,now,dt,head)
  local g=st.gesture
  if not g and not st.over and not head then return end
- if g and now>=g.till then st.gesture=nil g=nil end
+ if g and (now>=g.till or g.what=='sore' and not A.Allows(st.ent,'guard_wound')) then st.gesture=nil g=nil end
  -- (A jolt's motors of this step stay in the list; without one it is still the last step's.)
  if not st.jolt then for k=#motors,1,-1 do motors[k]=nil end end
  local o=st.reading
@@ -464,15 +465,23 @@ end
 
 -- Whether the life layer has this character: her face, lids, eyes and breath are its to draw then, and nothing of this
 -- feature writes them (two writers on one face is what no face survives). False without the layer, and while it is off.
--- (Asked several times a tick for each body, and no small question: the answer holds for a twentieth of a second.)
+-- Retain the short cache between events, invalidating it on the same tick as an ownership change.
 local theirs=setmetatable({},{__mode='k'})
 function A.Theirs(ent)
  local life=mmdhl.life
  if ent==nil or not (life and life.Owns) then return false end
  local r,now=theirs[ent],CurTime()
  if not r then r={till=-1} theirs[ent]=r end
- if now>=r.till or r.of~=life then r.till,r.of,r.yes=now+.05,life,life.Owns(ent)==true end
+ if now>=r.till or r.of~=life or r.revision~=life.ownerRevision then
+  r.till,r.of,r.revision,r.yes=now+.05,life,life.ownerRevision,life.Owns(ent)==true
+ end
  return r.yes
+end
+-- Choices for a Life character follow its driven body too. A plain Active body
+-- and a game without the newer controls keep the engine's own behavior.
+function A.Allows(ent,what)
+ local life=mmdhl.life
+ return not (life and life.Number and life.DEFAULTS and life.DEFAULTS['mmdhl_life_'..what] and life.Number(what)==0 and A.Theirs(ent))
 end
 -- Where her eyes are (a place), as the layer has them: the neck goes after them. nil when it has no word, and for one whom
 -- she avoids (an interest below 0): her eyes are beside that one, and her head is not turned there.

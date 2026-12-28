@@ -255,9 +255,11 @@ function K.Step(m,now,f)
  local high=f.lifted and clamp(((f.height or 0)-70)/260,0,.75)+clamp(((f.speed or 0)-260)/700,0,.4) or 0
  local cause=max(threat*(m.aimed>7 and .5+.5*exp(-(m.aimed-7)/9) or 1),high,m.underFor>5 and clamp((m.underFor-5)/9,0,.9) or 0)
  local want=max(min(.9,cause*(.3+.56*m.timid)),m.wary*.3,feel and feel.fear or 0)
- -- (An enemy is not afraid of whom she fights, and hits make her angry.)
+ -- Disposition still decides combat behavior. The host controls the blend
+ -- between a character's own response and the former guarded combat expression.
  m.hostile=f.hostile==true and awake or nil
- if m.hostile then want=want*.3 m.anger=max(m.anger,.35) end
+ m.composure=m.hostile and clamp(f.composure or .5,0,1) or 0
+ if m.composure>0 then want=want*(1-.7*m.composure) end
  m.fear=toward(m.fear,want,.55-.3*m.timid,(3.6+4.6*m.timid)*lasts,dt)
  m.wary=clamp(m.wary+(m.fear-.12)*dt/(m.fear>.12 and 26 or 70*lasts),0,1)
  -- Effort of the arms and the back while she hangs, and what it costs.
@@ -421,7 +423,8 @@ end
 local function hurt(m,out,hit)
  local f=m.f
  if not f or not (f.ragdoll or f.resting or f.lying) then
-  if not m.hostile then out.pain=max(out.pain,.9*hit) out.breath=max(out.breath,.72*hit) end
+  local open=1-(m.composure or 0)
+  out.pain=max(out.pain,.9*hit*open) out.breath=max(out.breath,.72*hit*open)
   return
  end
  local low=f.resting or f.lying
@@ -455,8 +458,16 @@ function K.Moods(m,out)
  out.fading=clamp(gone,0,1) out.held=clamp(m.held or 0,0,1)
  out.pain=clamp(m.pain,0,1) out.fear=clamp(m.fear*(1-.35*m.acute),0,1) out.strain=clamp(m.strain,0,1)
  local toils=m.toils or 0 if toils>.02 and gone==0 then out.strain=max(out.strain,.5*toils) out.fear=max(out.fear,(.22+.32*m.timid)*toils) end
- if m.hostile then out.pain,out.fear=out.pain*.55,out.fear*.4 end
- out.anger=clamp(m.hostile and max(m.anger,.4+.55*m.pain) or m.anger*(1-.7*m.fear),0,1) out.sad=m.hostile and 0 or clamp(m.sad*(1-.5*m.acute),0,1)
+ local guarded=m.hostile and (m.composure or .5) or 0
+ local anger=m.anger*(1-.7*m.fear)
+ if guarded>0 then
+  -- At full composure the release scaled the target by .30 and the output by .40.
+  -- Compensate the earlier factor so the combined steady response is linear.
+  out.fear=out.fear*(1-.88*guarded)/(1-.7*guarded)
+  out.pain=out.pain*(1-.45*guarded)
+  anger=anger+(max(m.anger,.4+.55*m.pain)-anger)*guarded
+ end
+ out.anger=clamp(anger,0,1) out.sad=clamp(m.sad*(1-.5*m.acute),0,1)*(1-guarded)
  out.joy=clamp(m.joy,0,1)*free out.curious=clamp(m.curious,0,1)*max(.0,1-1.2*max(m.pain,m.strain)) out.shy=clamp(m.shy,0,1)*free
  out.tired=clamp(max(m.tired,m.drowsy*.9,m.state=='awake' and m.vigour<.4 and (.4-m.vigour)*1.6 or 0),0,1)
  out.calm=clamp(m.calm,0,1)
@@ -520,10 +531,15 @@ K.NOTHING={}
 -- any. kind, part, s: the blow. Returns how much goes out, and how much there was (0..1).
 K.AIR_BACK=3
 function K.Lungs(m,now)
- local dead=m.state=='dead' and now-m.stateAt or 0
- local full=dead>180 and .4 or dead>0 and .8 or 1
- local l=m.lungs if not l then l={v=full,at=now} m.lungs=l end
- l.v=full+(l.v-full)*exp(-max(0,now-l.at)/K.AIR_BACK) l.at=now
+ -- The capacity used to halve between two frames at exactly three minutes.
+ -- Blend between the same endpoints and carry the remaining fraction through
+ -- that change. Only actual contacts visit here. No timer wakes a resting body.
+ local age=m.state=='dead' and max(0,now-m.stateAt) or nil
+ local full=age and (.8-.4*ease((age-160)/40)) or 1
+ local l=m.lungs
+ if not l then m.lungs={v=full,full=full,at=now} return full end
+ local spent=clamp(1-l.v/(l.full or full),0,1)
+ l.v=full*(1-spent*exp(-max(0,now-l.at)/K.AIR_BACK)) l.at,l.full=now,full
  return l.v
 end
 function K.Pressed(m,now,kind,part,s)
@@ -538,6 +554,29 @@ end
 K.TOUCHES={hit=true,land=true,press=true}
 -- The voice comes after the jolt: the body first, then the breath, then the sound (a tenth to a quarter of a second).
 local function cry(m,now,moment,vs) if moment then K.Do(m,now+rand(m,.08,.19)*(1.35-.7*m.tempo),{v=moment,vs=vs,tag='cry'}) end end
+-- life_sound supplies the host's frequency on the uncommon path that chooses a cue.
+-- The model alone (and old add-ons) keeps the original cadence.
+function K.VoiceRate() return 1 end
+-- Keep the fraction of a scheduled pause that is still owed when the host changes
+-- frequency. Zero disables the cue without leaving a minutes-long timer on re-enable.
+function K.RetimeVoice(at,now,before,after)
+ if not at or at<=now then return at end
+ return now+(at-now)*(before>0 and before or 1)/(after>0 and after or 1)
+end
+function K.VoiceChanged(m,now,idle,before,after)
+ if idle then
+  if m.ownScaled then m.ownTill=K.RetimeVoice(m.ownTill,now,before,after) end
+  return
+ end
+ m.burnCry=K.RetimeVoice(m.burnCry,now,before,after)
+ m.criedAt=K.RetimeVoice(m.criedAt,now,before,after)
+ if m.plan then m.plan.sayAt=K.RetimeVoice(m.plan.sayAt,now,before,after) end
+ if m.ongoingAt then
+  m.moveAgain=m.moveAgain or m.ongoingAt
+  m.soundAgain=K.RetimeVoice(m.soundAgain or m.ongoingAt,now,before,after)
+  m.ongoingAt=after>0 and min(m.moveAgain,m.soundAgain) or m.moveAgain
+ end
+end
 local function hurtWord(m,s,now) if m.state=='dying' and now-m.stateAt>.3 or m.vigour<.34 or m.floor>.17 and s<.6 then return 'hurt4' end return s>.66 and 'hurt3' or s>.34 and 'hurt2' or 'hurt1' end
 
 -- A shot, a blow, a burn.
@@ -574,11 +613,19 @@ function HAPPEN.hit(m,now,s,o)
  local word=hurtWord(m,s,now)
  if o.kind=='fire' then
   if now-(m.burnedAt or -99)>6 then m.burns=0 end m.burnedAt=now
-  if m.burns>=3 then if now<(m.burnCry or 0) then word=nil else word=word=='hurt4' and word or 'strain' end end
-  if word then m.burns=m.burns+1 m.burnCry=now+rand(m,3,5) end
+  local rate=K.VoiceRate('reaction')
+  if m.burns>=3 then if rate==0 or now<(m.burnCry or 0) then word=nil else word=word=='hurt4' and word or 'strain' end end
+  if word then m.burns=m.burns+1 m.burnCry=now+rand(m,3,5)/(rate>0 and rate or 1) end
  end
  -- (And who is dying has no cry left for every hit.)
- if m.state=='dying' and word then if now<(m.criedAt or 0) then word=nil else m.criedAt=now+rand(m,3.5,6) if m.plan then m.plan.sayAt=max(m.plan.sayAt or 0,now+rand(m,3,5)) end end end
+ if m.state=='dying' and word then
+  local rate=K.VoiceRate('reaction')
+  if now<(m.criedAt or 0) or rate==0 and m.criedAt then word=nil
+  else
+   m.criedAt=now+rand(m,3.5,6)/(rate>0 and rate or 1)
+   if m.plan then m.plan.sayAt=max(m.plan.sayAt or 0,now+rand(m,3,5)/(rate>0 and rate or 1)) end
+  end
+ end
  if word and (not burst or s>.6) then K.Drop(m,'cry') cry(m,now,word,s) end
  if not burst then
   K.Drop(m,'hit') K.Drop(m,'idle') K.Drop(m,'relief') K.Drop(m,'photo')
@@ -901,6 +948,7 @@ function K.Revive(m,now,vigour)
  m.last.hit,m.last.land,m.fell=nil,nil,nil
  m.spokeAt,m.spokeTill,m.spokeRank=-100,-100,-1
  m.ongoingAt,m.ongoing,m.ongoingN,m.last['v:sigh']=nil,nil,nil,nil
+ m.soundAgain,m.moveAgain,m.spokeMoment,m.stockPainUntil=nil,nil,nil,nil
  if m.look then K.LookAway(m,now,.4) end
  m.sore,m.pain,m.peak,m.distress,m.sad,m.anger,m.fear,m.strain,m.tearful,m.effort=0,0,0,0,0,0,0,0,0,0
  m.acute,m.wound,m.felt=0,0,0 m.vigour=max(vigour or .5,m.vigour) m.awake=1 m.drowsy,m.alone,m.lies=0,0,0 m.nextIdle=now+span(m,4) m.lookAgain=now+.4
@@ -998,29 +1046,48 @@ function K.Idle(m,now,c,lively)
 end
 
 -- Whether she may make this sound now: one at a time, a stronger one cuts a weaker one off, and quiet ones stay rare.
+-- Listeners choose whose quiet nonverbal reactions to hear. Actual breathing
+-- keeps its own near-field selector and has no place in this set.
+K.PLAYER_REACTIONS={sigh=true,hum=true,laugh=true,yes=true,oh=true,yawn=true,shiver=true}
 K.RANK={press=3,gulp=5,rattle=4,hurt3=6,hurt2=5,hurt1=4,hurt4=4,drop=4,startle=3,cold=4,air=4,land=3,fear=2,strain=2,effort=2,cough=3,shiver=1,sigh=1,tired=1,
  yawn=0,hum=0,yes=0,laugh=0,oh=0,last=6,puff1=5,puff2=5,puff3=5,sink1=5,sink2=5,sink3=5,slump1=5,slump2=5,slump3=5,in1=-1,out1=-1,in2=-1,out2=-1,in3=-1,out3=-1}
 K.GAP={press=.8,gulp=3,rattle=3,hurt3=.35,hurt2=.4,hurt1=.5,hurt4=.9,startle=.6,fear=3.5,strain=1.8,effort=.7,land=.5,sigh=2,shiver=5,tired=5,cough=.7,hum=9,yes=5,laugh=14,oh=9,yawn=25,drop=1.5,puff1=.12,puff2=.12,puff3=.12,sink1=.12,sink2=.12,sink3=.12,slump1=4,slump2=4,slump3=2}
 -- What comes out of somebody who is unconscious or dead; and out of one who coughs up water and comes to.
 K.WITHOUT={last=true,tired=true,press=true,gulp=true,puff1=true,puff2=true,puff3=true,sink1=true,sink2=true,sink3=true,slump1=true,slump2=true,slump3=true} K.COMES={cough=true,air=true,rattle=true}
--- own: a sound nobody asked for (she hums, sighs, yawns by herself): one in 40 to 90 seconds at most, however she feels.
+-- Match the engine's integer pitch. Both realms book the whole take, including any restored tail.
+function K.Pitch(dice,clip)
+ return clamp(floor((100+((dice or 0)%9-4)*.55)*(clip.pitch or 100)/100+.5),50,200)
+end
+K.PAIN={hurt1=true,hurt2=true,hurt3=true,hurt4=true}
+-- own: a sound nobody asked for (40 to 90 seconds at the default rate).
+-- Return the reason and expiry to diagnostics without allocating a table.
 function K.MaySpeak(m,now,moment,own)
  local rank=K.RANK[moment]
- if not rank or (absent(m)) and not K.WITHOUT[moment] and not (m.water and m.water.coughs and K.COMES[moment]) then return false end
- if m.underFor>0 and moment~='air' and moment~='gulp' then return false end
- if now<m.spokeTill and (rank<=m.spokeRank or now-m.spokeAt<.12) then return false end
- if now-(m.last['v:'..moment] or -100)<(K.GAP[moment] or .3) then return false end
+ if not rank then return false,'unknown' end
+ if absent(m) and not K.WITHOUT[moment] and not (m.water and m.water.coughs and K.COMES[moment]) then return false,'stage' end
+ if m.underFor>0 and moment~='air' and moment~='gulp' then return false,'water' end
+ if K.PAIN[moment] and now<(m.stockPainUntil or 0) then return false,'stock_pain',m.stockPainUntil end
+ if now<m.spokeTill and (rank<=m.spokeRank or now-m.spokeAt<.12) then return false,'speaking',m.spokeTill end
+ local again=(m.last['v:'..moment] or -100)+(K.GAP[moment] or .3)
+ if now<again then return false,'cooldown',again end
  -- The quiet ones share a rest of their own.
- if own and (now<m.ownTill or now<m.quietTill) or rank==0 and now<m.quietTill then return false end
- if rank==0 then m.quietTill=now+span(m,14*(1.5-m.lively),.4) m.ownTill=max(m.ownTill,now+rand(m,20,40)) end
- if own then m.ownTill=now+rand(m,40,90) end
+ if own and now<m.ownTill then return false,'idle_gap',m.ownTill end
+ if (own or rank==0) and now<m.quietTill then return false,'social_gap',m.quietTill end
+ local rate=own and K.VoiceRate('idle') or 1
+ if rate<=0 then return false,'idle_off' end
+ if rank==0 then
+  m.quietTill=now+span(m,14*(1.5-m.lively),.4)
+  local at=now+rand(m,20,40)
+  if at>m.ownTill then m.ownTill,m.ownScaled=at,nil end
+ end
+ if own then m.ownTill,m.ownScaled=now+rand(m,40,90)/rate,true end
  return true
 end
 function K.Spoke(m,now,moment,seconds)
- m.last['v:'..moment]=now m.spokeAt=now m.spokeTill=now+(seconds or .7) m.spokeRank=K.RANK[moment] or 0
+ m.last['v:'..moment]=now m.spokeAt=now m.spokeTill=now+(seconds or .7) m.spokeRank=K.RANK[moment] or 0 m.spokeMoment=moment
 end
 -- She says something that is not of her own voice (a line of the game's): meanwhile nothing else.
-function K.Words(m,now,seconds) m.spokeAt=now m.spokeTill=now+seconds m.spokeRank=3 m.quietTill=max(m.quietTill,now+seconds+2) K.Drop(m,'idle') end
+function K.Words(m,now,seconds) m.spokeMoment='words' m.spokeAt=now m.spokeTill=now+seconds m.spokeRank=3 m.quietTill=max(m.quietTill,now+seconds+2) K.Drop(m,'idle') end
 -- What goes with what she feels while it lasts: a pressed breath when she hangs, a whimper when she is afraid, breaths one hears.
 -- Returns a moment and how loud, 0..1, or nil.
 function K.Ongoing(m,now)
@@ -1030,14 +1097,25 @@ function K.Ongoing(m,now)
  elseif m.fear>.66 then moment='fear' m.ongoingAt=now+span(m,9,.35)
  elseif m.cold>.35 and not m.wet then moment='shiver' m.ongoingAt=now+span(m,7,.35)
  elseif m.pain>.5 and m.acute<.35 then moment='hurt4' m.ongoingAt=now+span(m,6.5,.4) end
- -- The same again and again is heard less and less: from the third time on.
- local loud=1
+ -- The sound slider does not accelerate a struggling body's movements or stop them at zero.
+ local loud,move,audible=1,true,true
  if moment then
+  local rate=K.VoiceRate('reaction')
+  if rate~=1 then
+   local gap=m.ongoingAt-now
+   move=now>=(m.moveAgain or 0)
+   audible=rate>0 and now>=(m.soundAgain or 0)
+   if move then m.moveAgain=now+gap end
+   if audible then m.soundAgain=now+gap/rate end
+   m.ongoingAt=rate>0 and min(m.moveAgain,m.soundAgain) or m.moveAgain
+   if not audible then return moment,0,move,false end
+  else m.moveAgain,m.soundAgain=nil,nil end
+  -- Repeated cues lose strength from the third occurrence. A new feeling starts at full strength.
   if moment~=m.ongoing or now-(m.ongoingWas or -100)>25 then m.ongoing,m.ongoingN=moment,0 end
   m.ongoingN=m.ongoingN+1 m.ongoingWas=now
   loud=m.ongoingN>3 and .4 or m.ongoingN>2 and .6 or 1
  end
- return moment,loud
+ return moment,loud,move,audible
 end
 
 -- On the wire ----------------------------------------------------------------------------------------------------------

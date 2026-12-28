@@ -12,13 +12,24 @@ Usage: `luajit tools/tests/hotloader_body_sound_harness.lua <scenario> <lua/mmdh
 | `choose` | of a body that lands flat three limbs are heard, the heaviest first, in one message; what is too soon is left out; nothing is kept |
 | `mute` | the game's flesh thud is silenced within a unit of where one of ours struck in the last second, also of thirty that land together, and nobody else's; a flesh sound that names her is somebody's own; nothing is silenced while a guest has no sounds |
 | `slide` | a loop is told when it starts, changes, and ends; not asleep, not far away; ten bodies share the turns |
-| `steps` | a citizen's lines and a soldier's sentences are silenced for whoever has a voice, and told to the life layer; the feet of a body the ragdolls' engine moves; heels and bare feet on the client |
+| `steps` | the physical-sound hook leaves stock speech to the Life server, including sentences. Active feet, heels and bare feet still work |
 | `splash` | a body that falls into water is heard once, at the surface, unless RTX Water says it itself |
-| `rest` | no hook, timer or callback without a body or without the life layer; the setting, or a missing archive, ends the sounds alone: a landing is still told, the game's lines are still silenced |
+| `rest` | no hook, timer or callback without a body or without the life layer; the setting, or a missing archive, ends the sounds alone: a landing still reaches Life and the body's own hook leaves speech untouched |
 | `client` | which file at which loudness; never the same take twice; the weight under a hard fall; skin or cloth; one loop a body, kept over a stop; at most two first plays in a frame; both feet on the ground under her handed over ahead and heard first; shallow water left to RTX Water; a server that does not know the Hotloader |
 | `corpse` | a corpse that only this game has, or a dead player's body, is weighed and heard here, its thud silenced, its fall into water heard; the setting reaches it while it lies there; nothing goes over the net and nothing stays |
-| `voices` | the voices' table without and with the sounds; an earlier choice is found by the character's file name, the latest first |
+| `voices` | the voices' table with and without archives. A new path can inherit the latest automatic assignment |
 
 Prints `PASS <scenario>`; a failed check raises `FAIL <scenario>: <why>` (exit code 1). Writes no file.
 
+The earlier stock-speech assertions muted a line even with a mock that played nothing.
+[Voice recovery](voice_recovery.lua.md) checks successful replacement and failed-start
+fallback using the real decision hook and picker in both realms.
+
 The client and breath scenarios cover quiet nearby limb contacts, voice continuity when a character changes bodies, and breath samples that fit a short stroke. Nothing is played through an audio device.
+
+The handoff scenarios cover every server body role, immediate disconnection
+and reacquisition, stale contact origins, unowned bodies, rejected footsteps,
+actual slide lifetimes, third-party paths and late guest admission. The inactive
+scrape expectation reflects that the game should keep an unreplaced scrape.
+The active slide case still requires suppression. The network stub passes the
+actual bit count to support both packet sizes.

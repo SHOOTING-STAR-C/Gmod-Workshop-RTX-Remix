@@ -594,7 +594,7 @@ else
    local now,far=RealTime(),ent==me and 0 or me:EyePos():DistToSqr(ent:GetPos())
    -- (Several can wear one carrier: the nearest of them counts.)
    if not r.farAt or now-r.farAt>.5 or far<r.far then r.far,r.farAt=far,now end
-   r.seen=now r.asset=ent:GetNW2String('MMDHLAsset','')
+   r.seen=now r.asset=mmdhl.GetAsset and mmdhl.GetAsset(ent) or ent:GetNW2String('MMDHLAsset','')
   end
  end
  -- A menu shows a character that is not here (a model panel's preview): the player asks for them, also after Cancel. Whoever it showed before

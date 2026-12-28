@@ -52,3 +52,15 @@ or while it is off, everything below is as it was.
 
 Tested outside the game by [`tools/tests/hotloader_active_harness.lua`](../../../../../tools/tests/hotloader_active_harness.lua.md)
 (scenario `round6`: a pained face over the NPC's, the eyes on the shooter, the setting off, a dying face).
+
+## Burst timing without a second writer
+
+When the Active Ragdoll controller owns a character, its hit expression uses the shared
+`mmdhl_life_hit_refresh` and `mmdhl_life_hit_extend` settings if present. The hold is
+measured from the first expression and a different forced style starts a new one. Without
+these settings the previous timing applies. The optional local trace distinguishes a new
+selection from reinforcement of the current expression.
+
+The controller still yields to Life for imported characters it owns. The old writer
+cannot measure PMX vertices, so it continues to leave discrete artwork and full-face
+emotes to existing animations and manual poses.

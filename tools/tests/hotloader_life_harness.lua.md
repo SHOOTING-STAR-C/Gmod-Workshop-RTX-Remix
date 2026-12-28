@@ -52,4 +52,48 @@ The check_on scenario exercises Use with a temporary faint, a downed character a
 
 The hurt_face and hurt_breath cases exercise the packed injury, visitor and release moods, the quieter late stages, stroke timing and sound cutoffs. The time limits in the long simulations include the final, widely separated twitches.
 The cadence scenario compares early and late pulse strength and frequency across 64 seeds. It checks held and frozen bodies, interrupted schedules and bursts of real damage separately.
+The cast scenario keeps game speech and lip motion when there is no replacement adapter.
+The [voice suite](voice_recovery.lua.md) covers that adapter with actual generated tables.
+The stages scenario checks elapsed time, trunk wounds, growing gaps and distinct adjacent
+sounds across 120 seeds. A long conscious phase may contain more than one fear cue and
+more than two coughs. The former absolute caps would reject intended recurrences.
+
+The voice_chat_reentry scenario uses the production chat hooks, settings callbacks and
+model lifecycle. It checks a player who starts speaking before assignment, restores lip
+motion after toggling lips or visibility, and verifies no idle polling after speech ends.
+
 The cut_voice case covers the voice that was active during a sudden change of stage, the last exhale and displaced air under water.
+
+The settings page counts a named drop-down only if it has at least two choices and a selection handler.
+The live reaction control accepts 1 percent. The old Boolean fixture still checks that an unversioned
+saved 1 means full strength. This separates migration from a new value entered during play.
+
+The live_switch and legacy_switch cases cover changing groups mid-map, sleep when only excluded actors remain, and repeated handovers with both controllers wrapping the same EEER callback.
+
+The trace cases verify host-only recording, an inactive default, scalar-only event records,
+bounded memory, explicit saves, pose ownership and on-demand native snapshots.
+
+The snapshot_refresh case checks both directions of a Face Poser handoff on an NPC and a passive ragdoll. The test clock does not advance between capture and Resume.
+
+The enemy composure test retains the full-strength legacy check and compares the ordinary, half and fully guarded reactions in both local and packed mood data. The disposition must not change.
+
+The air reserve for a passive contact still recovers over three seconds. Its late capacity eases
+from 80 to 40 percent over seconds 160 to 200, removing the jump at three minutes. Keeping the
+fraction spent makes a resting body's reserve independent of the number of observations.
+
+The `resume_hidden` case hides and re-shows one NPC three times without a stand-in.
+It checks the actual client-bound fields, a voice choice made while the actor is out
+of sight, a different asset on return and a later hit.
+
+The `local_deadline` case checks both group and viewer opt-outs on local bodies with
+no server clock. It verifies suspension, elapsed time, new bodies during opt-out, no
+late performance or additional death sound and isolation from a model change.
+
+The `player_cues` and `player_mix` cases exercise seven quiet player reactions,
+remote delivery and all four local listening choices. They also check that the
+same option leaves ordinary NPCs, injury and startle responses alone.
+
+The `clock_matrix` case applies the real carrier release predicate for a local
+hide and the no-draw effect. It tests a living entity at three points in its
+timeline, viewer and group switches, elapsed time, replacement and fresh actors.
+The original clock must expire without a delayed replay or a permanent watcher.

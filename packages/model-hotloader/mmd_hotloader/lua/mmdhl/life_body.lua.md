@@ -43,3 +43,19 @@ starts at the current displacement in that smaller range.
 The movement measurement ends when the layer expires. The next act can use it to avoid a limb
 pinned beneath the body. Mirrored poses use weak keys so the cache can release per-hit offsets
 while retaining shared pose templates.
+
+## Releasing a motor request
+
+A direct recoil can identify the joints nearest the contact in `leading`. Those joints follow the
+full onset. The linked joints begin 30 milliseconds later and share the same release deadline.
+The existing shoulder limit and the limit on each joint's moment apply to the mixed result.
+The nominal target can therefore be larger than the motion the player sees against the floor.
+
+`B.Rest(body)` clears layers, the neck target and transient measurements in place. A pickup,
+an expired movement or a switch of ownership can relinquish the motors without moving a physics
+object or applying a corrective force. The next request samples the new pose.
+
+`B.ReleaseIntent(body, now)` handles an abruptly shortened stage. A reach still in
+progress stops at the last target and relaxes within 280 milliseconds. Current recoil, pulses
+and an existing release continue on their own clocks. The joint checks in
+[the recovery tests](../../../../../tools/tests/hotloader_motion_recovery.lua.md) exercise this code.

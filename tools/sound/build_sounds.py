@@ -32,7 +32,7 @@ LUA = REPO / 'packages' / 'sounds' / 'nlsounds' / 'lua' / 'nlsounds'
 ROOT = 'nlsounds/'                      # below sound/ in the archives
 # Several archives, because Git LFS and Steam keep whole files: a change of one group leaves the others alone.
 ARCHIVES = ('cries', 'women', 'men', 'bodies', 'things')
-EARLIER = re.compile(r'_[ab]\d+$')        # masters from the earlier library: the women's hurt sounds, which do not change any more
+EARLIER = re.compile(r'_[ab]\d+$')        # earlier-library and additional injury takes
 PLACE = 'addons/nlsounds/data_static/nlsounds/'
 RATE, STEPS = 44100, 30                 # mouth: thirty steps a second
 MOUTH = ''.join(chr(c) for c in range(35, 127) if c != 92)[:64]   # pick.lua's V.MOUTH: '#' silence, 'c' the loudest
@@ -95,6 +95,7 @@ class Build:
         men = {i for v in self.voices['list'] if v['gender'] == 'male' for i in (v['id'], v.get('timbre'))}
         timbres = sorted({v['timbre'] for v in self.voices['list'] if v.get('timbre')} - set(ids))
         for who in [*ids, *timbres]:
+            # The first bank included speech. Never let an older guest resolve a new take to those words.
             named: dict[str, tuple[str, Path]] = {}
             folder = self.masters / 'v' / who
             found = sorted(folder.glob('*.wav'), key=natural) if folder.is_dir() else []
@@ -105,7 +106,7 @@ class Build:
                     raise SoundError(f'{f}: no such moment in voices.json')
                 clips = of.setdefault(moment, [])
                 archive = 'men' if who in men else 'cries' if EARLIER.search(f.stem) else 'women'
-                clips.append((self.add(archive, f'v/{who}/{moment}_{len(clips) + 1:02d}.wav', f), f))
+                clips.append((self.add(archive, f'v2/{who}/{moment}_{len(clips) + 1:02d}.wav', f), f))
                 named[f.stem] = clips[-1]
             for moment, names in self.alias.get(who, {}).items():
                 if moment not in kinds or any(n not in named for n in names):

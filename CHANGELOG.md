@@ -6,6 +6,54 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Life and Feelings · local evaluation
+
+- Choose Dynamic, Wince, Grit teeth, Gasp or Shout in Dynamic Active Ragdoll and see
+  the chosen reaction on the imported character. Strength, fear, pain, effort, strain,
+  gaze, timing and hand choices now reach the controller that animates the character.
+  Repeated hits can deepen one expression. You can set the refresh window and extension.
+- Open **Model expressions** beside a character to choose a model profile, adjust
+  individual mouth shapes and control tears, sweat and blush separately. Check the
+  result with Light hit, Startle or Comfort. These are live interactions. A manual
+  pose or dance keeps its place. Face Poser updates immediately on capture and Resume.
+  A voiced clench keeps the jaw braced. Models with closing-only expressions
+  use their own opening motion to keep the lips apart. If no suitable vowel
+  remains enabled, the editor explains how to restore the shape.
+- Keep the close, quiet breathing mix. Tune resting and exertion breaths separately
+  from injury, fear, effort, social sounds, contacts and displaced air. Compare
+  nonverbal performances on a selected character. The five archives contain 7,577
+  sounds, including restored endings, voiced effort and distinct cough variations.
+  Spoken recordings are left out of this evaluation.
+- The original game dialogue stays on by default. Pain and ordinary speech have
+  separate policies. Unknown and unavailable replacements leave the original sound
+  available. The same injury should sound once. Lip motion follows the actual take
+  and pitch. A voice or display change during live chat can pick speech back up.
+  Choose whether to hear quiet reactions from other players, yourself, both or neither.
+- Turning off a character group now hands its body sounds back too. Scrapes
+  keep playing until a replacement slide takes over. Guests without matching
+  body sounds keep the original thud without doubling it for other listeners.
+- Keep the four stages after a fatal injury. An optional damage threshold can stop
+  voluntary reactions separately from mortality. Adjust quieter sequences, wound
+  protection, injury grips, subtle movements, tension, stumbling and passive eye
+  and jaw responses. A comparison seed works on fresh spawns. Saved seeds still win.
+- Impacts start at the affected limb. Shoulder and hand movements release from
+  the current posture. Passive movement can use the full 0–200 percent range within
+  joint and force limits. Repeated contact spends a gradually recovering air supply.
+  Picking up, freezing or posing a body leaves expired reflexes behind.
+- Give nearby interactions priority in crowds. The movement, passive, nerve and
+  voice budgets remain adjustable. A direct hit can displace an incidental effect
+  even when the event list is full. Idle work stops when no eligible character remains.
+- Keep a character's model and controls on repeated multiplayer spawns, over a
+  handoff and when it comes back into view. Preserve the age of a client-side body
+  across display changes. Original EEER keeps ordinary characters and player controls.
+- A new one-percent setting now stays at one percent. Earlier Boolean saves still
+  migrate. The voice adapter respects No voice, full model paths and deliberate model
+  choices. A failed transfer can retry, and save failures are reported. Repeated
+  slider changes share a disk write while the live values update immediately.
+- Added local, opt-in diagnostics for expression ownership, reactions, playback,
+  limits and effective settings. A concurrently opened texture can now be read when
+  its cache entry becomes available.
+
 ### Switch RTX in the current map
 
 - A one-time message on your first map after this update shows where to find the switch

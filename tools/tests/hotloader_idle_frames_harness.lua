@@ -194,7 +194,163 @@ local function measure(frames)
  return (reads-r)/frames,(findByClass-f)/frames,(getAll-g)/frames,(natives.PrepareFrame-p)/frames,(natives.PruneRenderCache-q)/frames
 end
 
-if scenario=='pose_capture' then
+if scenario=='identity' or scenario=='server_identity' then
+-- Private regression loaded in tools/tests/hotloader_idle_frames_harness.lua.
+-- The fixture supplies only fields observed on the network plus the proposed new stamp.
+local H=mmdhl
+game={SinglePlayer=function() return false end}
+local crcCalls=0
+function util.CRC(name) crcCalls=crcCalls+1 return name:find('/other.mdl',1,true) and '238956' or '3450391041' end
+function E:GetCreationID() return self.serial or 0 end
+function E:GetPhysicsObjectCount() return self.bodies or 18 end
+local key1=string.rep('b',32)
+local key2=string.rep('c',64)
+local asset1,asset2=string.rep('a',64),string.rep('d',64)
+local model='models/mmd/'..key1:sub(1,16)..'/body.mdl'
+local model2='models/mmd/'..key2:sub(1,16)..'/other.mdl'
+local rigs={{key=key1,asset=asset1,model=model},{key=key2,asset=asset2,model=model2}}
+local function stamp(r,c,g,n)
+ return c..':'..g..':'..(n or 18)..':'..util.CRC(r.model)..':'..r.asset..':'..r.key
+end
+local full={MMDHLAsset=asset1,MMDHLRig=key1,MMDHLNativeBodyCount=18,MMDHLGeneration=1}
+local function body(fields,idx,serial,mdl,class)
+ local e=spawn({nw2=fields or {},index=idx or 168,serial=serial or 1460,model=mdl or model,class=class or 'prop_ragdoll'})
+ step()
+ return e
+end
+local stamp1=stamp(rigs[1],1460,2)
+local stamp2=stamp(rigs[2],1460,3)
+if SERVER then
+ local function settle(e)
+  H.NoteCarrier(e) H.SettleCharacters() passTime()
+ end
+ local latest=body(full,163,1458)
+ settle(latest)
+ check(latest.nw2.MMDHLBodyID==stamp(rigs[1],1458,1),'no complete binding on server spawn')
+ local seen=0
+ hook.Add('EntityNetworkedVarChanged','identity.audit',function(_,key) if key=='MMDHLBodyID' then seen=seen+1 end end)
+ for i=1,60 do step() settle(latest) end
+ check(seen==0,'unchanged binding sent repeatedly')
+ latest:SetNW2Int('MMDHLGeneration',2) settle(latest)
+ check(latest.nw2.MMDHLBodyID==stamp(rigs[1],1458,2) and seen==1,'metadata refresh missing')
+ latest:SetNW2String('MMDHLAsset','') settle(latest)
+ check(latest.nw2.MMDHLBodyID=='','server left identity on a cleared prop')
+ local nextBody=body({MMDHLAsset=asset2,MMDHLRig=key2,MMDHLNativeBodyCount=18,MMDHLGeneration=3},168,1460,model2)
+ settle(nextBody)
+ check(nextBody.nw2.MMDHLBodyID==stamp2,'64-digit rig key was truncated')
+ for i=1,20 do step() settle(nextBody) end
+ check(seen==3,'unexpected duplicate sends')
+ local old=body({MMDHLGeneration=2,MMDHLBodyID=stamp1})
+ check(not H.IsMMD(old),'server accepted its own auxiliary field as authority')
+ for _,kind in ipairs({'player','npc_citizen','prop_physics'}) do
+  local unrelated=body({MMDHLAsset=asset1,MMDHLRig=key1,MMDHLGeneration=4},171,1480,model,kind)
+  settle(unrelated)
+  check(unrelated.nw2.MMDHLBodyID==nil,'published a field on '..kind)
+ end
+ game.SinglePlayer=function() return true end
+ local single=body({MMDHLAsset=asset1,MMDHLRig=key1,MMDHLGeneration=4},182,1490)
+ settle(single)
+ check(single.nw2.MMDHLBodyID==nil,'single-player network overhead')
+ print('server: appeared, changed, gone, no repeated sends or unrequested recipients',#stamp1,#stamp2)
+else
+ H.IsCarrierModel=function(path) return isstring(path) and path:match('^models/mmd/[a-f0-9]+/[^/]+%.mdl$')~=nil end
+ H.rigs[key1]=rigs[1]
+ H.rigs[key2]=rigs[2]
+ H.LoadRig(key1) H.LoadRig(key2)
+ local function live(e,r,tag)
+  check(H.IsMMD(e) and listed(e),tag..': lost discovery')
+  check(H.GetAsset(e)==r.asset and H.GetRig(e)==r,tag..': wrong manifest')
+  if H.CarrierRigKey then
+   check(H.CarrierRigKey(e)==r.key and H.CarrierBodyCount(e)==18,tag..': a downstream feature got the wrong value')
+  end
+  check(H.CharacterKind(e)=='ragdoll',tag..': provisional owner instead of a known ragdoll')
+  check(not e.MMDHLLocalAsset and not e.MMDHLLocalRigKey and not e.MMDHLCorpse,tag..': false client corpse')
+  e.MMDHLClientInstance=25
+  H.NoteCharacter(e) H.SettleCharacters()
+  local who=H.Characters()[e]
+  check(who and who.asset==r.asset and who.rig==r.key and who.instance==25 and who.kind=='ragdoll',tag..': a presentation consumer lost identity')
+ end
+ local function unknown(e,tag)
+  check(not H.IsMMD(e) and not listed(e),tag..': got false identity')
+  remove(e) step()
+ end
+ local initial=body(full,163,1458)
+ live(initial,rigs[1],'old server using complete fields')
+ remove(initial) step(.65)
+ local e=body({MMDHLGeneration=2,MMDHLBodyID=stamp1})
+ local first
+ local oldCrc=crcCalls
+ for i=1,900 do
+  if listed(e) then first=first or i end
+  step()
+ end
+ print('wire first visible frame',first,'of 900','model checks',crcCalls-oldCrc)
+ check(first==1,'same model, new generation remained invisible')
+ check(crcCalls-oldCrc==1,'repeated identity parsing')
+ live(e,rigs[1],'changed generation with missing identity values')
+ check(not e.nw2.MMDHLAsset and not e.nw2.MMDHLRig and not e.nw2.MMDHLNativeBodyCount,'a client wrote NW2 fields')
+ local other=body({MMDHLGeneration=3,MMDHLBodyID=stamp2},169,1460,model2)
+ live(other,rigs[2],'independent simultaneous copy')
+ check(listed(e) and listed(other),'copies collided')
+ e.serial=1800 step()
+ check(not H.IsMMD(e),'stale creation id after slot reuse')
+ e.serial=1460 e:SetNW2Int('MMDHLGeneration',4) step()
+ check(not H.IsMMD(e),'latched old generation after a switch')
+ e.model=model2 e:SetNW2String('MMDHLAsset',asset2) e:SetNW2String('MMDHLRig',key2) e:SetNW2Int('MMDHLNativeBodyCount',18) step()
+ live(e,rigs[2],'late authoritative change')
+ e:SetNW2String('MMDHLAsset','') e:SetNW2String('MMDHLRig','') step()
+ unknown(e,'explicit clear with positive generation')
+ other:SetNW2String('MMDHLBodyID','') step()
+ unknown(other,'server cleared the auxiliary value')
+ local function substitute(shift,code)
+  local data={MMDHLGeneration=2,MMDHLBodyID=code or stamp1}
+  for k,v in pairs(shift or {}) do data[k]=v end
+  return body(data)
+ end
+ unknown(substitute({MMDHLAsset=''}),'empty asset')
+ unknown(substitute({MMDHLRig=''}),'empty rig')
+ unknown(substitute({MMDHLNativeBodyCount=0}),'explicit zero bodies')
+ unknown(substitute({MMDHLGeneration=0}),'cleared generation')
+ unknown(body({MMDHLGeneration=2}),'older server without full metadata')
+ unknown(body({MMDHLGeneration=2,MMDHLBodyID=stamp1},-1),'client-only copy')
+ unknown(body({MMDHLGeneration=2,MMDHLBodyID=stamp1},168,1461),'other creation')
+ unknown(body({MMDHLGeneration=2,MMDHLBodyID=stamp1},168,1460,(model:gsub('body','other'))),'different name in the same model folder')
+ unknown(body({MMDHLGeneration=2,MMDHLBodyID=stamp1},168,1460,'models/humans/group01/female_01.mdl'),'stock model')
+ local unrelated=body({MMDHLGeneration=2,MMDHLBodyID=stamp1},168,1460,model,'npc_citizen')
+ local previous=crcCalls
+ unknown(unrelated,'unrelated NPC')
+ check(crcCalls==previous,'parsed metadata on unrelated NPC')
+ for _,code in ipairs({'x',stamp1..' extra',string.rep('e',512),stamp1:gsub('^1460','0'),stamp1:gsub(':18:',':33:'),(stamp1:gsub(':18:',':0:'))}) do
+  unknown(substitute(nil,code),'malformed binding')
+ end
+ local explicit=body({MMDHLGeneration=2,MMDHLBodyID=stamp1,MMDHLAsset=asset2})
+ check(H.GetAsset(explicit)==asset2 and not H.GetRig(explicit),'guessed rig over a conflicting asset')
+ remove(explicit)
+ local mismatched=body({MMDHLGeneration=2,MMDHLBodyID=stamp1,MMDHLRig=key2})
+ check(not H.IsMMD(mismatched) and H.CarrierRigKey(mismatched)==key2,'guessed asset over a conflicting rig') remove(mismatched)
+ local changed=substitute()
+ live(changed,rigs[1],'before rename')
+ changed.model=model2 step()
+ unknown(changed,'model replacement without a fresh identity')
+ game.SinglePlayer=function() return true end
+ unknown(substitute(),'non-network game')
+ game.SinglePlayer=function() return false end
+ local late=body({MMDHLGeneration=2})
+ step(5)
+ check(not listed(late),'unrelated positive generation became a body')
+ late:SetNW2String('MMDHLBodyID',stamp1) step()
+ live(late,rigs[1],'after initial discovery window')
+ remove(late)
+ busyMap()
+ for _=1,210 do runFrame() end
+ previous=crcCalls
+ local nr,nf,ng,np,nq=measure(600)
+ print(('idle across 660 non-characters: asset reads %.4f, FindByClass %.4f, full scans %.4f, native %.4f, render %.4f, parsed models %d'):format(nr,nf,ng,np,nq,crcCalls-previous))
+ check(nr<2 and nf==0 and ng<.01 and np==0 and nq==0 and crcCalls==previous,'idle work regressed')
+end
+
+
+elseif scenario=='pose_capture' then
  local bones,queries,allocs,submitted=56,0,0,0
  local rig={bones={},bodies={}}
  for i=1,bones do rig.bones[i]={} end

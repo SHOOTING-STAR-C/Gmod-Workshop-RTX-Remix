@@ -12,10 +12,16 @@ python tools/sound/build_sounds.py --check [--out out/inputs-alive/sounds]
 
 | Folder | Becomes |
 |---|---|
-| `v/<voice>/<moment>_<anything>.wav` | the voice's clips of a moment, numbered in natural order of their names, also for the breaths of a timbre (`airf`, `airm`): `men.gma`; `cries.gma` for women's masters named `_a<nn>` or `_b<nn>` (the earlier library, which does not change any more); `women.gma` for the rest |
+| `v/<voice>/<moment>_<anything>.wav` | the voice's clips of a moment, numbered in natural order of their names, also for the breaths of a timbre (`airf`, `airm`): `men.gma`; `cries.gma` for women's masters named `_a<nn>` or `_b<nn>` (the earlier library and additional injury takes); `women.gma` for the rest |
 | `alias.json` | `{voice: {moment: [master names]}}`: clips of hers that serve for a second moment, stored once |
 | `b/<c or b>/<ground>/<part>_<tier>_<nn>.wav`, `b/<cs or bs>/<ground>_<nn>.wav` | `bodies.gma`: impacts of clothed (`c`) and bare (`b`) parts, sliding loops |
 | `t/<group>/<tier>_<nn>.wav` | `things.gma`: the takes of a group of `bank.json`, light to heavy |
+
+**Voice recordings.** Supply only the reviewed nonverbal takes. Omit words, spoken interjections and
+dialogue from the master set. The package writes these voice files under `sound/nlsounds/v2/`, so an
+older mounted bank cannot supply a different take at the same index. The source master folder stays
+`v/`. New takes keep their actual duration, including the release. The `winded` group contains voiced
+effort while the `tired` group keeps the quieter breath options. Leave both in the build.
 
 **Lists**, edited by hand:
 

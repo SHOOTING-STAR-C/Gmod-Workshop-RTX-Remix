@@ -51,6 +51,37 @@ Life.SETTINGS={
  {'mmdhl_life_drown_back','30',0,120,'Life and feelings: how long somebody drowned can still be brought back, seconds (0: she only faints)'},
  {'mmdhl_life_float','100',0,200,'Life and feelings: how well ragdolls float, percent'},
  {'mmdhl_life_weight','100',50,300,'Life and feelings: what ragdolls weigh, percent of a body of their size'},
+ {'mmdhl_life_passive_after','0',0,10000,'Ragdoll damage before voluntary reactions stop, independent of mortality (0 keeps the normal stages)'},
+ {'mmdhl_life_passive_cap','10',.1,1000,'Damage counted from each hit toward the passive threshold, at most'},
+ {'mmdhl_life_quiet_chance','20',0,100,'Chance of a quieter sequence after a fatal injury, percent'},
+ {'mmdhl_life_quiet_strength','75',0,100,'Movement in quieter sequences relative to other sequences, percent'},
+ {'mmdhl_life_seed','0',0,65535,'Seed for newly created reaction sequences (0 random, saved characters keep their seed)'},
+ {'mmdhl_life_moving_budget','6',1,20,'Maximum bodies moving under muscle control at once in stages 2-4'},
+ {'mmdhl_life_passive_budget','4',1,20,'Maximum passive bodies within the moving body limit'},
+ {'mmdhl_life_nerve_budget','4',1,20,'Maximum automatic nerve responses within the passive limit'},
+ {'mmdhl_life_guard_wound','1',0,1,'Let injured characters reach toward a wound'},
+ {'mmdhl_life_grip','1',0,1,'Finger reactions to injury, independent of weapon grips and manual poses'},
+ {'mmdhl_life_organic','1',0,1,'Subtle motion of a body at rest'},
+ {'mmdhl_life_death_stiff','1',0,1,'Brief tension before a normal fall after a fatal hit, separate from headshot reactions'},
+ {'mmdhl_life_death_motion','0',0,1,'Allow an upright ragdoll to stumble as it falls'},
+ {'mmdhl_life_reflex','0',0,1,'Occasional involuntary muscle contractions at rest'},
+ {'mmdhl_life_composure','50',0,100,'How much hostile NPCs mask pain, sadness and fear with anger. Zero keeps the full response. 100 restores the previous combat expression.'},
+ {'mmdhl_life_hit_refresh','600',0,1500,'Refresh the same hit expression within this many milliseconds (0 allows a new expression on each hit)'},
+ {'mmdhl_life_hit_extend','1500',0,3000,'Maximum extension from repeated hits in milliseconds'},
+ {'mmdhl_life_passive_face','1',0,1,'Facial response to contact during involuntary and passive stages'},
+ {'mmdhl_life_passive_eyes','1',0,6,'Final gaze after death (0 off, 1 natural, 2 up, 3 freeze, 4 neutral, 5 random, 6 closed)'},
+ {'mmdhl_life_passive_open','0',0,100,'Minimum final eyelid opening, percent of travel'},
+ {'mmdhl_life_passive_up','35',0,100,'Final upward gaze, percent of upward travel'},
+ {'mmdhl_life_passive_settle','2500',50,8000,'Time for the final gaze to settle in milliseconds'},
+ {'mmdhl_life_passive_roll','65',0,100,'Eye displacement from physical contact, percent'},
+ {'mmdhl_life_passive_hold','2000',0,5000,'Eye displacement hold after contact in milliseconds'},
+ {'mmdhl_life_passive_mouth_min','50',0,100,'Jaw displacement on weak passive contact, percent'},
+ {'mmdhl_life_passive_mouth_max','95',0,100,'Jaw displacement on strong passive contact, percent'},
+ {'mmdhl_life_stock_speech','0',0,2,'Game speech (0 original, 1 replace eligible lines, 2 mute recognized speech)'},
+ {'mmdhl_life_stock_injury','1',0,2,'Game pain sounds (0 original, 1 replace when available, 2 mute recognized pain)'},
+ {'mmdhl_life_idle_crowd','3',0,32,'Maximum nearby awake characters for idle sounds (0 removes this limit)'},
+ {'mmdhl_life_idle_frequency','100',0,200,'Frequency of unprompted vocalizations, percent'},
+ {'mmdhl_life_reaction_frequency','100',0,200,'Frequency of sustained vocal reactions, percent'},
  {'mmdhl_life_body_sounds','1',0,1,'Life and feelings: falls, sliding and steps sound by body part, clothing and ground (0: the game\'s own thud)'},
 }
 -- Each player's own.
@@ -62,6 +93,17 @@ Life.CLIENT_SETTINGS={
  {'mmdhl_life_lips','1',0,1,'Life and feelings: 1 lets lips follow a voice'},
  {'mmdhl_life_voice','80',0,100,'Life and feelings: how loud characters\' voices are, percent (0: none)'},
  {'mmdhl_life_breath_sound','45',0,100,'Life and feelings: how loud breaths are, percent (0: none)'},
+ {'mmdhl_life_breath_idle','100',0,200,'Resting breath relative to the breath volume, percent'},
+ {'mmdhl_life_breath_effort','100',0,200,'Breath after effort relative to the breath volume, percent'},
+ {'mmdhl_life_pain_volume','100',0,200,'Pain sounds relative to voice volume, percent'},
+ {'mmdhl_life_fear_volume','100',0,200,'Fear and surprise relative to voice volume, percent'},
+ {'mmdhl_life_exertion_volume','100',0,200,'Effort and strain relative to voice volume, percent'},
+ {'mmdhl_life_player_reactions','1',0,3,'Quiet player reactions (0 none, 1 others, 2 self, 3 everyone)'},
+ {'mmdhl_life_social_volume','100',0,200,'Social sounds relative to voice volume, percent'},
+ {'mmdhl_life_passive_volume','100',0,200,'Displaced air relative to voice volume, percent'},
+ {'mmdhl_life_voiced_tired','1',0,1,'Include voiced exertion among tired breaths'},
+ {'mmdhl_life_voice_mix','1',0,1,'Use the earlier expressive voice levels while keeping breathing quiet'},
+ {'mmdhl_life_voice_count','5',1,12,'Maximum simultaneous character voices'},
  {'mmdhl_life_body_volume','100',0,150,'Life and feelings: how loud falls, sliding and steps are, percent (0: none)'},
  {'mmdhl_life_resting','8',0,32,'Life and feelings: how many characters that lie still breathe at a time, the nearest first'},
 }
@@ -72,22 +114,135 @@ Life.DEFAULTS=defaults
 -- None is archived: the game would keep every value, changed or not, and a better default would never reach anybody.
 -- What somebody changed is kept in a small file for each realm until it is back at its default (as damage.lua does).
 Life.FILES={server='mmd_hotloader/life_server.json',client='mmd_hotloader/life_client.json'}
+-- Old files stored two switches before they became percentages. Only unversioned input can mean that.
+-- No migration writes on load. A subsequent edit stores the schema beside the non-default values.
+Life.SETTINGS_VERSION=2
+Life.Explicit={}
+-- A write can fail at open, or end early when the disk is full. Report the failure to the
+-- listener editing a local value or to the requesting administrator, never to other players.
+local warned=setmetatable({},{__mode='k'})
+function Life.SaveProblem(path,requester)
+ if Life.Trace then Life.Trace(nil,'settings','write','failed','file',path:match('life_(%a+)')) end
+ if SERVER and not IsValid(requester) then
+  for _,p in ipairs(player.GetHumans()) do
+   if IsValid(p) and (game.SinglePlayer() or p:IsListenServerHost()) then requester=p break end
+  end
+ end
+ local key=IsValid(requester) and requester or Life
+ local now=RealTime and RealTime() or CurTime()
+ if now>=(warned[key] or 0) then
+  warned[key]=now+5
+  MsgN('[Model Hotloader] Could not save '..path..'. Check disk space and write access.')
+  if mmdhl.L then
+   local text=mmdhl.L('life.save.failed')
+   if CLIENT and notification then notification.AddLegacy(text,NOTIFY_ERROR,6)
+   elseif SERVER and mmdhl.ChatPrint and IsValid(requester) then mmdhl.ChatPrint(requester,text) end
+  end
+ end
+ return false,'save_failed'
+end
+local function persist(path,record,pretty)
+ if not record then
+  return file.Delete(path)~=false and file.Read(path,'DATA')==nil
+ end
+ local text=util.TableToJSON(record,pretty)
+ if not text then return false end
+ file.CreateDir('mmd_hotloader')
+ local before=file.Read(path,'DATA')
+ if before==text then return true end
+ if before==nil and file.Exists and file.Exists(path,'DATA') then return false end
+ if file.Write(path,text)==false then return false end
+ -- The engine's file.Write returns true once opened, even on an incomplete write.
+ if isstring(text) then
+  local saved=file.Read(path,'DATA')
+  if saved~=text then
+   -- Restore only a truncated prefix of our own write. Leave unrelated external edits alone.
+   if isstring(saved) and #saved<#text and text:sub(1,#saved)==saved then
+    if before then file.Write(path,before) else file.Delete(path) end
+   end
+   return false
+  end
+ end
+ return true
+end
+function Life.SavePreference(path,record,pretty,requester)
+ if not isstring(path) or not path:match('^mmd_hotloader/life_%a+%.json$') then return false end
+ local ok,written=pcall(persist,path,record,pretty)
+ if ok and written then return true end
+ return Life.SaveProblem(path,requester)
+end
+-- Only repeating a continuous slider can defer a write. Commit a pending edit before a Lua refresh.
+if Life.FlushSlider then Life.FlushSlider() end
+local modes={mmdhl_life_ragdoll_state=true,mmdhl_life_stock_speech=true,mmdhl_life_stock_injury=true,
+ mmdhl_life_passive_eyes=true,mmdhl_life_player_reactions=true}
 local function keepChanges(settings,path)
- local changed=util.JSONToTable(file.Read(path,'DATA') or '') or {}
+ local raw=file.Read(path,'DATA')
+ local changed=util.JSONToTable(raw or '')
+ local readable=not raw or raw=='' or istable(changed)
+ if not istable(changed) then changed={} end
+ local version=tonumber(changed.version) or 0
+ changed.version=nil
+ local function store(values)
+  if not readable or version>Life.SETTINGS_VERSION then return Life.SaveProblem(path) end
+  values.version=nil
+  if next(values)==nil then return Life.SavePreference(path,nil) end
+  values.version=Life.SETTINGS_VERSION
+  return Life.SavePreference(path,values)
+ end
+ local slot,last,untilAt,clock='MMDHL.LifeSlider',nil,0,RealTime or CurTime
+ local function commit()
+  if Life.FlushSlider then
+   Life.FlushSlider=nil
+   timer.Remove(slot)
+   hook.Remove('ShutDown',slot)
+  end
+  untilAt=clock()+.08
+  store(changed)
+ end
+ local function edit(name,slider)
+  local now=clock()
+  if not slider or last~=name or now>=untilAt then last=name commit() return end
+  -- The first value is already durable. Coalesce only the remainder of this drag.
+  if not Life.FlushSlider then
+   Life.FlushSlider=commit
+   timer.Create(slot,math.max(.001,untilAt-now),1,commit)
+   hook.Add('ShutDown',slot,commit)
+  end
+ end
+ if SERVER then
+  -- Save all eligible transfers as one record before changing the convars or advancing the journal.
+  function Life.SaveTransfer(plan)
+   if not next(plan) then return true end
+   local values={}
+   for k,v in pairs(changed) do values[k]=v end
+   for k,v in pairs(plan) do values[k]=v end
+   if not store(values) then return false end
+   for k,v in pairs(plan) do changed[k]=v end
+   return true
+  end
+ end
  for _,d in ipairs(settings) do
   local name,default,value=d[1],tonumber(d[2]),tonumber(changed[d[1]])
-  -- (Until 24 December 2026 these were switches: their 0 stays 0, their 1 meant what is 100 now.)
-  local switch=name=='mmdhl_life_breath' or name=='mmdhl_life_reactions'
-  if switch and value==1 then value=nil end
-  if value and value~=default then GetConVar(name):SetString(tostring(math.Clamp(value,d[3],d[4]))) else changed[name]=nil end
+  -- A Lua refresh can leave the previous callback installed while loading the new file.
+  if cvars.RemoveChangeCallback then cvars.RemoveChangeCallback(name,'MMDHL.LifeKept') end
+  if value and value==value then
+   Life.Explicit[name]=true
+   if version<2 and value==1 and (name=='mmdhl_life_breath' or name=='mmdhl_life_reactions') then value=100 end
+   value=math.Clamp(value,d[3],d[4])
+   GetConVar(name):SetString(tostring(value))
+  else value=nil end
+  changed[name]=value and value~=default and value or nil
   cvars.AddChangeCallback(name,function(_,_,new)
    new=tonumber(new)
-   -- (A server's own settings may still say 1.)
-   if switch and new==1 then timer.Simple(0,function() local c=GetConVar(name) if tonumber(c:GetString())==1 then c:SetString(d[2]) end end) return end
-   if new==default then new=nil end
+   if not new or new~=new then return end
+   Life.Explicit[name]=true
+   if new==default then
+    if SERVER and Life.eeer and Life.eeer.KeepDefault then Life.eeer.KeepDefault(name) end
+    new=nil
+   end
    if changed[name]==new then return end
    changed[name]=new
-   if next(changed)==nil then file.Delete(path) else file.CreateDir('mmd_hotloader') file.Write(path,util.TableToJSON(changed)) end
+   edit(name,d[4]>1 and not modes[name])
   end,'MMDHL.LifeKept')
  end
  return changed
@@ -119,7 +274,27 @@ local function decide(ent)
  if not isentity(ent) or not IsValid(ent) then return false end
  local kind=mmdhl.CharacterKind and mmdhl.CharacterKind(ent)
  if kind then return Life.Serves(kind) end
- if ent:IsRagdoll() and mmdhl.IsCarrierModel and mmdhl.IsCarrierModel(ent:GetModel()) then return number('ragdolls')~=0 or number('corpses')~=0 end
+ if (ent:IsRagdoll() or ent.MMDHLCorpse) and mmdhl.IsCarrierModel and mmdhl.IsCarrierModel(ent:GetModel()) then
+  -- The model and generation may arrive without the asset or rig strings. Follow
+  -- carrier.lua's stronger signals in the same order. Persistence rewrites Role.
+  local active=ent.GetNW2String and ent:GetNW2String('MMDHLActiveKind','')
+  if active=='npc' then return Life.Serves('body') end
+  if active=='dummy' then return Life.Serves('ragdoll') end
+  if ent.MMDHLCorpse or ent:EntIndex()<0 then return Life.Serves('corpse') end
+  local generation=ent:GetNW2Int('MMDHLGeneration',0)
+  local known=mmdhl.Characters and mmdhl.Characters()[ent]
+  if known and known.generation~=generation then known=nil end
+  if ent:GetNW2Int('MMDHLFormerGeneration',0)>0 then
+   if known and known.kind=='body' and (ent:GetNW2Bool('MMDHLNoDraw',false) or ent:GetNW2Bool('MMDHLActiveTaken',false)) then
+    return Life.Serves('body')
+   end
+   return Life.Serves('corpse')
+  end
+  if known and known.kind then return Life.Serves(known.kind) end
+  if generation>0 then return Life.Serves('ragdoll') end
+  -- With no identity yet, preserve the short handover before the first announcement.
+  return number('ragdolls')~=0 or number('corpses')~=0
+ end
  return false
 end
 function Life.Owns(ent)
@@ -134,7 +309,7 @@ function Life.Owns(ent)
  end
  return answer
 end
-function Life.ForgetOwners() askedAt=-1 end
+function Life.ForgetOwners() askedAt=-1 Life.ownerRevision=(Life.ownerRevision or 0)+1 end
 
 -- The bones of a carrier for its bodies 0..17, and which part of her a bone is (life_body.lua, B.PART).
 local BODY_BONE={[0]='Pelvis','Spine1','Spine4','Head1','L_Clavicle','L_UpperArm','L_Forearm','L_Hand','R_Clavicle','R_UpperArm','R_Forearm','R_Hand','L_Thigh','L_Calf','L_Foot','R_Thigh','R_Calf','R_Foot'}
@@ -166,21 +341,44 @@ Life.MOST_EVENTS=24 -- in one message
 -- hears it for a third of a second. So the face and the body answer at once, and the air is heard after the last hit of a volley, one breath for all of it.)
 Life.PUFF={after=.25,hard=.3,most=.6}
 local PUFFS={press='foot',land='drop'}
+-- Pressure has a minimum even on a light hit. Fade that floor too below the player's normal setting.
+local function pressed(m,now,kind,part,s,level)
+ -- Strength already includes the slider. Apply the quieter level once to the whole curve.
+ local base=level<1 and math.min(1,s/level) or s
+ local air,left=K.Pressed(m,now,kind,part,base)
+ if air>0 and level<1 then air=air*level m.lungs.v=left-air end
+ return air,left
+end
 function Life.Struck(m,act,kind,part,now,wet)
  local K,stage=Life.model,Life.last.Stage(m)
  local more=stage>=3 and Life.Number('reactions')/100 or 1
- act.s=math.Clamp((act.s or .5)*more,0,1) if act.k then act.k=act.k*math.min(1.6,more) end
+ -- The joints take the full response. The facial input and the amount of air are normalized.
+ act.response=more
+ local input=act.s or .5
+ local level=math.min(more,1)
+ act.s=math.Clamp(input*more,0,1)
+ if Life.Trace then Life.Trace(nil,'motion','response','scaled','stage',stage,'input',input,'factor',more,'output',act.s,'wire',act.s>0 and math.max(1,math.floor(act.s*31+.5)) or 0) end
+ if act.k then act.k=act.k*more end
  act.v=nil
  local V=mmdhl.lifeVoices local puff=V and V.Puff
+ local q=m.puff
+ if q and now>=q.at then q,m.puff=nil,nil end
+ if q and (wet or more==0) then K.Drop(m,q) q,m.puff=nil,nil end
+ if more==0 then return stage,K.Lungs(m,now) end
  if kind=='hit' then
-  local q=m.puff if q and now>=q.at then q,m.puff=nil,nil end
-  local trunk=part=='chest' or part=='belly' or part=='head'
+  local chest=part=='chest' or part=='belly'
+  -- A limb does not compress the chest or restart the clock of an earlier shot.
+  if not chest and part~='head' then return stage,K.Lungs(m,now) end
   local air,left
-  if q and trunk then
-   -- (As if the hardest of them had struck her alone.)
-   if act.s>q.s then q.s,q.part=act.s,part end
-   K.Lungs(m,now) m.lungs.v=q.left air=K.Pressed(m,now,kind,q.part,q.s) left=q.left
-  else air,left=K.Pressed(m,now,kind,part,act.s) end
+  if q then
+   -- A chest hit moves more air than a head hit. Re-evaluate this volley against its original reserve.
+   if chest and q.part=='head' or chest==(q.part~='head') and act.s>q.s then q.s,q.part=act.s,part end
+   local remaining=K.Lungs(m,now)
+   m.lungs.v=q.left
+   air,left=pressed(m,now,kind,q.part,q.s,level)
+   -- A separate landing or load may already have compressed the chest between two shots.
+   m.lungs.v=math.min(remaining,m.lungs.v)
+  else air,left=pressed(m,now,kind,part,act.s,level) end
   if air>0 then
    act.air=air
    if wet then act.bubbles='mouth' return stage,left end
@@ -188,16 +386,19 @@ function Life.Struck(m,act,kind,part,now,wet)
   end
   if q and puff then
    q.at=math.min(q.first+Life.PUFF.most,now+(q.s>=.8 and Life.PUFF.hard or Life.PUFF.after))
-   -- (Only this volley's own: the one before may be due in this very moment.)
-   if q.waits then K.Drop(m,'puff') end q.waits=true local v,vs=puff('hit',q.part=='head' and q.s*.4 or q.s,q.left) if v then K.Do(m,q.at,{v=v,vs=vs,tag='puff'}) end
+   -- Tag by volley identity. A first shot just after the deadline can precede the next server tick.
+   if q.waits then K.Drop(m,q) end
+   local v,vs=puff('hit',q.part=='head' and q.s*.4 or q.s,q.left,level)
+   q.waits=v and K.Do(m,q.at,{v=v,vs=vs,tag=q,puff=true})~=nil
   elseif q then q.at=now end
   return stage,left
  end
- -- (Nothing covers a foot or a fall.)
- local air,left=K.Pressed(m,now,kind,part,act.s)
+ -- A foot or landing spends its own air immediately, even during a volley.
+ local air,left=pressed(m,now,kind,part,act.s,level)
  if air>0 then
+  if q then q.left=math.max(0,q.left-air) end
   act.air=air
-  if wet then act.bubbles='mouth' elseif puff and PUFFS[kind] then act.v,act.vs=puff(PUFFS[kind],act.s,left) end
+  if wet then act.bubbles='mouth' elseif puff and PUFFS[kind] then act.v,act.vs=puff(PUFFS[kind],act.s,left,level) end
  end
  return stage,left
 end
@@ -206,16 +407,45 @@ function Life.Told(name,...)
  local ok,err=pcall(hook.Run,name,...)
  if not ok then ErrorNoHalt('[Model Hotloader] '..name..': '..tostring(err)..'\n') end
 end
+-- Contacts can overtake NW2. Keep the event id and the widths of every field intact.
+-- An unused moment id carries the state only when there is no voice payload. Older
+-- readers skip the unknown moment and still play the original event. With a real
+-- voice the visual seed carries three state bits, leaving all twelve take bits alone.
+-- A's 30 low bits are the existing mood fields. Bit 30 advertises the new seed format.
+Life.STATE_MARK=1073741824
+Life.STATE_EVENTS={hit=true,land=true,press=true,nerve=true,stiff=true,death=true,faint=true,wake=true}
+local STATE_BASE=56
+do
+ local bits=0 for _,f in ipairs(K.WIRE_A) do bits=bits+f[2] end
+ assert(bits<=30 and #Life.MOMENTS<=STATE_BASE and #K.STATES<=7,'Life event format needs a new state encoding')
+end
+function Life.EventState(e,a)
+ if e.phase then return e.phase end
+ if e.v and Life.STATE_EVENTS[e.ev] and a and a>=Life.STATE_MARK then
+  local state=K.STATES[math.floor(e.seed/32)]
+  if state then
+   -- Recover visual variation from the low five bits and independent take dice.
+   e.seed=e.seed%32+32*((e.dice or 0)%8)
+   e.phase=state
+   return state
+  end
+ end
+end
 function Life.WriteEvent(e)
  net.WriteUInt(e.ent:EntIndex(),13)
  net.WriteUInt(Life.EVENT_AT[e.ev or ''] or 0,6)
- net.WriteUInt(math.Clamp(math.floor((e.s or 0)*31+.5),0,31),5)
- net.WriteUInt((e.seed or 0)%256,8)
+ -- Reserve zero for zero. Even a one-percent response reaches the first of the existing 31 steps.
+ local s=e.s or 0
+ net.WriteUInt(math.Clamp(math.floor(s*31+.5),s>0 and 1 or 0,31),5)
+ local v=Life.MOMENT_AT[e.v or ''] or 0
+ local state=K.STATE[e.phase or '']
+ local seed=(e.seed or 0)%256
+ if v>0 and state and Life.STATE_EVENTS[e.ev] then seed=seed%32+32*state end
+ net.WriteUInt(seed,8)
  local dir=e.dir net.WriteBool(dir~=nil) if dir then net.WriteNormal(dir) end
  local bone=e.bone if bone and (bone<0 or bone>63) then bone=nil end
  net.WriteBool(bone~=nil) if bone then net.WriteUInt(bone,6) end
- local v=Life.MOMENT_AT[e.v or ''] or 0
- net.WriteUInt(v,6)
+ net.WriteUInt(v==0 and state and STATE_BASE+state or v,6)
  if v>0 then net.WriteUInt(math.Clamp(math.floor((e.vs or .5)*15+.5),0,15),4) net.WriteUInt((e.dice or 0)%4096,12) end
  net.WriteBool(e.hands~=nil)
  if e.hands then net.WriteUInt((Life.HAND_AT[e.hands[1]] or 1)-1,3) net.WriteUInt((Life.HAND_AT[e.hands[2]] or 1)-1,3) end
@@ -226,7 +456,8 @@ function Life.ReadEvent()
  local e={index=net.ReadUInt(13),ev=Life.EVENTS[net.ReadUInt(6)],s=net.ReadUInt(5)/31,seed=net.ReadUInt(8)}
  if net.ReadBool() then e.dir=net.ReadNormal() end
  if net.ReadBool() then e.bone=net.ReadUInt(6) end
- e.v=Life.MOMENTS[net.ReadUInt(6)]
+ local v=net.ReadUInt(6)
+ if v>STATE_BASE then e.phase=K.STATES[v-STATE_BASE] else e.v=Life.MOMENTS[v] end
  if e.v then e.vs=net.ReadUInt(4)/15 e.dice=net.ReadUInt(12) end
  if net.ReadBool() then e.hands={Life.HANDS[net.ReadUInt(3)+1] or 'auto',Life.HANDS[net.ReadUInt(3)+1] or 'auto'} end
  if net.ReadBool() then e.air=net.ReadUInt(4)/15 end

@@ -48,3 +48,12 @@ LuaJIT is optional: without it (CI) the tests are skipped. Writes nothing. Exit 
 [the Lua harness](hotloader_idle_frames_harness.lua.md). The fixtures use an
 in-memory carrier and run without Garry's Mod. Every flex and overflow value is read
 at each pose, including a replacement method on the owner of a player-model copy.
+
+## Repeated multiplayer ragdolls
+
+The `identity` case keeps the existing entity index and fresh generation test
+separate from the current model, full key and creation ID checks. It exercises
+missing and cleared fields, simultaneous bodies, malformed records, a change
+from a prior model, an ordinary replacement and delayed delivery. The
+`server_identity` case checks initial publication, changes, cleanup and no
+extra sends for unrelated actors, single-player or unchanged bodies.

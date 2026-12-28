@@ -1,0 +1,33 @@
+# Voice recovery scenarios
+
+This LuaJIT harness loads the actual picker, recording tables, body adapter, Life model,
+server logic and client voice logic in separate realms. Moment IDs and the state-event
+mapping used by the server come from the shared Life source. The game bindings, sound device and
+client-server transport are simulated. The tests
+establish decisions and API calls. They do not measure sound arriving at a speaker.
+
+Run all scenarios through [the Python test](test_voice_recovery.py.md), or pass the scenario,
+the Hotloader Lua directory containing `life.lua`, and the sound Lua directory containing
+`pick.lua` to `luajit tools/tests/voice_recovery.lua` on the hidden desktop. A successful
+run prints `PASS` and a check count. A failed run exits nonzero. No persistent writes.
+
+| Scenario | What it checks |
+|---|---|
+| stock | Both hook orders, unknown speech, soldiers, metrocops, custom NPCs, players, an unavailable clip and an incomplete guest |
+| replacement | Reliable numeric message, exact fallback after several types of failure, no double playback on damage and stock sound in either order, permission to mute |
+| transit | A stock sound between selection and flush, two listeners, success and failed starts, unavailable guest and denied send. The real wire retains impact, hand, stage and other actors' events. |
+| unassigned | Silent local corpses, exact-path voice and skin migration, explicit silence |
+| duration | The pitch-adjusted end of the recording and its lip track, including the critical injury level in each mix |
+| priority, interruption | Interaction under pressure, retaining the previous sound and channel count on failed or muted requests |
+| aliases | Delayed strain after 16,000 seeded hits. Two actors sharing a voice, the last item in a shuffled bag, an absent cue, a singleton, a fully aliased pool and actor collection. |
+| resize | Reduce five simultaneous voices to one, preserve the focused actor, admit a direct hit and grow without replaying evicted sounds. The active count matches the setting. |
+| live_rates | Changing an active timer from 1 to 200 percent updates the server, listener and client-only clocks without moving physical deadlines. Each crowd denial has one reason. |
+| repeat, cadence | Seeded repeated cues, the independent idle and reaction rates including zero and the upper endpoint, per-listener rest and the crowd slider |
+| mix | Per-event volume and Source level, all category sliders, displaced air and the unchanged breathing defaults |
+| nonverbal | Two full playback rotations per actor and injury category plus voiced exertion, with versioned probes and full mouth tracks |
+| winded | Distinguish voiced effort from unconscious, unvoiced and idle breathing |
+| old_banks | A previous release's mounted recordings do not advertise voice support or suppress original game lines |
+| selection | No voice, identity changes, original lip motion and independent preview volume |
+| lost_patch | Reuse only a verified live pain patch. A stopped channel retries or replays the original exactly once, including after an ordinary unconfirmed emission. |
+| audible_breath | A muted or speaking character yields to the nearest audible one. The selected actor alone gets a native breath-clock query. |
+| lip_failures | Native exceptions, explicit rejections or an error result leave the sound intact and clear the lip deadline |

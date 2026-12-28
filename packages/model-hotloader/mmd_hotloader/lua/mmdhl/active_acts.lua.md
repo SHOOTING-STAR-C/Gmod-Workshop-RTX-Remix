@@ -46,3 +46,7 @@ runs by itself.
   strained (`A.Rests`). Her hands are given back when her body goes back to its animation, and in every other way out.
 
 Tests: `tools/tests/test_hotloader_active.py` (scenarios `acts`, `own_pace_model`).
+
+The short ownership cache also checks the Life revision. A group toggle can now transfer ownership without waiting 50 ms.
+
+Life controls for reaching and injury grips follow a character into a driven reaction. The host can decline a protective reach while keeping the look at the injury.

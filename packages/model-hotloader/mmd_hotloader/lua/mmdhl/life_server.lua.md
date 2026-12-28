@@ -48,18 +48,35 @@ seat is asked for because the pose holds the thighs: on a rope bent legs would k
 weight, so sitting or upright she lifts it until it is where she wants it. A wish that stands moves nobody: she sleeps with
 it (`B.stands`).
 
-With a voice of her own the game's stock cry of a citizen, soldier or player is muted for her (`Life.StockCry`); what an NPC says stays, and her
-lips move with it (`Life.Words`). A player's character cries out, but does not hum, sigh or yawn at ease.
+The stock voice hook makes one decision per sound. The server keeps speech by default and tries
+to replace recognized pain. Each setting offers the original, a replacement when possible or silence
+for recognized cues. The trigger matches the actor class and complete sound stem. Alerts, unknown lines
+and unrecognized sentences pass through. A stock injury claims the next 0.32 seconds so a pending
+damage event does not start a second cry. If the damage handler has already chosen a tier, the server
+uses it. Existing game lines with a known length continue to move the lips through `Life.Words`.
+If that cue is already waiting in this tick's ordinary event list, only the matching
+voice payload moves to the reliable stock offer. The hit, phase, direction, hand and
+air fields continue through the ordinary route. A failed send leaves the game sound.
+See [the adapter](life_sound.lua.md) for capability checks and local fallback.
 
 Strength (`vigour`) goes with every hit and comes back in a minute or so, as far as her health goes. One without health of her own, a
 ragdoll, faints when she has none left; an NPC or a player does not faint on their feet.
 
 ## Kept
 
-`data/mmd_hotloader/life_characters.json`: each model's temper and voice, chosen once (a voice that the Workshop's voice add-on had
-given this model is taken over; its files are only read; a new one is drawn near the pitch of somebody her size, by the height of her
-head's joint, and rather one that few have, `Life.VoiceFor`). The entity modifier `MMDHLLife` keeps one character's seed, own temper, own
-voice and whether a ragdoll sleeps or is lifeless in copies and saves; its values are checked like any that come with a dupe.
+Each model's temper and voice live in **data/mmd_hotloader/life_characters.json** under its full asset ID.
+Version 2 distinguishes **ownVoice** from **ownTemper**. Older records with only **own** keep both fields.
+An explicit choice of silence wins with or without a voice bank. An exact manual EEER voice or silent override
+can repair an older automatic assignment once. The **importedVoice** marker prevents repeated transfers.
+The model's new voice reset requests automatic selection without reapplying the former override.
+The earlier voice and body sound add-ons' files are read only. In the absence of a choice,
+**Life.VoiceFor** considers the character's size, pitch and how many other models share each voice.
+
+Automatic assignments batch for two seconds. Manual changes save immediately so a map transition after a selection
+keeps it. An unreadable or newer file stays untouched and changes last for that session only. Entity-specific picks
+in a copy or save take priority over the model. The **MMDHLLife** entity modifier retains its own checked seed,
+temper, voice and resting state. The [settings tests](../../../../../tools/tests/test_hotloader_settings_recovery.py.md)
+cover existing profiles, exact paths, typed resets and an immediate reload.
 
 ## For other files
 
@@ -72,7 +89,7 @@ All take an entity, answer `false` for one the layer does not have, and may be c
 | `Life.Body(ent, by, kind, held)` | what moves her: `living`, `limp`, `driven`, `dance`, `posed`; whether she is held |
 | `Life.Look(ent, by, target, interest, seconds)`, `Life.LooksAt(ent)` | whom she looks at |
 | `Life.Say(ent, moment, strength[, own])` | a sound of her voice, if she may speak now; `own`: nobody asked for it, so it is rare (see below) |
-| `Life.Line(ent, name)` | a line the game wanted her to say and lane sound's file muted: she answers in her own voice, by what it is about |
+| `Life.Line(ent, name)` | an explicit stock line request, subject to the same recognition, assignment and capability checks |
 | `Life.Hands(ent, by, left, right)` | a grip for each hand; `false`: that hand is somebody else's |
 | `Life.Mind(ent)` | her feelings, read only, valid until the next call |
 | `Life.Muscles(ent)` | for the joints' driver: the wish of her muscles, or nil |
@@ -115,10 +132,12 @@ game's own motor adds the steps. Never in a fight, on the move, held, posed, dan
 
 ## Small sounds
 
-A hum from somebody who stands beside one is lovely once and a nuisance the fifth time. Where more than `Life.FEW` (3) who are awake
-stand within `Life.ROOM` of a player, nobody makes a sound that was not asked for; where fewer do, two of them never within half a
-minute. When a player waves, speaks to, photographs or bumps into them, only the one who is meant (`Life.Asks`: nearest to the
-middle of the view, or touched) answers aloud, the others nod.
+The default host limit on voluntary idle sounds is three awake characters within 520 Source units.
+`mmdhl_life_idle_crowd 0` removes that limit. The default pause shared by a listener is 18 to 35 seconds.
+`mmdhl_life_idle_frequency` scales both this pause and the individual character's pause.
+A direct greeting can still get a response in a crowd. `Life.Asks` identifies the intended recipient.
+`mmdhl_life_reaction_frequency` controls spontaneous vocal responses during continuing distress.
+Both rates rescale existing vocal cooldowns when edited. This includes the pause shared by a listener.
 
 ## What a client may ask
 
@@ -138,3 +157,68 @@ without suppressing an independent hit. A fully frozen body still reaches the en
 The server checks the head and torso before a character tries to turn onto a cheek. Manual pain shapes
 count as a posed face. Bringing a character back clears prior muscle targets and defers the first sigh
 until the new state has had a chance to reach the client.
+
+## Damage and passive reactions
+
+`mmdhl_life_passive_after` defaults to zero, leaving ordinary stage timing intact. A positive value
+counts independent hits on an undriven ragdoll. Each contributes at most `mmdhl_life_passive_cap`,
+even when several pellets arrive together. The total has no decay or body-part multiplier.
+Fall and crushing damage, frozen or manually posed characters, the NPC's own fatal hit and water
+rescue do not start this mode.
+
+The threshold ends voluntary reactions without killing a living library ragdoll. It enters stage 3
+with no automatic deadline. Impacts and displaced air remain possible. A later lethal hit still
+starts the final clock. On a body already declining the threshold stops voluntary activity while
+the ordinary remaining deadline and damage rules continue to apply. The passive choice persists
+in a copied ragdoll. Bring to life clears both counters. Lifeless props remain distinct and have
+no stage. Disabling headshots now prevents a small follow-up shot from bypassing the ordinary clock.
+
+A physical response raises `MMDHLLifeBlow`. A purely passive response no longer reports a separate
+pain emotion. One real fall can produce a short movement at the contact. A pickup releases
+the old motor targets, and a frozen character discards queued movements. Pressure and sudden
+contact take the full reaction slider before anatomical limits. The face and displaced air have
+their own normalized ranges.
+
+## Movement priorities and diagnostics
+
+The host controls `moving_budget`, `passive_budget` and `nerve_budget` under the `mmdhl_life_`
+prefix. Defaults are 6, 4 and 4. The server reuses cached sight and distance, marks fresh impacts,
+and arbitrates before waking bodies. Only when slots are busy does it seek additional visibility
+information. A sustained overrun of the existing mind update budget first defers unseen movements.
+The optional `reflex` setting adds a slow forearm or calf contraction when a resting character
+is awake and near a witness. Sometimes a weaker contraction follows on the other side.
+A pickup or fresh hit interrupts the contraction. The setting shares ordinary scheduling
+and creates no timer or controller. `organic` controls small changes of pose at rest and
+during conscious decline. A change of stage transfers a movement slot before the next
+physics update, even when several characters become passive in the same turn.
+
+The optional trace reports the requested stage, threshold, movement, admission decision, available
+slot, joint travel limit, actual motor onset and release timing. Fixed seeds affect freshly spawned
+characters. Existing modifiers retain their saved seeds. See the [movement tests](../../../../../tools/tests/hotloader_motion_recovery.lua.md).
+
+Life reconciles the set of served characters on live group changes, body handoffs and disappearances. It releases the simulation timer and damage callbacks when the last served character leaves. Capture and Resume use an immediate recheck and publish the actual base pose. Ordinary interactions still take the cheaper cleanup path. Social attention reads the host’s range, angle and hold controls. For hostile NPCs, the host can blend their combat expression with the full response independently of aggression.
+
+The first threshold hit publishes its stage before dispatch. Its hand release travels with
+the impact so a later release cannot erase the new reflex. Reviving that character issues
+a silent state indication. No new network message type or client request is involved.
+
+## Event capacity
+
+The server keeps at most 48 pending events and sends at most 24 per visible
+listener. Only a full list compares priorities. A change of state, a hand
+release, a real contact and the mouth cue of a spoken line take precedence
+over automatic gestures. Filtering happens before each listener's selection.
+Surviving events keep their order. If capacity removes a queued voice for
+every listener, its speaking and social cooldowns are cancelled. A line the
+engine is already speaking retains its ordinary lock. The optional trace reports
+which cue was refused or displaced at each cap.
+
+Releasing an actor also forgets the values last sent for that binding, including the
+gaze target and bone lookup. An actor returning without a stand-in publishes all of
+its state again and picks up a model choice made while hidden. Changing the asset
+while hidden creates a fresh mind. A genuine handoff still keeps the same character.
+
+A host or admin's explicit voice or temper edit takes effect only after the file is saved. Selecting an already confirmed value again skips the write. An automatic batch already pending survives a failed manual choice.
+
+A calm player’s short social cue can reach nearby listeners. Eligibility and cooldowns still
+apply. Breathing and tired breaths remain separate.

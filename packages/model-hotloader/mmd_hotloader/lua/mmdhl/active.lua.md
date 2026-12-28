@@ -408,3 +408,9 @@ The round of 2026-12-24: a character should look as if it felt what happens to i
 - **Where it hurts** (`st.woundSpot`: the place, in that body's frame, and the body) is kept for the hand that goes there.
 - **What it tells**: `A.Tell` at each event, `A.Feed` for what lasts: the life layer and the hook `MMDHLActiveFeeling`.
 - New setting: `mmdhl_active_ragdoll_struggle` (60 %).
+
+## Repeated bodies in multiplayer
+
+On a multiplayer client, the context menu checks the body count through
+`CarrierBodyCount` when available. This keeps a repeated 18-body character selectable
+if Source omits an unchanged count. Server checks still read its physics objects.

@@ -69,7 +69,7 @@ const std::vector<Row>& table() {
         {KeySmileR, .7f, {"ウィンク右", "ウインク右", "笑い右"}},
         {KeyPupil, .32f, {"瞳小", "瞳小1", "瞳孔小", "pupil_small"}},
         {KeyDull, .3f, {"ハイライト消", "光消", "ハイライト消し", "ハイライトoff", "高光消", "eyes_highlight_off", "fcl_eye_highlight_hide"}},
-        {KeyWorry, .39f, {"困る", "困る1", "眉困る", "眉_困る", "brows_worry", "fcl_brw_sorrow"}},
+        {KeyWorry, .39f, {"困る", "困る1", "眉困る", "眉_困る", "brows_worry", "brows_sad", "fcl_brw_sorrow", "悲しい", "eb_sad_01"}},
         {KeyWorryL, .39f, {"困る左"}},
         {KeyWorryR, .39f, {"困る右"}},
         {KeyAngry, .46f, {"怒り", "怒り1", "眉怒り", "眉_怒り", "brows_angry", "fcl_brw_angry"}},
@@ -82,18 +82,18 @@ const std::vector<Row>& table() {
         {KeyDownL, .35f, {"下左"}},
         {KeyDownR, .35f, {"下右"}},
         {KeyGlad, .23f, {"にこり", "にこり1", "眉_喜", "fcl_brw_joy"}},
-        {KeyA, .31f, {"あ", "あ1", "ア", "a", "aa", "mouth_a", "fcl_mth_a"}},
+        {KeyA, .31f, {"あ", "あ1", "ア", "a", "aa", "mouth_a", "fcl_mth_a", "jawopen", "jaw_drop", "mouth_open"}},
         {KeyI, .18f, {"い", "い1", "イ", "i", "ih", "mouth_i", "fcl_mth_i"}},
         {KeyU, .20f, {"う", "う1", "ウ", "u", "ou", "mouth_u", "fcl_mth_u"}},
         {KeyE, .25f, {"え", "え1", "エ", "e", "ee", "mouth_e", "fcl_mth_e"}},
         {KeyO, .39f, {"お", "お1", "オ", "o", "oh", "mouth_o", "fcl_mth_o"}},
         {KeyN, .1f, {"ん", "ん1", "mouth_n"}},
         {KeyPress, .16f, {"∧", "∧1", "へ", "むっ"}},
-        {KeyTeeth, .2f, {"食いしばり", "歯食いしばり", "くいしばり", "歯くいしばり", "mouth_clench"}},
+        {KeyTeeth, .2f, {"食いしばり", "歯食いしばり", "くいしばり", "歯くいしばり", "mouth_clench", "grit_teeth", "jawopen_angry_01_clo", "怒った"}},
         {KeyCornerUp, .13f, {"口角上げ", "口角上げ1", "口角上", "mouth_corner_up", "mouth_smile", "にやり"}},
         {KeyCornerUpL, .13f, {"口角上げ左", "左口角上げ"}},
         {KeyCornerUpR, .13f, {"口角上げ右", "右口角上げ"}},
-        {KeyCornerDown, .13f, {"口角下げ", "口角下げ1", "口角下がり", "口角下", "mouth_corner_down", "mouth_frown"}},
+        {KeyCornerDown, .13f, {"口角下げ", "口角下げ1", "口角下がり", "口角下", "mouth_corner_down", "mouth_frown", "mouth_sad"}},
         {KeyCornerDownL, .13f, {"口角下げ左", "左口角下げ"}},
         {KeyCornerDownR, .13f, {"口角下げ右", "右口角下げ"}},
         {KeyPuff, .2f, {"ぷくー", "ぷく", "ぷくっ", "頬を膨", "頬膨らみ", "頬膨らまし", "m_puff", "puff", "cheek_puff", "cheekpuff", "鼓腮", "鼓脸"}},
@@ -104,8 +104,13 @@ const std::vector<Row>& table() {
         {KeyLookR, .3f, {"look_r", "look_right", "lookright", "eyes_look_right", "fcl_eye_look_r"}},
         {KeyLookU, .2f, {"look_u", "look_up", "lookup", "eyes_look_up"}},
         {KeyLookD, .2f, {"look_d", "look_down", "lookdown", "eyes_look_down"}},
-        {KeyAche, .25f, {"痛み", "痛み1", "mouth_pain", "fcl_mth_sorrow"}},
-        {KeyAcheOpen, .32f, {"痛み2", "mouth_pain_open"}},
+        {KeyAche, .25f, {"痛み", "痛み1", "mouth_pain", "fcl_mth_sorrow", "jawopen_sad_01_clo"}},
+        {KeyAcheOpen, .32f, {"痛み2", "mouth_pain_open", "jawopen_sad_01_op"}},
+        {KeyAcheCry, .45f, {"痛み3", "mouth_pain_cry"}},
+        {KeyWide, .2f, {"びっくり", "びっくり1", "驚かす", "eyes_surprised", "fcl_eye_surprised"}},
+        {KeyTense, .3f, {"キリッ", "目を細める", "怒り目", "eyes_squint", "el_serious_01_op"}},
+        {KeyWeary, .3f, {"じと目", "じと目1", "eyes_tired", "el_tired_01_op"}},
+        {KeySorrow, .2f, {"悲しい目", "悲しむ", "eyes_sad", "el_sad_01_op"}},
     };
     return t;
 }
@@ -149,6 +154,63 @@ struct Shape {
         }
     }
 };
+
+// A downward displacement of an upper lip can have the same unsigned travel
+// as a perfectly good open vowel. Measure vertical motion against the actual
+// opening of this face. Project only the central lips. Corners, tongue and
+// the sides of the jaw should not decide how much to separate the two lips.
+// This runs only on discovery and on a change of the local mouth map.
+void supportJaw(const Model& m, Face& f, Shape& shape) {
+    f.jawBase = KeyCount;
+    f.jawSupport.fill(0);
+    if (!f.mouthThere || !std::any_of(f.JawAccents.begin(), f.JawAccents.end(), [&](Key k) { return f.has(k); })) return;
+    Key base = KeyCount;
+    // Preserve per-slot Off. Prefer the broad open vowels, then the narrow
+    // opening and only then less reliable substitutes. Use the actual remap.
+    for (const Key k : {KeyA, KeyO, KeyI, KeyE, KeyU}) {
+        if (f.has(k) && f.travel[k] >= .05f && f.travel[k] <= 1.6f) { base = k; break; }
+    }
+    if (base == KeyCount) return;
+    shape.clear(m.vertices.size());
+    shape.add(m, f.morph[base], 1);
+    if (shape.bad || shape.bone || shape.material) return;
+    std::vector<std::pair<unsigned, float>> reference;
+    double energy = 0;
+    for (unsigned i : shape.moved) {
+        const auto p = m.vertices[i].position - f.mouth;
+        const float dy = shape.by[i].y();
+        if (std::fabs(p.x()) > .35f * f.iris || std::fabs(p.y()) > .7f * f.iris ||
+            p.z() > .22f * f.iris || std::fabs(dy) < .1f * f.iris * f.travel[base]) continue;
+        reference.emplace_back(i, dy);
+        energy += double(dy) * dy;
+    }
+    if (reference.size() < 2 || !(energy > 1e-10)) return;
+    for (size_t k = 0; k < f.JawAccents.size(); ++k) {
+        const Key accent = f.JawAccents[k];
+        if (!f.has(accent)) continue;
+        shape.clear(m.vertices.size());
+        shape.add(m, f.morph[accent], 1);
+        if (shape.bad) continue;
+        double cross = 0, moved = 0;
+        for (const auto& [index, dy] : reference) {
+            const double shift = shape.by[index].y();
+            cross += dy * shift;
+            moved += shift * shift;
+        }
+        // Only coherent counter-motion needs the original open-jaw component.
+        // A neutral, unrelated or ordinary opening shape passes through unchanged.
+        if (cross < 0 && cross * cross > .5 * energy * moved) {
+            // The residual measures how much more the sides close than the
+            // overall projection predicts. A wince draws the corners farther
+            // in than a clench. A perfect corrective needs no extra travel.
+            const double projected = -cross / energy;
+            const double residual = std::sqrt(std::max(0., moved / energy - projected * projected));
+            const double margin = accent == KeyAche ? 1.6 : .8;
+            f.jawSupport[k] = float(projected + margin * residual);
+            f.jawBase = base;
+        }
+    }
+}
 
 struct Names {
     std::array<int, KeyCount> morph;
@@ -266,7 +328,12 @@ struct Socket {
         return s;
     }
 };
-bool socketOf(const Model& m, int side, int bone, const std::vector<uint8_t>& lidMoves, Socket& out) {
+// Both sockets share the same material names and the same blink vertex mask.
+// Classify each material once. Its depth and triangles still belong to each eye.
+enum class EyeSurface : uint8_t { Unknown, Other, Lids, White };
+using SurfaceKinds = std::vector<EyeSurface>;
+bool socketOf(const Model& m, int side, int bone, const std::vector<uint8_t>& lidMoves, Socket& out,
+              SurfaceKinds* surfaces = nullptr) {
     out.eye.bone = bone;
     if (bone < 0 || size_t(bone) >= m.bones.size()) return false;
     std::vector<uint8_t> below(m.bones.size(), 0);
@@ -352,12 +419,20 @@ bool socketOf(const Model& m, int side, int bone, const std::vector<uint8_t>& li
     out.lids.over(eye.middle, eye.width * 1.08f, eye.height * 1.08f); out.white.over(eye.middle, eye.width * 1.08f, eye.height * 1.08f);
     std::vector<unsigned> open;
     bool named = false;
-    for (const auto& mat : m.materials) {
+    for (size_t part = 0; part < m.materials.size(); ++part) {
+        const auto& mat = m.materials[part];
         if (mat.alpha <= .05f) continue;
-        const bool white = whiteByName(mat.name); bool moves = false;
         const size_t end = std::min(m.indices.size(), size_t(mat.first) + mat.count);
-        if (!white) for (size_t i = mat.first; i < end && !moves; ++i) moves = lidMoves[m.indices[i]];
-        if (!white && !moves) continue;
+        auto kind = surfaces ? (*surfaces)[part] : EyeSurface::Unknown;
+        if (kind == EyeSurface::Unknown) {
+            kind = whiteByName(mat.name) ? EyeSurface::White : EyeSurface::Other;
+            if (kind == EyeSurface::Other) for (size_t i = mat.first; i < end; ++i) {
+                if (lidMoves[m.indices[i]]) { kind = EyeSurface::Lids; break; }
+            }
+            if (surfaces) (*surfaces)[part] = kind;
+        }
+        if (kind == EyeSurface::Other) continue;
+        const bool white = kind == EyeSurface::White;
         for (size_t t = mat.first; t + 2 < end; t += 3) {
             const unsigned a = m.indices[t], b = m.indices[t + 1], c = m.indices[t + 2];
             if (own[a] || own[b] || own[c]) continue;
@@ -369,8 +444,29 @@ bool socketOf(const Model& m, int side, int bone, const std::vector<uint8_t>& li
         }
     }
     for (unsigned t : open) { const btVector3 p = m.vertices[m.indices[t]].position, q = m.vertices[m.indices[t + 1]].position, r = m.vertices[m.indices[t + 2]].position; if (named) out.lids.add(p, q, r); else out.white.add(p, q, r); }
-    for (auto& p : out.points) p.shown = p.at.z() <= std::min(out.lids.at(p.at.x(), p.at.y()), out.white.at(p.at.x(), p.at.y())) + 1e-3f;
-    out.rest = out.look(0, 0, {0, 0, 0}).shown;
+    // Estimate available depth from the same samples as the original visibility
+    // test. A depth shift changes no projected coordinate, so no extra turns,
+    // triangle searches or image buffers are needed for these ten positions.
+    constexpr float offsets[] = {.01f, .025f, .05f, .10f, .16f};
+    float shown = 0;
+    std::array<float, std::size(offsets)> lost{}, cut{}, through{};
+    for (auto& p : out.points) {
+        const float lid = out.lids.at(p.at.x(), p.at.y()), white = out.white.at(p.at.x(), p.at.y());
+        const float z = p.at.z(), gap = std::min(lid, white) + 1e-3f - z;
+        p.shown = gap >= 0;
+        if (p.shown) shown += p.area;
+        for (size_t k = 0; k < std::size(offsets); ++k) {
+            const float step = offsets[k] * eye.width;
+            if (p.shown && step > gap) lost[k] += p.area;
+            if (white < lid && step > gap) cut[k] += p.area;
+            if (!p.shown && lid < white - .004f && z - step <= lid) through[k] += p.area;
+        }
+    }
+    out.rest = shown / area;
+    for (size_t k = 0; k < std::size(offsets); ++k) {
+        if (cut[k] <= .03f * area && lost[k] <= .1f * shown) eye.inward = offsets[k] * eye.width;
+        if (through[k] <= .03f * area) eye.outward = offsets[k] * eye.width;
+    }
     // An iris one hardly sees, or one with nothing around it, tells nothing of how far it may go.
     eye.measured = out.rest >= .15f && !(out.lids.empty() && out.white.empty());
     (void)side;
@@ -429,16 +525,115 @@ EyeCheck checkEye(const Model& m, int side, float yaw, float up, bool placed) {
     return out;
 }
 
+std::string_view reason(Omission why) {
+    switch (why) {
+    case Omission::Complexity: return "unsupported shape or work limit";
+    case Omission::OutsideFace: return "motion below neck";
+    case Omission::Graphic: return "overlay outside face";
+    case Omission::WrongPanel: return "wrong panel or morph type";
+    case Omission::OutsideLips: return "motion outside lips";
+    case Omission::Range: return "travel outside measured range";
+    case Omission::Empty: return "no measurable motion";
+    case Omission::Side: return "unpaired or inconsistent sides";
+    case Omission::Mapped: return "disabled or assigned to another slot";
+    case Omission::NeedsOpening: return "closing shape needs an opening vowel";
+    default: return "no matching name";
+    }
+}
+
+std::optional<Key> mouthKey(std::string_view name) {
+    static constexpr std::pair<std::string_view, Key> keys[]{
+        {"mouth_a", KeyA}, {"mouth_i", KeyI}, {"mouth_u", KeyU}, {"mouth_e", KeyE}, {"mouth_o", KeyO},
+        {"mouth_pain", KeyAche}, {"mouth_pain_open", KeyAcheOpen}, {"mouth_pain_cry", KeyAcheCry}, {"mouth_clench", KeyTeeth}
+    };
+    for (const auto& [slot, key] : keys) if (name == slot) return key;
+    return std::nullopt;
+}
+
+// Called only when selecting a different map. A vertex-level match to local vowel geometry
+// also accepts nonstandard labels. It cannot select clothing, a group of expressions, or a
+// different face. A failed batch leaves every original slot in use.
+std::optional<Key> mapMouth(const Model& m, const Face& measured, const MouthMap& mapping, Face& out) {
+    out = measured;
+    // A closing shape stays a corrective even when it is mapped to a
+    // different slot. Check the physical morph, not its previous label.
+    auto needsOpening = [&](int index) {
+        if (index < 0 || measured.jawBase == KeyCount) return false;
+        for (size_t i = 0; i < measured.JawAccents.size(); ++i)
+            if (measured.jawSupport[i] > 0 && measured.morph[measured.JawAccents[i]] == index) return true;
+        return false;
+    };
+    std::vector<uint8_t> lips(m.vertices.size());
+    Shape shape;
+    for (Key k : {KeyA, KeyI, KeyU, KeyE, KeyO}) if (measured.has(k) && measured.travel[k] < 1.6f) {
+        shape.clear(lips.size()); shape.add(m, measured.morph[k], 1);
+        if (!shape.bad) for (unsigned v : shape.moved) if (shape.by[v].length2() > 1e-10f) lips[v] = 1;
+    }
+    std::array<bool, KeyCount> selected{};
+    for (const auto& [key, index] : mapping) {
+        const bool vowel = key >= KeyA && key <= KeyO;
+        if ((!vowel && key != KeyTeeth && key != KeyAche && key != KeyAcheOpen && key != KeyAcheCry) ||
+            selected[key] || index < -1 || (index >= 0 && size_t(index) >= m.morphs.size())) return key;
+        if (index < 0) {
+            selected[key] = true;
+            out.morph[key] = -1; out.omitted[key] = Omission::Mapped;
+            continue;
+        }
+        if (vowel && needsOpening(index)) return key;
+        if (index != measured.morph[key]) {
+            const auto* source = m.morphs[size_t(index)];
+            if (nanoemModelMorphGetType(source) != NANOEM_MODEL_MORPH_TYPE_VERTEX ||
+                nanoemModelMorphGetCategory(source) != NANOEM_MODEL_MORPH_CATEGORY_LIP) return key;
+            shape.clear(lips.size()); shape.add(m, index, 1);
+            if (shape.bad) return key;
+            float sum = 0, onLips = 0, most = 0, low = 0, high = 0;
+            for (unsigned v : shape.moved) {
+                const auto& d = shape.by[v];
+                const float step = d.length();
+                most = std::max(most, step); low = std::min(low, d.y()); high = std::max(high, d.y());
+                sum += step;
+                if (lips[v]) onLips += step;
+            }
+            const float travel = (vowel ? high - low : most) / measured.iris;
+            if (!(sum > 0 && onLips >= .90f * sum && travel > .02f && travel < (vowel ? 1.60f : .95f) &&
+                  most < 1.6f * measured.iris)) return key;
+            out.travel[key] = travel;
+        }
+        for (size_t k = 0; k < KeyCount; ++k) if (k != key && out.morph[k] == index) {
+            if (selected[k]) return key;
+            out.morph[k] = -1; out.omitted[k] = Omission::Mapped;
+        }
+        selected[key] = true;
+        out.morph[key] = index;
+        out.material[key] = false;
+    }
+    supportJaw(m, out, shape);
+    // Hold only an established closing corrective whose opening is no longer
+    // available. Never switch a disabled vowel back on. Keep the assignment
+    // in the player's map so restoring its reference makes it usable again.
+    if (measured.jawBase != KeyCount) {
+        for (size_t i = 0; i < out.JawAccents.size(); ++i) {
+            const Key k = out.JawAccents[i];
+            if (!out.jawSupport[i] && needsOpening(out.morph[k])) {
+                out.morph[k] = -1;
+                out.omitted[k] = Omission::NeedsOpening;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
 Face measureFace(const Model& m) {
     Face f; const Names names(m); f.morph = names.morph;
     const size_t n = m.vertices.size();
     Shape shape;
     // The eyes first: an iris is the measure of everything else.
     const auto lidMoves = lidsOf(m, names, shape);
+    SurfaceKinds surfaces(m.materials.size(), EyeSurface::Unknown);
     float iris = 0; int irises = 0;
     for (int s = 0; s < 2; ++s) {
         Socket socket;
-        if (socketOf(m, s, boneNamed(m, EyeNames[s]), lidMoves, socket)) { limitsOf(socket, s); iris += socket.eye.height; ++irises; }
+        if (socketOf(m, s, boneNamed(m, EyeNames[s]), lidMoves, socket, &surfaces)) { limitsOf(socket, s); iris += socket.eye.height; ++irises; }
         f.eye[s] = socket.eye;
     }
     // The lids: the upper one's fall and the lower one's rise at the middle of each eye when both are shut.
@@ -476,34 +671,51 @@ Face measureFace(const Model& m) {
     // A key named for a whole emotion may also move the eyes or hide geometry. Only accept a lip key
     // whose motion falls on this face's own vowel vertices. The extra mask is temporary and built once.
     std::vector<uint8_t> lips;
-    if (f.has(KeyAche) || f.has(KeyAcheOpen)) lips.resize(n);
+    if (f.has(KeyAche) || f.has(KeyAcheOpen) || f.has(KeyAcheCry) || f.has(KeyTeeth)) lips.resize(n);
     for (const auto& row : table()) {
         const Key k = row.key; int& morph = f.morph[k];
         if (morph < 0) continue;
         shape.clear(n); shape.add(m, morph, 1);
-        if (shape.bad) { morph = -1; continue; }
+        auto omit = [&](Omission why) { morph = -1; f.omitted[k] = why; };
+        if (shape.bad) { omit(Omission::Complexity); continue; }
         float most = 0, low = 0, high = 0, sum = 0, under = 0; auto& side = sides[k];
         for (unsigned v : shape.moved) {
             const btVector3& d = shape.by[v]; const float l = d.length(); const btVector3& at = m.vertices[v].position;
             most = std::max(most, l); low = std::min(low, d.y()); high = std::max(high, d.y()); sum += l; (at.x() > 0 ? side.left : side.right) += l;
             if (at.y() < below) under += l;
         }
-        if (sum > 0 && under > .05f * sum) { morph = -1; continue; }
+        if (sum > 0 && under > .05f * sum) { omit(Omission::OutsideFace); continue; }
         side.known = sum > 0; f.material[k] = shape.material && !(sum > 0);
         const bool vowel = k >= KeyA && k <= KeyO; const float way = (vowel ? high - low : most) / f.iris;
-        // Some models move a large graphic from inside the head to display a comic sweat drop or tears.
-        // Keep these available to Face Poser. Automatic expressions use small facial motions only.
-        if ((k == KeyTears || k == KeySweat || k == KeyBlush) && most > 2.f * f.iris) { morph = -1; continue; }
+        // A large displacement can hide a separate graphic behind the face. Keep its
+        // endpoint as a per-model opt-in only when every moved vertex finishes on the
+        // front of this face and no vertex is shared with a lid. Do not animate the path.
+        if ((k == KeyTears || k == KeySweat || k == KeyBlush) && most > 2.f * f.iris) {
+            bool fitted = f.mouthThere && irises == 2 && !shape.bone && !shape.material &&
+                          nanoemModelMorphGetType(m.morphs[size_t(morph)]) == NANOEM_MODEL_MORPH_TYPE_VERTEX;
+            const float apart = std::fabs(f.eye[0].middle.x() - f.eye[1].middle.x());
+            const float top = std::max(f.eye[0].middle.y(), f.eye[1].middle.y()) + .66f * apart;
+            for (unsigned v : shape.moved) {
+                if (!fitted) break;
+                const auto p = m.vertices[v].position + shape.by[v];
+                fitted = !lidMoves[v] && std::fabs(p.x() - f.mouth.x()) <= 1.25f * apart &&
+                         p.y() > f.mouth.y() - .45f * apart && p.y() < top &&
+                         std::fabs(p.z() - f.mouth.z()) <= .64f * apart;
+            }
+            if (!fitted) { omit(Omission::Graphic); continue; }
+            f.graphic[k - KeyTears] = true;
+        }
         if (vowel && !lips.empty() && way > .02f && way < 1.6f) {
             for (unsigned v : shape.moved) if (shape.by[v].length2() > 1e-10f) lips[v] = 1;
         }
-        if (k == KeyAche || k == KeyAcheOpen) {
+        if (k == KeyAche || k == KeyAcheOpen || k == KeyAcheCry || k == KeyTeeth) {
             const auto* source = m.morphs[size_t(morph)];
             float onLips = 0;
             for (unsigned v : shape.moved) if (lips[v]) onLips += shape.by[v].length();
             if (nanoemModelMorphGetType(source) != NANOEM_MODEL_MORPH_TYPE_VERTEX ||
-                nanoemModelMorphGetCategory(source) != NANOEM_MODEL_MORPH_CATEGORY_LIP ||
-                !(sum > 0 && onLips >= .90f * sum && way > .04f && way < .95f)) { morph = -1; continue; }
+                nanoemModelMorphGetCategory(source) != NANOEM_MODEL_MORPH_CATEGORY_LIP) { omit(Omission::WrongPanel); continue; }
+            if (!(sum > 0 && onLips >= .90f * sum)) { omit(Omission::OutsideLips); continue; }
+            if (!(way > .04f && way < .95f)) { omit(Omission::Range); continue; }
         }
         if (vowel && !f.mouthThere && way > .02f && sum > 0) {
             // The mouth is where a vowel opens it: the middle of what moves, as far forward as the lips.
@@ -514,8 +726,15 @@ Face measureFace(const Model& m) {
         }
         if (way > .02f) f.travel[k] = way;
         else if (shape.bone || shape.material || (k >= KeyTears && k <= KeyBlush) || k == KeyDull || k == KeyPupil || k >= KeyLookL) f.travel[k] = row.usual;
-        else { morph = -1; continue; }     // a name without a shape
-        if (k <= KeySmileR) {
+        else { omit(Omission::Empty); continue; }
+        const bool accent = k >= KeyWide && k <= KeySorrow;
+        if (accent) {
+            const auto* source = m.morphs[size_t(morph)];
+            if (nanoemModelMorphGetType(source) != NANOEM_MODEL_MORPH_TYPE_VERTEX ||
+                nanoemModelMorphGetCategory(source) != NANOEM_MODEL_MORPH_CATEGORY_EYE) { omit(Omission::WrongPanel); continue; }
+            if (!(lids == 2 && sum > 0 && way > .02f && way < .85f)) { omit(Omission::Range); continue; }
+        }
+        if (k <= KeySmileR || accent) {
             float shut = 0; int eyes = 0;
             for (int s = 0; s < 2; ++s) {
                 if (!(opening[s] > 0)) continue;
@@ -524,13 +743,26 @@ Face measureFace(const Model& m) {
                 for (unsigned v : lower[s]) up += shape.by[v].y();
                 up = lower[s].empty() ? 0.f : up / float(lower[s].size());
                 // Many a blink leaves the lower lid where it is: a smile's own rise there is then all that tells of it.
-                float highest = 0, rise = 0; int rising = 0;
-                auto mine = [&](unsigned v) { const auto& p = m.vertices[v].position; return (p.x() > 0) == (s == 0) && std::fabs(p.x() - centre[s]) < reach[s] && shape.by[v].y() > 1e-4f; };
-                for (unsigned v : shape.moved) if (mine(v)) highest = std::max(highest, shape.by[v].y());
-                for (unsigned v : shape.moved) if (mine(v) && shape.by[v].y() > .6f * highest) { rise += shape.by[v].y(); ++rising; }
-                if (rising) up = std::max(up, rise / float(rising));
+                if (!accent) {
+                    float highest = 0, rise = 0; int rising = 0;
+                    auto mine = [&](unsigned v) { const auto& p = m.vertices[v].position; return (p.x() > 0) == (s == 0) && std::fabs(p.x() - centre[s]) < reach[s] && shape.by[v].y() > 1e-4f; };
+                    for (unsigned v : shape.moved) if (mine(v)) highest = std::max(highest, shape.by[v].y());
+                    for (unsigned v : shape.moved) if (mine(v) && shape.by[v].y() > .6f * highest) { rise += shape.by[v].y(); ++rising; }
+                    if (rising) up = std::max(up, rise / float(rising));
+                }
                 const float c = (down / float(upper[s].size()) + up) / opening[s];
-                if (k == KeyBlink || k == KeySmile || c > .3f) { shut += c; ++eyes; }
+                if (accent) {
+                    // A signed closure measured against the existing blink. A closing eye must
+                    // take part of the same budget. Opening a wide eye replaces a reverse blink.
+                    if (k == KeyWide ? (c < -.035f && c > -.95f) : (c > .035f && c < 1.f)) {
+                        shut = std::max(shut, std::fabs(c)); ++eyes;
+                    }
+                } else if (k == KeyBlink || k == KeySmile || c > .3f) { shut += c; ++eyes; }
+            }
+            if (accent) {
+                if (eyes < 2) { omit(Omission::Range); continue; }
+                f.closes[k] = shut;
+                continue;
             }
             f.closes[k] = eyes ? std::clamp(shut / float(eyes), .2f, 1.4f) : 1.f;
         }
@@ -540,9 +772,13 @@ Face measureFace(const Model& m) {
     static constexpr std::array<std::pair<Key, Key>, 8> pairs{{{KeyBlinkL, KeyBlinkR}, {KeySmileL, KeySmileR}, {KeyWorryL, KeyWorryR}, {KeyAngryL, KeyAngryR}, {KeyUpL, KeyUpR}, {KeyDownL, KeyDownR}, {KeyCornerUpL, KeyCornerUpR}, {KeyCornerDownL, KeyCornerDownR}}};
     for (const auto& [l, r] : pairs) {
         auto sided = [&](Key k) { const auto& s = sides[k]; return f.has(k) && s.known && std::min(s.left, s.right) < .1f * (s.left + s.right); };
-        if (!sided(l) || !sided(r) || (sides[l].left > sides[l].right) == (sides[r].left > sides[r].right)) { f.morph[l] = f.morph[r] = -1; continue; }
+        if (!sided(l) || !sided(r) || (sides[l].left > sides[l].right) == (sides[r].left > sides[r].right)) {
+            for (Key k : {l, r}) if (f.has(k)) { f.omitted[k] = Omission::Side; f.morph[k] = -1; }
+            continue;
+        }
         if (sides[l].left < sides[l].right) { std::swap(f.morph[l], f.morph[r]); std::swap(f.travel[l], f.travel[r]); std::swap(f.closes[l], f.closes[r]); }
     }
+    supportJaw(m, f, shape);
     return f;
 }
 std::shared_ptr<const Face> faceOf(const Model& m) {

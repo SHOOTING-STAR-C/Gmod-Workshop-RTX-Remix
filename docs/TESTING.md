@@ -1,5 +1,38 @@
 # Testing
 
+## Life and Feelings recovery, 28 December 2026 UTC
+
+Use the [local handover](handover/alive-reevaluation.md) to distinguish the
+evaluation package from the release. Test the currently mounted archive, its
+native identity and the exact standalone EEER version. Keep the two add-ons
+in separate repositories. Use a private test installation and restore its
+configuration and databases between runs.
+
+1. Run the [Life harness](../tools/tests/test_hotloader_life.py.md), the
+   [motion](../tools/tests/test_hotloader_motion_recovery.py.md),
+   [face](../tools/tests/test_hotloader_face_recovery.py.md) and
+   [preferences](../tools/tests/test_hotloader_settings_recovery.py.md)
+   suites. Check all previous defaults, save at 1 percent and reload. Exercise
+   permission failures and a partial write. Run all native tests including
+   mapped and missing teeth, overlapping cries and a rapid loss of awareness.
+2. Compare the [production voice adapter](../tools/tests/test_voice_recovery.py.md)
+   and [recording index](../tools/tests/test_sound_speech.py.md) to the
+   extracted archives. Verify every path, digest, frame count and packed duration.
+   In the game record a weak cry, heavy cry, fear and strain at three distances.
+   Compare the actual release of air to the last scheduled lip sample.
+3. Try both the ordinary and the imported actor with each standalone version.
+   Exercise a real hit, a stand-in body, death and respawn. Toggle each group
+   and the display. A guest missing the whole or part of the recording set
+   needs the original effect. Repeated spawns must draw on both clients.
+   Test a snapshot under delayed slider updates, Resume, the animation player's
+   keep-expressions setting both ways, an early stop and a Sandbox save.
+4. Keep timing separate from inspection, captures and multiplayer. Use the
+   same four assets, camera, sky, seed, renderer settings and 120 Hz simulation
+   on both sides. Check 0, 1, 4, 10 and 20 actors, repeated contacts, four active
+   and eight passive bodies, then remove them. Retain the raw frame intervals,
+   GPU pass windows, CPU and memory measurements. Reject contested runs and
+   compare repeat-to-repeat spread before interpreting any change.
+
 ## Renderer switch, 27 December 2026 UTC
 
 Run the [LuaJIT cases](../tools/tests/test_renderer_switch.py.md) and the

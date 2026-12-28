@@ -439,3 +439,6 @@ the next push in that callback can reuse its record. A virtual push, a push owne
 callback or one followed by other logged work keeps the original cleanup and restoration rules.
 
 The Model Hotloader server controller is listed separately in the package file inventory.
+
+The packaged paths include the opt-in Life diagnostics and the recording index parts. Existing
+rendering rules and the exact-path checks are unchanged.

@@ -66,6 +66,7 @@ if SERVER then
     AddCSLuaFile('mmdhl/life_model.lua')
     AddCSLuaFile('mmdhl/life_body.lua') AddCSLuaFile('mmdhl/life_last.lua') AddCSLuaFile('mmdhl/life_drown.lua')
     AddCSLuaFile('mmdhl/life.lua')
+    AddCSLuaFile('mmdhl/life_trace.lua')
     AddCSLuaFile('mmdhl/life_voice.lua')
     AddCSLuaFile('mmdhl/life_client.lua')
     AddCSLuaFile('mmdhl/life_ui.lua')
@@ -224,6 +225,13 @@ if CLIENT then include('mmdhl/life_ui.lua') end
 if CLIENT then include('mmdhl/names.lua') include('mmdhl/terms.lua') end
 -- Bodies that are heard, and the voices' table (ADR 0539): falls, sliding and steps by body part, clothing and ground (after life.lua).
 include('mmdhl/life_sound.lua')
+include('mmdhl/life_trace.lua')
+if SERVER then
+    cvars.AddChangeCallback('mmdhl_life_guard_wound',function(_,_,value)
+        local active=mmdhl.active
+        if tonumber(value)==0 and active and active.CancelWoundReach then active.CancelWoundReach() end
+    end,'MMDHL.ActiveWoundReach')
+end
 include('mmdhl/workshop.lua')
 if CLIENT then include('mmdhl/workshop_export.lua') end
 include('mmdhl/bone_mapper.lua')
