@@ -48,3 +48,11 @@ guards commands by asset, instance and generation. A trial is a real host action
 Light hit triggers a reaction, Startle calls for attention and Comfort can wake a
 character. The server retains its normal permission checks. Closing the editor does
 not reset the chosen profile. Reset clears only the local mappings and effect choices.
+
+## Editor lifetime
+
+An editor refresh runs during construction and again after its creator
+returns. Keep its changing references as table fields to avoid the previously
+documented [LuaJIT lifetime issue](0521-code-compiled-while-loading-is-thrown-away-once.md).
+The control path also checks the native entry points and numeric interface
+version before exposing the editor.

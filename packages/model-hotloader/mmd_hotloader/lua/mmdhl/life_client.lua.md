@@ -135,3 +135,8 @@ with a fresh timeline.
 When a saved correction depends on an unavailable opening vowel, its selector
 identifies the missing reference. Re-enabling a compatible vowel restores the
 mapping. The extra native detail is read only as part of an editor refresh.
+
+The editor caches its current selections on a table. A refresh during
+construction and a later selection change therefore follow the same LuaJIT
+storage path. An unavailable or nonnumeric native version falls back to the
+older feature set.

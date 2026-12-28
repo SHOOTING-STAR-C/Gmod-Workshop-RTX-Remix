@@ -21,7 +21,7 @@ can establish an effect without establishing its author's motive.
   `carrier.lua:166` addresses a separate real two-player problem. A host
   missed five repeated bindings, a guest missed two, and both already had
   the model. A binding record used 118 bytes for the tested rig.
-- `life_client.lua:979–1009` retains the local stage clock without a server
+- `life_client.lua:991–1021` retains the local stage clock without a server
   entity. A no-draw release after five seconds had restarted a final sequence.
   Nine tests distinguish a living hidden object, a changed asset and a new
   object. The original deadlines survive release on the same entity.

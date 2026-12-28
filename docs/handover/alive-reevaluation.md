@@ -109,3 +109,27 @@ Selecting the same voice or expression profile repeatedly no longer rewrites
 the same file. During a slider drag the first value saves immediately. Changes
 within 80 ms share a write. Closing normally flushes a pending edit. A hard
 crash can lose the last change in that window.
+
+## Repository checks on 28 December
+
+The first full run exposed two guide labels which had not followed the general
+heading in Chinese, a LuaJIT open-local lifetime problem in the expression editor
+and a version check which assumed a native number. The editor now stores its
+changing references on a table and requires a callable native interface. The
+older absence fixture now reads the real rig resolver. The hand fixture publishes
+a physical actor identity, stage and body independently of the weapon's hand code.
+All of its timing and pose assertions remain in force.
+
+Both a new standalone configuration and the test profile leave the extra idle
+contractions and the optional upright stumble off. Their two effect inventory
+entries document those inherited defaults. The existing dynamic controller,
+ordinary muscle impulses and movement while running are separate. The two
+switches, availability, titles, reset paths and previous opt-ins remain tested.
+
+The physical-content and listening tests are separate. The joint test matrix
+with the revised standalone add-on checks 96 ownership and availability cases.
+Forty-eight use stock audio and the two writers own 24 each. The additional
+720 checks distinguish contact decisions on separate limbs under partial
+resource availability. The full 736-model fitting replay found no lost or
+replaced automatic assignment, 1,997 new automatic assignments and 714
+optional graphic assignments. All earlier eye limits were preserved.

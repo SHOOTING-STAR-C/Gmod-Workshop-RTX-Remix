@@ -28,6 +28,8 @@ LARGE = {'rtx_water_effects', 'rtx_water_wet', 'rtx_glass_windows', 'nativeloade
          'mmdhl_realistic_ragdoll', 'mmdhl_active_ragdoll', 'mmdhl_damage'}
 # The switches that are off for a new player, and why. Everything else that can be switched off comes switched on.
 OFF = {
+    'mmdhl_life_death_motion': 'optional upright stumble, preserving the previous EEER default for motion before a fall',
+    'mmdhl_life_reflex': 'optional contractions at rest, independent of and in addition to ordinary twitches',
     'mmdhl_realistic_ragdoll_physical_fingers': 'an experiment that waits for the user\'s word',
     'mmdhl_realistic_ragdoll_finger_contact': 'the same experiment, its first try',
     'mmdhl_physical_fingers_view': 'a picture of the fingers\' shapes, for reports',

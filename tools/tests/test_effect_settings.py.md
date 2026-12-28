@@ -10,3 +10,9 @@ needs no list that somebody would have to keep: **a new setting without a contro
 `NO_CONTROL` with its reason, a switch that is off for a new player into `OFF` with its own (the large ones may not be). Needs LuaJIT, else it is skipped.
 
 `python -m unittest tools.tests.test_effect_settings`, or as part of `tools\test.ps1`.
+
+The two additional opt-in switches preserve the defaults of EEER’s standing
+death movement and extra resting contraction controllers. Both are off on the
+reference configuration. A player who enabled either can retain the choice.
+The ordinary step continuation, muscle control and spontaneous twitches remain
+separate. The existing page, reset, label and default checks apply to both.

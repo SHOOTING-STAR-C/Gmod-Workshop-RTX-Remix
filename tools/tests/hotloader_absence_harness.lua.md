@@ -34,3 +34,7 @@ took over and comes before that one goes, a change with what was, nothing while 
 update that brings everybody back. Every event has to name the world its entity has at that moment.
 
 Prints `PASS absence`; a failed check raises `FAIL <why>` (exit code 1). Writes no file.
+
+The fixture loads the actual carrier rig resolver before the presentation
+interval. It exercises a known actor returning to view and the original
+missing-rig case. The existing construction, timing and removal checks remain.

@@ -35,6 +35,10 @@ mmdhl = {native = native, assets = {}, L = function(text) return text end, Rende
     Entities = function() local out = {} for _, e in ipairs(everybody) do if IsValid(e) then out[#out + 1] = e end end return out end,
     MarkTeleport = function(ent) if mmdhl.GetInstance(ent) > 0 then marked[#marked + 1] = ent end end}
 local source = read(arg[1])
+-- Use the actual networked rig resolver for both known and missing rigs.
+local bind = assert(source:find("local BODY_ID=", 1, true))
+local afterBind = assert(source:find("local function networkedAsset", bind, true))
+assert(loadstring(source:sub(bind, afterBind - 1), "binding.lua"))()
 local from = assert(source:find("function mmdhl.GetInstance(ent)", 1, true))
 local to = assert(source:find("local entityFrame,", from, true))
 assert(loadstring(source:sub(from, to - 1), "carrier.lua"))()

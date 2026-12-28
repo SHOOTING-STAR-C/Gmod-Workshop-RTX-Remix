@@ -36,7 +36,13 @@ local e={angles={},index=4,code=0,held=false}
 function e:EntIndex() return self.index end
 function e:IsRagdoll() return true end
 function e:GetPos() return Vector() end
-function e:GetNW2Int() return self.code end
+function e:GetNW2Int(key,default)
+ if key=='MMDHLActiveHands' then return self.code end
+ if self.network and self.network[key]~=nil then return self.network[key] end
+ return default
+end
+function e:GetModel() return 'models/mmd/0123456789abcdef/actor.mdl' end
+function e:IsPlayer() return false end
 function e:GetNW2Entity() return nil end
 function e:GetNW2Bool() return self.held end
 function e:WaterLevel() return 0 end
@@ -45,7 +51,9 @@ function e:ManipulateBoneAngles(b,a) self.angles[b]=a writes=writes+1 end
 function e:GetManipulateBoneAngles(b) return self.angles[b] or Angle(0,0,0) end
 function Entity(index) if index==e.index then return e end end
 local rig={key='hands'}
-mmdhl={native={LifeEvent=function() events=events+1 end,LifeHands=function() end,SetLife=function() return true end},
+mmdhl={native={LifeEvent=function() events=events+1 end,LifeHands=function() end,SetLife=function() return true end,
+ LifeBody=function(id,kind) assert(id==1 and kind=='dead','unexpected local body') end,
+ LifeMood=function() return true end,LifeGaze=function() end,LifeTemper=function() end},
  Entities=function() return {e} end,Characters=function() return {[e]={kind='ragdoll'}} end,
  IsMMD=function() return true end,PresentationSuppressed=function() return false end,GetRig=function() return rig end}
 include('mmdhl/anatomy.lua')
@@ -84,6 +92,12 @@ include('mmdhl/life.lua')
 local L=mmdhl.life local K=L.model
 L.active=true
 local r={ent=e,instance=1,on=true,kind='dead',stage=4,state='dead',seed=1021}
+-- Supply the real initial identity and pose independently of the active
+-- weapon's grip. A contact can now reconcile those fields on the same tick.
+local firstMind=K.New(r.seed,1,now) firstMind.state='dead' firstMind.awake=0
+local a,b=K.Pack(firstMind,K.Moods(firstMind,{}),'dead',false,false)
+r.who,r.a,r.b,r.locked=K.PackWho(r.seed,1,0),a+L.STATE_MARK,b,false
+e.network={[L.WHO]=r.who,[L.A]=r.a,[L.B]=r.b,[L.LOOK]=0}
 L.here[e]=r
 local function send(ev,bone,s,seed,hands)
  L.ReadEvent=function() return {index=e.index,ev=ev,bone=bone,s=s or 1,seed=seed or 2,hands=hands} end

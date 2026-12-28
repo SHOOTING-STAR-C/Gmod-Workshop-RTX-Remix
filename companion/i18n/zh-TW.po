@@ -3778,7 +3778,7 @@ msgstr "你面前的角色：角色的聲音和性格，以及幾個試用按鈕
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:323
 msgid "How they feel: how strongly feelings show, how long they last, how lively characters are at rest, and how much you see them breathe."
-msgstr "她們的感受：情感表現的強度、持續的時間、平靜時的活躍程度，以及呼吸看起來有多明顯。"
+msgstr "角色的感受：情感表現的強度、持續的時間、平靜時的活躍程度，以及呼吸看起來有多明顯。"
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:324
 msgid "Ragdolls use their muscles, and characters are afraid of a gun pointed at them: each can be turned off."

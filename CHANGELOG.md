@@ -50,6 +50,8 @@ Versions follow the loader's CMake project version once it ships; until then eve
   migrate. The voice adapter respects No voice, full model paths and deliberate model
   choices. A failed transfer can retry, and save failures are reported. Repeated
   slider changes share a disk write while the live values update immediately.
+- The expression editor keeps its selection safely during live refreshes. The Chinese
+  guide uses the same heading as the Life page.
 - Added local, opt-in diagnostics for expression ownership, reactions, playback,
   limits and effective settings. A concurrently opened texture can now be read when
   its cache entry becomes available.

@@ -22,7 +22,8 @@ function Life.Showing() return Life.active==true and Life.Available() and number
 
 -- The host controls the performance. These local, optional preferences follow a model by its
 -- complete asset id. A rig's ambiguous display label never redirects a choice to a different model.
-local capable=native and native.LifeProfile and native.LifeVersion and native.LifeVersion()>=6
+local capable=native and type(native.LifeProfile)=='function' and type(native.LifeVersion)=='function'
+ and (tonumber(native.LifeVersion()) or 0)>=6
 function Life.FaceControlsAvailable() return capable==true end
 local profilesPath='mmd_hotloader/life_faces.json'
 local profiles,eeer,shareEEER
@@ -237,7 +238,7 @@ end
 function Life.FaceEditor(ent)
  local r=here[ent]
  if not (IsValid(ent) and r and capable and r.on and native.LifeMouthMap) then return end
- local profile,id=preferences(r) if not id then return end
+ local _,id=preferences(r) if not id then return end
  local morphs=mmdhl.GetMorphs(ent)
  if not morphs or #morphs==0 then return end
  local L,ui=mmdhl.L,mmdhl.UI
@@ -382,10 +383,13 @@ function Life.FaceEditor(ent)
  local values={auto=L'life.profile.automatic',off=L'life.profile.off',fitted=L'life.profile.fitted'}
  local boxes,artwork={},{}
  local dependent={mouth_clench='teeth',mouth_pain='ache',mouth_pain_open='acheOpen',mouth_pain_cry='acheCry'}
- local seen
+ -- Store changing selections on a table. This callback runs both while
+ -- the editor is being built and after the enclosing function has returned.
+ local displayed={}
  local function refresh()
-  profile=preferences(r)
-  seen=r.mouthChoices
+  local profile=preferences(r)
+  local seen=r.mouthChoices
+  displayed.profile,displayed.choices=profile,seen
   -- Recheck only when the editor opens or a selection changes. A disabled
   -- opening must never leave a dependent shape looking active in this menu.
   local detail=native.LifeInfo and native.LifeInfo(instance,true)
@@ -451,7 +455,7 @@ function Life.FaceEditor(ent)
   if width~=ScrW() or height~=ScrH() then self:Close() Life.FaceEditor(ent) return end
   local enabled=mayTry()
   if enabled~=allowed then for _,p in ipairs(trials) do p:SetEnabled(enabled) end allowed=enabled end
-  if seen~=r.mouthChoices or profile~=preferences(r) or self.choiceWidth~=pick:GetWide() then
+  if displayed.choices~=r.mouthChoices or displayed.profile~=preferences(r) or self.choiceWidth~=pick:GetWide() then
    self.choiceWidth=pick:GetWide() refresh()
   end
  end
