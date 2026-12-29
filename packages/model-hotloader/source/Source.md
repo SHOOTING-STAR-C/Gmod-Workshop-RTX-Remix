@@ -690,6 +690,13 @@ palette draws entire parts and cannot represent the cut and lining passes. Keep 
 to the affected instance and separate a batch when it contains a damaged part. The next
 pose after clearing damage can use hardware skinning again. The RTX stream stays unchanged.
 
+## Source impact indices on 2026-12-28
+
+Apply `source-impact-indices.patch` after `source-impact-masks.patch`. A whole-model
+index batch still covered the hole with a second copy of the intact fabric. The
+intact, damaged and lining draws now each use the existing per-part index filter
+and a distinct cache entry. The ordinary Source and RTX batches keep their fast paths.
+
 ## Build
 
 ```powershell

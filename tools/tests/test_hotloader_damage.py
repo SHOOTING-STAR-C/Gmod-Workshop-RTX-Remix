@@ -55,6 +55,11 @@ class HotloaderDamageTests(unittest.TestCase):
         self.assertIn('~DamageMaskScope(){if(set)set(0);}', renderer)
         # The cached meshes of a frozen character hold whole parts: a damage pass never uses them.
         self.assertIn('if(job.frozen&&!job.renderView&&!dynamicCut&&damagePass<0){', renderer)
+        # A whole-model Source batch put uncut fabric behind the masked
+        # triangles. The intact half needs a separate index list too.
+        self.assertIn('const bool batched=damagePass<0&&!remixFixedFunction', renderer)
+        self.assertIn('if(!remixFixedFunction&&job.damage&&!job.damage->parts.empty())instance.requireCpuVertices()', renderer)
+        self.assertIn('(*damagedTriangles)[local]==damageWanted', renderer)
         # The index lists of a pass are per instance and damage revision.
         self.assertIn('ti->second.damage!=damageRevision', renderer)
         self.assertIn('item.damage!=ti->second.damage', renderer)

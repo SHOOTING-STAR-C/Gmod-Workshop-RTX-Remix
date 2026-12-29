@@ -1,5 +1,15 @@
 # Roadmap
 
+**2026-12-29 UTC · [PR #64 effects follow-up completed](handover/sm3-review-64.md#effects-follow-up-29-december-2026-utc).**
+Clothing openings, moving glass and native water ripples reached the screen
+in Source. The private field package passed four round trips at 4K. Review
+the branch before any merge or Workshop update.
+
+**2026-12-28 UTC · PR #64 effects follow-up started on `codex/sm3-field-28`.**
+Check an actual clothing cut, broken glass in motion and a wave over the
+map water. [ADR 0632](decisions/0632-source-simulation-draws.md) records
+the additional Source drawing paths.
+
 **2026-12-28 UTC · [PR #64 field review completed](handover/sm3-review-64.md).**
 The menu controls, separate profiles, MSAA handling, and shared effects
 are in the private field build. The three maps passed the 4K checks.

@@ -7,6 +7,15 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-29 UTC · Codex · [PR #64 visible effects](sm3-review-64.md#effects-follow-up-29-december-2026-utc)**
+  on `codex/sm3-field-28` after `73ea49459`. Build `3547730b` fixes the
+  uncut fabric behind holes, draws native glass fragments in Source and
+  uses simulated water heights for reflections and refraction. Four 4K
+  round trips passed on Construct and Agency. Evidence and the current
+  package are under `out/sm3/review-64/revision`, with captures in sibling
+  `runs` and `lab` directories. Keep generation 246 installed for review.
+  Leave the PR open and the Workshop unchanged.
+
 - **2026-12-28 UTC · Codex · [PR #64 review](sm3-review-64.md)** on
   `codex/sm3-field-28` after `09e3bff0c`. The menu, Source profile,
   single-sample controls and shared effects are in local build `11ad278e`.

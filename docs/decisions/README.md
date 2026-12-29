@@ -6,6 +6,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0632](0632-source-simulation-draws.md) | Draw the active glass and water simulations in Source and keep intact fabric out of holes | Field branch only, 2026-12-28 |
 | [0631](0631-source-impact-masks.md) | Share per-part character damage between the two shader families | Field branch only, 2026-12-28 |
 | [0630](0630-keep-live-map-effects.md) | Keep water simulation and glass geometry during renderer changes | Field branch only, 2026-12-28 |
 | [0629](0629-map-renderer-and-profiles.md) | Choose the next map renderer and keep separate reconstruction and interpolation settings | Field branch only, 2026-12-28 |

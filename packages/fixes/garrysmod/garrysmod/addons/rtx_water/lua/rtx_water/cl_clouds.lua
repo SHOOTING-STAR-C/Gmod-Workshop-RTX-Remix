@@ -94,10 +94,16 @@ local function build(kind, variant, class, grade, stage)
 	local v = CLASS_LOW * CLASS_STEP ^ (class - 1)
 	local along = 2 * u * (k.top or 1) * v / 600
 	local size = min(CARD_REL, CARD[grade] * (0.9 + 1.1 * u) / (v * ((1 - exp(-DRAG * along)) / DRAG + 0.008)))
+	-- Source blends every card in the cluster. Keep gaps in a column of
+	-- spray even when several clouds overlap in front of the camera.
+	local sourceSpray = W.source and not k.cards
+	if sourceSpray then size = size * (grade == 3 and 0.36 or 0.65) end
 	local rows, columns = k.cards and AIR_ROWS or ROWS, k.cards and AIR_COLUMNS or COLUMNS
 	local row = min(floor(u ^ 0.8 * rows), rows - 1)
 	if k.cards then size, row = 0.32, 2 + variant % 2 end
-	local m = Mesh(k.cards and C.airMat or C.mat)
+	local material = k.cards and C.airMat or C.mat
+	if W.source then material = k.cards and C.sourceAir or C.sourceSpray end
+	local m = Mesh(material)
 	mesh.Begin(m, MATERIAL_TRIANGLES, CARDS * 2)
 	for i = 1, CARDS do
 		-- most of the water is slow, little of it flies high
@@ -140,7 +146,8 @@ local function build(kind, variant, class, grade, stage)
 			N:SetUnpacked(nx, ny, nz)
 			mesh.Normal(N)
 			mesh.TexCoord(0, u0 + (0.5 + 0.5 * CORNERS[2 * c - 1] * turn) * (1 / columns - 2 * e) + e, v0 + (0.5 - 0.5 * CORNERS[2 * c]) * (1 / rows - 2 * e) + e)
-			mesh.Color(255, 255, 255, 255)
+			if sourceSpray then mesh.Color(134, 162, 180, grade == 3 and 92 or 148)
+			else mesh.Color(255, 255, 255, 255) end
 			mesh.AdvanceVertex()
 		end
 	end
@@ -188,6 +195,10 @@ end
 
 -- on: white water is wanted, and no core lets it fly.
 function C.Configure(on)
+	if C.sourceLayout ~= (W.source == true) then
+		for _, m in pairs(C.meshes) do m:Destroy() end
+		C.meshes, C.ready, C.sourceLayout = {}, false, W.source == true
+	end
 	C.enabled = on
 	if on and not C.mat then
 		C.mat = CreateMaterial("RTXWater_Spray", "UnlitGeneric", { ["$basetexture"] = RTXWater_Data.spray.cloud.texture, ["$nocull"] = 1 })

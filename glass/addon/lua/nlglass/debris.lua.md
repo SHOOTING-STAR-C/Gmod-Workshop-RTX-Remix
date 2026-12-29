@@ -1,5 +1,9 @@
 # debris.lua
 
+In Source the draw hook also visits native glass when no ordinary shards remain.
+`Stats()` reports `source_grains` and `source_faces` from the last accepted view.
+The Source snapshot is obtained only after the step has completed.
+
 Client module included by G1-A's client initializer. Defines `NLGlassDebris` with the agreed API:
 
 - `Spawn(frame, pieces)`: frame origin/angles/material/optional color, convex CCW pane-local

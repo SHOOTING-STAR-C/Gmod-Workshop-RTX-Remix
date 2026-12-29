@@ -3,7 +3,11 @@
 Loose glass that gives way (ADR 0568), client only, included by [`debris.lua`](debris.lua.md). The finest of what breaks (dice, splinters, flakes,
 powder) are grains of the [native world](../../../native/README.md): they fall, bounce, roll and come to rest there, on the thread of the
 physics; feet, crates, bodies, doors, bullets and blasts push them aside and they lie where they came to rest; the path tracer is given their meshes
-directly. Nothing is worked out or drawn here for any of them.
+directly. In a DX9 world, `SourceGlassV1` returns the actual settled, moving and carried
+fragments and the plates of a sheet as it breaks. It reads the last completed step.
+The add-on decodes relative positions and UVs into bounded Source mesh batches.
+Unchanged blocks of settled glass retain their meshes. Clearing the world or leaving
+Source releases those meshes. It never recreates physics bodies or replays an impact.
 
 - `Open(api)`: once, when the native world is there. `on` stays false, with `reason`, where the glass module or the renderer is an older one or
   the path tracer does not run: then [`debris_crumbs.lua`](debris_crumbs.lua.md) does all of it as before.

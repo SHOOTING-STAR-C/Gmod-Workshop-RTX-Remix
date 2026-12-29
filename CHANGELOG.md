@@ -8,6 +8,10 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Source shaders with RTX off
 
+- In vanilla, tempered glass now breaks into visible falling plates and loose
+  pieces. Ripples from the water simulation bend reflections and refraction.
+  Holes in imported clothing reveal the layer underneath, with a skin-coloured
+  lining where the model has no body under the fabric.
 - Choose **RTX Remix** or **Vanilla (Source)** on the main menu before starting a
   map. RTX is selected at launch. Each panel has its own close button. The
   renderer and diagnostics panels return the next time you start the game (#66).

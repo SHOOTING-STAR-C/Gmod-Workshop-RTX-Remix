@@ -1085,6 +1085,36 @@ bool World::grains_open(const std::wstring& pictures,std::string& why) {
 }
 void World::grains_offline() { idle().grains_on=true; }
 std::vector<V3> World::grain_places(bool moving) const { return idle().grains.places(moving); }
+SourceGlass World::source_glass(V3 eye) const {
+  need(eye.valid(),"invalid glass viewpoint");
+  const auto& w=idle();
+  SourceGlass out;
+  w.grains.source(eye,out);
+  // Match the transform that show_plates sent to RTX. Read each broken
+  // plate without taking the worker's pending uploads or changing its age.
+  const auto alpha=static_cast<float>(w.accumulator*60);
+  GrainMesh faces,edges;
+  for(const auto& f:w.fronts)for(const auto& h:f->plates)if(h.id && h.seen) {
+    const auto& p=w.pieces[w.ids.at(h.id)];
+    const auto at=vec(h.loose?p.previous+(p.current-p.previous)*alpha:p.current)-eye;
+    if(at.dot(at)>960.f*960.f)continue;
+    const auto q=h.loose?p.before.SLERP(p.after,alpha):p.after;
+    const Turn turn{q.GetX(),q.GetY(),q.GetZ(),q.GetW()};
+    faces.clear();edges.clear();
+    draw_plate(h.shape,f->info.drawn,static_cast<std::uint32_t>(h.key),faces,edges,
+      turn(V3{0,0,1}).dot(at)>0?-1:1);
+    auto append=[&](const GrainMesh& mesh,std::vector<SourceGlass::Corner>& to) {
+      for(const auto index:mesh.indices) {
+        if(to.size()>=SourceGlass::kTriangles*3)break;
+        const auto& v=mesh.vertices[index];
+        to.push_back(SourceGlass::corner(at+turn(V3{v.position[0],v.position[1],v.position[2]}),
+          v.texcoord[0],v.texcoord[1]));
+      }
+    };
+    append(faces,out.faces);append(edges,out.edges);
+  }
+  return out;
+}
 void World::grains_shown(std::vector<Grains::Square>& squares,GrainMesh& moving) { idle().grains.draw(squares,moving); }
 void World::grains_add(std::span<const Grain> grains) { auto& w=idle();if(w.grains_on)for(const auto& g:grains)w.grains.add(g); }
 void World::grains_view(V3 eye,float life,unsigned most,float give) {

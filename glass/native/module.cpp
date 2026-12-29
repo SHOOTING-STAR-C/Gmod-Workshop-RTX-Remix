@@ -373,6 +373,16 @@ LUA_FUNCTION_STATIC(ReadGrains) { return guarded(LUA,[&] {
   }
   LUA->PushNumber(s.grains_lying);LUA->PushNumber(s.grains_carried);return 4;
 }); }
+LUA_FUNCTION_STATIC(SourceGlassV1) { return guarded(LUA,[&] {
+  const auto eye=vector(LUA,1,kCoordinateLimit);
+  const auto scene=active(LUA).source_glass(eye);
+  auto push=[&](const std::vector<SourceGlass::Corner>& vertices) {
+    LUA->PushString(vertices.empty()?"":reinterpret_cast<const char*>(vertices.data()),
+      static_cast<unsigned>(vertices.size()*sizeof(SourceGlass::Corner)));
+  };
+  LUA->PushNumber(scene.pieces);push(scene.grains);push(scene.faces);push(scene.edges);push(scene.settled);
+  return 5;
+}); }
 LUA_FUNCTION_STATIC(IsSleeping) { return guarded(LUA,[&] { LUA->PushBool(active(LUA).sleeping(id(LUA)));return 1; }); }
 LUA_FUNCTION_STATIC(ReadStats) { return guarded(LUA,[&] {
   need(LUA->IsType(1,Type::Table),"expected reusable statistics table");const auto s=active(LUA).stats();
@@ -417,6 +427,7 @@ GMOD_MODULE_OPEN() {
       {"SetInteraction",SetInteraction},{"SetCollisionFlags",SetCollisionFlags},{"SyncBodies",SyncBodies},{"AddLooks",AddLooks},{"ReadRegions",ReadRegions},
       {"ReadDamage",ReadDamage},{"Ray",Ray},{"Melee",MeleeCast},{"Split",Split},{"CanSplit",CanSplit},
       {"GrainOpen",OpenGrains},{"GrainAdd",AddGrains},{"GrainView",ViewGrains},{"Sheet",Sheet},{"Shed",Shed},{"ReadGrains",ReadGrains},
+      {"SourceGlassV1",SourceGlassV1},
       {"SetSounds",SetSounds},{"ReadSounds",ReadSounds},{"ReadMotion",ReadMotion},
       {"Spawn",Spawn},{"SpawnGroup",SpawnGroup},{"Remove",Remove},{"Impulse",Impulse},{"SetCollide",SetCollide},{"SetGravity",SetGravity},
       {"Step",Step},{"ReadPoses",ReadPoses},{"IsSleeping",IsSleeping},{"Stats",ReadStats},{"Clear",Clear},{"Shutdown",Shutdown}};

@@ -1,5 +1,9 @@
 # test_hotloader_damage.py
 
+The renderer check also covers the two Source fast paths. A character with
+damage needs the posed vertices. Its separate intact, cut and lining draws
+must all use filtered indices, so an intact batch cannot fill the holes.
+
 Checks bullet holes in Model Hotloader characters (GitHub issue 41): phase 2, the natives
 ([ADR 0444](../../docs/decisions/0444-bullet-holes-painted-by-the-hotloaders-natives.md)), and phase 3, the hits in the game
 ([ADR 0448](../../docs/decisions/0448-bullet-holes-from-the-games-hits.md)), with what the review before the merge changed

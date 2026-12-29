@@ -5,6 +5,16 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## Simulated Source water, 28 December 2026 UTC
+
+[Patch 0219](patches/0219-Render-native-water-disturbances-over-Source-reflect.patch)
+reuses the application's water coverage, coarse heights and fine heights.
+The Source camera can arrive before the water planes. The raster pass follows
+surface replacement and the most recent immutable simulation snapshot. A tile
+lookup maps the visible water onto the existing DX9 reflection and refraction.
+The GPU reconstructs local slopes and rejects foreground samples. The solver's
+foam and drop queues remain available to RTX. [ADR 0632](../docs/decisions/0632-source-simulation-draws.md)
+
 ## Source profiles and impact masks, 28 December 2026 UTC
 
 [Patch 0217](patches/0217-Give-Source-independent-upscaling-and-presentation-s.patch)

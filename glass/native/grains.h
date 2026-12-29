@@ -79,6 +79,17 @@ struct GrainMesh {
   bool empty() const { return indices.empty() && clear_ones.empty() && thin_ones.empty(); }
 };
 
+// Read-only Source view of the last completed step. Coordinates are relative
+// to the view origin, packed as unsigned 16-bit words for one Lua transfer.
+struct SourceGlass {
+  struct Corner { std::uint16_t x,y,z,u,v; };
+  static_assert(sizeof(Corner)==10);
+  static constexpr std::size_t kQuads=kMostAwake+kMostLying,kTriangles=9600;
+  std::vector<Corner> grains,settled,faces,edges;
+  unsigned pieces=0;
+  static Corner corner(V3 relative,float u,float v);
+};
+
 class Grains {
 public:
   // The world's own numbers.
@@ -115,6 +126,7 @@ public:
   float height(float x,float y,float z) const;
   std::pair<V3,V3> bounds() const;
   std::vector<V3> places(bool moving=false) const; // for tests: where each lies, or is on its way
+  void source(V3 eye,SourceGlass& out) const;
   template<class F> void each(F&& square) const { // the squares where any lie: their corners
     for(const auto& [k,p]:plots_)if(!p.empty())
       square(V3{static_cast<float>(p.x*kSquare),static_cast<float>(p.y*kSquare),p.lo},V3{static_cast<float>((p.x+1)*kSquare),static_cast<float>((p.y+1)*kSquare),p.hi});

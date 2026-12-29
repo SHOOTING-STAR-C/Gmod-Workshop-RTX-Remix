@@ -36,4 +36,4 @@ The native source check removes the Alive 6 patch, the two earlier Alive patches
 
 The source replay removes the live shader changes, then the recovery changes and the earlier patches to reconstruct the original tree.
 
-The reverse application check starts with the Source impact mask patch before the Source shader change.
+The reverse application check removes the Source impact index and mask patches before the Source shader change.

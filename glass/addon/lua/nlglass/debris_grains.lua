@@ -1,6 +1,6 @@
 -- MIT. Loose glass that gives way (ADR 0568): the finest of what breaks (dice, splinters, flakes, powder) as grains of the native
 -- world. They fall and come to rest there, feet, crates, bodies, bullets and blasts push them aside, and they are drawn by the path tracer
--- itself: here nothing is worked out or drawn for any of them. This file hands them over, tells the world of feet, and turns what it
+-- itself. Source reads their poses after the physics step. This file hands them over, tells the world of feet, and turns what it
 -- answers into sounds. G.on is false where the module or the renderer is an older one; then the crumbs of before stand in.
 local G={on=false,tried=false,busy=false,carried=0,MOST=22000,FEET=24}
 local give=CreateClientConVar("rtx_glass_give","100",true,false,"How readily loose glass on the floor gives way, percent: 0 lies still",0,200)
@@ -59,12 +59,100 @@ local function heard(e,owner,now)
         l.count,l.at,l.mass,l.heard=l.count+count,at,mass,now
     elseif count>=8 then sounds.Spray(at,count,mass>0) end
 end
+-- A completed step can also be displayed by Source. The packet is bounded
+-- by the module and uses positions relative to the supplied eye. Keep
+-- settled meshes until a physical change or a move to another viewpoint.
+local source,previousEye,previousCount,wasMoving,nextUpload
+local function discard(parts)
+    for _,p in pairs(parts) do p.buffer:Destroy() end
+end
+local function releaseSource()
+    if source then discard(source) end
+    source,previousEye,previousCount,wasMoving,nextUpload=nil,nil,nil,nil,nil
+    G.visible,G.faces=0,0
+end
+function G.NeedsSource()
+    if not NativeLoaderDX9Active or not G.on or not api.SourceGlassV1 or not lies then return false end
+    if not previousEye then return true end
+    return (EyePos()-previousEye):LengthSqr()>64*64
+end
+local function build(data,origin,count,quads)
+    local buffer=Mesh()
+    local x,y,z=origin.x-1024,origin.y-1024,origin.z-1024
+    local bytes,point,normal,uv,colour,advance=string.byte,mesh.Position,mesh.Normal,mesh.TexCoord,mesh.Color,mesh.AdvanceVertex
+    mesh.Begin(buffer,quads and MATERIAL_QUADS or MATERIAL_TRIANGLES,count)
+    for i=1,#data,10 do
+        local a,b,c,d,e,f,g,h,j,k=bytes(data,i,i+9)
+        point(x+a/32+b*8,y+c/32+d*8,z+e/32+f*8)
+        normal(0,0,1)
+        uv(0,g/256+h-128,j/256+k-128)
+        colour(255,255,255,255)
+        advance()
+    end
+    mesh.End()
+    return buffer
+end
+-- Each block stays below the Source mesh limit. Keep settled blocks when
+-- a second pane breaks instead of uploading the whole floor for every step.
+local function upload(previous,data,origin,kind,key,quads)
+    if not data or #data==0 then return end
+    local stride=quads and 40 or 30
+    if #data%stride~=0 or #data>(quads and 1105920 or 288000) then return end
+    local limit=quads and 40*4096 or 30*9600
+    for i=1,#data,limit do
+        local id=key..i
+        local chunk=#data<=limit and data or data:sub(i,i+limit-1)
+        local count=#chunk/stride
+        local was=previous[id]
+        if was and was.data==chunk and was.origin==origin then
+            source[id],previous[id]=was,nil
+        else
+            source[id]={buffer=build(chunk,origin,count,quads),kind=kind,data=chunk,origin=origin}
+        end
+        G.faces=G.faces+count
+    end
+end
+local function readSource(count)
+    if not NativeLoaderDX9Active or not api.SourceGlassV1 or (not G.busy and count==0) then
+        if source then releaseSource() end
+        return
+    end
+    if not wasMoving and not G.busy and G.carried==0 and previousCount==count and not G.NeedsSource() then return end
+    local now=RealTime()
+    if G.busy and nextUpload and now<nextUpload then return end
+    local origin=previousEye
+    if not origin or (EyePos()-origin):LengthSqr()>64*64 then origin=EyePos() end
+    local n,pieces,plates,rims,settled=api.SourceGlassV1(origin)
+    if n==nil then return end
+    local previous=source or {}
+    source,previousEye,previousCount,wasMoving={},origin,count,G.busy
+    nextUpload=math.max(now,(nextUpload or now)+1/60)
+    G.visible,G.faces=n,0
+    upload(previous,pieces,origin,"Crumb","air",true)
+    upload(previous,settled,origin,"Crumb","rest",true)
+    upload(previous,plates,origin,"Craze","pane",false)
+    upload(previous,rims,origin,"Edge","edge",false)
+    discard(previous)
+end
+function G.DrawSource()
+    if not source then return 0 end
+    if not NativeLoaderDX9Active then releaseSource() return 0 end
+    local look=NLGlass.Look
+    local calls=0
+    for _,part in pairs(source) do
+        render.SetMaterial(look.Seen(look[part.kind]))
+        part.buffer:Draw()
+        calls=calls+1
+    end
+    return calls
+end
 function G.Read(owner)
     if not G.on then return end
     local events,n
     G.busy,events,n,G.carried=api.ReadGrains()
     G.bears,G.carried=G.carried~=nil,G.carried or 0 -- how many lie on things that may move; a module of before this knows of none
     lies=n>0 or rows>0
+    readSource(n)
     if not events and next(loops)==nil then return end
     local now=CurTime()
     for _,e in ipairs(events or {}) do heard(e,owner,now) end
@@ -77,6 +165,7 @@ function G.Read(owner)
     if #kicked>64 or now>(G.prune or 0) then kicked,G.prune={},now+20 end
 end
 function G.Clear()
+    releaseSource()
     rows,G.busy,lies,kicked,G.carried=0,false,false,{},0
     for ent in pairs(loops) do NLGlass.Sounds.Plough(ent,0) end loops={}
 end

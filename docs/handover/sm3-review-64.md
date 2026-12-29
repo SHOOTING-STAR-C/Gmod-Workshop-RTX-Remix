@@ -21,7 +21,95 @@ the gameplay and depth-of-field changes from `9735c8ef3`.
 [map effects](../decisions/0630-keep-live-map-effects.md) and
 [character masks](../decisions/0631-source-impact-masks.md).
 
-## Installation
+## Effects follow-up, 29 December 2026 UTC
+
+The earlier checks missed three visible problems. The Source model batch
+drew intact cloth behind a cut. The glass simulation kept grains after a
+pane broke but its native meshes only reached RTX. The water plane stayed
+alive in Source, where an animated wake did not show the simulated shape.
+[ADR 0632](../decisions/0632-source-simulation-draws.md) covers the fixes.
+
+### Current field build
+
+The 1.1.1 loader selects generation 246, local package
+`0.0.0-dev.20261228233628+3547730b`, SHA-256
+`3e9d85aaf6db22633725b2525b9933abf19c46ca1eb634e39d128ff4125c99aa`.
+Keep the primary checkout's `out/sm3/review-64/revision/package` available.
+The previous archive remains in `candidate/package`. The backup, deployment
+plan and receipt are under `revision/installation`. Nine files changed,
+including the runtime, glass and hotloader modules. The loader retained
+the other 54 package decisions and 47 enhancement archives. Defender
+cleared the archive and 2,718 unpacked files. After both field runs,
+`revision/field-verified.json` recorded no drift in 4,300 managed files,
+an unchanged deployment plan and activation of the expected runtime.
+
+### Visual checks
+
+The private `out/sm3/review-64/Effects-review.html` opens 95 captures in
+15 groups. `Renderer-review.html` now opens the same review. Select a group,
+zoom to the detail and step through with the arrow keys. The original PNGs
+are available at full size. Each image identifies the field or isolated
+client. `Clothing-check.html` compares the backing colours side by side.
+Keep all images local.
+
+1. **Clothing.** The isolated stock pistol test used a stationary NPC and
+   a coloured card behind the hit. The centre exposed the card in Source,
+   and the repaired fabric covered it. The field test on Agency used the
+   normal materials and controlled damage calls, with two hits in RTX and
+   two more in Source. The openings persisted in both directions. The
+   model's own layer or a skin-coloured lining was visible through them.
+   Clearing the damage freed all five masks. The library index and asset
+   metadata still matched their backups.
+2. **Tempered glass.** The Construct test used a bullet trace through a
+   new pane. The first fracture sample had 90 plates. All 4,482 settled
+   grains were drawn again in Source after leaving for the lake. An isolated
+   shot captured large plates mid-fall. That session reached 9,370 resting
+   pieces after multiple panes. Source reduces detail on small or distant
+   fragments and caches unchanged floor meshes.
+3. **Water.** The same lake plane received a shot and a separate pressure
+   pulse. The shot produced a height range of 8.76 units. Source uses the
+   simulation to displace the screen image of the map's own reflection
+   and refraction. It keeps the map's shoreline. A separate test injected
+   pressure directly into the solver on alternate sides of the view.
+   [Pixel measurements](../RESEARCH.md#verifying-what-reaches-the-screen-in-source-28-december-2026-utc)
+   confirmed local movement in the right place before and after switching.
+   [Reproduction steps](../TESTING.md#visible-impacts-during-a-renderer-switch-28-december-2026-utc)
+   distinguish the water response from the splash.
+
+### Field results
+
+On 28 December UTC, both 3840 × 2160 sessions used DLSS and DLSS-G with
+882 mounted Workshop add-ons. Both started in RTX, returned to RTX and
+exited normally with no Lua errors. Neither was recorded as a quiet run.
+
+| Session | Round trips | Samples | Q checks | Console checks | Interpolated Source frames |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `runs/liveeffects65` on Construct | 3 | 37 | 9 | 6 | 6,768 |
+| `runs/agency65` on Agency | 1 | 32 | 9 | 6 | 4,682 |
+
+The runtime confirmed a VS 3.0 and PS 3.0 world draw on each Source
+visit. Both MSAA values stayed at zero. All 234 remaster bindings returned
+on Construct. All 39 tracked settings matched on Agency, where the text
+region remained steady across 28 moving-camera samples. Both sessions
+restored the saved settings. The final configuration matched the original
+backup byte for byte. In-game material reloads took 6.30 to 11.13 seconds.
+
+### Follow-up checks
+
+The repeatable [water probe](../../tools/qa/renderer_water_probe.lua.md)
+ran from a fresh RTX start on 29 December UTC. In `lab/probe65a` all 13
+stages passed. The three Source pulses changed 11,879 left, 11,574 right
+and 12,792 left pixels at the impact sites. The opposite regions changed
+by 602, 31 and 534 pixels. Substituting a still frame, a pulse on the
+wrong side or a renderer change each failed the image check as expected.
+
+All 64 Release CTest cases passed in one run, including the glass snapshot
+tests. The runtime passed 18 tests and the hotloader passed six. The
+focused Python run passed 264 tests and skipped the optional debug-module
+check. The source and module records agreed. The broader Python run on the
+preceding revision had 3,945 passes and 18 skips.
+
+## Previous installation, 28 December 2026 UTC
 
 The field loader remains at 1.1.1. Generation 245 selects local build
 `0.0.0-dev.20261228221005+11ad278e` with SHA-256
@@ -38,7 +126,7 @@ found no drift in the 4,300 deployed files, and activation still selected
 the tested runtime. The local [installation tools](../../loader/cli/README.md)
 and their JSON results are recorded in `candidate`.
 
-## Focused checks
+## Previous checks on `11ad278e`
 
 The isolated 4K menu test clicked the actual HTML buttons and started
 Construct in Source. The next run started with both panels visible and
@@ -88,7 +176,7 @@ default for that previously absent key. The final configuration file
 matched the pre-Agency backup byte for byte. The registry still reported
 3840 × 2160, level 95 and disabled MSAA.
 
-`out/sm3/review-64/Renderer-review.html` in the primary checkout opens
+`out/sm3/review-64/Renderer-review-11ad278e.html` in the primary checkout opens
 52 local frames grouped by scene. Keep it beside `runs` and `lab`. The
 screenshots are private and stay out of the repository.
 

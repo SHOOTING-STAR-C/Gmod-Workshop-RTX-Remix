@@ -87,6 +87,56 @@ void draw_grain(GrainMesh& mesh,GrainShape shape,V3 p,Turn q,float size,float lo
   quad(first);
 }
 
+SourceGlass::Corner SourceGlass::corner(V3 p,float u,float v) {
+  auto pack=[](float f,float scale) {
+    return static_cast<std::uint16_t>(std::isfinite(f)?std::clamp(f*scale+32768.5f,0.f,65535.f):32768.f);
+  };
+  return {pack(p.x,32),pack(p.y,32),pack(p.z,32),pack(u,256),pack(v,256)};
+}
+
+void Grains::source(V3 eye,SourceGlass& out) const {
+  // draw() consumes the path tracer's changes. Instead read the underlying
+  // bodies, including the ones baked into floor meshes before this switch.
+  // Use the same seeded corners and UVs. Represent small dice by their most
+  // visible facet, with the adjacent facets on larger nearby pieces.
+  GrainMesh shape;
+  auto* stream=&out.grains;
+  out.grains.reserve((awake_.size()+carried())*4);
+  out.settled.reserve(lying_*4);
+  const bool sides=awake_.size()+lying_<2000;
+  auto emit=[&](const auto& g,V3 at,Turn q) {
+    const V3 toward=eye-at;
+    const float d2=toward.dot(toward);
+    if(d2>980.f*980.f || stream->size()>=4*SourceGlass::kQuads)return;
+    shape.clear();
+    draw_grain(shape,g.shape,at,q,g.size,g.longer,g.look,g.seed);
+    if(shape.vertices.empty())return;
+    auto face=[&](std::size_t i) {
+      for(auto j:{0u,3u,2u,1u}) {
+        const auto& v=shape.vertices[i+j];
+        stream->push_back(SourceGlass::corner(V3{v.position[0],v.position[1],v.position[2]}-eye,
+          v.texcoord[0],v.texcoord[1]));
+      }
+    };
+    auto facing=[&](std::size_t i) {
+      const auto& n=shape.vertices[i].normal;
+      return toward.dot(V3{n[0],n[1],n[2]});
+    };
+    std::size_t best=0;
+    for(std::size_t i=4;i<shape.vertices.size();i+=4)if(facing(i)>facing(best))best=i;
+    face(best);
+    ++out.pieces;
+    if(sides && g.size*g.size*12000.f>d2) {
+      for(std::size_t i=0;i<shape.vertices.size() && stream->size()<4*SourceGlass::kQuads;i+=4)
+        if(i!=best && facing(i)>0)face(i);
+    }
+  };
+  for(const auto& g:awake_)emit(g,g.p,g.q);
+  for(const auto& [key,b]:bearers_)for(const auto& g:b.rest)emit(g,b.position+b.turn(g.p),b.turn*g.q);
+  stream=&out.settled;
+  for(const auto& [key,p]:plots_)for(const auto& part:p.parts)for(const auto& g:part.rest)emit(g,g.p,g.q);
+}
+
 // ------------------------------------------------------------------------------------------------ where they lie
 std::uint64_t Grains::key(int x,int y,int z) {
   return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)&0x3ffff)<<32)|(static_cast<std::uint64_t>(static_cast<std::uint32_t>(y)&0x3ffff)<<14)|

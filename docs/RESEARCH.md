@@ -1,5 +1,39 @@
 # Research notes
 
+## Verifying what reaches the screen in Source, 28 December 2026 UTC
+
+Evidence below is local to `out/sm3/review-64`. The field runs used build
+`3547730b`. The isolated checks used a fixed view in single-player Construct.
+
+- In `mmdhl/native/renderer.cpp:1190`, a whole-model index buffer still
+  included the intact triangles under a damage pass. Even working masks
+  could therefore leave a pale centre. In `lab/pierce01` a stock pistol
+  hit changed 321 texels. A card placed 0.32 units behind the surface
+  changed the opening from blue to orange. Clearing the hit covered the
+  centre again. On Agency the controlled hits updated 1,547 and 2,121 texels
+  in RTX, then 1,691 and 6,229 in Source. The return showed all four holes.
+  Clearing freed all five masks, with zero stale draws (`runs/agency65`).
+- Before the change, `lab/visualbase` had 4,433 settled grains and zero
+  Source draws at the pane. Now `glass/native/world.cpp:1088` reads the
+  plates, and `glass/native/grains.cpp:97` reads live and settled pieces.
+  In `runs/liveeffects65` the first fracture sample had 90 plates and 475
+  grains. The next had 2,660 moving plus 1,511 settled grains. Later,
+  `nlglass/debris_grains.lua:125` reported all 4,482 settled pieces in view,
+  zero by the lake and 4,482 back at the pane. The debris Think samples
+  took 5.88 ms in flight and 0.019 ms at rest. Peak was 6.61 ms on this run.
+- Runtime patch 0219 reads the native heights in `rtx_gmod_raster.cpp:208`
+  and filters them in `gmod_raster_water.comp.slang:38`. On Construct a
+  bullet produced an 8.764-unit range over 361 samples, then 0.927. A
+  separate blast gave 12.8257, 4.9214 and 2.3468 at successive stages.
+  `rtx_water/cl_ripples.lua:181` skips the timed rings with the native solver.
+- In `lab/pure65b` a direct solver impulse omitted the splash calls. In
+  two 210 by 132 pixel regions, 11 left and 641 right pixels changed by
+  over 25 levels in any RGB channel during ordinary motion. A left pulse
+  changed 12,227 left and 703 right. A right pulse changed 52 left and
+  10,661 right. A new left pulse after returning from RTX changed 13,078
+  left and 1,046 right. The original edge view in `lab/wide01` showed
+  the reflected building and bright band on both sides of the round trip.
+
 ## Renderer profile and effect checks, 28 December 2026 UTC
 
 - Runtime patch 0217 in `rtx_gmod_raster.cpp` selects DLSS FullResolution or

@@ -96,6 +96,7 @@ public:
   // C++ tests and pictures without the game only, never the game's Lua: steps it without the path tracer, and what it would show.
   void grains_offline();
   std::vector<V3> grain_places(bool moving=false) const;
+  SourceGlass source_glass(V3 eye) const;
   void grains_shown(std::vector<Grains::Square>& squares,GrainMesh& moving);
   std::vector<PlateShown> take_plates();
   void grains_add(std::span<const Grain> grains);

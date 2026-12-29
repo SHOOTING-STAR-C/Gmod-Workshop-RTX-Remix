@@ -1,5 +1,17 @@
 # Dedicated broken-glass world (G1-B)
 
+## Source display
+
+The client calls `SourceGlassV1(eye)` only after polling the worker. The result
+contains a piece count, then four bounded binary strings for moving or carried
+grains, tempered plates, plate edges and settled grains. Every corner is five
+little-endian unsigned 16-bit words with bias 32768. XYZ is relative to the
+view origin in 1/32 units and UV is in 1/256 units. Grain lists contain quads.
+Plate lists contain triangles. The view is limited to nearby detail, uses the
+same positions, rotations and seeded corners as the native solver and leaves
+its RTX change lists untouched. The test in `tests/test_grains.cpp` exercises
+moving, resting and distant pieces and asks for both renderers on one step.
+
 C++20 x64 client module/core, MIT. Built by `tools/build.ps1`; nothing is installed by this build.
 Jolt 5.3.0 is statically linked from [the pinned source](../../third_party/jolt/README.md).
 

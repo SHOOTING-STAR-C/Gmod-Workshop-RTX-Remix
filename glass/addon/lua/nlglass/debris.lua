@@ -441,6 +441,7 @@ function D.Stats()
     metrics.pending=metrics.pending+queuedCount-#waiting
     metrics.waiting,metrics.crumbs,metrics.carpets=#waiting,crumbs.flying,crumbs.carpets
     metrics.grains,metrics.grains_why=grains.on,grains.reason
+    metrics.source_grains,metrics.source_faces=grains.visible or 0,grains.faces or 0
     metrics.rebuilds, metrics.rebuild_vertices = batches.rebuilds, batches.vertices
     metrics.rebuild_ms, metrics.upload_ms = batches.tick_ms or 0, batches.upload_ms or 0
     metrics.rebuild_peak_ms, metrics.upload_peak_ms = batches.tick_peak_ms or 0, batches.upload_peak_ms or 0
@@ -584,7 +585,7 @@ local function nativeTick()
     local due = grains.Due()
     if rested and not due and nothingLeft() then return end
     -- Only dice lie there and nothing near them moves: that is looked at ten times a second, when the scene looks round, not in every frame.
-    if count == 0 and scene.quiet and CurTime() < scene.again and not due and not stepBusy and not grains.Waiting() and #coming == 0 and
+    if count == 0 and scene.quiet and CurTime() < scene.again and not due and not stepBusy and not grains.Waiting() and not grains.NeedsSource() and #coming == 0 and
         #impulses == 0 and #rays == 0 and #landed == 0 and queuedCount == 0 and next(pending) == nil and next(removals) == nil and damageFirst > damageLast and
         knownFlags == wantedFlags() and (not interactionAvailable or knownInteraction == interact:GetBool()) and
         not (grains.carried > 0 and scene.Stirs()) then return end
@@ -774,7 +775,7 @@ hook.Add("PostDrawTranslucentRenderables", "NLGlass.Debris", function(depth, sky
     if stopped or depth or sky then return end
     local before = SysTime()
     advanceFrame()
-    if count == 0 and next(preview.live) == nil and next(batches.areas) == nil and next(individual.groups) == nil and crumbs.flying == 0 and crumbs.carpets == 0 then
+    if count == 0 and next(preview.live) == nil and next(batches.areas) == nil and next(individual.groups) == nil and crumbs.flying == 0 and crumbs.carpets == 0 and (grains.faces or 0)==0 then
         view.CaptureOrigin() -- D.Spawn asks where the last view was
         return
     end
@@ -782,7 +783,7 @@ hook.Add("PostDrawTranslucentRenderables", "NLGlass.Debris", function(depth, sky
     NLGlass.Look.Pass()
     local settledCalls, settledCulled = batches.Draw(view)
     local movingCalls, movingCulled = individual.Draw(view)
-    local previewCalls=preview.Draw(individual.Retire,view)+crumbs.Draw(view)
+    local previewCalls=preview.Draw(individual.Retire,view)+crumbs.Draw(view)+grains.DrawSource()
     if previewCalls>0 and D.Observe then D.Observe("preview",nil,FrameNumber(),CurTime(),previewCalls) end
     currentDrawCalls = currentDrawCalls + settledCalls + movingCalls+previewCalls
     currentDrawTime = currentDrawTime + (SysTime() - before) * 1000

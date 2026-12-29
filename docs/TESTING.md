@@ -1,5 +1,27 @@
 # Testing
 
+## Visible impacts during a renderer switch, 28 December 2026 UTC
+
+In single-player, record the same camera before a hit, after the hit, after
+switching and after clearing it. Keep the following controls separate.
+
+- With an imported test model, hold the pose fixed and use the stock pistol.
+  Put a contrasting card just behind the hit in a private fixture. Change its
+  colour and check the centre of the opening. Clear damage with the card still
+  behind the surface. The repaired fabric should hide it. Next, remove the
+  card and check the usual layer or skin-coloured lining. Repeat with two
+  controlled hits on either side of a switch. Check that the live masks are
+  released on clear. Counts alone cannot reveal an extra uncut draw.
+- Shoot a tempered pane and capture the falling plates, then look down at
+  the pieces. Compare `NLGlassDebris.Stats().source_grains` and `source_faces`
+  with the native moving and resting counts. Walk out of range, return to
+  the same camera and check the floor again. Allow for normal ageing.
+- Shoot the lake in Construct and sample native heights until the disturbance
+  fades. Repeat with the [direct water probe](../tools/qa/renderer_water_probe.lua.md)
+  and its [pixel check](../tools/qa/renderer_water_pixels.py.md). This separates
+  the solver's visible effect from the splash. Compare the same part of the
+  lake and the same viewing angle on return. See the [field observations](handover/sm3-review-64.md).
+
 ## Renderer profiles and effects, 28 December 2026 UTC
 
 Start at the home page, select Vanilla (Source) and close each panel. Start a map.

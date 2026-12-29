@@ -404,6 +404,25 @@ TEST_CASE("glass grains never more than there is room for") {
   g.clear();CHECK(g.lying()==0);Screen screen;screen.frame(g,2);CHECK(!g.busy());
 }
 
+TEST_CASE("Source glass snapshots preserve both the moving and settled grains for RTX") {
+  Grains g;Yard yard;
+  g.add({{1,2,12},{1,0,0},.25f});
+  SourceGlass moving;
+  g.source({0,0,40},moving);
+  CHECK(moving.pieces==1);CHECK(moving.grains.size()>=4);CHECK(moving.settled.empty());
+  CHECK(moving.grains.front().z>31800 && moving.grains.front().z<32000);
+  Screen screen;screen.frame(g,1);
+  run(g,yard,3);
+  const auto count=g.lying();
+  SourceGlass still;
+  g.source({0,0,40},still);
+  CHECK(count==1);CHECK(still.pieces==count);CHECK(!still.settled.empty());CHECK(still.grains.empty());
+  SourceGlass far;
+  g.source({5000,5000,0},far);
+  CHECK(far.pieces==0);CHECK(g.lying()==count);
+  g.clear();SourceGlass empty;g.source({},empty);
+  CHECK(empty.pieces==0);CHECK(empty.grains.empty());CHECK(empty.settled.empty());
+}
 TEST_CASE("glass grains what a step costs") {
   using clock=std::chrono::steady_clock;auto ms=[](auto d) { return std::chrono::duration<double,std::milli>(d).count(); };
   Grains g;Yard yard;Screen screen;for(int k=0;k<4;++k) { heap(g,3000,30);run(g,yard,3); }
@@ -452,6 +471,11 @@ TEST_CASE("glass a pane of tempered glass comes down as dice") {
   std::unordered_map<std::uint64_t,std::array<float,12>> seen;std::size_t most=0;float widest=0;double worst=0;unsigned dice=0,late=0;int gone=-1;
   for(int i=0;i<330;++i) {
     if(i)w.step(1.0/60);
+    if(i==12) {
+      const auto picture=w.source_glass({0,-80,54});
+      CHECK(!picture.faces.empty());CHECK(picture.faces.size()%3==0);
+      CHECK(!picture.edges.empty());CHECK(picture.edges.size()<=SourceGlass::kTriangles*3);
+    }
     for(const auto& p:w.take_plates()) {
       if(p.gone)seen.erase(p.key);else { CHECK((seen.contains(p.key) || p.changed));if(p.changed)CHECK(!p.faces.indices.empty());seen[p.key]=p.place;widest=std::max(widest,std::abs(p.place[7])); }
     }

@@ -715,7 +715,7 @@ return util.JSONToTable([==[
         "client": {
           "name": "gmcl_mmdhl_win64.dll",
           "size": 3238400,
-          "sha256": "cc6e64f07575249284e6ce44c74fc796efb465b4959f6eb7987897a602420891"
+          "sha256": "34fd4c65bab9eb069e69907d1362a466c5e54ec69a6c6834bb0115c519c3c6b6"
         },
         "server": {
           "name": "gmsv_mmdhl_win64.dll",

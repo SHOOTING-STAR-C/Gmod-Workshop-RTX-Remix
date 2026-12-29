@@ -33,8 +33,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "6999140280631b3dc50e4995360108f3cedd629fb3fbf3b9fe890eaae5ddf485",
-  "built_from": "HEAD -> codex/sm3-review-64 692e7f047 (with what the rest of this record names)",
+  "d3d9.dll": "55468b887dd26c41a6783eb3bb5321e1e2661797038398de8d02ca9a541344b6",
+  "built_from": "HEAD -> codex/sm3-review-64 e7a0bd76c (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -277,6 +277,7 @@
    "patches/0216-Require-consecutive-scene-copies-before-generating-G.patch": "6710ae20a5b843bfd7ddb9e1ddac12a9fb9ff0d34d349300e61749543ff6a6ee",
    "patches/0217-Give-Source-independent-upscaling-and-presentation-s.patch": "44224b809fc845718091fdb35a91fa142e6c6579315a975414abd5a2dd7055fb",
    "patches/0218-Draw-existing-character-damage-masks-in-the-Source-m.patch": "c77e82ef05c309b37b22cd46733ffd98dfd9ef1e883fe28cddd7a975567a34a5",
+   "patches/0219-Render-native-water-disturbances-over-Source-reflect.patch": "27ff4a06ea201c38cd9f6fc2554c20ba232064ae3583b9f0e08f015e5b950d66",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

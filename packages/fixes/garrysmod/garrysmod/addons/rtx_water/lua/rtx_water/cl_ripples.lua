@@ -174,13 +174,12 @@ function R.Add(plane, x, y, amp, lambda, speed, decay, delay)
 	}
 end
 
--- Source renders its own reflective surface. Keep a bounded history of real
--- disturbances, including ones just before a switch, to draw over that surface.
--- Never replay an impulse into the simulation when the renderer changes.
+-- Only the older Lua solver needs the stock wake fallback. With native
+-- water the renderer samples the real height field over the DX9 surface.
 local rings, nextRing = {}, 1
 local wakeMaterial, up
 local function ring(plane, x, y, power)
-	if not R.enabled or not plane or power <= 0 or (R.strength or 1) <= 0 then return end
+	if R.native or not R.enabled or not plane or power <= 0 or (R.strength or 1) <= 0 then return end
 	local e = rings[nextRing] or {}
 	rings[nextRing] = e
 	nextRing = nextRing % 32 + 1
@@ -189,7 +188,7 @@ local function ring(plane, x, y, power)
 end
 
 function R.DrawSource()
-	if not R.enabled or not next(rings) then return end
+	if R.native or not R.enabled or not next(rings) then return end
 	local now, eye = CurTime(), EyePos()
 	local bound = false
 	for i, e in pairs(rings) do

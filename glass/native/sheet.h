@@ -24,7 +24,7 @@ std::vector<Plate> crack(std::span<const P2> outline,const Blow& blow,unsigned w
 std::vector<P2> crumble(Plate& plate,std::uint32_t seed);
 // Its two faces and its broken edge, about its middle. The outline runs from die to die, and two neighbours part along the same line. Each shows a
 // part of the web's picture of its own, turned its own way (seed), so that nothing repeats over the pane.
-void draw_plate(const Plate& plate,float half,std::uint32_t seed,GrainMesh& faces,GrainMesh& edge);
+void draw_plate(const Plate& plate,float half,std::uint32_t seed,GrainMesh& faces,GrainMesh& edge,int visibleSide=0);
 // A plate of it as it is to be shown: its new look, if that changed, and where it is (rows of a 3 x 4 matrix).
 struct PlateShown { std::uint64_t key=0;unsigned tint=0;bool gone=false,changed=false;GrainMesh faces,edge;std::array<float,12> place{}; };
 }
