@@ -1,0 +1,191 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:28:20 -0700
+Subject: [PATCH 223/244] Release the upscalers and generators only Source used
+
+Leaving Source frees the DLSS feature and the FSR context that RTX's settings do not use, and the DLSS-G feature after
+its presenter: 785 MiB stayed at 3840x2160 after a visit that used all of them, 9 MiB do now.
+---
+ src/d3d9/d3d9_swapchain.cpp             |  1 +
+ src/dxvk/rtx_render/rtx_dlfg.cpp        |  9 +++++++++
+ src/dxvk/rtx_render/rtx_dlfg.h          | 11 +++++++++++
+ src/dxvk/rtx_render/rtx_dlss.cpp        |  4 ++++
+ src/dxvk/rtx_render/rtx_dlss.h          |  3 +++
+ src/dxvk/rtx_render/rtx_fork_fsr.h      |  5 +++++
+ src/dxvk/rtx_render/rtx_gmod_raster.cpp | 20 ++++++++++++++++++++
+ src/dxvk/rtx_render/rtx_ngx_wrapper.h   |  5 +++--
+ 8 files changed, 56 insertions(+), 2 deletions(-)
+
+diff --git a/src/d3d9/d3d9_swapchain.cpp b/src/d3d9/d3d9_swapchain.cpp
+index 5c115c45d..17093bbff 100644
+--- a/src/d3d9/d3d9_swapchain.cpp
++++ b/src/d3d9/d3d9_swapchain.cpp
+@@ -1628,6 +1628,7 @@ namespace dxvk {
+     m_device->waitForIdle();
+     
+     const bool dlfgEnabled = m_context->isDLFGEnabled();
++    if (!dlfgEnabled) { m_device->getCommon()->metaDLFG().onPresenterReleased(); }
+     // isFSRFGEnabled() already folds in device support, so no separate
+     // supported check is needed here. DLFG wins if somehow both are on.
+     const bool createFsrfgPresenter = m_context->isFSRFGEnabled() && !dlfgEnabled;
+diff --git a/src/dxvk/rtx_render/rtx_dlfg.cpp b/src/dxvk/rtx_render/rtx_dlfg.cpp
+index 26fb6a20a..52d0a9b8e 100644
+--- a/src/dxvk/rtx_render/rtx_dlfg.cpp
++++ b/src/dxvk/rtx_render/rtx_dlfg.cpp
+@@ -1505,6 +1505,15 @@ namespace dxvk {
+     m_queryPoolDLFG = nullptr;
+   }
+ 
++  // NV-DXVK start (GMod): a feature that only Source uses goes when its presenter does
++  void DxvkDLFG::onPresenterReleased() {
++    if (m_releaseWithPresenter.exchange(false) && m_dlfgContext != nullptr) {
++      m_dlfgContext = nullptr;
++      Logger::info("[Source raster] released DLSS Frame Generation, which RTX does not use");
++    }
++  }
++  // NV-DXVK end
++
+   bool DxvkDLFG::supportsDLFG() {
+     return m_device->getCommon()->metaNGXContext().supportsDLFG();
+   }
+diff --git a/src/dxvk/rtx_render/rtx_dlfg.h b/src/dxvk/rtx_render/rtx_dlfg.h
+index 85bf85db1..29c723c6a 100644
+--- a/src/dxvk/rtx_render/rtx_dlfg.h
++++ b/src/dxvk/rtx_render/rtx_dlfg.h
+@@ -327,6 +327,13 @@ namespace dxvk {
+     }
+ 
+     bool hasDLFGFailed() const;
++    // NV-DXVK start (GMod): a feature that only Source uses goes when its presenter does
++    // Render thread: RTX does not generate frames with the feature that this frame of Source uses.
++    void releaseWithPresenter() { m_releaseWithPresenter = true; }
++    // Application thread: no DLFG presenter is left, with its threads, and the GPU is idle.
++    void onPresenterReleased();
++    // NV-DXVK end
++
+     // The swapchain replaces the DLFG presenter on its next present.
+     // Tells the user the first time, and again only after a preset change has retried frame generation.
+     void markDLFGFailed();
+@@ -380,5 +387,9 @@ namespace dxvk {
+     // NV-DXVK start: HUD-less frame generation input (GMod)
+     DlfgHudlessHandoff<Rc<DxvkImage>> m_hudless;
+     // NV-DXVK end
++
++    // NV-DXVK start (GMod)
++    std::atomic<bool> m_releaseWithPresenter = { false };
++    // NV-DXVK end
+   };
+ } // namespace dxvk
+diff --git a/src/dxvk/rtx_render/rtx_dlss.cpp b/src/dxvk/rtx_render/rtx_dlss.cpp
+index c046bd808..94d7c5da5 100644
+--- a/src/dxvk/rtx_render/rtx_dlss.cpp
++++ b/src/dxvk/rtx_render/rtx_dlss.cpp
+@@ -75,6 +75,10 @@ namespace dxvk {
+     }
+   }
+ 
++  bool DxvkDLSS::hasFeature() const {
++    return m_dlssContext != nullptr && m_dlssContext->isDLSSInitialized();
++  }
++
+   template<>
+   NVSDK_NGX_PerfQuality_Value DxvkDLSS::profileToQuality(DLSSProfile profile) {
+     NVSDK_NGX_PerfQuality_Value perfQuality = NVSDK_NGX_PerfQuality_Value_Balanced;
+diff --git a/src/dxvk/rtx_render/rtx_dlss.h b/src/dxvk/rtx_render/rtx_dlss.h
+index a560271de..ff99c9d85 100644
+--- a/src/dxvk/rtx_render/rtx_dlss.h
++++ b/src/dxvk/rtx_render/rtx_dlss.h
+@@ -105,6 +105,9 @@ namespace dxvk {
+ 
+     virtual void release();
+ 
++    // Whether an NGX feature, and with it video memory, is held for super resolution.
++    bool hasFeature() const;
++
+     RTX_OPTION_ARGS("rtx.dlss", DLSSPreset, preset, DLSSPreset::Default,
+                     "Render preset for DLSS Super Resolution. Default = 0 (DLSS picks the best preset), J = 10, K = 11, L = 12, M = 13.",
+                     args.flags = RtxOptionFlags::UserSetting);
+diff --git a/src/dxvk/rtx_render/rtx_fork_fsr.h b/src/dxvk/rtx_render/rtx_fork_fsr.h
+index f6a45db9c..03ebc8aae 100644
+--- a/src/dxvk/rtx_render/rtx_fork_fsr.h
++++ b/src/dxvk/rtx_render/rtx_fork_fsr.h
+@@ -110,6 +110,11 @@ namespace dxvk {
+                         Rc<DxvkImageView> outputView, RtCamera& camera, bool resetHistory, float deltaTimeMs,
+                         Rc<DxvkImageView> reactive = nullptr);
+ 
++    // The FidelityFX context holds the upscaler's video memory. The next dispatch makes a released one again. The GPU must
++    // be done with it.
++    bool hasContext() const { return m_upscalingContext != nullptr; }
++    void release() { destroyFSRContext(); }
++
+     // Public methods needed by RTX context
+     void setSetting(const uint32_t displaySize[2], const FSRPreset preset, uint32_t outRenderSize[2]);
+     void getInputSize(uint32_t& width, uint32_t& height) const;
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.cpp b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+index 43da05e51..4990fa73d 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.cpp
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+@@ -81,6 +81,24 @@ namespace dxvk {
+       END_PARAMETER()
+     };
+ 
++    // Source shares its upscalers with the path tracer. What the settings of RTX do not use leaves with Source.
++    // DLSS Frame Generation belongs to its presenter's threads and goes with them (DxvkDLFG::releaseWithPresenter).
++    void releaseUpscalers(RtxContext& ctx, bool keepDlss = false, bool keepFsr = false) {
++      auto* common = ctx.getCommonObjects();
++      auto& dlss = common->metaDLSS();
++      auto& fsr = common->metaFSR();
++      const bool dropDlss = dlss.hasFeature() && !keepDlss && !RtxOptions::isDLSSEnabled();
++      const bool dropFsr = fsr.hasContext() && !keepFsr && !RtxOptions::isFSREnabled();
++      if (!dropDlss && !dropFsr) return;
++      // This command list can still hold the last frame that used them.
++      ctx.flushCommandList();
++      ctx.getDevice()->waitForIdle();
++      if (dropDlss) dlss.release();
++      if (dropFsr) fsr.release();
++      Logger::info(str::format("[Source raster] released ", dropDlss ? "DLSS" : "", dropDlss && dropFsr ? " and " : "",
++        dropFsr ? "FSR" : "", ", which RTX does not use"));
++    }
++
+     void copyScene(RtxContext& ctx, const GmodRasterFrame& frame, const Rc<DxvkImage>& dest) {
+       // Copy only the rendered rectangle. The rest of the back buffer can still contain the previous HUD.
+       const VkImageSubresourceLayers layers = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+@@ -178,6 +196,7 @@ namespace dxvk {
+     s_generator.store(raster ? gmod::Profile{ s_profile.load() }.generator() : gmod::Generator::Follow);
+     s_generatesFrames.store(raster && (ctx.isDLFGEnabled() || ctx.isFSRFGEnabled()));
+     ctx.m_resetHistory = true;
++    if (!raster) releaseUpscalers(ctx);
+     s_status.store(raster ? kActive : 0);
+     Logger::info(str::format("[Source raster] ", raster ? "active" : "returned to RTX",
+       " at frame ", ctx.getDevice()->getCurrentFrameId()));
+@@ -575,6 +594,7 @@ namespace dxvk {
+           slot.depth.view, slot.depth.image->info().layout, reset, fg.getInterpolatedFrameCount()
+         };
+         device->setupFrameInterpolation(interpolation);
++        if (!DxvkDLFG::enable()) fg.releaseWithPresenter();
+         status |= kDlfg;
+       }
+     } else if (fsrFg) {
+diff --git a/src/dxvk/rtx_render/rtx_ngx_wrapper.h b/src/dxvk/rtx_render/rtx_ngx_wrapper.h
+index b9bc58185..414b0da53 100644
+--- a/src/dxvk/rtx_render/rtx_ngx_wrapper.h
++++ b/src/dxvk/rtx_render/rtx_ngx_wrapper.h
+@@ -234,7 +234,9 @@ namespace dxvk {
+ 
+     /** Checks if DLSS is initialized.
+     */
+-    bool isDLSSInitialized() const { return m_initialized && m_featureDLSS != nullptr; }
++    // NV-DXVK start (GMod): nothing ever set the flag that this asked for as well
++    bool isDLSSInitialized() const { return m_featureDLSS != nullptr; }
++    // NV-DXVK end
+ 
+     /** Evaluate DLSS.
+     */
+@@ -259,7 +261,6 @@ namespace dxvk {
+     NGXDLSSContext& operator=(NGXDLSSContext&&) noexcept = delete;
+ 
+   private:
+-    bool m_initialized = false;
+     NVSDK_NGX_Handle* m_featureDLSS = nullptr;
+     Matrix4 m_worldToViewMatrix;
+     Matrix4 m_viewToProjectionMatrix;

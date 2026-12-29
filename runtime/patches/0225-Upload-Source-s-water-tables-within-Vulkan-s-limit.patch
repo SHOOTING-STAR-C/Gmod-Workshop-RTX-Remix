@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:28:21 -0700
+Subject: [PATCH 225/244] Upload Source's water tables within Vulkan's limit
+
+Inline updates end at 65,536 bytes. Larger tables go through a staging copy.
+---
+ src/dxvk/rtx_render/rtx_gmod_raster.cpp | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.cpp b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+index 2a730b709..1a8c8af38 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.cpp
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+@@ -268,7 +268,8 @@ namespace dxvk {
+             tiles = ctx.getDevice()->createBuffer(info, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+               DxvkMemoryStats::Category::RTXBuffer, "Source raster map water");
+           }
+-          ctx.updateBuffer(tiles, 0, bytes, window.words.data());
++          // The lookup and the waves pass the 65,536 bytes that one buffer update may take.
++          ctx.writeToBuffer(tiles, 0, bytes, window.words.data());
+         }
+       }
+       if (!window.hasWater || !frame.programmable) return window.hasWater;
+@@ -312,7 +313,7 @@ namespace dxvk {
+         waveData = ctx.getDevice()->createBuffer(info, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+           DxvkMemoryStats::Category::RTXBuffer, "Source water simulation");
+       }
+-      ctx.updateBuffer(waveData, 0, bytes, waveWords.data());
++      ctx.writeToBuffer(waveData, 0, bytes, waveWords.data());
+       ONCE(Logger::info(str::format("[Source raster] sampling native water heights, tiles=", waves->tiles.size())));
+       return true;
+     }

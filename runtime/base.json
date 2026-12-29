@@ -33,8 +33,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "55468b887dd26c41a6783eb3bb5321e1e2661797038398de8d02ca9a541344b6",
-  "built_from": "HEAD -> codex/sm3-review-64 e7a0bd76c (with what the rest of this record names)",
+  "d3d9.dll": "ad960c47149a255a8518864634cb3377f0354610c66647dd1d52e4cc47f9d7a9",
+  "built_from": "HEAD -> claude/pr64-perf-rt, claude/pr64-runtime-final e85a024fd (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -278,6 +278,37 @@
    "patches/0217-Give-Source-independent-upscaling-and-presentation-s.patch": "44224b809fc845718091fdb35a91fa142e6c6579315a975414abd5a2dd7055fb",
    "patches/0218-Draw-existing-character-damage-masks-in-the-Source-m.patch": "c77e82ef05c309b37b22cd46733ffd98dfd9ef1e883fe28cddd7a975567a34a5",
    "patches/0219-Render-native-water-disturbances-over-Source-reflect.patch": "27ff4a06ea201c38cd9f6fc2554c20ba232064ae3583b9f0e08f015e5b950d66",
+   "patches/0220-Generate-RTX-frames-with-the-game-s-anti-aliasing-on.patch": "4baf10b5b1468493bfaa830bef6b1b5e8af0660b747333d6b36b5d0d4c815776",
+   "patches/0221-Leave-RTX-s-V-Sync-setting-alone-in-Source.patch": "f8f0f33c75b792a449441014c28111f8b592d11f5014f363bc4308cc6b366be6",
+   "patches/0222-Apply-the-Reflex-mode-in-Source-frames.patch": "99d01d53785469f17bd3eba2754382ba34b7b20fcd40f4bb9587f86526a17877",
+   "patches/0223-Release-the-upscalers-and-generators-only-Source-use.patch": "784c9e143996b02ead5d210842cb949e359149fee2cde363ac25877189d8becd",
+   "patches/0224-Forget-the-splashes-of-a-visit-to-Source.patch": "cb7079218fc30512c5399d8c9cd484a8578d3bf27743cad71b3d025a3d160e84",
+   "patches/0225-Upload-Source-s-water-tables-within-Vulkan-s-limit.patch": "4cd69e1688d3c0390fa90df6f88937c394433389d9909f15f5c73be48e168c92",
+   "patches/0226-Keep-the-pixel-straight-below-the-camera-on-Source-s.patch": "53c14d182516293f203101f2e160d000fa7dd7d9c220ecb5cc8f4bdc12f4ba9d",
+   "patches/0227-Keep-only-the-images-Source-s-upscaler-reads.patch": "aa6f072e75fab5e1fde21a258a217e30a9f9c2153a280563ed0cdefcbe9104bb",
+   "patches/0228-Put-the-game-s-comparison-of-shader-constants-back-b.patch": "aa36613bb2d428ade443ea132392774a3acd03a92a746979c56a6d281ac6f2b7",
+   "patches/0229-Create-the-device-without-Source-s-shaders-for-a-bui.patch": "288b0f0b61e576fee99cc34f5fce95b072498e7894aebe40be8aaadad22cfcb3",
+   "patches/0230-End-Source-s-scene-when-something-uses-a-copy-of-the.patch": "933b5b691d425f904d227359f39b6606079750e4df818255a6a4e971428c7e15",
+   "patches/0231-Recognise-the-refraction-copy-of-small-windows.patch": "c1325db3991e7eb3c9c0fcf8c2e7c43d59f2d5472106a3499db4bc0d26c7f316",
+   "patches/0232-Let-3D-over-Source-s-finished-picture-meet-the-scene.patch": "6e65641f5e8ba8214f0e3784e17ed2714ef016ed2770e2c0710f3941e019243d",
+   "patches/0233-Compile-the-game-s-cached-raster-pipelines-once-it-i.patch": "20aa08dd823f75b102508fee8f07031376af4712a427bcce75db17d37de71490",
+   "patches/0234-Load-shaders-with-a-few-threads-until-the-driver-com.patch": "21cf32c08e17da03a8235e3ef3fc5b789b1bcc9963b747915460c1bf30174fff",
+   "patches/0235-Prepare-the-primary-ray-variants-that-the-settings-c.patch": "3a877c7e092f841fc0bddf6dc6d57365e8c7e1fd864a179847281454d70e7db5",
+   "patches/0236-Release-pages-of-the-game-s-interface-after-a-minute.patch": "71b084e45b3ff34d54c918aaa0c82f14bd45bda66675eeafff376f82f2d8e087",
+   "patches/0237-Take-system-memory-in-small-blocks-and-give-idle-one.patch": "d2f0801f1d491a677aa6ee4eb53bf2f57a3a88f8d59246d9349319d161538556",
+   "patches/0238-March-the-Standard-sky-s-clouds-where-the-sky-is-see.patch": "d4cf88461f80bf33fea6ae228452e54da6618b6d85fee76382bb1fd5b055f0c1",
+   "patches/0239-Build-the-scene-s-top-level-structure-for-faster-ray.patch": "ea360562961b6f1317d37f093e39644930ff482642428741f7ce6a893c9c66ba",
+   "patches/0240-Free-the-path-tracer-s-memory-while-Source-draws.patch": "febb821a048d71ad75e6c14068ea4855ebc4b5b4f1c375e2d8392b612d0cf5b8",
+   "patches/0241-Let-a-second-frame-wait-for-the-GPU-while-Reflex-is-.patch": "0142493bc22e746da031dd9565674275c0dcf2ca6ffe032da76a3b568d067b25",
+   "patches/0242-Name-descriptor-sets-only-for-a-capture.patch": "443fb2ca0d7dbcf24fae5d31c045c6216f6b020b1bbc1ae69b9f05830607a4d4",
+   "patches/0243-Read-the-renderer-s-shader-code-from-the-program-fil.patch": "1292cb9ea11071553446c1debd7f3925bfb1547ccf76ca651057b635cf30297d",
+   "patches/0244-Give-the-frame-generator-the-picture-after-screen-ef.patch": "0612e00408b4e6dd3a8e5b15ec991726a8616d9f557980efe929268d9da70924",
+   "patches/0245-Leave-out-Source-s-pictures-with-the-path-tracer-s-m.patch": "c027b7717b353ed78b186540e24039098300bebca018a6aae824cfc96c9f62d3",
+   "patches/0246-Read-the-Enhanced-sky-s-moons-where-they-lie.patch": "c0d76ad191c84b20a6bc8e2c3f38c085baa3f776bfc6f8a9154548910375095c",
+   "patches/0247-Answer-visibility-tests-with-nothing-while-the-path-.patch": "1732a9460691a21c26a32ebc2e0f7dd24576f4c1b4fdd5bd163e0929cd47045d",
+   "patches/0248-Reset-a-query-before-it-is-used-again.patch": "854a3ab878fdb62618c49b5df1b0e030605ca83a499882c4a6e1f45b5a75b6b0",
+   "patches/0249-Keep-the-radiance-cache-over-a-visit-to-Source.patch": "e8de2ea03b992ac8a599bd09e9417c297ea85e979413326c688d1b4d2b61fc5b",
+   "patches/0250-Keep-the-camera-of-the-map-s-own-sky-over-a-visit-to.patch": "e498246d93c0c0152048c2761f5d45c7fbcf47f64647979d807a4928d9501f39",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

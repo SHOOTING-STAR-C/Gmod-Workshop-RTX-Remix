@@ -1,0 +1,631 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:28:46 -0700
+Subject: [PATCH 237/244] Take system memory in small blocks and give idle ones
+ back
+
+One staging buffer of 4 MB held a block of 128 MB. All system memory comes in blocks of 16 MB now, and empty ones wait
+five seconds for the next burst. The staging memory for replacement textures goes after 20 seconds without one, and the
+blocks for a frame's vertices begin with 8 MB instead of 32.
+---
+ src/d3d9/d3d9_device.cpp                    |  1 +
+ src/d3d9/d3d9_rtx.cpp                       | 13 ++++-
+ src/d3d9/d3d9_rtx.h                         |  3 +
+ src/dxvk/dxvk_host_memory.h                 | 65 +++++++++++++++++++++
+ src/dxvk/dxvk_memory.cpp                    | 53 +++++++++++++++--
+ src/dxvk/dxvk_memory.h                      | 17 ++++++
+ src/dxvk/meson.build                        |  1 +
+ src/dxvk/rtx_render/rtx_geometry_utils.cpp  |  3 +-
+ src/dxvk/rtx_render/rtx_nrd_context.cpp     |  3 +-
+ src/dxvk/rtx_render/rtx_staging.cpp         | 12 ++--
+ src/dxvk/rtx_render/rtx_staging.h           |  5 +-
+ src/dxvk/rtx_render/rtx_staging_ring.h      | 29 ++++++++-
+ src/dxvk/rtx_render/rtx_texture_manager.cpp | 13 ++++-
+ tests/rtx/unit/meson.build                  |  5 ++
+ tests/rtx/unit/test_host_memory.cpp         | 49 ++++++++++++++++
+ tests/rtx/unit/test_memory_diagnostics.cpp  |  8 +--
+ 16 files changed, 256 insertions(+), 24 deletions(-)
+ create mode 100644 src/dxvk/dxvk_host_memory.h
+ create mode 100644 tests/rtx/unit/test_host_memory.cpp
+
+diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
+index 8478078ae..0621c736c 100644
+--- a/src/d3d9/d3d9_device.cpp
++++ b/src/d3d9/d3d9_device.cpp
+@@ -6574,6 +6574,7 @@ namespace dxvk {
+ 
+ 
+   void D3D9DeviceEx::ManageManagedTextureMemory() {
++    m_dxvkDevice->getCommon()->memoryManager().trimHostMemory();
+     if (!m_managedMemoryPolicy.active()) {
+       return;
+     }
+diff --git a/src/d3d9/d3d9_rtx.cpp b/src/d3d9/d3d9_rtx.cpp
+index f590df561..11b3dfd3d 100644
+--- a/src/d3d9/d3d9_rtx.cpp
++++ b/src/d3d9/d3d9_rtx.cpp
+@@ -413,21 +413,27 @@ namespace dxvk {
+     ScopedCpuProfileZone();
+ 
+     // A memoized index slice can live as long as the mesh. Keep it off the transient draw blocks.
+-    constexpr VkDeviceSize kTransientSize = 32ull << 20;
+     constexpr VkDeviceSize kStaticSize = 4ull << 20;
+-    const VkDeviceSize capacity = staticIndices ? kStaticSize : kTransientSize;
+     GeometryBlock& block = staticIndices ? m_staticIndices : m_transientGeometry;
+-    if (block.buffer == nullptr || size > capacity - block.offset) {
++    if (block.buffer == nullptr || block.offset > block.buffer->info().size || size > block.buffer->info().size - block.offset) {
++      if (!staticIndices) {
++        m_frameBlocks.next(size, block.buffer != nullptr ? m_geometryReuseFrame - block.firstFrame : 60);
++      }
++      const VkDeviceSize capacity = staticIndices ? kStaticSize : m_frameBlocks.bytes();
+       // A block that was full before and has no reader left: a published range is never written again while
+       // a slice, a worker or a command list holds it.
+       if (!staticIndices && size <= capacity) {
+         Rc<DxvkBuffer> spare = m_spareGeometry.take();
++        while (spare != nullptr && spare->info().size != capacity) {
++          spare = m_spareGeometry.take(); // The scene needs blocks of another size now.
++        }
+         if (block.buffer != nullptr) {
+           m_spareGeometry.put(std::move(block.buffer));
+         }
+         if (spare != nullptr) {
+           block.buffer = std::move(spare);
+           block.offset = dxvk::align(size, CACHE_LINE_SIZE);
++          block.firstFrame = m_geometryReuseFrame;
+           return DxvkBufferSlice(block.buffer, 0, size);
+         }
+       }
+@@ -448,6 +454,7 @@ namespace dxvk {
+       // Slices and workers own the old block until its last reader leaves.
+       block.buffer = std::move(buffer);
+       block.offset = 0;
++      block.firstFrame = m_geometryReuseFrame;
+     }
+ 
+     DxvkBufferSlice result(block.buffer, block.offset, size);
+diff --git a/src/d3d9/d3d9_rtx.h b/src/d3d9/d3d9_rtx.h
+index fd769c4d2..1c8cd2415 100644
+--- a/src/d3d9/d3d9_rtx.h
++++ b/src/d3d9/d3d9_rtx.h
+@@ -2,6 +2,7 @@
+ 
+ #include "d3d9_draw_packet.h"
+ #include "d3d9_spare_blocks.h"
++#include "../dxvk/dxvk_host_memory.h"
+ #include "d3d9_state.h"
+ #include "../dxvk/dxvk_buffer.h"
+ #include "../dxvk/rtx_render/rtx_texture_category_sets.h"
+@@ -327,11 +328,13 @@ namespace dxvk {
+     struct GeometryBlock {
+       Rc<DxvkBuffer> buffer;
+       VkDeviceSize offset = 0;
++      uint64_t firstFrame = 0;
+     };
+     GeometryBlock m_staticIndices;
+     GeometryBlock m_transientGeometry;
+     // Every block from the driver costs the application's thread a millisecond or more.
+     SpareBlocks<DxvkBuffer, 3> m_spareGeometry;
++    host_memory::FrameBlocks m_frameBlocks;
+     DxvkBufferSlice stageGeometry(VkDeviceSize size, bool staticIndices);
+ 
+     D3D9DeviceEx* m_parent;
+diff --git a/src/dxvk/dxvk_host_memory.h b/src/dxvk/dxvk_host_memory.h
+new file mode 100644
+index 000000000..ed3d29b2b
+--- /dev/null
++++ b/src/dxvk/dxvk_host_memory.h
+@@ -0,0 +1,65 @@
++/*
++* Copyright (c) 2026, the GMod native loader project. MIT licence, as the runtime this file belongs to.
++*/
++#pragma once
++
++// How much system memory the renderer takes at once, and how long it keeps what it does not use.
++// Tested in tests/rtx/unit/test_host_memory.cpp.
++
++#include <algorithm>
++#include <cstdint>
++
++namespace dxvk::host_memory {
++
++  constexpr uint64_t kMiB = 1ull << 20;
++
++  // A block goes back only once nothing is left in it, so one small buffer holds all of it. The driver needs about as
++  // long for a megabyte in blocks of 16 MB as in larger ones: 1 ms for such a block, 6 ms for one of 128 MB (RTX 5090).
++  constexpr uint64_t kChunkBytes = 16 * kMiB;
++
++  // Uploads come in bursts. What the last one left empty waits this long for the next one.
++  constexpr uint64_t kKeptEmptyBytes = 128 * kMiB;
++  constexpr int64_t  kKeptEmptyMs    = 5000;
++
++  // Another empty block, beside those that wait already
++  inline bool keepsEmptyChunk(uint64_t chunkBytes, uint64_t emptyBytes) {
++    return emptyBytes + chunkBytes <= kKeptEmptyBytes;
++  }
++
++  inline bool isOverdue(int64_t emptySinceMs, int64_t nowMs) {
++    return nowMs - emptySinceMs >= kKeptEmptyMs;
++  }
++
++
++  // The size of the blocks that hold the vertices of a frame's draws until the renderer has read them. Several are on
++  // their way at once. In most scenes 8 MB last for many frames; where a frame fills one, the next ones are larger.
++  class FrameBlocks {
++
++  public:
++
++    static constexpr uint64_t kLeastBytes = 8 * kMiB;
++    static constexpr uint64_t kMostBytes  = 32 * kMiB;
++
++    uint64_t bytes() const {
++      return m_bytes;
++    }
++
++    // The next block is for a draw of this size. The last one was full after so many frames.
++    void next(uint64_t drawBytes, uint64_t frames) {
++      if (frames < 2) {
++        m_bytes = std::min(m_bytes * 2, kMostBytes);
++      } else if (frames > 600) {
++        m_bytes = std::max(m_bytes / 2, kLeastBytes);
++      }
++      while (m_bytes < 2 * drawBytes && m_bytes < kMostBytes) {
++        m_bytes *= 2;
++      }
++    }
++
++  private:
++
++    uint64_t m_bytes = kLeastBytes;
++
++  };
++
++}
+diff --git a/src/dxvk/dxvk_memory.cpp b/src/dxvk/dxvk_memory.cpp
+index 628b0b18a..39fb89b85 100644
+--- a/src/dxvk/dxvk_memory.cpp
++++ b/src/dxvk/dxvk_memory.cpp
+@@ -28,6 +28,7 @@
+ // NV-DXVK end
+ 
+ #include "dxvk_device.h"
++#include "dxvk_host_memory.h"
+ #include "dxvk_memory.h"
+ // NV-DXVK start: Memory diagnostics
+ #include "dxvk_memory_diagnostics.h"
+@@ -623,6 +624,35 @@ DxvkMemory::DxvkMemory() { }
+   }
+   //// NV-DXVK end
+ 
++  // NV-DXVK start: empty blocks of system memory
++  bool DxvkMemoryAllocator::packsHostMemory(const DxvkMemoryType* type) const {
++    const VkMemoryPropertyFlags flags = type->memType.propertyFlags;
++    return m_byLifetime && (flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) && !(flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
++  }
++
++  void DxvkMemoryAllocator::trimHostMemory() {
++    const int64_t now = DxvkMemoryDiagnostics::nowMs();
++    if (!m_byLifetime || now - m_hostTrimMs.load(std::memory_order_relaxed) < 1000) {
++      return;
++    }
++    m_hostTrimMs.store(now, std::memory_order_relaxed);
++
++    for (uint32_t i = 0; i < m_memProps.memoryTypeCount; i++) {
++      DxvkMemoryType* type = &m_memTypes[i];
++      if (!packsHostMemory(type)) {
++        continue;
++      }
++
++      std::lock_guard<dxvk::mutex> lock(type->mutex);
++      type->chunks.erase(
++        std::remove_if(type->chunks.begin(), type->chunks.end(), [now] (const Rc<DxvkMemoryChunk>& chunk) {
++          return chunk->isEmpty() && host_memory::isOverdue(chunk->emptySinceMs, now);
++        }),
++        type->chunks.end());
++    }
++  }
++  // NV-DXVK end
++
+   // NV-DXVK start: Memory diagnostics
+   std::string DxvkMemoryAllocator::formatMemoryReport() const {
+     DxvkAdapterMemoryInfo memHeapInfo = m_device->adapter()->getMemoryHeapInfo();
+@@ -960,6 +990,10 @@ DxvkMemory::DxvkMemory() { }
+       // freed are prioritized for allocations to reduce memory pressure.
+       type->chunks.erase(std::remove(type->chunks.begin(), type->chunks.end(), chunkRef));
+ 
++      // NV-DXVK start: empty blocks of system memory
++      chunkRef->emptySinceMs = DxvkMemoryDiagnostics::nowMs();
++      // NV-DXVK end
++
+       if (!this->shouldFreeChunk(type, chunkRef))
+         type->chunks.push_back(std::move(chunkRef));
+     }
+@@ -995,10 +1029,9 @@ DxvkMemory::DxvkMemory() { }
+       chunkSize = VkDeviceSize(options.hostVisibleDeviceLocalMemoryChunkSizeMB) << 20;
+     }
+ 
+-    // Host memory the application fills. A pool of its own empties as a whole: larger chunks need the driver
+-    // less often while it fills. Uncached memory is for uploads that come in bursts and keeps its chunk size.
+-    if (m_byLifetime && !isDeviceLocal && (type.propertyFlags & VK_MEMORY_PROPERTY_HOST_CACHED_BIT)) {
+-      chunkSize = std::min(chunkSize, VkDeviceSize(hints.test(DxvkMemoryFlag::OwnPool) ? 64 : 32) << 20);
++    // System memory lies in small blocks: one buffer that stays would hold all of a large one.
++    if (packsHostMemory(&m_memTypes[memTypeId])) {
++      chunkSize = std::min(chunkSize, VkDeviceSize(host_memory::kChunkBytes));
+     }
+ 
+     // Small allocations capped at host-visible override
+@@ -1030,6 +1063,18 @@ DxvkMemory::DxvkMemory() { }
+     if (this->shouldFreeEmptyChunks(type->heap, 0))
+       return true;
+ 
++    // NV-DXVK start: empty blocks of system memory
++    // Some wait for the next burst of uploads, for a while.
++    if (packsHostMemory(type)) {
++      VkDeviceSize empty = 0;
++      for (const auto& c : type->chunks) {
++        if (c != chunk && c->isEmpty() && c->isCompatible(chunk))
++          empty += c->deviceMemory().memSize;
++      }
++      return !host_memory::keepsEmptyChunk(chunk->deviceMemory().memSize, empty);
++    }
++    // NV-DXVK end
++
+     // Even if we have enough memory to spare, only keep
+     // one chunk of each type around to save memory.
+     for (const auto& c : type->chunks) {
+diff --git a/src/dxvk/dxvk_memory.h b/src/dxvk/dxvk_memory.h
+index acf6dba3a..f117bc320 100644
+--- a/src/dxvk/dxvk_memory.h
++++ b/src/dxvk/dxvk_memory.h
+@@ -394,6 +394,10 @@ namespace dxvk {
+     std::string describe() const;
+     // NV-DXVK end
+ 
++    // NV-DXVK start: empty blocks of system memory
++    int64_t emptySinceMs = 0;
++    // NV-DXVK end
++
+   private:
+ 
+     struct FreeSlice {
+@@ -502,6 +506,15 @@ namespace dxvk {
+      *   be used very sparingly.
+      */
+     void freeUnusedChunks();
++
++    // NV-DXVK start: empty blocks of system memory
++    /**
++     * \brief Gives blocks of system memory back that have been empty for a while
++     *
++     * Call it once per frame. It looks once per second.
++     */
++    void trimHostMemory();
++    // NV-DXVK end
+     // NV-DXVK end
+ 
+     // NV-DXVK start: host memory census
+@@ -532,6 +545,10 @@ namespace dxvk {
+     const uint32_t                         m_maxDriverAllocations;
+     std::atomic<uint32_t>                  m_driverAllocations = { 0 };
+     // NV-DXVK end
++    // NV-DXVK start: empty blocks of system memory
++    std::atomic<int64_t>                   m_hostTrimMs = { 0 };
++    bool packsHostMemory(const DxvkMemoryType* type) const;
++    // NV-DXVK end
+ 
+     std::array<DxvkMemoryHeap, VK_MAX_MEMORY_HEAPS> m_memHeaps;
+     std::array<DxvkMemoryType, VK_MAX_MEMORY_TYPES> m_memTypes;
+diff --git a/src/dxvk/meson.build b/src/dxvk/meson.build
+index e67bf7706..f4c7ee059 100644
+--- a/src/dxvk/meson.build
++++ b/src/dxvk/meson.build
+@@ -101,6 +101,7 @@ dxvk_src = files([
+   'dxvk_graphics.h',
+   'dxvk_graphics_state.h',
+   'dxvk_hash.h',
++  'dxvk_host_memory.h',
+   'dxvk_image.cpp',
+   'dxvk_image.h',
+   'dxvk_include.h',
+diff --git a/src/dxvk/rtx_render/rtx_geometry_utils.cpp b/src/dxvk/rtx_render/rtx_geometry_utils.cpp
+index ae157ac52..6864e5d24 100644
+--- a/src/dxvk/rtx_render/rtx_geometry_utils.cpp
++++ b/src/dxvk/rtx_render/rtx_geometry_utils.cpp
+@@ -278,7 +278,8 @@ namespace dxvk {
+       device,
+       "RtxStagingDataAlloc: Geometry Utils CB",
+       (VkMemoryPropertyFlagBits) (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT),
+-      VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
++      VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
++      VK_ACCESS_TRANSFER_READ_BIT, 1, 4 << 20); // some hundred bytes for a dispatch
+ 
+     m_pSmoothNormalsHashData = std::make_unique<RtxStagingDataAlloc>(
+       device,
+diff --git a/src/dxvk/rtx_render/rtx_nrd_context.cpp b/src/dxvk/rtx_render/rtx_nrd_context.cpp
+index c47fc0ea7..0f58d7c3a 100644
+--- a/src/dxvk/rtx_render/rtx_nrd_context.cpp
++++ b/src/dxvk/rtx_render/rtx_nrd_context.cpp
+@@ -198,7 +198,8 @@ namespace dxvk {
+         device(),
+         "RtxStagingDataAlloc: NRD CB",
+         (VkMemoryPropertyFlagBits) (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT),
+-        VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
++        VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
++        VK_ACCESS_TRANSFER_READ_BIT, 1, 4 << 20); // some hundred bytes for a dispatch
+     }
+ 
+     const uint16_t width = static_cast<uint16_t>(rtOutput.m_downscaled.compositeOutputExtent.width);
+diff --git a/src/dxvk/rtx_render/rtx_staging.cpp b/src/dxvk/rtx_render/rtx_staging.cpp
+index 86340d36e..f9ee836f3 100644
+--- a/src/dxvk/rtx_render/rtx_staging.cpp
++++ b/src/dxvk/rtx_render/rtx_staging.cpp
+@@ -10,13 +10,15 @@ namespace dxvk {
+     const VkBufferUsageFlags usageFlags,
+     const VkPipelineStageFlags stages,
+     const VkAccessFlags access,
+-    const VkDeviceSize bufferRequiredAlignmentOverride)
++    const VkDeviceSize bufferRequiredAlignmentOverride,
++    const VkDeviceSize blockSize)
+     : m_device(device) 
+ 	  , m_memoryFlags(memFlags)
+     , m_usage(usageFlags)
+     , m_stages(stages)
+     , m_access(access)
+     , m_bufferRequiredAlignmentOverride(bufferRequiredAlignmentOverride)
++    , m_blockSize(blockSize)
+     , m_name(name)
+   {
+ 
+@@ -30,11 +32,11 @@ namespace dxvk {
+   DxvkBufferSlice RtxStagingDataAlloc::alloc(VkDeviceSize align, VkDeviceSize size) {
+     ScopedCpuProfileZone();
+ 
+-    if (size > MaxBufferSize)
++    if (size > m_blockSize)
+       return DxvkBufferSlice(createBuffer(size));
+     
+     if (m_buffer == nullptr)
+-      m_buffer = createBuffer(MaxBufferSize);
++      m_buffer = createBuffer(m_blockSize);
+     
+     // Acceleration structure API accepts a VA, which DXVK doesnt recognize as "in use"
+     if (!m_buffer->isInUse() && (m_usage & VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR) == 0)
+@@ -42,7 +44,7 @@ namespace dxvk {
+     
+     m_offset = dxvk::align(m_offset, align);
+ 
+-    if (m_offset + size > MaxBufferSize) {
++    if (m_offset + size > m_blockSize) {
+       m_offset = 0;
+ 
+       if (m_buffers.size() < MaxBufferCount)
+@@ -52,7 +54,7 @@ namespace dxvk {
+         m_buffer = std::move(m_buffers.front());
+         m_buffers.pop();
+       } else {
+-        m_buffer = createBuffer(MaxBufferSize);
++        m_buffer = createBuffer(m_blockSize);
+       }
+     }
+ 
+diff --git a/src/dxvk/rtx_render/rtx_staging.h b/src/dxvk/rtx_render/rtx_staging.h
+index b1014160d..b217f8756 100644
+--- a/src/dxvk/rtx_render/rtx_staging.h
++++ b/src/dxvk/rtx_render/rtx_staging.h
+@@ -29,7 +29,8 @@ namespace dxvk {
+                         const VkBufferUsageFlags usageFlags = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                         const VkPipelineStageFlags stages = VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         const VkAccessFlags access = VK_ACCESS_TRANSFER_READ_BIT,
+-                        const VkDeviceSize bufferRequiredAlignmentOverride = 1);
++                        const VkDeviceSize bufferRequiredAlignmentOverride = 1,
++                        const VkDeviceSize blockSize = MaxBufferSize);
+ 
+     ~RtxStagingDataAlloc();
+ 
+@@ -66,6 +67,8 @@ namespace dxvk {
+     Rc<DxvkBuffer>  m_buffer;
+     VkDeviceSize    m_offset = 0;
+     VkDeviceSize    m_bufferRequiredAlignmentOverride = 1;
++    // One buffer of this size stays for as long as this object. A larger request gets a buffer of its own.
++    const VkDeviceSize m_blockSize;
+     
+     const char*     m_name = nullptr;
+ 
+diff --git a/src/dxvk/rtx_render/rtx_staging_ring.h b/src/dxvk/rtx_render/rtx_staging_ring.h
+index ce1169474..108769070 100644
+--- a/src/dxvk/rtx_render/rtx_staging_ring.h
++++ b/src/dxvk/rtx_render/rtx_staging_ring.h
+@@ -26,9 +26,11 @@
+ 
+ namespace dxvk {
+ 
+-  // Allocates a fixed size buffer once, and returns slices from that buffer
++  // Allocates a fixed size buffer, and returns slices from that buffer
+   // by a simple atomic increment. That offset is reset when the command lists
+   // used by returned slices become completed by GPU (which is detected on CPU by a fence).
++  // The buffer exists from the first slice on, until the producer thread has nothing to
++  // send for a while and calls release().
+   class RtxStagingRing {
+   public:
+     RtxStagingRing(const RtxStagingRing&) = delete;
+@@ -37,7 +39,7 @@ namespace dxvk {
+     RtxStagingRing& operator=(RtxStagingRing&&) noexcept = delete;
+ 
+     RtxStagingRing(const Rc<DxvkDevice>& device, VkDeviceSize budget)
+-      : m_buffer{ createBuffer(*device, budget) }
++      : m_device{ device }
+       , m_budget{ budget }
+       , m_offset{ 0 } { }
+ 
+@@ -53,6 +55,16 @@ namespace dxvk {
+     // If returns a null slice, then waiting for the GPU to complete the cmds
+     // that m_buffer was used. Can be called only on a producer thread.
+     DxvkBufferSlice alloc(VkDeviceSize align, VkDeviceSize size) {
++      if (m_buffer == nullptr) {
++        try {
++          m_buffer = createBuffer(*m_device, m_budget);
++        } catch (const DxvkError& e) {
++          ONCE(Logger::warn(str::format("RtxStagingRing: No system memory for texture uploads yet: ", e.message())));
++          return DxvkBufferSlice{}; // as if the GPU held it; the caller asks again
++        }
++        m_offset = 0;
++      }
++
+       // When cmds associated with the DxvkResource (buffer) are completed,
+       // GPU signals a fence, which is then picked up by the dxvk lifetime tracker
+       // which releases a DxvkResource, so 'isInUse()' will be false,
+@@ -82,6 +94,16 @@ namespace dxvk {
+     }
+ 
+ 
++    // Gives the memory back unless a slice is on its way. Can be called only on a producer thread.
++    // A slice holds a use of the buffer from alloc() on, so no consumer reads m_buffer meanwhile.
++    bool release() {
++      if (m_buffer != nullptr && !m_buffer->isInUse()) {
++        m_buffer = nullptr;
++      }
++      return m_buffer == nullptr;
++    }
++
++
+     // Call after a submission of the slice returned by alloc() to a cmd.
+     // Can be called on a consumer thread that owns cmd.
+     void onSliceSubmitToCmd() {
+@@ -110,7 +132,8 @@ namespace dxvk {
+ 
+ 
+   private:
+-    const Rc<DxvkBuffer> m_buffer;
++    const Rc<DxvkDevice> m_device;
++    Rc<DxvkBuffer> m_buffer;
+     const VkDeviceSize m_budget;
+     VkDeviceSize m_offset;
+   };
+diff --git a/src/dxvk/rtx_render/rtx_texture_manager.cpp b/src/dxvk/rtx_render/rtx_texture_manager.cpp
+index dbdcb08ff..d193c2f88 100644
+--- a/src/dxvk/rtx_render/rtx_texture_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_texture_manager.cpp
+@@ -642,6 +642,8 @@ namespace dxvk {
+     static constexpr uint32_t MAX_TEXTURE_UPLOADS_PER_FRAME = 32;
+     // What the worker takes in hand at once when nobody hurries it. Urgent textures fill the staging memory.
+     static constexpr size_t kTransferBatchBytes = 32 * Megabytes;
++    // The staging memory goes after this long without a texture to load. The next one waits 5 ms for it, on the worker.
++    static constexpr std::chrono::seconds kStagingIdleTime { 20 };
+ 
+     explicit AsyncRunner(const Rc<DxvkDevice>& device)
+       : m_device{ device }
+@@ -938,9 +940,16 @@ namespace dxvk {
+     auto l = std::unique_lock{ m_texturesToProcess_mutex };
+     while (true) {
+       if (wait) {
+-        m_texturesToProcess_cond.wait(l, [this]() {
++        const auto hasWork = [this]() {
+           return !m_urgentTextures.empty() || !m_texturesToProcess.empty() || m_requiresShutdown.load();
+-        });
++        };
++        // Nothing to load for a while: the staging memory goes until there is.
++        while (!m_texturesToProcess_cond.wait_for(l, kStagingIdleTime, hasWork)) {
++          if (m_ringbuf.release()) {
++            m_texturesToProcess_cond.wait(l, hasWork);
++            break;
++          }
++        }
+       }
+       if (m_requiresShutdown.load()) {
+         return false;
+diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
+index 8aa7c5e0f..a2811d2b6 100644
+--- a/tests/rtx/unit/meson.build
++++ b/tests/rtx/unit/meson.build
+@@ -641,6 +641,11 @@ exe = executable('test_glass_light', files('test_glass_light.cpp'),
+ test('test_glass_light', exe)
+ tests += exe
+ 
++exe = executable('test_host_memory', files('test_host_memory.cpp'),
++  win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_host_memory', exe)
++tests += exe
++
+ exe = executable('test_compile_workers', files('test_compile_workers.cpp'),
+   win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
+ test('test_compile_workers', exe)
+diff --git a/tests/rtx/unit/test_host_memory.cpp b/tests/rtx/unit/test_host_memory.cpp
+new file mode 100644
+index 000000000..ed3497300
+--- /dev/null
++++ b/tests/rtx/unit/test_host_memory.cpp
+@@ -0,0 +1,49 @@
++// SPDX-License-Identifier: MIT
++// Sizes and times of the renderer's system memory (dxvk_host_memory.h).
++#include <cstdio>
++#include <cstdlib>
++
++#include "../../../src/dxvk/dxvk_host_memory.h"
++
++using namespace dxvk::host_memory;
++
++static int failures = 0;
++
++static void check(bool ok, const char* what) {
++  if (!ok) {
++    std::printf("FAILED: %s\n", what);
++    ++failures;
++  }
++}
++
++int main() {
++  { uint64_t kept = 0;
++    int blocks = 0;
++    while (keepsEmptyChunk(kChunkBytes, kept)) {
++      kept += kChunkBytes;
++      ++blocks;
++    }
++    check(blocks == 8, "eight empty blocks wait for the next burst, not a ninth");
++    check(!keepsEmptyChunk(256 * kMiB, 0), "a block larger than that does not wait");
++  }
++  check(!isOverdue(1000, 5999) && isOverdue(1000, 6000), "an empty block goes after five seconds");
++  { FrameBlocks blocks;
++    for (int i = 0; i < 100; ++i) blocks.next(4000, 20);
++    check(blocks.bytes() == 8 * kMiB, "an ordinary scene keeps the small blocks");
++    blocks.next(4000, 1);
++    check(blocks.bytes() == 16 * kMiB, "a frame that fills one gets larger ones");
++    blocks.next(4000, 0);
++    blocks.next(4000, 0);
++    check(blocks.bytes() == 32 * kMiB, "up to 32 MB");
++    for (int i = 0; i < 100; ++i) blocks.next(4000, 3);
++    check(blocks.bytes() == 32 * kMiB, "they stay large while they are used up in a few frames");
++    for (int i = 0; i < 5; ++i) blocks.next(4000, 5000);
++    check(blocks.bytes() == 8 * kMiB, "and are small again in a quiet scene");
++    blocks.next(9 * kMiB, 60);
++    check(blocks.bytes() == 32 * kMiB, "a character that fills one alone gets a block with room for more");
++    blocks.next(90 * kMiB, 60);
++    check(blocks.bytes() == 32 * kMiB, "never more than 32 MB: such a draw has a buffer of its own");
++  }
++  std::printf(failures ? "%d failures\n" : "all system memory checks pass\n", failures);
++  return failures ? EXIT_FAILURE : EXIT_SUCCESS;
++}
+diff --git a/tests/rtx/unit/test_memory_diagnostics.cpp b/tests/rtx/unit/test_memory_diagnostics.cpp
+index 742c1dfe8..18f7046d5 100644
+--- a/tests/rtx/unit/test_memory_diagnostics.cpp
++++ b/tests/rtx/unit/test_memory_diagnostics.cpp
+@@ -27,6 +27,7 @@
+ 
+ #include "../../test_utils.h"
+ #include "../../../src/dxvk/dxvk_device.h"
++#include "../../../src/dxvk/dxvk_host_memory.h"
+ #include "test_device_guard.h"
+ #include "../../../src/dxvk/dxvk_instance.h"
+ #include "../../../src/dxvk/dxvk_memory_diagnostics.h"
+@@ -183,10 +184,9 @@ namespace dxvk {
+         if (deviceLocalType && pInstance->options().hostVisibleDeviceLocalMemoryChunkSizeMB != 0) {
+           initialChunkSize = VkDeviceSize(pInstance->options().hostVisibleDeviceLocalMemoryChunkSizeMB) << 20;
+         }
+-        // Laid out by lifetime, cached host memory starts smaller (DxvkMemoryAllocator::pickChunkSize).
+-        if (pInstance->options().memoryByLifetime && !deviceLocalType
+-            && (properties.memoryTypes[memoryTypeId].propertyFlags & VK_MEMORY_PROPERTY_HOST_CACHED_BIT)) {
+-          initialChunkSize = std::min(initialChunkSize, VkDeviceSize(32) << 20);
++        // Laid out by lifetime, system memory comes in small blocks (DxvkMemoryAllocator::pickChunkSize).
++        if (pInstance->options().memoryByLifetime && !deviceLocalType) {
++          initialChunkSize = std::min(initialChunkSize, VkDeviceSize(host_memory::kChunkBytes));
+         }
+         while (initialChunkSize * 15 > properties.memoryHeaps[heapId].size) {
+           initialChunkSize >>= 1;

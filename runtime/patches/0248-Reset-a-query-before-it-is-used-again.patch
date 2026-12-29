@@ -1,0 +1,281 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 06:31:57 -0700
+Subject: [PATCH] Reset a query before it is used again
+
+With hostQueryReset DXVK makes no event for a query. The pool was reset in the command list all the same, after
+vkResetQueryPoolEXT, which Vulkan 1.2 does not load, had crashed. Until the GPU got there a query had the number of its
+slot's last use and said that it was ready. In Source the game took the counts of other draws for those of its glows,
+which vanished or blinked, and measured the brightness of the picture with them. vkResetQueryPool resets it on the host.
+
+test_d3d9_queries reads 3600 counts as a game does: 2609 were wrong before, none is now. It runs under the game's name
+too, where the counts are exact in Source and zero, without a wait, while the path tracer draws.
+---
+ src/dxvk/dxvk_cmdlist.h              |  13 +-
+ tests/rtx/unit/meson.build           |   8 +
+ tests/rtx/unit/test_d3d9_queries.cpp | 210 +++++++++++++++++++++++++++
+ 3 files changed, 224 insertions(+), 7 deletions(-)
+ create mode 100644 tests/rtx/unit/test_d3d9_queries.cpp
+
+diff --git a/src/dxvk/dxvk_cmdlist.h b/src/dxvk/dxvk_cmdlist.h
+index e8523cb70..2c3ef25b4 100644
+--- a/src/dxvk/dxvk_cmdlist.h
++++ b/src/dxvk/dxvk_cmdlist.h
+@@ -722,13 +722,12 @@ namespace dxvk {
+             uint32_t                queryId,
+             VkEvent                 event) {
+       if (event == VK_NULL_HANDLE) {
+-        // NV-DXVK: Previously used vkResetQueryPoolEXT here, but it caused access violations(AV).
+-        // Now replaced with vkCmdResetQueryPool submitted via the init command buffer.
+-        // This workaround can be removed once upstream logic is integrated and verified to work correctly.
+-        m_cmdBuffersUsed.set(DxvkCmdBuffer::InitBuffer);
+-
+-        m_vkd->vkCmdResetQueryPool(
+-          m_initBuffer, queryPool, queryId, 1);
++        // NV-DXVK start: Reset the query here, not in the command list
++        // vkResetQueryPoolEXT, which was called here once, is not loaded with Vulkan 1.2. A reset in the command list runs
++        // too late: until the GPU gets there, the query has the number of its last use and says that it is ready. In Source
++        // the game took the counts of other draws for those of its glows, which vanished or blinked, and measured the
++        // brightness of the picture with them. No command list still uses the query (DxvkGpuQueryTracker).
++        m_vkd->vkResetQueryPool(m_vkd->device(), queryPool, queryId, 1);
+         // NV-DXVK end
+       } else {
+         m_cmdBuffersUsed.set(DxvkCmdBuffer::InitBuffer);
+diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
+index 8885a5f8c..9b3b01ffe 100644
+--- a/tests/rtx/unit/meson.build
++++ b/tests/rtx/unit/meson.build
+@@ -803,6 +803,14 @@ endforeach
+ tests += exe
+ # NV-DXVK end
+ 
++# NV-DXVK start: Every occlusion query answers with its own pixels.
++exe = executable('test_d3d9_queries', files('test_d3d9_queries.cpp'),
++  win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_d3d9_queries', exe, args: [d3d9_dll.full_path(), meson.current_build_dir() / 'queries'],
++  depends: d3d9_dll, env: test_env, suite: 'gpu', is_parallel: false, timeout: 120)
++tests += exe
++# NV-DXVK end
++
+ # NV-DXVK start: Per-buffer lock synchronization.
+ exe = executable('test_buffer_lock', files('test_buffer_lock.cpp'),
+   win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
+diff --git a/tests/rtx/unit/test_d3d9_queries.cpp b/tests/rtx/unit/test_d3d9_queries.cpp
+new file mode 100644
+index 000000000..684fde5ac
+--- /dev/null
++++ b/tests/rtx/unit/test_d3d9_queries.cpp
+@@ -0,0 +1,210 @@
++// Occlusion queries as a game uses them: several a frame, read a frame later without waiting, issued again once read.
++// Every count that is ready has to be that of the query's own rectangle. Under the game's name, with Source's shaders on the
++// device, that holds while Source draws. While the path tracer does, every count is zero, and nobody waits for it.
++#include <array>
++#include <cstdio>
++#include <deque>
++#include <filesystem>
++#include <fstream>
++#include <stdexcept>
++#include <string>
++
++#include <d3d9.h>
++#include "../../../src/util/com/com_pointer.h"
++
++namespace {
++  namespace fs = std::filesystem;
++  using dxvk::Com;
++  constexpr UINT kSize = 256;
++  constexpr uint32_t kFrames = 400, kPerFrame = 9;
++
++  void check(HRESULT hr, const char* operation) {
++    if (FAILED(hr)) {
++      std::fprintf(stderr, "%s returned 0x%08lx\n", operation, hr);
++      throw std::runtime_error(operation);
++    }
++  }
++
++  // The first pixels of a target, w wide and h high.
++  void draw(IDirect3DDevice9* pDevice, UINT w, UINT h) {
++    struct Vertex { float x, y, z, rhw; DWORD color; };
++    const float right = float(w) - 0.5f, bottom = float(h) - 0.5f;
++    const Vertex vertices[] = {
++      { -0.5f, -0.5f, 0.5f, 1, ~0u }, { right, -0.5f, 0.5f, 1, ~0u },
++      { -0.5f, bottom, 0.5f, 1, ~0u }, { right, bottom, 0.5f, 1, ~0u },
++    };
++    check(pDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, vertices, sizeof(Vertex)), "draw rectangle");
++  }
++
++  struct Asked {
++    Com<IDirect3DQuery9> query;
++    DWORD pixels;
++  };
++
++  int run(IDirect3DDevice9* pDevice, const char* what, bool nothingInView) {
++    Com<IDirect3DSurface9> target;
++    check(pDevice->CreateRenderTarget(kSize, kSize, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &target, nullptr), "create target");
++    check(pDevice->SetRenderTarget(0, target.ptr()), "bind target");
++    check(pDevice->SetDepthStencilSurface(nullptr), "unbind depth");
++    check(pDevice->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE), "disable culling");
++    check(pDevice->SetRenderState(D3DRS_LIGHTING, FALSE), "disable lighting");
++    check(pDevice->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE), "set vertex format");
++    std::array<std::deque<Asked>, kPerFrame> open;
++    std::array<std::deque<Com<IDirect3DQuery9>>, kPerFrame> idle;
++    uint32_t read = 0, wrong = 0, waits = 0;
++
++    const auto collect = [&](uint32_t slot, bool wait) {
++      while (!open[slot].empty()) {
++        auto& asked = open[slot].front();
++        DWORD pixels = ~0u;
++        HRESULT hr;
++        while ((hr = asked.query->GetData(&pixels, sizeof(pixels), wait ? D3DGETDATA_FLUSH : 0)) == S_FALSE && wait) {
++          Sleep(0);
++        }
++        check(hr, "read a query");
++        if (hr == S_FALSE) {
++          ++waits;
++          return;
++        }
++        ++read;
++        if (pixels != asked.pixels && ++wrong <= 5) {
++          std::fprintf(stderr, "query %u: %lu pixels, its rectangle has %lu\n", slot, pixels, asked.pixels);
++        }
++        idle[slot].push_back(std::move(asked.query));
++        open[slot].pop_front();
++      }
++    };
++
++    for (uint32_t frame = 0; frame < kFrames; ++frame) {
++      for (uint32_t slot = 0; slot < kPerFrame; ++slot) {
++        collect(slot, false);
++      }
++      check(pDevice->BeginScene(), "begin scene");
++      for (uint32_t slot = 0; slot < kPerFrame; ++slot) {
++        Asked asked;
++        if (idle[slot].empty()) {
++          check(pDevice->CreateQuery(D3DQUERYTYPE_OCCLUSION, &asked.query), "create query");
++        } else {
++          asked.query = std::move(idle[slot].front());
++          idle[slot].pop_front();
++        }
++        // Another number for every query and frame, none at all now and then.
++        const UINT w = 1 + (frame * 7 + slot * 29) % kSize, h = (frame + slot) % 11 ? 1 + slot : 0;
++        asked.pixels = nothingInView ? 0 : w * h;
++        check(asked.query->Issue(D3DISSUE_BEGIN), "begin query");
++        if (h) {
++          draw(pDevice, w, h);
++        }
++        check(asked.query->Issue(D3DISSUE_END), "end query");
++        open[slot].push_back(std::move(asked));
++        draw(pDevice, kSize, kSize);
++      }
++      check(pDevice->EndScene(), "end scene");
++      check(pDevice->Present(nullptr, nullptr, nullptr, nullptr), "present");
++    }
++    for (uint32_t slot = 0; slot < kPerFrame; ++slot) {
++      collect(slot, true);
++    }
++    std::printf("%s: %u counts read, %u wrong, %u not ready yet when asked\n", what, read, wrong, waits);
++    return wrong || read != kFrames * kPerFrame || (nothingInView && waits) ? 1 : 0;
++  }
++
++  // The runtime knows the game by the name of the program.
++  int runAsGame(const fs::path& dll, const fs::path& dir) {
++    wchar_t self[MAX_PATH] = {};
++    GetModuleFileNameW(nullptr, self, MAX_PATH);
++    const fs::path game = dir / "gmod.exe";
++    fs::copy_file(self, game, fs::copy_options::overwrite_existing);
++    std::wstring command = L"\"" + game.wstring() + L"\" \"" + dll.wstring() + L"\" \"" + dir.wstring() + L"\" game";
++    STARTUPINFOW startup = { sizeof(startup) };
++    PROCESS_INFORMATION process = {};
++    if (!CreateProcessW(game.c_str(), command.data(), nullptr, nullptr, TRUE, 0, nullptr, dir.c_str(), &startup, &process)) {
++      throw std::runtime_error("start as the game");
++    }
++    DWORD result = 1;
++    if (WaitForSingleObject(process.hProcess, 100000) == WAIT_TIMEOUT) {
++      TerminateProcess(process.hProcess, 1);
++    }
++    GetExitCodeProcess(process.hProcess, &result);
++    CloseHandle(process.hThread);
++    CloseHandle(process.hProcess);
++    return int(result);
++  }
++}
++
++int main(int argc, char** argv) {
++  try {
++    const bool asGame = argc == 4 && std::string(argv[3]) == "game";
++    if (argc != 3 && !asGame) {
++      throw std::runtime_error("expected runtime DLL and fixture directory");
++    }
++    const auto dll = fs::absolute(argv[1]);
++    const auto dir = fs::absolute(argv[2]);
++    fs::create_directories(dir / "profile");
++    fs::current_path(dir);
++    SetEnvironmentVariableW(L"LOCALAPPDATA", (dir / "profile").c_str());
++    SetEnvironmentVariableW(L"DXVK_CONFIG_FILE", (dir / "dxvk.conf").c_str());
++    SetEnvironmentVariableW(L"DXVK_RTX_CONFIG_FILE", (dir / "rtx.conf").c_str());
++    SetEnvironmentVariableW(L"DXVK_LOG_PATH", dir.c_str());
++    SetEnvironmentVariableW(L"DXVK_STATE_CACHE_PATH", dir.c_str());
++    SetEnvironmentVariableW(L"RTX_ASYNC_SHADER_PREWARMING", L"0");
++    std::ofstream("dxvk.conf") << "dxvk.numCompilerThreads = 1\n" << (asGame ? "d3d9.gmodSourceShaders = True\n" : "");
++    std::ofstream("rtx.conf") << "rtx.enableRaytracing = False\nrtx.asyncAssetLoading = False\n";
++
++    const auto module = LoadLibraryExW(dll.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
++    const auto create = module ? reinterpret_cast<IDirect3D9* (WINAPI*)(UINT)>(GetProcAddress(module, "Direct3DCreate9")) : nullptr;
++    if (!create) {
++      throw std::runtime_error("load the runtime");
++    }
++    HWND window = CreateWindowExW(0, L"STATIC", L"Query test", WS_POPUP, 0, 0, kSize, kSize,
++      nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
++    D3DPRESENT_PARAMETERS pp = {};
++    pp.Windowed = TRUE;
++    pp.hDeviceWindow = window;
++    pp.BackBufferWidth = pp.BackBufferHeight = kSize;
++    pp.BackBufferCount = 1;
++    pp.BackBufferFormat = D3DFMT_A8R8G8B8;
++    pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
++    pp.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
++    int result = 1;
++    {
++      Com<IDirect3D9> d3d;
++      d3d = create(D3D_SDK_VERSION);
++      if (d3d == nullptr) {
++        throw std::runtime_error("create Direct3D 9");
++      }
++      d3d->Release(); // the pointer holds a reference of its own
++      Com<IDirect3DDevice9> device;
++      check(d3d->CreateDevice(0, D3DDEVTYPE_HAL, window, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &device), "create device");
++      if (!asGame) {
++        result = run(device.ptr(), "Any program", false);
++      } else {
++        // 2 asks for Source and 1 for the path tracer, both for the next frame (rtx_gmod_raster.cpp).
++        const auto select = reinterpret_cast<uint64_t (__cdecl*)(uint32_t)>(GetProcAddress(module, "NativeLoaderRasterV1"));
++        if (!select) {
++          throw std::runtime_error("find the switch");
++        }
++        const auto change = [&](uint32_t action) {
++          select(action);
++          for (uint32_t frame = 0; frame < 3; ++frame) {
++            check(device->Present(nullptr, nullptr, nullptr, nullptr), "present");
++          }
++        };
++        result = run(device.ptr(), "Path traced", true);
++        change(2);
++        result |= run(device.ptr(), "Source", false);
++        change(1);
++        result |= run(device.ptr(), "Path traced again", true);
++      }
++    }
++    DestroyWindow(window);
++    if (!asGame) {
++      std::fflush(stdout);
++      result |= runAsGame(dll, dir);
++    }
++    return result;
++  } catch (const std::exception& error) {
++    std::fprintf(stderr, "%s\n", error.what());
++    return 1;
++  }
++}
+-- 
+2.56.0.windows.1
+

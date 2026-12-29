@@ -1,0 +1,158 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 07:50:08 -0700
+Subject: [PATCH] Keep the radiance cache over a visit to Source
+
+The cache was given back while Source drew and learnt the light anew on the way back, with everything already in the
+scene. In every second try or more it got that wrong for a minute: a warm light flickered on the ground beside a
+character. The light in the world is the same after a visit, so the cache stays, for 60 MB and 76 bytes a traced pixel. It
+starts anew when the map changed meanwhile, which the engine guard reports (NativeLoaderRasterV1(3)): the scene is cleared
+either way. Both are remembered until a frame is traced, since one that waits for shaders drops the request for a reset.
+---
+ src/dxvk/rtx_render/rtx_context.cpp               | 11 ++++++++++-
+ src/dxvk/rtx_render/rtx_context.h                 |  2 ++
+ src/dxvk/rtx_render/rtx_gmod_raster.cpp           | 11 ++++++++++-
+ src/dxvk/rtx_render/rtx_gmod_raster.h             |  2 ++
+ src/dxvk/rtx_render/rtx_neural_radiance_cache.cpp |  2 +-
+ src/dxvk/rtx_render/rtx_neural_radiance_cache.h   |  4 +++-
+ 6 files changed, 28 insertions(+), 4 deletions(-)
+
+diff --git a/src/dxvk/rtx_render/rtx_context.cpp b/src/dxvk/rtx_render/rtx_context.cpp
+index abddc73f5..80d3ac3c8 100644
+--- a/src/dxvk/rtx_render/rtx_context.cpp
++++ b/src/dxvk/rtx_render/rtx_context.cpp
+@@ -474,7 +474,16 @@ namespace dxvk {
+     // NV-DXVK start (GMod): the view's own reset comes after the others, so that the neural radiance cache knows when it is
+     // the only one (rtx_fork_nrc_reset.h)
+     const bool viewJumped = mainCamera.isViewHistoryInvalidated(m_device->getCurrentFrameId());
+-    m_common->metaNeuralRadianceCache().setOnlyTheViewJumped(viewJumped && !m_resetHistory);
++    // After a visit to Source, too, the light in the world is what it was, unless the map changed meanwhile. Only the
++    // pictures are of another time. Both are remembered until here: a frame that waits for shaders is not traced and drops
++    // the request for a reset. While the view still jumps, as it does where the first frame takes the camera of the map's
++    // own sky for it, the next frame belongs to the return as well.
++    const bool mapLeft = GmodRaster::leftMap();
++    const bool sameMap = !mapLeft && (m_returnsFromSource || m_viewSettles);
++    m_resetHistory = m_resetHistory || mapLeft || m_returnsFromSource;
++    m_common->metaNeuralRadianceCache().setOnlyTheViewJumped(sameMap || (viewJumped && !m_resetHistory), sameMap);
++    m_returnsFromSource = false;
++    m_viewSettles = sameMap && viewJumped;
+     m_resetHistory = m_resetHistory || viewJumped;
+     // NV-DXVK end
+ 
+diff --git a/src/dxvk/rtx_render/rtx_context.h b/src/dxvk/rtx_render/rtx_context.h
+index 366533dfd..34c5155da 100644
+--- a/src/dxvk/rtx_render/rtx_context.h
++++ b/src/dxvk/rtx_render/rtx_context.h
+@@ -332,6 +332,8 @@ namespace dxvk {
+     friend class GmodRaster;
+     bool m_gmodRaster = false;
+     bool m_resetHistory = true;    // Discards use of temporal data in passes
++    bool m_returnsFromSource = false; // NV-DXVK (GMod): the next traced frame is the first after a visit to Source
++    bool m_viewSettles = false;       // NV-DXVK (GMod): the view jumped in the frame before, which belonged to a return
+ 
+     std::chrono::time_point<std::chrono::steady_clock> m_prevRunningTime;
+     uint64_t m_prevGpuIdleTicks = 0;
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.cpp b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+index 457faccc1..bfc54b50e 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.cpp
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+@@ -38,6 +38,7 @@ namespace dxvk {
+     std::atomic<bool> s_preferRaster{ false };
+     std::atomic<bool> s_exclusive{ false };
+     std::atomic<bool> s_materialsFollow{ false };
++    std::atomic<bool> s_leftMap{ false };
+     std::atomic<uint32_t> s_profile{ 0 };
+     std::atomic<gmod::Generator> s_generator{ gmod::Generator::Follow };
+     std::atomic<bool> s_generatesFrames{ false };
+@@ -154,6 +155,7 @@ namespace dxvk {
+       s_preferRaster.store(want);
+       s_request.store(want);
+     } else if (action == 3) {
++      s_leftMap.store(true);
+       s_request.store(false);
+     } else if (action == 4 || action == 5) {
+       s_preferRaster.store(action == 5 && !s_exclusive.load());
+@@ -181,6 +183,10 @@ namespace dxvk {
+     return s_request.load(std::memory_order_relaxed);
+   }
+ 
++  bool GmodRaster::leftMap() {
++    return s_leftMap.exchange(false);
++  }
++
+   bool GmodRaster::materialsFollow() {
+     return s_materialsFollow.load(std::memory_order_relaxed);
+   }
+@@ -212,6 +218,7 @@ namespace dxvk {
+     s_generator.store(raster ? gmod::Profile{ s_profile.load() }.generator() : gmod::Generator::Follow);
+     s_generatesFrames.store(raster && (ctx.isDLFGEnabled() || ctx.isFSRFGEnabled()));
+     ctx.m_resetHistory = true;
++    ctx.m_returnsFromSource = !raster;
+     if (!raster) {
+       releaseUpscalers(ctx);
+       ctx.getCommonObjects()->metaWater().forgetSplashes();
+@@ -219,10 +226,12 @@ namespace dxvk {
+     s_status.store(raster ? kActive : 0);
+     if (raster && GmodRasterOptions::releaseMemoryInSource()) {
+       // Two gigabytes and more at 4K. The game stands still for its materials now, and again before the next traced frame.
++      // The radiance cache stays with its buffers, 60 MB and 76 bytes for each traced pixel. Learnt anew on the way back,
++      // with everything already in the scene, it was wrong in every second try: a warm light flickered on the ground
++      // beside a character for a minute.
+       auto* common = ctx.getCommonObjects();
+       ctx.unbindPathTracer();
+       common->getResources().releaseRaytracingOutput(&ctx);
+-      common->metaNeuralRadianceCache().rest();
+       common->metaRayReconstruction().release();
+       common->memoryManager().freeUnusedChunks();
+     }
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.h b/src/dxvk/rtx_render/rtx_gmod_raster.h
+index 3f3d4aa45..a1541237f 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.h
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.h
+@@ -40,6 +40,8 @@ namespace dxvk {
+     static bool requested();
+     // Whether Source's own materials follow a request in this session. The loader's engine guard says so.
+     static bool materialsFollow();
++    // Whether a map was left since the last call, which every traced frame makes.
++    static bool leftMap();
+     static void exclusiveView(bool inUse);
+     enum class Generator { Dlss, Fsr };
+     static void interpolated(Generator generator, uint32_t frame, uint32_t count, bool hudless);
+diff --git a/src/dxvk/rtx_render/rtx_neural_radiance_cache.cpp b/src/dxvk/rtx_render/rtx_neural_radiance_cache.cpp
+index b418e792d..ab7757154 100644
+--- a/src/dxvk/rtx_render/rtx_neural_radiance_cache.cpp
++++ b/src/dxvk/rtx_render/rtx_neural_radiance_cache.cpp
+@@ -1142,7 +1142,7 @@ namespace dxvk {
+     const float halfWidth = NrcOptions::sceneBoundsWidthMeters() * RtxOptions::getMeterToWorldUnitScale();
+     const fork_nrc::ViewJump jump {
+       NrcOptions::keepOnCameraCut() && m_onlyTheViewJumped && !m_initSceneBounds,
+-      scene == m_sceneOfCache,
++      scene == m_sceneOfCache || m_sameMap,
+       length(cameraPos - (m_sceneBoundsMin + m_sceneBoundsMax) * 0.5f) / halfWidth,
+       NrcOptions::sceneBoundsResetDistanceThreshold(),
+       NrcOptions::wrapPositionsToSceneBounds()
+diff --git a/src/dxvk/rtx_render/rtx_neural_radiance_cache.h b/src/dxvk/rtx_render/rtx_neural_radiance_cache.h
+index 0b6d4db7e..04e2183d1 100644
+--- a/src/dxvk/rtx_render/rtx_neural_radiance_cache.h
++++ b/src/dxvk/rtx_render/rtx_neural_radiance_cache.h
+@@ -240,7 +240,8 @@ namespace dxvk {
+     bool isResettingHistory();
+ 
+     // NV-DXVK (GMod): before the frame begins, whether histories start anew in it for a jump of the view alone
+-    void setOnlyTheViewJumped(bool only) { m_onlyTheViewJumped = only; }
++    // sameMap: it is known that the light belongs to the map of the frame before, although the scene was cleared since
++    void setOnlyTheViewJumped(bool only, bool sameMap) { m_onlyTheViewJumped = only; m_sameMap = sameMap; }
+ 
+     /// Returns the number of NRC training records processed in a recent frame.
+     /// The value is read back from GPU with a kMaxFramesInFlight (4) frame
+@@ -326,6 +327,7 @@ namespace dxvk {
+     // NV-DXVK start (GMod): see rtx_fork_nrc_reset.h
+     bool keepsCacheOverViewJump(DxvkContext& ctx);
+     bool                   m_onlyTheViewJumped = false;
++    bool                   m_sameMap = false;
+     uint32_t               m_sceneOfCache = UINT32_MAX;
+     fork_nrc::Start        m_start;
+     fork_nrc::Networks     m_networks;
+-- 
+2.56.0.windows.1
+

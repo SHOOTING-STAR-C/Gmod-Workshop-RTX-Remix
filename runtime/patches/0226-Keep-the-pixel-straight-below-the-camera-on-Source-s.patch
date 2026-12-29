@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:28:21 -0700
+Subject: [PATCH 226/244] Keep the pixel straight below the camera on Source's
+ water
+
+The base of the power was negative there by rounding, and the pixel turned black.
+---
+ .../shaders/rtx/pass/gmod_raster/gmod_raster_water.comp.slang  | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster_water.comp.slang b/src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster_water.comp.slang
+index 733b2dd72..fb70d5532 100644
+--- a/src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster_water.comp.slang
++++ b/src/dxvk/shaders/rtx/pass/gmod_raster/gmod_raster_water.comp.slang
+@@ -103,7 +103,8 @@ float3 simulatedWater(uint2 pixel, float3 world, float2 ndc, float viewZ, float3
+   float3 toEye = normalize(eye - plane);
+   float facing = abs(dot(toEye, normal));
+   float grazing = pow(1 - saturate(facing), 5);
+-  float flat = pow(1 - abs(toEye.z), 5);
++  // Straight below the eye the unit vector can be a little longer than 1, and the power of a negative number is a black pixel.
++  float flat = pow(saturate(1 - abs(toEye.z)), 5);
+   float gloss = saturate(dot(normal, normalize(toEye + float3(0.22,0.37,0.9))));
+   float glint = pow(gloss, 90) * saturate(length(slope) * 4);
+   float3 displaced = refracted * (1 + attenuation * (0.38 * dot(slope, float3(0.6,0.8,0)) +

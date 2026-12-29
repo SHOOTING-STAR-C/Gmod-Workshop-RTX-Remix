@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 10:29:08 -0700
+Subject: [PATCH] Keep the camera of the map's own sky over a visit to Source
+
+Which camera is that of the map's 3D sky is learnt from one frame for the next. Source's draws are not searched for it, so
+the first traced frame after a visit knew of none and took the sky's camera for the view: one picture was of the sky's
+small model, and two jumps of the view cleared the scene and the radiance cache at every return.
+---
+ src/d3d9/d3d9_rtx.cpp | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/src/d3d9/d3d9_rtx.cpp b/src/d3d9/d3d9_rtx.cpp
+index 671651a33..96f1d0ed1 100644
+--- a/src/d3d9/d3d9_rtx.cpp
++++ b/src/d3d9/d3d9_rtx.cpp
+@@ -2401,6 +2401,7 @@ namespace dxvk {
+     }
+ 
+     // Reset for the next frame
++    const bool traced = !IsGmodRaster();
+     nextRasterFrame(requested);
+     m_sentLights.clear();
+     m_rtxInjectTriggered = false;
+@@ -2408,7 +2409,13 @@ namespace dxvk {
+     m_drewSceneLastFrame = std::exchange(m_drewScene, false);
+     // NV-DXVK end
+     m_drawCallID = 0;
+-    m_seenCameraPositionsPrev = std::move(m_seenCameraPositions);
++    // Source's draws are not searched for the sky's camera, so what the last traced frame saw holds for the first one after
++    // a visit. Without it the camera of the map's own 3D sky passed for the view: one picture was of the sky's small
++    // model, and the two jumps cleared the scene.
++    if (traced) {
++      m_seenCameraPositionsPrev = std::move(m_seenCameraPositions);
++    }
++    m_seenCameraPositions.clear();
+ 
+     m_stagedBones.clear();
+ 
+-- 
+2.56.0.windows.1
+

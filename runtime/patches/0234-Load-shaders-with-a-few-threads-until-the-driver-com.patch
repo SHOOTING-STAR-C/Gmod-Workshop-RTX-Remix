@@ -1,0 +1,315 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:28:36 -0700
+Subject: [PATCH 234/244] Load shaders with a few threads until the driver
+ compiles
+
+NVIDIA's driver keeps the working memory of its largest burst of parallel compilations: 911 MB after a start with 30
+threads, 702 MB with 4. Nearly every start only loads what an earlier one compiled. Four threads begin, and all join when
+a shader takes a second or many are slow (dxvk.fewCompilersWhenFast, on for Garry's Mod).
+---
+ src/dxvk/dxvk_compile_workers.h         | 56 +++++++++++++++++++++++++
+ src/dxvk/dxvk_options.cpp               |  1 +
+ src/dxvk/dxvk_options.h                 |  6 +++
+ src/dxvk/dxvk_state_cache.cpp           | 37 ++++++++++++----
+ src/dxvk/dxvk_state_cache.h             |  9 +++-
+ src/dxvk/meson.build                    |  1 +
+ tests/rtx/unit/meson.build              |  5 +++
+ tests/rtx/unit/test_compile_workers.cpp | 51 ++++++++++++++++++++++
+ 8 files changed, 158 insertions(+), 8 deletions(-)
+ create mode 100644 src/dxvk/dxvk_compile_workers.h
+ create mode 100644 tests/rtx/unit/test_compile_workers.cpp
+
+diff --git a/src/dxvk/dxvk_compile_workers.h b/src/dxvk/dxvk_compile_workers.h
+new file mode 100644
+index 000000000..7c4338e23
+--- /dev/null
++++ b/src/dxvk/dxvk_compile_workers.h
+@@ -0,0 +1,56 @@
++/*
++* Copyright (c) 2026, the GMod native loader project. MIT licence, as the runtime this file belongs to.
++*/
++#pragma once
++
++// How many of the state cache's workers compile at once. Tested in tests/rtx/unit/test_compile_workers.cpp.
++
++#include <cstdint>
++
++namespace dxvk {
++
++  // NVIDIA's driver keeps the working memory of its largest burst of parallel compilations for the rest of the
++  // session: 911 MB with 30 workers, 702 MB with 4, 594 MB with 1 (driver of December 2026, RTX 5090). On nearly every
++  // start it only loads what it compiled on an earlier one, in milliseconds a shader, and a few workers are enough.
++  // After an update of the driver or of the shaders it compiles for seconds a shader, and every worker counts. The same
++  // goes for the thousands of pipelines the game's own renderer has when it takes over.
++  // So a few workers begin, and the others join them once the driver turns out to be compiling.
++  class CompileSpeed {
++
++  public:
++
++    static constexpr uint32_t kFewWorkers = 4;
++
++    struct Limits {
++      double   slowShaderMs;  // one that takes so long is enough
++      uint32_t firstShaders;  // so are this many
++      double   slowAverageMs; // of this length on average
++    };
++
++    // On a busy computer everything takes longer, hence the high limits.
++    static constexpr Limits kRemixShaders = { 1000.0, 12, 250.0 };
++    // The game's own: 0.2 to 0.7 ms when loaded, 5 ms and more when compiled
++    static constexpr Limits kGamePipelines = { 250.0, 64, 4.0 };
++
++    explicit CompileSpeed(const Limits& limits)
++      : m_limits(limits) { }
++
++    // After each shader. Returns whether the driver compiles instead of loading.
++    bool add(double milliseconds) {
++      m_count += 1;
++      m_total += milliseconds;
++      m_slow = m_slow || milliseconds >= m_limits.slowShaderMs ||
++        (m_count >= m_limits.firstShaders && m_total >= m_limits.slowAverageMs * m_count);
++      return m_slow;
++    }
++
++  private:
++
++    const Limits m_limits;
++    uint32_t m_count = 0;
++    double   m_total = 0.0;
++    bool     m_slow  = false;
++
++  };
++
++}
+diff --git a/src/dxvk/dxvk_options.cpp b/src/dxvk/dxvk_options.cpp
+index 3cc32f877..3f9efa837 100644
+--- a/src/dxvk/dxvk_options.cpp
++++ b/src/dxvk/dxvk_options.cpp
+@@ -30,6 +30,7 @@ namespace dxvk {
+     enableStateCache      = config.getOption<bool>    ("dxvk.enableStateCache",       true);
+     // NV-DXVK start: Raster pipelines of a game that is path traced
+     holdRasterPipelines   = config.getOption<bool>    ("dxvk.holdRasterPipelines",    env::isGarrysMod());
++    fewCompilersWhenFast  = config.getOption<bool>    ("dxvk.fewCompilersWhenFast",   env::isGarrysMod());
+     // NV-DXVK end
+     numCompilerThreads    = config.getOption<int32_t> ("dxvk.numCompilerThreads",     0);
+     useRawSsbo            = config.getOption<Tristate>("dxvk.useRawSsbo",             Tristate::Auto);
+diff --git a/src/dxvk/dxvk_options.h b/src/dxvk/dxvk_options.h
+index b7f15838c..1466e9346 100644
+--- a/src/dxvk/dxvk_options.h
++++ b/src/dxvk/dxvk_options.h
+@@ -43,6 +43,12 @@ namespace dxvk {
+     /// when using the state cache
+     int32_t numCompilerThreads;
+ 
++    // NV-DXVK start: The later workers join when the driver compiles
++    /// Compile with a few threads while the driver only loads shaders
++    /// of an earlier start, which leaves less memory behind in it.
++    bool fewCompilersWhenFast;
++    // NV-DXVK end
++
+     /// Shader-related options
+     Tristate useRawSsbo;
+ 
+diff --git a/src/dxvk/dxvk_state_cache.cpp b/src/dxvk/dxvk_state_cache.cpp
+index ca2f35f61..510d5e270 100644
+--- a/src/dxvk/dxvk_state_cache.cpp
++++ b/src/dxvk/dxvk_state_cache.cpp
+@@ -23,6 +23,8 @@
+ #include "dxvk_pipemanager.h"
+ #include "dxvk_state_cache.h"
+ 
++#include "../util/util_time.h"
++
+ namespace dxvk {
+ 
+   static const Sha1Hash       g_nullHash      = Sha1Hash::compute(nullptr, 0);
+@@ -232,7 +234,10 @@ namespace dxvk {
+     m_workerBusy.store(numWorkers);
+ 
+     for (uint32_t i = 0; i < numWorkers; i++) {
+-      m_workerThreads.emplace_back([this] () { workerFunc(); });
++      // NV-DXVK start: The later workers join when the driver compiles (dxvk_compile_workers.h)
++      const bool waitsForSlowShaders = device->config().fewCompilersWhenFast && i >= CompileSpeed::kFewWorkers;
++      m_workerThreads.emplace_back([this, waitsForSlowShaders] () { workerFunc(waitsForSlowShaders); });
++      // NV-DXVK end
+       m_workerThreads[i].set_priority(ThreadPriority::Lowest);
+     }
+     
+@@ -1092,33 +1097,51 @@ namespace dxvk {
+   }
+ 
+ 
+-  void DxvkStateCache::workerFunc() {
++  void DxvkStateCache::workerFunc(bool waitsForSlowShaders) {
+     env::setThreadName("dxvk-shader");
++    // NV-DXVK start: The later workers join when the driver compiles
++    const auto mayWork = [this, waitsForSlowShaders] {
++      return !waitsForSlowShaders || m_driverCompiles.load();
++    };
++    // NV-DXVK end
+ 
+     while (!m_stopThreads.load()) {
+       WorkerItem item;
+ 
+       { std::unique_lock<dxvk::mutex> lock(m_workerLock);
+ 
+-        if (m_workerQueue.empty()) {
++        if (m_workerQueue.empty() || !mayWork()) {
+           m_workerBusy -= 1;
+-          m_workerCond.wait(lock, [this] () {
+-            return m_workerQueue.size()
++          m_workerCond.wait(lock, [this, &mayWork] () {
++            return (m_workerQueue.size() && mayWork())
+                 || m_stopThreads.load();
+           });
+ 
+-          if (!m_workerQueue.empty())
++          if (!m_workerQueue.empty() && mayWork())
+             m_workerBusy += 1;
+         }
+ 
+-        if (m_workerQueue.empty())
++        if (m_workerQueue.empty() || !mayWork())
+           break;
+         
+         item = m_workerQueue.front();
+         m_workerQueue.pop();
+       }
+ 
++      // NV-DXVK start: The later workers join when the driver compiles
++      const auto begun = dxvk::high_resolution_clock::now();
+       compilePipelines(item);
++      const double milliseconds = std::chrono::duration<double, std::milli>(dxvk::high_resolution_clock::now() - begun).count();
++
++      if (!m_driverCompiles.load()) {
++        std::lock_guard<dxvk::mutex> lock(m_workerLock);
++        CompileSpeed& speed = item.isRemixShader ? m_remixCompileSpeed : m_gameCompileSpeed;
++        if (speed.add(milliseconds) && !m_driverCompiles.exchange(true)) {
++          Logger::info("DXVK: The driver compiles shaders, all compiler threads join");
++          m_workerCond.notify_all();
++        }
++      }
++      // NV-DXVK end
+ 
+ // NV-DXVK start
+       if (item.isRemixShader) {
+diff --git a/src/dxvk/dxvk_state_cache.h b/src/dxvk/dxvk_state_cache.h
+index 6a4cf83e0..45ddd4cbd 100644
+--- a/src/dxvk/dxvk_state_cache.h
++++ b/src/dxvk/dxvk_state_cache.h
+@@ -29,6 +29,7 @@
+ #include <unordered_map>
+ #include <vector>
+ 
++#include "dxvk_compile_workers.h"
+ #include "dxvk_state_cache_types.h"
+ // NV-DXVK start: compile rt shaders on shader compilation threads
+ #include "dxvk_raytracing.h"
+@@ -196,6 +197,11 @@ namespace dxvk {
+     // NV-DXVK start
+     std::atomic<uint32_t>             m_workerCompilingRemixShaders;
+     // NV-DXVK end
++    // NV-DXVK start: The later workers join when the driver compiles
++    CompileSpeed                      m_remixCompileSpeed { CompileSpeed::kRemixShaders }; // guarded by m_workerLock
++    CompileSpeed                      m_gameCompileSpeed { CompileSpeed::kGamePipelines }; // the same
++    std::atomic<bool>                 m_driverCompiles = { false };
++    // NV-DXVK end
+     std::vector<dxvk::thread>         m_workerThreads;
+ 
+     // NV-DXVK start: Raster pipelines of a game that is path traced
+@@ -262,7 +268,8 @@ namespace dxvk {
+       const DxvkStateCacheEntryV6&    in,
+             DxvkStateCacheEntry&      out) const;
+     
+-    void workerFunc();
++    void workerFunc(
++            bool waitsForSlowShaders);
+ 
+     void writerFunc();
+ 
+diff --git a/src/dxvk/meson.build b/src/dxvk/meson.build
+index c6f3998e9..e67bf7706 100644
+--- a/src/dxvk/meson.build
++++ b/src/dxvk/meson.build
+@@ -68,6 +68,7 @@ dxvk_src = files([
+   'dxvk_buffer.h',
+   'dxvk_cmdlist.cpp',
+   'dxvk_cmdlist.h',
++  'dxvk_compile_workers.h',
+   'dxvk_compute.cpp',
+   'dxvk_compute.h',
+   'dxvk_constant_state.h',
+diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
+index 0cc86afed..8aa7c5e0f 100644
+--- a/tests/rtx/unit/meson.build
++++ b/tests/rtx/unit/meson.build
+@@ -641,6 +641,11 @@ exe = executable('test_glass_light', files('test_glass_light.cpp'),
+ test('test_glass_light', exe)
+ tests += exe
+ 
++exe = executable('test_compile_workers', files('test_compile_workers.cpp'),
++  win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_compile_workers', exe)
++tests += exe
++
+ exe = executable('test_lamp_eye', files('test_lamp_eye.cpp'),
+   win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
+ test('test_lamp_eye', exe)
+diff --git a/tests/rtx/unit/test_compile_workers.cpp b/tests/rtx/unit/test_compile_workers.cpp
+new file mode 100644
+index 000000000..8035a0d0b
+--- /dev/null
++++ b/tests/rtx/unit/test_compile_workers.cpp
+@@ -0,0 +1,51 @@
++// SPDX-License-Identifier: MIT
++// When the state cache's other workers join the first few (dxvk_compile_workers.h).
++#include <cstdio>
++#include <cstdlib>
++
++#include "../../../src/dxvk/dxvk_compile_workers.h"
++
++using namespace dxvk;
++
++static int failures = 0;
++
++static void check(bool ok, const char* what) {
++  if (!ok) {
++    std::printf("FAILED: %s\n", what);
++    ++failures;
++  }
++}
++
++int main() {
++  { CompileSpeed speed(CompileSpeed::kRemixShaders);
++    bool slow = false;
++    for (int i = 0; i < 400; ++i) slow = speed.add(i % 5 ? 40.0 : 130.0);
++    check(!slow, "shaders that the driver only loads leave the few workers alone");
++  }
++  { CompileSpeed speed(CompileSpeed::kRemixShaders);
++    bool slow = false;
++    for (int i = 0; i < 200; ++i) slow = speed.add(i % 9 ? 90.0 : 480.0) || slow;
++    check(!slow, "so do they on a busy computer");
++  }
++  { CompileSpeed speed(CompileSpeed::kRemixShaders);
++    for (int i = 0; i < 5; ++i) check(!speed.add(20.0), "small shaders say nothing");
++    check(speed.add(2400.0), "one shader that takes seconds calls the others");
++    check(speed.add(5.0), "and they stay");
++  }
++  { CompileSpeed speed(CompileSpeed::kRemixShaders);
++    int i = 1;
++    while (!speed.add(400.0) && i < 100) ++i;
++    check(i == int(CompileSpeed::kRemixShaders.firstShaders), "a dozen slow small ones do, too");
++  }
++  { CompileSpeed speed(CompileSpeed::kGamePipelines);
++    bool slow = false;
++    for (int i = 0; i < 9000; ++i) slow = speed.add(i % 40 ? 0.5 : 60.0) || slow;
++    check(!slow, "pipelines of the game that the driver loads need few workers");
++    CompileSpeed cold(CompileSpeed::kGamePipelines);
++    int n = 1;
++    while (!cold.add(6.0) && n < 1000) ++n;
++    check(n == 64, "compiled ones need all after the first 64");
++  }
++  std::printf(failures ? "%d failures\n" : "all compile worker checks pass\n", failures);
++  return failures ? EXIT_FAILURE : EXIT_SUCCESS;
++}

@@ -1,20 +1,21 @@
 """DLSS frame generation keeps the UI in place (runtime patch 0094, ADR 0223): it is given the frame before its UI;
 and the Remix menu and the HUD still draw into the presented image (runtime patch 0096).
 
-Compiles and runs the handoff's unit test from the committed patch (MSVC, as the runtime builds it), and checks
+Compiles and runs the handoff's unit test from the committed patches (MSVC, as the runtime builds it), and checks
 that the patch fills the HUD-less copy at injection, blits it beside the frame generation back buffer with the back
 buffer's own blit, and passes it to NGX only for a frame that filled it."""
-import os
 from pathlib import Path
 import re
-import subprocess
-import tempfile
+import sys
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import runtime_patch_text as patches
+from runtime_patch_unit import run_unit
 
 REPO = Path(__file__).resolve().parents[2]
 PATCHES = sorted((REPO / 'runtime' / 'patches').glob('0094-*.patch'))
 HISTORY_PATCHES = sorted((REPO / 'runtime' / 'patches').glob('0216-*.patch'))
-VS = Path(os.environ.get('ProgramFiles(x86)', 'C:/Program Files (x86)')) / 'Microsoft Visual Studio/2022/BuildTools'
 HANDOFF = 'src/dxvk/rtx_render/rtx_dlfg_hudless.h'
 HISTORY = 'src/dxvk/rtx_render/rtx_gmod_dlfg_history.h'
 TEST = 'tests/rtx/unit/test_dlfg_hudless.cpp'
@@ -49,47 +50,10 @@ def added_lines(patch: str, path: str) -> str:
                      if line.startswith('+') and not line.startswith('+++'))
 
 
-SCRIPT = '''param([string]$Repo, [string]$Scratch)
-$ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $Repo 'tools/lib/VsDevEnv.psm1') -Force
-Enter-VsDevEnv | Out-Null
-$env:TEMP = $env:TMP = $Scratch
-Set-Location -LiteralPath $Scratch
-& cl.exe /nologo /EHsc /std:c++17 /O2 /W4 /WX /UNDEBUG /utf-8 tests/rtx/unit/test_dlfg_hudless.cpp /Fehudless.exe /Fohudless.obj
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
-& ./hudless.exe
-exit $LASTEXITCODE
-'''
-
-
 class HudlessTests(unittest.TestCase):
-    @unittest.skipUnless(os.name == 'nt' and VS.is_dir(), 'MSVC x64 Build Tools unavailable')
-    def test_the_handoffs_unit_test_from_the_patch(self):
-        patch = patch_text()
-        scratch = REPO / 'out' / 'tmp'
-        scratch.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix='dlfg-hudless-', dir=scratch) as directory:
-            root = Path(directory)
-            for path in (HANDOFF, TEST):
-                file = root / path
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.write_bytes(postimage(patch, path).encode('utf-8'))
-            # Replay the same follow-up that changes the standalone test.
-            # Keep Git inside this scratch directory, away from the checkout.
-            self.assertEqual(len(HISTORY_PATCHES), 1)
-            subprocess.run(['git', 'init', '--quiet'], cwd=root, check=True)
-            replay = subprocess.run(['git', '-c', 'core.autocrlf=false', 'apply', '--include=' + HISTORY,
-                                     '--include=' + TEST, str(HISTORY_PATCHES[0])],
-                                    cwd=root, capture_output=True, text=True)
-            self.assertEqual(replay.returncode, 0, replay.stderr)
-            self.assertIn('testGmodHistory();', (root / TEST).read_text(encoding='utf-8'))
-            script = root / 'run.ps1'
-            script.write_text(SCRIPT, encoding='utf-8')
-            result = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script),
-                                     '-Repo', str(REPO), '-Scratch', str(root)],
-                                    capture_output=True, text=True, timeout=300)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertRegex(result.stdout, r'PASS dlfg hudless: \d+ checks')
+    def test_the_handoffs_unit_test_from_the_patches(self):
+        """As every patch leaves it: the handoff (0094), GMod's rule of consecutive copies (0216), and what came after."""
+        self.assertRegex(run_unit(TEST, HANDOFF, HISTORY), r'PASS dlfg hudless: \d+ checks')
 
     def test_first_scene_and_missing_hudless_copies_use_the_rendered_frame(self):
         self.assertEqual(len(HISTORY_PATCHES), 1)
@@ -150,6 +114,17 @@ class HudlessTests(unittest.TestCase):
         self.assertIn('evalParams.pHudless = &ngxHudless;', ngx)
         self.assertIn("'rtx_render/rtx_dlfg_hudless.h',", added_lines(patch, 'src/dxvk/meson.build'))
         self.assertIn("executable('test_dlfg_hudless'", added_lines(patch, 'tests/rtx/unit/meson.build'))
+
+
+class AntiAliasedBackBufferTests(unittest.TestCase):
+    """The game's anti-aliasing gives the back buffer several samples. Injection has one colour a pixel for its copy."""
+
+    def test_every_back_buffer_has_a_copy_of_one_sample(self):
+        live = patches.live_added_lines()['src/d3d9/d3d9_swapchain.cpp']
+        self.assertEqual(live['    info.sampleCount = VK_SAMPLE_COUNT_1_BIT;'], 1)
+        # Since 0216 GMod interpolates only frames that filled the copy. No kind of back buffer may go without one.
+        self.assertEqual(live['    if (m_dlfgPresenter == nullptr || backBuffer == nullptr) {'], 1)
+        self.assertEqual([line for line, count in live.items() if count > 0 and 'backBuffer->info().sampleCount' in line], [])
 
 
 MENU_FIX = sorted((REPO / 'runtime' / 'patches').glob('0096-*.patch'))

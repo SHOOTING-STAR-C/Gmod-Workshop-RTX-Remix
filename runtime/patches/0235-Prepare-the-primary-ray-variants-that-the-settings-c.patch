@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:28:39 -0700
+Subject: [PATCH 235/244] Prepare the primary ray variants that the settings
+ can select
+
+Of 44 prepared variants a frame could ask for 8. The others belong to radiance caches that are not selected, the debug
+view and object picking, and are compiled when they are used.
+---
+ .../rtx_render/rtx_pathtracer_gbuffer.cpp     | 24 ++++++++++++++-----
+ 1 file changed, 18 insertions(+), 6 deletions(-)
+
+diff --git a/src/dxvk/rtx_render/rtx_pathtracer_gbuffer.cpp b/src/dxvk/rtx_render/rtx_pathtracer_gbuffer.cpp
+index 0d52b9495..ebb749f0d 100644
+--- a/src/dxvk/rtx_render/rtx_pathtracer_gbuffer.cpp
++++ b/src/dxvk/rtx_render/rtx_pathtracer_gbuffer.cpp
+@@ -562,15 +562,27 @@ namespace dxvk {
+         return;
+       }
+ 
+-      // Scene content changes the raytraced render target and stochastic alpha bits, so any variant can be selected.
+-      for (uint32_t featureVariant = 0; featureVariant < kGbufferRayQueryFeatureVariantCount; featureVariant++) {
+-        for (int32_t isPSRPass = 1; isPSRPass >= 0; isPSRPass--) {
+-          getGbufferRayQueryComputeShader(getGbufferRayQueryVariantKey(featureVariant, isPSRPass, false, false, wboitEnabled));
+-          if (nrcEnabled || sharcEnabled) {
+-            getGbufferRayQueryComputeShader(getGbufferRayQueryVariantKey(featureVariant, isPSRPass, nrcEnabled, sharcEnabled, wboitEnabled));
++      // NV-DXVK start (GMod): only what the settings in effect can select
++      // Scene content changes the raytraced render target and stochastic alpha bits. The radiance cache and PSR follow
++      // settings, and the debug variant belongs to the debug view and object picking: such a variant is compiled when it
++      // is first used. Each one made ahead of that held memory for the whole session, 36 of 44 for nothing.
++      const bool psrEnabled = RtxOptions::enablePSRR() || RtxOptions::enablePSTR();
++      for (const bool raytracedRenderTarget : { false, true }) {
++        for (const bool stochasticAlpha : { false, true }) {
++          // As dispatch() decides it. Simulated water can turn PSR prepare off, so both ways are made where it is possible.
++          for (const bool usePSRPrepare : { false, true }) {
++            if (usePSRPrepare && (!psrEnabled || nrcEnabled || sharcEnabled || raytracedRenderTarget)) {
++              continue;
++            }
++            const uint32_t featureVariant = selectGbufferRayQueryFeatureVariant(
++              false, false, psrEnabled, usePSRPrepare, raytracedRenderTarget, stochasticAlpha);
++            for (int32_t isPSRPass = psrEnabled; isPSRPass >= 0; isPSRPass--) {
++              getGbufferRayQueryComputeShader(getGbufferRayQueryVariantKey(featureVariant, isPSRPass, nrcEnabled, sharcEnabled, wboitEnabled));
++            }
+           }
+         }
+       }
++      // NV-DXVK end
+     }
+ 
+     Rc<DxvkShader> getGbufferMissShader(const uint32_t key) {

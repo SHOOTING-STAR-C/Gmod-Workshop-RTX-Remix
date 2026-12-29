@@ -1,0 +1,207 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:28:33 -0700
+Subject: [PATCH 233/244] Compile the game's cached raster pipelines once it is
+ rasterized
+
+Steam keeps one state cache for every copy of the game. At each start all states whose shaders appeared were compiled,
+7,900 to 10,500 pipelines here. A path traced game draws little else than its interface and uses about 150 of them. The
+cached ones wait now until the game is rasterized (dxvk.holdRasterPipelines, on for Garry's Mod).
+---
+ src/dxvk/dxvk_options.cpp           |  4 ++++
+ src/dxvk/dxvk_options.h             |  7 ++++++
+ src/dxvk/dxvk_pipemanager.cpp       |  8 +++++++
+ src/dxvk/dxvk_pipemanager.h         |  9 +++++++
+ src/dxvk/dxvk_state_cache.cpp       | 37 +++++++++++++++++++++++++++++
+ src/dxvk/dxvk_state_cache.h         | 15 ++++++++++++
+ src/dxvk/rtx_render/rtx_context.cpp |  4 ++++
+ 7 files changed, 84 insertions(+)
+
+diff --git a/src/dxvk/dxvk_options.cpp b/src/dxvk/dxvk_options.cpp
+index d3ef8e3e9..3cc32f877 100644
+--- a/src/dxvk/dxvk_options.cpp
++++ b/src/dxvk/dxvk_options.cpp
+@@ -21,12 +21,16 @@
+ * DEALINGS IN THE SOFTWARE.
+ */
+ #include "dxvk_options.h"
++#include "../util/util_env.h"
+ #include "vulkan/vulkan_core.h"
+ 
+ namespace dxvk {
+ 
+   DxvkOptions::DxvkOptions(const Config& config) {
+     enableStateCache      = config.getOption<bool>    ("dxvk.enableStateCache",       true);
++    // NV-DXVK start: Raster pipelines of a game that is path traced
++    holdRasterPipelines   = config.getOption<bool>    ("dxvk.holdRasterPipelines",    env::isGarrysMod());
++    // NV-DXVK end
+     numCompilerThreads    = config.getOption<int32_t> ("dxvk.numCompilerThreads",     0);
+     useRawSsbo            = config.getOption<Tristate>("dxvk.useRawSsbo",             Tristate::Auto);
+     shrinkNvidiaHvvHeap   = config.getOption<Tristate>("dxvk.shrinkNvidiaHvvHeap",    Tristate::Auto);
+diff --git a/src/dxvk/dxvk_options.h b/src/dxvk/dxvk_options.h
+index 4e9d1485d..b7f15838c 100644
+--- a/src/dxvk/dxvk_options.h
++++ b/src/dxvk/dxvk_options.h
+@@ -32,6 +32,13 @@ namespace dxvk {
+     /// Enable state cache
+     bool enableStateCache;
+ 
++    // NV-DXVK start: Raster pipelines of a game that is path traced
++    /// Compile the cached pipelines of the game's own shaders once the game is
++    /// rasterized, not when the shaders appear. A path traced game draws little
++    /// else than its interface, and its draws compile what they need.
++    bool holdRasterPipelines;
++    // NV-DXVK end
++
+     /// Number of compiler threads
+     /// when using the state cache
+     int32_t numCompilerThreads;
+diff --git a/src/dxvk/dxvk_pipemanager.cpp b/src/dxvk/dxvk_pipemanager.cpp
+index da73ba1ce..e2fe18a08 100644
+--- a/src/dxvk/dxvk_pipemanager.cpp
++++ b/src/dxvk/dxvk_pipemanager.cpp
+@@ -62,6 +62,14 @@ namespace dxvk {
+   }
+   
+   
++  // NV-DXVK start: Raster pipelines of a game that is path traced
++  void DxvkPipelineManager::releaseGraphicsPipelines() {
++    if (m_stateCache != nullptr)
++      m_stateCache->releaseGraphicsPipelines();
++  }
++  // NV-DXVK end
++
++
+   DxvkGraphicsPipeline* DxvkPipelineManager::createGraphicsPipeline(
+     const DxvkGraphicsPipelineShaders& shaders) {
+     if (shaders.vs == nullptr)
+diff --git a/src/dxvk/dxvk_pipemanager.h b/src/dxvk/dxvk_pipemanager.h
+index 8e31aa686..99a2317f0 100644
+--- a/src/dxvk/dxvk_pipemanager.h
++++ b/src/dxvk/dxvk_pipemanager.h
+@@ -89,6 +89,15 @@ namespace dxvk {
+      */
+     DxvkGraphicsPipeline* createGraphicsPipeline(
+       const DxvkGraphicsPipelineShaders& shaders);
++
++    // NV-DXVK start: Raster pipelines of a game that is path traced
++    /**
++     * \brief Has the cached graphics pipelines compiled that were held back
++     *
++     * For a game that is rasterized from now on. Cheap to call in every frame.
++     */
++    void releaseGraphicsPipelines();
++    // NV-DXVK end
+         
+     /**
+      * \brief Retrieves a raytracing pipeline object
+diff --git a/src/dxvk/dxvk_state_cache.cpp b/src/dxvk/dxvk_state_cache.cpp
+index 69cebb811..ca2f35f61 100644
+--- a/src/dxvk/dxvk_state_cache.cpp
++++ b/src/dxvk/dxvk_state_cache.cpp
+@@ -206,6 +206,10 @@ namespace dxvk {
+         writeCacheEntry(file, e);
+     }
+ 
++    // NV-DXVK start: Raster pipelines of a game that is path traced
++    m_holdGraphicsPipelines.store(device->config().holdRasterPipelines);
++    // NV-DXVK end
++
+     // Use half the available CPU cores for pipeline compilation
+     uint32_t numCpuCores = dxvk::thread::hardware_concurrency();
+     uint32_t numWorkers  = ((std::max(1u, numCpuCores) - 1) * 5) / 7;
+@@ -370,6 +374,13 @@ namespace dxvk {
+ 
+         item.isRemixShader = isRemixShader;
+ 
++        // NV-DXVK start: Raster pipelines of a game that is path traced
++        if (!isRemixShader && item.gp.vs != nullptr && m_holdGraphicsPipelines.load()) {
++          m_heldGraphicsItems.emplace(item.hash(), item);
++          continue;
++        }
++        // NV-DXVK end
++
+         addWorkerItem(item);
+       }
+     }
+@@ -378,6 +389,32 @@ namespace dxvk {
+       m_workerCond.notify_all();
+   }
+ 
++  // NV-DXVK start: Raster pipelines of a game that is path traced
++  void DxvkStateCache::releaseGraphicsPipelines() {
++    if (!m_holdGraphicsPipelines.load(std::memory_order_relaxed)) {
++      return;
++    }
++
++    std::unordered_map<size_t, WorkerItem> items;
++    {
++      std::lock_guard<dxvk::mutex> lock(m_entryLock);
++      if (!m_holdGraphicsPipelines.exchange(false)) {
++        return;
++      }
++      items.swap(m_heldGraphicsItems);
++    }
++    Logger::info(str::format("DXVK: The game is rasterized now, compiling the cached pipelines of ", items.size(), " sets of shaders"));
++
++    std::lock_guard<dxvk::mutex> workerLock(m_workerLock);
++    for (auto& item : items) {
++      if (m_workerItemsInFlight.insert(item.first).second) {
++        m_workerQueue.push(std::move(item.second));
++      }
++    }
++    m_workerCond.notify_all();
++  }
++  // NV-DXVK end
++
+   // NV-DXVK start: compile raytracing shaders on shader compilation threads
+   void DxvkStateCache::registerRaytracingShaders(
+     const DxvkRaytracingPipelineShaders& shaders) {
+diff --git a/src/dxvk/dxvk_state_cache.h b/src/dxvk/dxvk_state_cache.h
+index 73c075144..6a4cf83e0 100644
+--- a/src/dxvk/dxvk_state_cache.h
++++ b/src/dxvk/dxvk_state_cache.h
+@@ -111,6 +111,15 @@ namespace dxvk {
+       const DxvkRaytracingPipelineShaders& shaders);
+     // NV-DXVK end
+     
++    // NV-DXVK start: Raster pipelines of a game that is path traced
++    /**
++     * \brief Compiles the cached graphics pipelines held back so far, and holds back no more
++     *
++     * For a game that is rasterized from now on. Costs one read when nothing is held back.
++     */
++    void releaseGraphicsPipelines();
++    // NV-DXVK end
++
+     /**
+      * \brief Explicitly stops worker threads
+      */
+@@ -189,6 +198,12 @@ namespace dxvk {
+     // NV-DXVK end
+     std::vector<dxvk::thread>         m_workerThreads;
+ 
++    // NV-DXVK start: Raster pipelines of a game that is path traced
++    // Keyed by the hash of the work item, guarded by m_entryLock.
++    std::unordered_map<size_t, WorkerItem> m_heldGraphicsItems;
++    std::atomic<bool>                 m_holdGraphicsPipelines = { false };
++    // NV-DXVK end
++
+     dxvk::mutex                       m_writerLock;
+     dxvk::condition_variable          m_writerCond;
+     std::queue<WriterItem>            m_writerQueue;
+diff --git a/src/dxvk/rtx_render/rtx_context.cpp b/src/dxvk/rtx_render/rtx_context.cpp
+index 7843038a2..abddc73f5 100644
+--- a/src/dxvk/rtx_render/rtx_context.cpp
++++ b/src/dxvk/rtx_render/rtx_context.cpp
+@@ -581,6 +581,10 @@ namespace dxvk {
+ 
+     auto common = getCommonObjects();
+     const auto isRaytracingEnabled = !m_gmodRaster && RtxOptions::enableRaytracing();
++    // A game that is path traced draws little else than its interface. Now it draws everything.
++    if (!isRaytracingEnabled || !m_rayTracingSupported) {
++      common->pipelineManager().releaseGraphicsPipelines();
++    }
+     // The sky registers its shaders first, so that ray tracing waits for them like for every other shader.
+     common->metaNumos().prewarmShaders();
+     const auto asyncShaderCompilationActive = RtxOptions::Shader::enableAsyncCompilation() && common->pipelineManager().remixShaderCompilationCount() > 0;

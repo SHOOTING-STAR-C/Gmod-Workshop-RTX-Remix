@@ -1,0 +1,233 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:28:22 -0700
+Subject: [PATCH 232/244] Let 3D over Source's finished picture meet the
+ scene's depth
+
+The scene's depth carries the upscaler's offset, so a halo failed the depth test on whole faces, on others in each
+frame. Such draws get a tolerance of that size, and the depth of a smaller scene is stretched to the screen.
+---
+ src/d3d9/d3d9_device.cpp                | 11 +++++++++
+ src/d3d9/d3d9_device.h                  | 13 ++++++++++-
+ src/d3d9/d3d9_rtx.cpp                   |  5 +++++
+ src/d3d9/d3d9_source_frame.h            |  7 ++++++
+ src/dxvk/rtx_render/rtx_gmod_raster.cpp | 17 ++++++++++++--
+ tests/rtx/unit/test_source_frame.cpp    | 30 ++++++++++++++++++++++++-
+ 6 files changed, 79 insertions(+), 4 deletions(-)
+
+diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
+index 39ded824d..917438914 100644
+--- a/src/d3d9/d3d9_device.cpp
++++ b/src/d3d9/d3d9_device.cpp
+@@ -2339,6 +2339,10 @@ namespace dxvk {
+         case D3DRS_STENCILMASK:
+         case D3DRS_STENCILWRITEMASK:
+           m_flags.set(D3D9DeviceFlag::DirtyDepthStencilState);
++          // NV-DXVK start (GMod): only what is tested against the depth has the slack, not the interface
++          if (m_rasterDepthSlack != 0.0f)
++            m_flags.set(D3D9DeviceFlag::DirtyRasterizerState);
++          // NV-DXVK end
+           break;
+ 
+         case D3DRS_STENCILREF:
+@@ -7767,6 +7771,13 @@ namespace dxvk {
+     biases.depthBiasSlope    = slopeScaledDepthBias;
+     biases.depthBiasClamp    = 0.0f;
+ 
++    // NV-DXVK start (GMod): nearer by the slack, and by two steps for surfaces that face the camera
++    if (m_rasterDepthSlack != 0.0f) {
++      biases.depthBiasSlope    -= m_rasterDepthSlack;
++      biases.depthBiasConstant -= 2.0f;
++    }
++    // NV-DXVK end
++
+     EmitCs([
+       cBiases = biases
+     ](DxvkContext* ctx) {
+diff --git a/src/d3d9/d3d9_device.h b/src/d3d9/d3d9_device.h
+index dada12d0a..c08b2f5cc 100644
+--- a/src/d3d9/d3d9_device.h
++++ b/src/d3d9/d3d9_device.h
+@@ -913,9 +913,19 @@ namespace dxvk {
+       float depthBias            = bit::cast<float>(rs[D3DRS_DEPTHBIAS]);
+       float slopeScaledDepthBias = bit::cast<float>(rs[D3DRS_SLOPESCALEDEPTHBIAS]);
+ 
+-      return depthBias != 0.0f || slopeScaledDepthBias != 0.0f;
++      return depthBias != 0.0f || slopeScaledDepthBias != 0.0f
++        || (m_rasterDepthSlack != 0.0f && m_state.renderStates[D3DRS_ZENABLE]); // NV-DXVK (GMod)
+     }
+ 
++    // NV-DXVK start (GMod): 3D over the finished picture of Source meets a depth that is off by a part of a pixel
++    inline void SetRasterDepthSlack(float slope) {
++      if (m_rasterDepthSlack != slope) {
++        m_rasterDepthSlack = slope;
++        m_flags.set(D3D9DeviceFlag::DirtyRasterizerState, D3D9DeviceFlag::DirtyDepthBias);
++      }
++    }
++    // NV-DXVK end
++
+     inline bool IsAlphaTestEnabled() {
+       return m_state.renderStates[D3DRS_ALPHATESTENABLE] && !IsAlphaToCoverageEnabled();
+     }
+@@ -1513,6 +1523,7 @@ namespace dxvk {
+     bool                            m_ffZTest         = false;
+ 
+     float                           m_depthBiasScale  = 0.0f;
++    float                           m_rasterDepthSlack = 0.0f; // NV-DXVK (GMod)
+ 
+     uint32_t                        m_robustSSBOAlignment     = 1;
+     uint32_t                        m_robustUBOAlignment      = 1;
+diff --git a/src/d3d9/d3d9_rtx.cpp b/src/d3d9/d3d9_rtx.cpp
+index 88790d813..f590df561 100644
+--- a/src/d3d9/d3d9_rtx.cpp
++++ b/src/d3d9/d3d9_rtx.cpp
+@@ -125,6 +125,7 @@ namespace dxvk {
+         GmodRaster::setActive(*static_cast<RtxContext*>(ctx), requested);
+       });
+       m_gmodRaster = requested ? std::make_shared<GmodRasterDraws>() : nullptr;
++      m_parent->SetRasterDepthSlack(0.f);
+       m_parent->m_flags.set(D3D9DeviceFlag::DirtyFFPixelShader);
+       m_parent->m_flags.set(D3D9DeviceFlag::DirtyViewportScissor);
+     }
+@@ -132,6 +133,7 @@ namespace dxvk {
+       m_gmodRaster->programmable = false;
+       m_gmodRaster->frame = GmodRasterFrame{};
+       m_gmodRaster->finished = false;
++      m_parent->SetRasterDepthSlack(0.f);
+     }
+   }
+ 
+@@ -336,6 +338,9 @@ namespace dxvk {
+     // The observation travels with this scene. Returning to RTX discards the batch
+     // so the next visit cannot inherit the previous scene's shader level.
+     batch.frame.observedSm3 = batch.reportedSM3;
++    if (batch.frame.temporal) {
++      m_parent->SetRasterDepthSlack(sourceDepthSlack(batch.frame.color->info().extent.width, batch.frame.input.width));
++    }
+     m_parent->EmitCs([pass = batch.pass, frame = std::move(batch.frame)](DxvkContext* ctx) {
+       pass->render(*static_cast<RtxContext*>(ctx), frame);
+     });
+diff --git a/src/d3d9/d3d9_source_frame.h b/src/d3d9/d3d9_source_frame.h
+index 4cb96c879..3cc0ebfdc 100644
+--- a/src/d3d9/d3d9_source_frame.h
++++ b/src/d3d9/d3d9_source_frame.h
+@@ -17,6 +17,13 @@ namespace dxvk {
+            dstWidth <= width && dstHeight <= height && (dstWidth < width || dstHeight < height);
+   }
+ 
++  // How much nearer 3D is drawn that follows a scene for the upscaler, as the slope factor of a depth bias. The upscaler's
++  // offset moves the scene's depth by up to half a pixel of the scene in each direction. Stretched to the screen it is off
++  // by as much again. A halo draws its prop once more and expects the very same depth.
++  constexpr float sourceDepthSlack(uint32_t output, uint32_t input) {
++    return output > input ? 2.f * output / input : 1.f;
++  }
++
+   // The copies of the screen that show Source's open scene as it stands, and copies of those, in the order the game made them.
+   // To copy the screen does not end the scene. ARC9 does it before every view model and between two parts of a gun, and what
+   // is drawn next still belongs to the scene. To use such a copy outside the scene does end it: colour correction, Lua's
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.cpp b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+index 9f4825146..fd9f14a39 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.cpp
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+@@ -115,10 +115,11 @@ namespace dxvk {
+       desc.sampleCount = VK_SAMPLE_COUNT_1_BIT;
+       desc.extent = size;
+       desc.numLayers = desc.mipLevels = 1;
+-      desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
++      desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
++                   VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+       desc.stages = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT |
+                     VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+-      desc.access = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT |
++      desc.access = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT |
+                     VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+       desc.tiling = VK_IMAGE_TILING_OPTIMAL;
+       desc.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+@@ -231,6 +232,7 @@ namespace dxvk {
+     uint64_t lastStatus = 0;
+     bool history = false;
+     bool previousProgrammable = false;
++    bool stretchesDepth = false;
+     uint64_t failed = 0;
+     // What nothing uses goes after some seconds, and not while somebody compares the settings.
+     static constexpr uint32_t kReleaseFrames = 600;
+@@ -385,6 +387,8 @@ namespace dxvk {
+         water.reset();
+         raw = Resources::createImageResource(gpu, "Source raster input", input, VK_FORMAT_R8G8B8A8_UNORM);
+         depthCopy = makeDepthCopy(ctx, input, frame.depth->info().format);
++        constexpr VkFormatFeatureFlags kBlit = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT;
++        stretchesDepth = (ctx.getDevice()->adapter()->formatProperties(frame.depth->info().format).optimalTilingFeatures & kBlit) == kBlit;
+         inverted.reset();
+         linear.reset();
+         for (auto& slot : slots) slot = {};
+@@ -580,6 +584,15 @@ namespace dxvk {
+       (state.lastStatus & (kDlss | kFsr | kDlfg | kFsrFg)) != requestedPath;
+     const VkImageSubresourceLayers layers = { imageFormatInfo(frame.depth->info().format)->aspectMask, 0, 0, 1 };
+     ctx.copyImage(state.depthCopy.image, layers, {}, frame.depth, layers, {}, frame.input);
++    if (frame.temporal && frame.input != output && state.stretchesDepth) {
++      // What is still drawn in 3D now has the screen's size, and so must the depth that hides it: halos, for example, and
++      // whatever follows an add-on's copy of the screen. AMD's driver cannot write the game's format this way.
++      VkImageBlit region = {};
++      region.srcSubresource = region.dstSubresource = layers;
++      region.srcOffsets[1] = { int32_t(frame.input.width), int32_t(frame.input.height), 1 };
++      region.dstOffsets[1] = { int32_t(output.width), int32_t(output.height), 1 };
++      ctx.blitImage(frame.depth, {}, state.depthCopy.image, {}, region, VK_FILTER_NEAREST);
++    }
+     if (water) state.reflectWater(ctx, frame);
+     const auto& scene = water ? state.water : state.raw;
+     if (!frame.temporal && water) RtxContext::blitImageHelper(&ctx, scene.image, frame.color, VK_FILTER_NEAREST);
+diff --git a/tests/rtx/unit/test_source_frame.cpp b/tests/rtx/unit/test_source_frame.cpp
+index 3e2e52386..a12b2f2f7 100644
+--- a/tests/rtx/unit/test_source_frame.cpp
++++ b/tests/rtx/unit/test_source_frame.cpp
+@@ -6,6 +6,7 @@
+ #endif
+ #include "../../../src/d3d9/d3d9_source_frame.h"
+ 
++#include <cmath>
+ #include <cstdio>
+ #include <string>
+ 
+@@ -33,6 +34,33 @@ namespace {
+     return 0;
+   }
+ 
++  // Planes of any slope: the depth that the scene left, offset for the upscaler and stretched, against the same plane drawn
++  // again at the screen's size. The slack covers the difference, and is not much larger than it has to be.
++  int checkSlack() {
++    constexpr float kSlopes[][2] = { { 1.f, 0.f }, { 0.f, 1.f }, { 1.f, 1.f }, { -1.f, 1.f }, { .3f, -1.f } };
++    for (uint32_t input : { 1280u, 853u, 744u, 640u, 427u }) {
++      const double scale = 1280. / input;
++      double most = 0.;
++      for (const auto& slope : kSlopes) {
++        for (double offsetX : { -.5, 0., .5 }) {
++          for (double offsetY : { -.5, 0., .5 }) {
++            for (int at = 0; at < 1280 * 7; ++at) {
++              // Which place on the screen the depth under a pixel belongs to, less the pixel's own.
++              const auto off = [&](int pixel, double offset) {
++                return (std::floor((pixel + .5) / scale) + .5 - offset) * scale - (pixel + .5);
++              };
++              const double wrong = slope[0] * off(at % 1280, offsetX) + slope[1] * off(at % 7 + at / 1280, offsetY);
++              most = std::max(most, std::abs(wrong) / std::max(std::abs(slope[0]), std::abs(slope[1])));
++            }
++          }
++        }
++      }
++      CHECK(most <= sourceDepthSlack(1280, input) + 1.e-5);
++      CHECK(most > .7 * sourceDepthSlack(1280, input));
++    }
++    return 0;
++  }
++
+   // The game's textures by name. A blit is written down as "from>to".
+   struct Texture {
+     char name;
+@@ -108,7 +136,7 @@ namespace {
+ }
+ 
+ int main() {
+-  if (checkRefraction() || checkCopies()) {
++  if (checkRefraction() || checkSlack() || checkCopies()) {
+     return 1;
+   }
+   std::puts("Source frame passed");
