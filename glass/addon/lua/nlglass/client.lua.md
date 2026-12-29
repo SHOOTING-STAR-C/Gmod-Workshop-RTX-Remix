@@ -30,4 +30,6 @@ sounds [`sounds.lua`](sounds.lua.md)'s.
 All of a pane of tempered glass comes down (ADR 0568): `NLGlassDebris.Sheet` takes it, no piece of it is worked out here, and the clear pane is drawn for two more
 pictures, until the native world's web of cracks is there.
 
-The main Source pass binds the selected materials from `Look.Seen` for the pane, its rim, wire and both impact layers. The existing visibility tests and mesh records survive a renderer switch.
+While Source draws the world the same records and meshes have a loop of their own: the materials of `Look.Seen`, each pane in the light of where it stands (one with an entity has a light
+that follows it and does not jump), and those within 1,600 units once more for each flashlight ([`look.lua`](look.lua.md#while-source-draws-the-world)). Panes behind the eye are left out, for no sun falls through them there, and a tempered pane that comes
+down stays for 0.15 seconds, until its plates are there.

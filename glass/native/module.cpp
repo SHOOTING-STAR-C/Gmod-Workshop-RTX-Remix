@@ -1,5 +1,6 @@
 #include "world.h"
 #include <GarrysMod/Lua/Interface.h>
+namespace nl::glass { int push_source_mesh(GarrysMod::Lua::ILuaBase* l,const SourceMesh& m); }
 #include <array>
 #include <functional>
 #include <cstring>
@@ -9,6 +10,13 @@
 #endif
 #include <windows.h>
 
+// What SourceMesh answers to Lua (debris_grains.lua, take): which kind, its key, whether it takes the place of what the key had, whether no more of it follows, its
+// origin (three), how far its corners lie from there, what one of their numbers is, and those. Not of this file alone: tests/test_binding.cpp calls it.
+int nl::glass::push_source_mesh(GarrysMod::Lua::ILuaBase* l,const SourceMesh& m) {
+  l->PushNumber(m.kind);l->PushNumber(static_cast<double>(m.key));l->PushBool(m.whole);l->PushBool(m.last);
+  l->PushNumber(m.origin.x);l->PushNumber(m.origin.y);l->PushNumber(m.origin.z);l->PushNumber(m.reach);l->PushNumber(m.unit);
+  l->PushString(m.quads.empty()?"":reinterpret_cast<const char*>(m.quads.data()),static_cast<unsigned>(m.quads.size()));return 10;
+}
 namespace {
 using GarrysMod::Lua::ILuaBase;
 namespace Type=GarrysMod::Lua::Type;
@@ -373,15 +381,26 @@ LUA_FUNCTION_STATIC(ReadGrains) { return guarded(LUA,[&] {
   }
   LUA->PushNumber(s.grains_lying);LUA->PushNumber(s.grains_carried);return 4;
 }); }
-LUA_FUNCTION_STATIC(SourceGlassV1) { return guarded(LUA,[&] {
-  const auto eye=vector(LUA,1,kCoordinateLimit);
-  const auto scene=active(LUA).source_glass(eye);
-  auto push=[&](const std::vector<SourceGlass::Corner>& vertices) {
-    LUA->PushString(vertices.empty()?"":reinterpret_cast<const char*>(vertices.data()),
-      static_cast<unsigned>(vertices.size()*sizeof(SourceGlass::Corner)));
-  };
-  LUA->PushNumber(scene.pieces);push(scene.grains);push(scene.faces);push(scene.edges);push(scene.settled);
-  return 5;
+// What Source is shown of loose glass and of sheets (world.h). Only while it draws the world; the path tracer needs none of these.
+LUA_FUNCTION_STATIC(SourceView) { return guarded(LUA,[&] {
+  need(LUA->IsType(1,Type::Bool),"expected whether Source is shown the glass");active(LUA).source_view(LUA->GetBool(1));return success(LUA);
+}); }
+LUA_FUNCTION_STATIC(SourceChanges) { return guarded(LUA,[&] { LUA->PushNumber(active(LUA).source_changes());return 1; }); }
+LUA_FUNCTION_STATIC(SourcePlan) { return guarded(LUA,[&] {
+  auto& w=active(LUA);const auto eye=vector(LUA,1,kCoordinateLimit),ahead=vector(LUA,2,2);
+  LUA->PushNumber(w.source_plan(eye,ahead,number(LUA,3,-1e12,1e12),integer(LUA,4,0,kMostAwake)));return 1;
+}); }
+LUA_FUNCTION_STATIC(NextSourceMesh) { return guarded(LUA,[&] {
+  static SourceMesh m;return active(LUA).source_mesh(m,integer(LUA,1,0,8191))?nl::glass::push_source_mesh(LUA,m):0;
+}); }
+// Where plates and things are now that have moved since the last time: two strings (Grains::Placed::pack).
+LUA_FUNCTION_STATIC(SourcePlaces) { return guarded(LUA,[&] {
+  static std::vector<Grains::Placed> plates,things;active(LUA).source_places(plates,things);
+  for(const auto* all:{&plates,&things}) {
+    std::vector<std::uint8_t> o;o.reserve(all->size()*34);for(const auto& p:*all)p.pack(o);
+    LUA->PushString(o.empty()?"":reinterpret_cast<const char*>(o.data()),static_cast<unsigned>(o.size()));
+  }
+  return 2;
 }); }
 LUA_FUNCTION_STATIC(IsSleeping) { return guarded(LUA,[&] { LUA->PushBool(active(LUA).sleeping(id(LUA)));return 1; }); }
 LUA_FUNCTION_STATIC(ReadStats) { return guarded(LUA,[&] {
@@ -427,7 +446,7 @@ GMOD_MODULE_OPEN() {
       {"SetInteraction",SetInteraction},{"SetCollisionFlags",SetCollisionFlags},{"SyncBodies",SyncBodies},{"AddLooks",AddLooks},{"ReadRegions",ReadRegions},
       {"ReadDamage",ReadDamage},{"Ray",Ray},{"Melee",MeleeCast},{"Split",Split},{"CanSplit",CanSplit},
       {"GrainOpen",OpenGrains},{"GrainAdd",AddGrains},{"GrainView",ViewGrains},{"Sheet",Sheet},{"Shed",Shed},{"ReadGrains",ReadGrains},
-      {"SourceGlassV1",SourceGlassV1},
+      {"SourceView",SourceView},{"SourceChanges",SourceChanges},{"SourcePlan",SourcePlan},{"SourceMesh",NextSourceMesh},{"SourcePlaces",SourcePlaces},
       {"SetSounds",SetSounds},{"ReadSounds",ReadSounds},{"ReadMotion",ReadMotion},
       {"Spawn",Spawn},{"SpawnGroup",SpawnGroup},{"Remove",Remove},{"Impulse",Impulse},{"SetCollide",SetCollide},{"SetGravity",SetGravity},
       {"Step",Step},{"ReadPoses",ReadPoses},{"IsSleeping",IsSleeping},{"Stats",ReadStats},{"Clear",Clear},{"Shutdown",Shutdown}};

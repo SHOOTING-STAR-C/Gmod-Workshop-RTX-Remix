@@ -38,4 +38,5 @@ Archived per player: `rtx_glass_crumbs` (1; 0 none, 2 twice as many). No network
 Where the native world has grains ([`debris_grains.lua`](debris_grains.lua.md)) only the first part is done here: the spray of the blow and the pieces smaller than two square units are handed
 over as grains, each shard is told how many splinters it sheds; no carpet, no drift and no dice are made. `Blow(frame, impact, speed, area)`: that spray for a sheet of tempered glass.
 
-The mesh path resolves both the moving crumbs and settled piles through `Look.Seen` so Source can sample the corresponding VTF atlas. Simulation, lifetimes and counts stay the same.
+While Source draws the world crumbs and carpets have its materials and the light of their place ([`look.lua`](look.lua.md#while-source-draws-the-world)), and a puff of powder is as bright as white
+powder is where it leaves. Simulation, lifetimes and counts stay the same.

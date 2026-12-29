@@ -25,6 +25,8 @@ std::vector<P2> crumble(Plate& plate,std::uint32_t seed);
 // Its two faces and its broken edge, about its middle. The outline runs from die to die, and two neighbours part along the same line. Each shows a
 // part of the web's picture of its own, turned its own way (seed), so that nothing repeats over the pane.
 void draw_plate(const Plate& plate,float half,std::uint32_t seed,GrainMesh& faces,GrainMesh& edge,int visibleSide=0);
+// Into how many stretches it cuts an edge of that length: Source sees one side of a moving plate and has fewer of them, every corner of the fracture kept.
+inline unsigned plate_parts(float length,int visibleSide) { return std::max(1u,static_cast<unsigned>(length/(visibleSide?2.4f:.8f)+.5f)); }
 // A plate of it as it is to be shown: its new look, if that changed, and where it is (rows of a 3 x 4 matrix).
 struct PlateShown { std::uint64_t key=0;unsigned tint=0;bool gone=false,changed=false;GrainMesh faces,edge;std::array<float,12> place{}; };
 }

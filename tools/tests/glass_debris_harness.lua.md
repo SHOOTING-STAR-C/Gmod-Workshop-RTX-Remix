@@ -91,3 +91,14 @@ mesh library is a double that checks every vertex; a quad here has 24 vertices o
 above counts one draw a piece there are two near the eye.
 
 The renderer fixture exercises a transition frame, Source overlay selection and return to the traced material on the same look table.
+
+Mode `source` (ADR 0632): loose glass while Source draws the world, with a native world that hands over one mesh after the other as `glass/native/source_view.cpp` does. The path tracer asks, makes
+and lights nothing of it. Source is told once, never more than 4,000 corners in a frame; then ten seconds with dice on a table and a sleeping shard cost no plan and no mesh; a second pane after
+them is seen from the first picture on, and every picture has the same share for what moves; two meshes of one moment are taken over together, however few sides the last one has and however little
+room is left; plates are drawn when they have a place, and have more time than squares; the bytes of a die, a web and a place are those of the C++ test; layers, squares told anew and emptied; a mesh
+that cannot be begun; cleaning up, going back to the path tracer (known there before anything is drawn), and a native world that gives up.
+
+Light: dice on a table in a dark room beside a sunny window, and the table carried out; sixty places, one lamp in the farthest corner, all lamps going out, with a time for each question; the first
+mesh of a hook after panes have used up that time; a second visit after the lamps have changed. Nothing may be drawn before a colour is set. Last, what is on the screen while one renderer takes
+over from the other, from the picture on in which Source is only asked for, also after a server has made the change wait. The mesh double knows which numbers a corner needs in the material its
+mesh was made for.

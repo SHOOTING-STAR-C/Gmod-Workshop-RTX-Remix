@@ -51,6 +51,7 @@ local lastNotice,closes
 local camera,workClock,costs=nil,0,{think=0,draw=0,upload=0}
 local mockFrame=0
 local failMesh = false
+local bound,suppressed,torches,lamp=nil,false,0,nil -- what is bound; whether models are kept from the engine's light; flashlights that shine; the light of a place
 local function phys()
     return {valid=true,asleep=false,impulses=0,SetMaterial=function() end,SetMass=function() end,
         SetVelocity=function() end,AddAngleVelocity=function() end,Wake=function(self) self.asleep=false end,
@@ -89,11 +90,12 @@ do
         end,
         Position=function(x,y,z) check(x==x and y==y and z==z and math.abs(x)+math.abs(y)+math.abs(z)<1e6,"finite position");current.x,current.y,current.z=x,y,z end,
         Normal=function(x,y,z) check(math.abs(x*x+y*y+z*z-1)<.05,"unit normal "..x.." "..y.." "..z);current.nx,current.ny,current.nz=x,y,z end,
-        TexCoord=function(stage,u,v) check(stage==0 and u==u and v==v,"texture coordinates");current.u=u end,
+        TexCoord=function(stage,u,v) check(stage==0 and u==u and v==v,"texture coordinates");current.u,current.v=u,v end,
         Color=function(r,g,b,a) current.color=r*16777216+g*65536+b*256+a end,
         AdvanceVertex=function()
-            check(current.x and current.nx and current.u and current.color,"a whole vertex")
-            if current.vertices then current.vertices[#current.vertices+1]={current.x,current.y,current.z,current.nx,current.ny,current.nz} end
+            local made=current.mesh.made -- (a mesh made for a material has what that one asks for: a lit one without $vertexcolor no colour)
+            check(current.x and current.nx and current.u and (current.color or made and made.shader=="VertexLitGeneric" and not made.parameters["$vertexcolor"]),"a whole vertex")
+            if current.vertices then current.vertices[#current.vertices+1]={current.x,current.y,current.z,current.nx,current.ny,current.nz,current.u,current.v} end
             current.got,current.left=current.got+1,current.left-1
             current.mesh.color=current.color
             current.x,current.nx,current.u,current.color=nil,nil,nil,nil
@@ -105,19 +107,34 @@ do
         end}
 end
 function Mesh(material)
-    local m={material=material,valid=true,Destroy=function(self)check(self.valid,"no double mesh destruction");self.valid=false;workClock=workClock+(costs.destroy or 0)end,
-    Draw=function(self)check(self.valid,"never draw destroyed mesh");draws=draws+1;workClock=workClock+costs.draw end}
+    local m={made=material,valid=true,Destroy=function(self)check(self.valid,"no double mesh destruction");self.valid=false;workClock=workClock+(costs.destroy or 0)end,
+    Draw=function(self)check(self.valid,"never draw destroyed mesh");draws=draws+1;workClock=workClock+costs.draw
+        check(not self.made or bound and bound.shader==self.made.shader,"drawn in a material whose corners are those it was made with")
+        check(not suppressed or render.cube[0],"never in the pure white that is there until the first colour is set")
+        self.drawn,self.material,self.cube,self.torch=(self.drawn or 0)+1,bound,{},render.torch;for i=0,5 do self.cube[i]=(render.cube or {})[i] end end}
     meshes[#meshes+1]=m;return m
 end
 function Matrix()
     calls.matrices=calls.matrices+1
     return {SetTranslation=function(self,v)calls.matrixWrites=calls.matrixWrites+1;self.position=v end,
         SetAngles=function(self,v)calls.matrixWrites=calls.matrixWrites+1;self.angles=v;self.scale=1 end,
-        SetScale=function(self,v)calls.matrixWrites=calls.matrixWrites+1;self.scale=v.x end}
+        SetScale=function(self,v)calls.matrixWrites=calls.matrixWrites+1;self.scale=v.x end,
+        SetUnpacked=function(self,...)check(select("#",...)==16,"a whole matrix");self.rows={...} end}
 end
 cam={PushModelMatrix=function(matrix) _G.lastScale=matrix.scale end,PopModelMatrix=function()end}
-render={SetMaterial=function()calls.materials=calls.materials+1 end}
+render={SetMaterial=function(m)calls.materials=calls.materials+1;bound=m end}
 render.GetViewSetup=function()return camera end
+-- Light: only while the engine's own is suppressed, by six colours; asked of the engine for a place and a way.
+render.SuppressEngineLighting=function(on)check(on~=suppressed,"on and off in turn");suppressed=on;render.cube={} end
+render.SetModelLighting=function(i,r,g,b)check(suppressed and i>=0 and i<=5,"six colours, and only of ours");render.cube[i]={r,g,b};calls.lit=(calls.lit or 0)+1 end
+render.ComputeLighting=function(at,way)
+    calls.lights=(calls.lights or 0)+1;workClock=workClock+(costs.light or 0);local l=lamp and lamp(at) or .5
+    return Vector(l,l,way and way.z>0 and l*2 or l)
+end
+render.RenderFlashlights=function(draw)check(not suppressed,"a flashlight's pass has no other light");for _=1,torches do render.torch=true;draw();render.torch=nil end end
+function EyeVector()return Vector(1,0,0)end
+local changed={} -- who is told of a changed setting
+cvars={AddChangeCallback=function(name,f)changed[name]=f end}
 function ScrW()return 1920 end
 function ScrH()return 1080 end
 function ErrorNoHalt(message) error("unexpected error-channel message: "..message) end
@@ -288,7 +305,7 @@ local function setup(which)
     hook={Add=function(event,id,fn)
         callbacks[event]=callbacks[event] or {};callbacks[event][id]=fn
         events[event]=function(...)for _,f in pairs(callbacks[event])do f(...)end end
-    end,Remove=function(event,id)if callbacks[event]then callbacks[event][id]=nil end end}
+    end,Remove=function(event,id)if callbacks[event]then callbacks[event][id]=nil end end,Run=function(event,...)if events[event]then events[event](...)end end}
     ents={CreateClientProp=function(model) return entity(model,false) end}
     ClientsideModel=function(model) return entity(model,true) end
     if which=="none" then ents.CreateClientProp=nil end
@@ -326,6 +343,8 @@ local function setup(which)
         check(look.Pass() and look.Seen(crack)==look.Raster,"transition avoids tag textures")
         NativeLoaderDX9Active=true
         check(not look.Pass() and look.source and look.Seen(crack).parameters["$basetexture"]=="nlglass/source/crack","Source uses the crack atlas")
+        for _,name in ipairs({"Crack","Crush","Edge","Wire","Craze","Crumb","Pile","Rain"}) do check(look.Seen(look[name]).shader=="VertexLitGeneric","lit as a model is: "..name) end
+        for name in pairs(look.Glass) do check(look.Seen(look.Material(name)).shader=="VertexLitGeneric","lit as a model is: "..name) end
         check(look.Seen(look.Crush)~=look.Seen(look.Edge) and look.Seen(look.Pile)~=look.Seen(look.Crumb),"the impact and debris sheets stay distinct")
         NativeLoaderRasterActive,NativeLoaderDX9Active=nil,nil
         check(not look.Pass() and look.Seen(crack)==crack,"traced material identity survives")
@@ -843,6 +862,171 @@ if arg[3]=="grains" then
     -- An older module or renderer: the crumbs of before stand in.
     D=setup("jolt");D.Prepare();for _=1,4 do tick(1/60) end check(not D.Grains.on and D.Stats().grains==false,"without grains")
     D.Shutdown();print("grains OK");return
+end
+if arg[3]=="source" then
+    -- What Source draws of loose glass (ADR 0632): meshes that the native world tells one by one, and nothing while nothing changes. The double answers as
+    -- glass/native/source_view.cpp does; its tests and this one read the same bytes.
+    local MOVING,FLOOR,LOAD,WEB,EDGE,LIFT=1,2,3,4,5,0x01020304
+    local S
+    local function word(v,one) local n=math.floor(v/one+.5)+32768 return string.char(n%256,math.floor(n/256)) end
+    local function flat(n,x,y) -- that many dice in a row, one side each, a unit apart
+        local o={} for i=0,n-1 do
+            local at=i%100*.5-25 local s="" for _,c in ipairs({{0,0},{.25,0},{.25,.25},{0,.25}}) do s=s..word(at+c[1],1/128)..word(c[2],1/128)..word(.25,1/128) end
+            o[i+1]=s..string.char(128,128,255,i%8)
+        end return table.concat(o)
+    end
+    local WEBQUAD="" for _,c in ipairs({{0,0,0,0},{4,0,.1,0},{4,4,.1,.1},{0,4,0,.1}}) do WEBQUAD=WEBQUAD..word(c[1],1/128)..word(c[2],1/128)..word(c[3],1/2048)..word(c[4],1/2048) end
+    local function whole(v) v=v%2^32 return string.char(v%256,math.floor(v/256)%256,math.floor(v/65536)%256,math.floor(v/16777216)) end
+    local function placed(key,x,y,z,turn)
+        local s=whole(key)..whole(x*64+2^31)..whole(y*64+2^31)..whole(z*64+2^31)
+        for _,t in ipairs(turn or {1,0,0,0,1,0,0,0,1}) do s=s..word(t,1/32767) end return s
+    end
+    local function tell(kind,key,data,x,y,z,all,last) S.queue[#S.queue+1]={kind,key,all~=false,last~=false,x or 0,y or 0,z or 0,40,1/128,data} S.changes=S.changes+1 end
+    local function with()
+        local D=setup("interaction") S={queue={},changes=0,plans=0,asked=0,told=0,views=0,streams=0,wait=-1,open=false,plates="",things=""}
+        function api.GrainOpen() return true end function api.GrainAdd() return true end function api.GrainView() return true end
+        function api.ReadGrains() check(not api.running,"between steps") return api.busy or false,false,api.lying or 0,api.carried or 0 end
+        function api.SetCollisionFlags() return true end function api.Shed() return true end
+        function api.SourceView(on) if api.running then return nil,"world worker is busy; poll before access" end S.open=on S.views=S.views+1 return true end
+        function api.SourceChanges() check(not api.running and S.open,"between steps, of an open view") S.asked=S.asked+1 return S.changes end
+        function api.SourcePlan(eye,ahead,now,moving) check(not api.running and S.open and isvector(eye) and isvector(ahead) and now==RealTime(),"between steps") S.plans=S.plans+1
+            if moving>0 then S.least,S.most=math.min(S.least or moving,moving),math.max(S.most or moving,moving) end
+            if moving==0 or not api.busy then S.stream=nil elseif S.split then S.stream={unpack(S.split)} else S.stream={math.min(moving,S.falls or 300)} end return #S.queue>0 and 0 or S.wait end
+        function api.SourceMesh(n) check(not api.running and n>=0 and n<=1000,"between steps, no more than a picture's share")
+            if S.stream and S.stream[1] then local k=table.remove(S.stream,1) local last=#S.stream==0 if last then S.streams=S.streams+1 end return MOVING,#S.stream,true,last,100+#S.stream*700,0,20,40,1/128,flat(k) end
+            local q=table.remove(S.queue,1) if not q then return end S.told=S.told+1
+            if q[1]<=LOAD and #q[10]>n*28 then local rest={unpack(q)} rest[10]=q[10]:sub(n*28+1) table.insert(S.queue,1,rest) q[4],q[10]=false,q[10]:sub(1,n*28) end -- the rest with the next picture
+            return unpack(q) end
+        function api.SourcePlaces() local a,b=S.plates,S.things S.plates,S.things="","" return a,b end
+        set("budget",2000);set("lifetime",0);set("crumbs_",1);D.Prepare();for _=1,4 do tick(1/60) end check(D.Grains.on,"the native world is there")
+        return D
+    end
+    local function switch(on) NativeLoaderDX9Active=on;hook.Run("NativeLoaderShaderChanged",on) end
+    local function valid() local n=0 for _,m in ipairs(meshes) do if m.valid then n=n+1 end end return n end
+    local D=with() local G=D.Grains
+    -- The path tracer: nothing of all this is asked, made or lit, whatever moves.
+    api.lying,api.carried=4500,300 D.Spawn({origin=Vector(300,40,20),angles=Angle(),material="nlglass/clear"},fragments(1)) for _=1,30 do tick(1/60);draw() end
+    for _,b in pairs(api.bodies) do b.asleep,b.dirty=true,true end tick(.3) for _=1,4 do tick(.3) end
+    local pane={frame={origin=Vector(300,0,66),angles=Angle(0,90,90),material="nlglass/clear"},state={def={outline={{-60,-66},{60,-66},{60,66},{-60,66}},thickness=1}}}
+    function api.Sheet() return true end local blow={x=3,y=-6,energy=9e6,seed=177,kind="blunt",speed=400,dx=0,dy=0,dz=1}
+    check(D.Sheet(pane,blow)<.05,"the path tracer has the whole of a sheet in two pictures") for _=1,3 do tick(1/60) end
+    local before,lights=#meshes,calls.lights or 0 api.busy=true for _=1,60 do tick(1/60);draw() end api.busy=false for _=1,600 do tick(1/144);draw() end
+    check(S.views==0 and S.asked==0 and S.plans==0 and G.view==nil and #meshes==before and (calls.lights or 0)==lights and (calls.lit or 0)==0 and D.Stats().source_faces==0,"the path tracer pays nothing for it")
+    -- Source takes over while glass lies there: it is told, a share a picture, and then nothing is asked but whether something has changed.
+    tell(FLOOR,2,flat(900),100,0,.5,true,false) tell(FLOOR,2,flat(300),100,0,.5,true,true) tell(FLOOR,5,flat(700),180,0,.5) tell(LOAD,LIFT,flat(50),1,2,3)
+    S.things=string.char(4,3,2,1,0,50,0,128,112,243,255,127,160,7,0,128,0,128,1,0,0,128,255,255,0,128,0,128,0,128,0,128,255,255) -- (test_source_view.cpp has these bytes too)
+    S.wait=0 switch(true) camera={origin=Vector(-100,0,60),angles=Angle(),fov=90,aspect=16/9} local vertices,most=0,0
+    local function counted(rate) local from=#meshes tick(rate or 1/60) local n=0 for i=from+1,#meshes do n=n+meshes[i].vertexCount end vertices,most=vertices+n,math.max(most,n) return n end
+    for i=1,3 do counted() end S.wait=-1 for _=1,4 do counted();draw() end
+    check(S.views==1 and S.open and vertices==(900+300+700+50)*4 and most<=4000,"told once, no picture more than four thousand corners: "..vertices.." and "..most)
+    check(D.Stats().source_faces==1950,"what stands in meshes: "..D.Stats().source_faces)
+    local stays=D.Sheet(pane,blow) check(stays>=.1 and stays<=.25,"the clear pane stays until its plates are there: "..stays) for _=1,6 do tick(1/60) end
+    local plans,told,made=S.plans,S.told,#meshes for i=1,1440 do tick(1/144) if i%40==0 then draw() end end
+    check(S.plans==plans and S.told==told and #meshes==made,"ten seconds with a shard asleep and dice on a table: nothing is read, nothing is made: "..S.plans-plans.." and "..#meshes-made)
+    -- After that rest another pane comes down: every sixtieth of a second a picture of what falls, at once and until it lies.
+    api.busy=true local first S.streams=0 most=0 for i=1,576 do S.changes=S.changes+1 counted(1/144) draw() if S.streams>0 and not first then first=i end end api.busy=false
+    check(first and first<=2 and S.streams>=225 and S.streams<=250,"it is seen from the first picture on, sixty times a second: "..tostring(first)..", "..S.streams.." in four seconds") check(most<=4000,"still within its share: "..most)
+    -- More of them than there is room for: every picture has as many as the one before (with more in every other one hundreds went on and off), and leaves a part for what waits.
+    local function flying() local n=0 for _,m in ipairs(G.view.moving) do n=n+m.quads end return n end
+    api.busy=true S.falls,S.least,S.most=5000,nil,nil local shown,few={},1e9 for i=1,240 do S.changes=S.changes+1 tick(1/144) draw() shown[flying()]=true end
+    for n in pairs(shown) do if n~=300 then few=math.min(few,n) end end check(S.least==S.most and few==S.most and few>=500 and few<=700,"one share for all pictures: "..S.least.." to "..S.most..", shown "..few)
+    -- Two breaks far from one another are two meshes of one moment. However few sides the last of them has, it is taken over with the first.
+    S.falls,S.split=nil,{595,4} for i=1,240 do S.changes=S.changes+1 tick(1/144) draw() check(i<4 or flying()==599 and #G.view.moving==2 and #G.view.parts==0,"both of one moment: "..flying()) end
+    S.split={590,10} tell(FLOOR,77,flat(380),100,-300,.5) for i=1,4 do S.changes=S.changes+1 tick(1/60) check(flying()==600 or i==1,"also when there is no room left for anything else: "..flying()) end
+    tell(FLOOR,77,"") S.split=nil for _=1,3 do S.changes=S.changes+1 tick(1/60) end api.busy=false
+    -- What of it is drawn, and how: lit by its place, dice before the webs, and once more for a flashlight.
+    local L=NLGlass.Look
+    for i=1,9 do tell(WEB,i,WEBQUAD,0,0,0) if i>4 and i<9 then tell(EDGE,i,flat(2),0,0,0) end end -- (the ninth is told ahead: until it has a place it is not to be seen)
+    local p="" for i=1,8 do p=p..placed(i,150+i*5,10,40,{0,0,1,0,1,0,-1,0,0}) end S.plates=p for _=1,3 do tick(1/60) end
+    for _,m in ipairs(meshes) do m.drawn,m.material,m.torch=nil,nil,nil end
+    local calls0=draw() local webs,edges,dice=0,0,0
+    for _,m in ipairs(meshes) do if m.drawn then
+        if m.material==L.Seen(L.Craze) then webs=webs+1 elseif m.material==L.Seen(L.Edge) then edges=edges+1 elseif m.material==L.Seen(L.Crumb) then dice=dice+1 end
+        check(m.cube[0] and m.cube[4][3]==1 and m.cube[5][3]==.5,"with the light of its place, more from above")
+    end end
+    check(webs==8 and edges==4+1 and dice>=5,"eight plates, four with an edge, the squares, the thing and what moved last: "..webs..", "..edges..", "..dice) -- (and the shard's own edge)
+    check(L.Seen(L.Crumb).parameters["$translucent"]==nil and L.Seen(L.Craze).parameters["$translucent"]=="1","a die hides what is behind it, a web does not")
+    torches=2 local twice=draw() torches=0 check(twice>calls0*2 and twice<=calls0*3,"once more for each flashlight, what is near: "..calls0..", "..twice)
+    -- Numbers: the same bytes as in glass/native/tests/test_source_view.cpp.
+    keepVertices=true
+    tell(FLOOR,8,string.char(64,128,0,128,32,128,128,128,0,128,32,128,128,128,64,128,32,128,64,128,64,128,0,128,128,52,230,6),100,-200,8)
+    tell(WEB,3,string.char(0,128,0,128,0,132,0,130,0,127,128,128,0,128,0,128,128,129,64,128,0,120,0,144,0,228,0,28,0,140,0,127)) tick(1/60) tick(1/60) keepVertices=nil
+    local die,sheet for _,m in ipairs(meshes) do if m.vertices then if m.vertices[1][1]==100.5 then die=m.vertices else sheet=m.vertices end end end
+    local function same(got,want) for i,v in ipairs(want) do check(math.abs(got[i]-v)<.0045,"number "..i..": "..got[i]..", not "..v) end end
+    same(die[1],{100.5,-200,8.25,0,-.6,.8,.56,.815}) same(die[2],{101,-200,8.25,0,-.6,.8,.69,.815}) same(die[3],{101,-199.5,8.25,0,-.6,.8,.69,.935}) same(die[4],{100.5,-199.5,8,0,-.6,.8,.56,.935})
+    same(sheet[1],{0,0,0,0,0,1,.5,.25}) same(sheet[2],{-2,1,0,0,0,1,0,0}) same(sheet[3],{3,.5,0,0,0,1,-1,2}) same(sheet[4],{200,-200,0,0,0,1,1.5,-.125})
+    -- Where things are: a quarter turn about the vertical, and a load's own middle in it.
+    local load do local n=0 for _,m in ipairs(meshes) do if m.valid and m.vertexCount==200 then load=m n=n+1 end end check(n==1,"one mesh lies on the thing") end
+    local matrix cam.PushModelMatrix=function(m) matrix=m end local shown=load.Draw load.Draw=function(self) load.rows=matrix.rows return shown(self) end draw() load.Draw=shown
+    same(load.rows,{0,-1,0,200,1,0,0,-50.25,0,0,1,30.5,0,0,0,1})
+    -- A layer more, the same square anew, and nothing left of it: what is replaced goes, and only that.
+    local faces=D.Stats().source_faces tell(FLOOR,5,flat(10),181,0,.5,false) tick(1/60) check(D.Stats().source_faces==faces+10,"a layer more") tell(FLOOR,5,flat(20),180,0,.5) tick(1/60) check(D.Stats().source_faces==faces-680,"told as a whole")
+    tell(FLOOR,5,"") tell(LOAD,LIFT,"") tell(WEB,5,"") tick(1/60) check(D.Stats().source_faces==faces-700-50-1-2,"and gone, a plate with its edge: "..faces-D.Stats().source_faces) tell(WEB,9,"") tick(1/60) faces=faces-1
+    -- Somebody left a mesh open: what is drawn stays, nothing is lost, and a second later it goes on.
+    for _=1,20 do tick(1/60) end local alive=valid() failMesh=true tell(FLOOR,9,flat(40),0,60,.5) tell(FLOOR,10,flat(41),0,90,.5)
+    for _=1,20 do tick(1/60);draw() end check(valid()==alive and D.Stats().source_faces==faces-753,"refused: nothing more, nothing less") for _=1,60 do tick(1/60);draw() end
+    check(valid()==alive+2 and D.Stats().source_faces==faces-753+81,"a second later both are there: "..valid()-alive)
+    -- Refused while something flies: what was seen last stays for that second, and none of what was made of the next picture is left.
+    api.busy=true S.falls=300 for _=1,6 do S.changes=S.changes+1 tick(1/60);draw() end alive=valid() failMesh=true
+    for _=1,20 do S.changes=S.changes+1 tick(1/60);draw() end check(valid()==alive,"the last picture stands still: "..valid()-alive) local streams=S.streams
+    for _=1,60 do S.changes=S.changes+1 tick(1/60);draw() end check(S.streams>=streams+15 and valid()==alive,"and it goes on") api.busy=false S.falls=nil
+    -- What lies on a table in a dark room has the light of the room, though the first of the glass that came by was still in the sunny window; and another one where it is taken to.
+    lamp=function(at) return at.y<330 and 1 or .05 end camera.origin.y=300
+    local function colour(count) for _,m in ipairs(meshes) do if m.valid and m.vertexCount==count and m.cube and m.cube[0] then return m.cube[0][1] end end end
+    tell(WEB,60,WEBQUAD:rep(5),0,0,0) S.plates=placed(60,400,322,40) for _=1,3 do tick(1/60);draw() end check(colour(20)==1,"a plate in the window: "..tostring(colour(20)))
+    tell(LOAD,78,flat(6),0,0,0) S.things=placed(78,400,390,30) for _=1,3 do tick(1/60);draw() end check(colour(24)==.05,"six dice on the table: "..tostring(colour(24)))
+    S.plates=placed(60,400,400,40) S.changes=S.changes+1 for _=1,3 do tick(1/60);draw() end check(colour(20)==.05,"the plate falls into the room: "..tostring(colour(20)))
+    S.things=placed(78,400,260,30) S.changes=S.changes+1 local was=.05 for i=1,60 do tick(1/60);draw() check(colour(24)>=was and colour(24)-was<.2,"the table is taken out, and its light does not jump: "..was.." to "..colour(24)) was=colour(24) end
+    check(was>.99,"in the sun: "..was)
+    tell(WEB,60,"") tell(LOAD,78,"") for _=1,3 do tick(1/60);draw() end lamp,camera.origin.y=nil,0
+    -- A place is asked of the engine now and then, one after the other, some twenty a second and never more than two in a picture. When one of them has another light than before all
+    -- are asked, for a third of a millisecond in each picture and no longer: how long a question takes is the map's affair.
+    for i=0,59 do tell(FLOOR,1000+i,flat(1),100+(i%10)*64,(math.floor(i/10)-3)*64+32,.5) end costs.light=.00002
+    for _=1,1200 do tick(1/60);draw() end local asks=calls.lights for _=1,300 do local from=calls.lights tick(1/60);draw() check(calls.lights-from<=12,"two places a picture") end
+    local calm=calls.lights-asks check(calm>60*6 and calm<=5*20*6*1.5,"five seconds of an even light: "..calm.." questions")
+    -- One lamp in the farthest corner is noticed when its turn comes. (And glass that has fallen past hundreds of other places meanwhile has pushed none of these out.)
+    lamp=function(at) return at.x>650 and at.y>150 and 1 or .5 end for _=1,240 do tick(1/60);draw() end local lit=0 for _,m in ipairs(meshes) do if m.valid and m.cube and m.cube[0] and m.cube[0][1]==1 then lit=lit+1 end end check(lit==1,"the corner: "..lit)
+    for k=0,3 do for _=1,310 do tick(1/60);draw() end L.Lit(function() for i=1,900 do L.Place(3000+i*40,4000+k*100,0) end end) end
+    lamp=function() return .1 end local dark,busy=0,0 for i=1,60 do local from=calls.lights tick(1/60);draw() busy=math.max(busy,calls.lights-from) end check(busy>12 and busy<=6*6,"more of them while it changes, but not all at once: "..busy.." questions")
+    for _,m in ipairs(meshes) do if m.valid and m.drawn and m.cube and m.cube[0] then check(math.abs(m.cube[0][1]-.1)<.01,"the lamp went out: all of it is dark within a second: "..m.cube[0][1]) dark=dark+1 end end check(dark>=60,"dark: "..dark)
+    -- Panes have used up the time of the picture before the first of the loose glass is drawn, all of it in new places: that one is asked for all the same.
+    D.Clear() tell(FLOOR,1,flat(7),2000,0,.5) for _=1,4 do tick(1/60) end L.Lit(function() for i=1,40 do L.Shine(L.Place(3000+i*40,0,0)) end end) draw() check(colour(28)==.1,"lit by its place: "..tostring(colour(28)))
+    costs.light=nil
+    -- A mesh costs time however small it is. For plates, which are holes in the pane when they come too late, a picture has two and a half times as much of it.
+    costs.upload=.0004 local function each(kind,data,first) for i=1,30 do tell(kind,first+i,data,2000,i*9,.5) end tick(1/60) local n=#meshes tick(1/60) return #meshes-n end
+    local squares=each(FLOOR,flat(4),5000) for _=1,12 do tick(1/60) end local webs=each(WEB,WEBQUAD:rep(4),6000) for _=1,6 do tick(1/60) end costs.upload=0
+    check(squares>=3 and squares<=5 and webs>=9 and webs<=11,"squares and plates in a picture: "..squares.." and "..webs)
+    -- One of a picture's meshes was refused and comes first a second later: what moves is whole all the same, though it leaves less than nothing for the rest.
+    api.busy=true S.split={590,10} for _=1,3 do S.changes=S.changes+1 tick(1/60) end failMesh=true tell(FLOOR,4999,flat(880),2000,-400,.5) S.split=nil api.busy=false for _=1,3 do S.changes=S.changes+1 tick(1/60) end
+    api.busy=true S.split={590,10} for _=1,70 do S.changes=S.changes+1 tick(1/60) check(#G.view.parts==0 and (flying()==600 or flying()==0),"whole: "..flying()) end check(flying()==600,"and there") api.busy=false S.split=nil for _=1,3 do S.changes=S.changes+1 tick(1/60) end
+    -- Cleared; and back to the path tracer: nothing of it is left after some pictures, and the native world lets go.
+    D.Clear() check(D.Stats().source_faces==0,"cleared") tell(FLOOR,2,flat(100),100,0,.5) for _=1,3 do tick(1/60) end check(D.Stats().source_faces==100,"and told anew") api.lying=100 local n0=S.views
+    switch(false) check(D.Stats().source_faces==0 and G.view==nil and S.views==n0+1 and not S.open and not L.source,"back in RTX, and known there before anything is drawn") for _=1,10 do tick(1/60);draw() end
+    local held=0 for _,m in ipairs(meshes) do if m.valid and m.vertexCount==400 then held=held+1 end end check(held==0,"no mesh of it is left") plans=S.plans for _=1,60 do tick(1/60);draw() end check(S.plans==plans,"nothing asked")
+    -- Whoever goes to Source when all has been at rest for long sees what lies there in the next pictures, not when the next step is due.
+    for _=1,600 do tick(1/60) end check(D.Count()==0,"no shard, only dice") lamp=function() return .3 end switch(true) tell(FLOOR,2,flat(100),2000,0,.5) for _=1,3 do tick(1/144) end check(D.Stats().source_faces==100,"there at once: "..D.Stats().source_faces)
+    draw() check(colour(400)==.3,"in the light of now, not in that of the last visit: "..tostring(colour(400)))
+    -- Their time is over, all at once: a picture that has no time to take all of them away leaves none behind for good.
+    for i=1,20 do tell(FLOOR,2000+i,flat(3),100,0,.5) end for _=1,3 do tick(1/60) end check(D.Stats().source_faces==160,"some more: "..D.Stats().source_faces)
+    api.lying=0 for _=1,600 do tick(1/60) end check(not G.Lies() and D.Stats().source_faces==160,"nothing lies there any more, and nobody has said so yet") local real=SysTime local ran=0 SysTime=function() ran=ran+.01 return real()+ran end -- (a slow one: a mesh a picture)
+    tell(FLOOR,2,"") for i=1,20 do tell(FLOOR,2000+i,"") end local from=S.told for _=1,5 do tick(1/60) end check(S.told>from and S.told<=from+5,"no more than one when its time is over: "..S.told-from.." in five pictures")
+    for _=1,30 do tick(1/60) end check(D.Stats().source_faces==0,"no ghost of them: "..D.Stats().source_faces) SysTime=real switch(false)
+    -- The world has ended: the crumbs of before stand in, and nobody asks it anything.
+    switch(true) api.busy=true api.failStep=true D.Shed(Vector(300,0,10),Vector(),6) for _=1,4 do tick(1/60) end check(D.Backend()~="jolt" and G.view==nil and not G.on,"given up: "..D.Backend())
+    D.Shutdown() NativeLoaderDX9Active=nil
+    -- While one renderer takes over from the other neither flag tells who draws: the runtime is asked, and a tag is never seen.
+    setup("jolt") local active,wanted,asked=false,false,0 NativeLoaderRenderer={status=function() asked=asked+1 return active,wanted end} local look=include("nlglass/look.lua")
+    local function pass() look.Pass() return look.Seen(look.Crack) end
+    pass() clock=clock+3 asked=0 for _=1,50 do check(pass()==look.Crack,"traced") end check(asked<=1,"and nobody is asked any more: "..asked)
+    active,wanted=false,true look=include("nlglass/look.lua") check(pass()==look.Raster,"a map that starts in Source, in its first picture: the runtime still answers for the one before") active=true check(pass()==look.Raster,"and before its shaders are there: plain glass")
+    NativeLoaderRasterActive,NativeLoaderDX9Active=true,true check(pass()==look.Seen(look.Crack) and look.source,"then Source's own")
+    NativeLoaderDX9Active=false check(pass()==look.Raster,"on the way back") NativeLoaderRasterActive=false check(pass()==look.Raster,"until the last picture of Source is gone")
+    active,wanted=false,false check(pass()==look.Crack,"and the path tracer has its tags again") clock=clock+3 asked=0 for _=1,50 do pass() end check(asked<=1,"nobody is asked: "..asked)
+    -- Switched on another player's server, which may make it wait: no picture of Source shows a tag, however late it comes.
+    changed.nativeloader_rtx("nativeloader_rtx","1","0") for _=1,600 do clock=clock+1/30 check(pass()==look.Crack,"it still traces") end wanted=true check(pass()==look.Raster,"after twenty seconds, in its first picture") active=true check(pass()==look.Raster,"and the next")
+    active,wanted=false,false changed.nativeloader_rtx("nativeloader_rtx","0","1") pass() clock=clock+3 pass() asked=0 for _=1,50 do check(pass()==look.Crack,"and back") end check(asked==0,"nobody is asked any more: "..asked)
+    NativeLoaderRasterActive,NativeLoaderDX9Active,NativeLoaderRenderer=nil,nil,nil
+    print("source OK");return
 end
 if arg[3]=="hanging" then
     -- What lay beside a shard that went lets go a little later: until then it hangs where it was, nothing is worked out behind

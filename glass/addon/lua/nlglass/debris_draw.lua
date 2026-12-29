@@ -46,8 +46,13 @@ end
 -- Glass first, then the edges of what is near, then the clumps of tempered glass: three materials a frame at most, however
 -- many pieces fly.
 local edges,webs={},{}
+local function lit(p,scale) -- in Source a piece has the light of where it is
+    local at=p.position
+    L.Shine(L.Place(at.x,at.y,at.z)) geometry.Place(p,scale)
+end
 function R.Draw(view)
     local calls,culled,m,w=0,0,0,0
+    local place=L.source and lit or geometry.Place
     local near=R.NEAR*R.NEAR
     local ex,ey,ez=view.x or 0,view.y or 0,view.z or 0
     for _,group in pairs(R.groups) do
@@ -64,7 +69,7 @@ function R.Draw(view)
                 end
                 if p.mesh then
                     if not bound then render.SetMaterial(L.Seen(group.material));bound=true end
-                    geometry.Place(p,scale) p.mesh:Draw() cam.PopModelMatrix() calls=calls+1
+                    place(p,scale) p.mesh:Draw() cam.PopModelMatrix() calls=calls+1
                 end
             else culled=culled+1 end
         end
@@ -73,14 +78,14 @@ function R.Draw(view)
         render.SetMaterial(L.Seen(L.Edge))
         for i=1,m do
             local p=edges[i] edges[i]=nil
-            geometry.Place(p,p.shrink or 1) p.rim:Draw() cam.PopModelMatrix() calls=calls+1
+            place(p,p.shrink or 1) p.rim:Draw() cam.PopModelMatrix() calls=calls+1
         end
     end
     if w>0 then
         render.SetMaterial(L.Seen(L.Craze))
         for i=1,w do
             local p=webs[i] webs[i]=nil
-            geometry.Place(p,p.shrink or 1) p.rim:Draw() cam.PopModelMatrix() calls=calls+1
+            place(p,p.shrink or 1) p.rim:Draw() cam.PopModelMatrix() calls=calls+1
         end
     end
     return calls,culled

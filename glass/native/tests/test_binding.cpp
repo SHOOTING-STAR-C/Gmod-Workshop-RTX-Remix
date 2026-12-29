@@ -1,5 +1,6 @@
 #include "fake_lua.h"
 #include "fixture.h"
+#include "grains.h"
 #include "nl_test.h"
 #include <limits>
 #include <chrono>
@@ -7,6 +8,7 @@
 
 extern "C" int gmod13_open(lua_State*);
 extern "C" int gmod13_close(lua_State*);
+namespace nl::glass { int push_source_mesh(GarrysMod::Lua::ILuaBase* l,const SourceMesh& m); }
 using namespace nl::glass::test;
 namespace {
 struct Module {
@@ -66,6 +68,31 @@ TEST_CASE("glass binding validates every boundary without Lua errors or metameth
   CHECK(failure(m.call("LoadMap",{Value::text("broken")})));
   const auto stats=Value::object();CHECK(m.call("Stats",{stats})[0].b);CHECK(!stats.table->at("sready").b);
   CHECK(m.call("Shutdown")[0].b);CHECK(failure(m.call("Step",{num(0)})));
+}
+TEST_CASE("glass binding shows Source its meshes only between steps and in the order that Lua reads them") {
+  Module m;const auto all={"SourceView","SourceChanges","SourcePlan","SourceMesh","SourcePlaces"};
+  const auto calls=[&](const char* name)->std::vector<Value> {
+    const std::string n=name;if(n=="SourceView")return m.call(name,{Value::boolean(true)});if(n=="SourceMesh")return m.call(name,{num(100)});
+    return n=="SourcePlan"?m.call(name,{vector(1,2,3),vector(1,0,0),num(5),num(100)}):m.call(name);
+  };
+  for(const auto* name:all)CHECK(failure(calls(name))); // there is no world yet
+  m.call("Init",{num(4),num(600)});const auto bsp=nl::glass::fixture::room();
+  CHECK(m.call("LoadMap",{Value::text(std::string(bsp.begin(),bsp.end()))})[0].type==Type::Table);CHECK(m.call("FinishWorld")[0].b);
+  CHECK(failure(m.call("SourceView",{num(1)})));CHECK(failure(m.call("SourceView")));
+  CHECK(calls("SourcePlan")[0].n<0);CHECK(calls("SourceMesh").empty()); // nobody looks yet: nothing is told
+  CHECK(calls("SourceView")[0].b);const auto changes=m.call("SourceChanges");REQUIRE(changes.size()==1);CHECK(changes[0].type==Type::Number);
+  const double nan=std::numeric_limits<double>::quiet_NaN();
+  CHECK(failure(m.call("SourcePlan",{vector(nan),vector(1,0,0),num(0),num(100)})));CHECK(failure(m.call("SourcePlan",{vector(),vector(9,0,0),num(0),num(100)})));
+  CHECK(failure(m.call("SourcePlan",{vector(),vector(1,0,0),num(nan),num(100)})));CHECK(failure(m.call("SourcePlan",{vector(),vector(1,0,0),num(0),num(1e6)})));
+  CHECK(failure(m.call("SourceMesh",{num(9000)})));CHECK(failure(m.call("SourceMesh",{num(-1)})));CHECK(failure(m.call("SourceMesh",{num(1.5)})));
+  const auto places=m.call("SourcePlaces");REQUIRE(places.size()==2);for(const auto& p:places) { CHECK(p.type==Type::String);CHECK(p.s.empty()); }
+  CHECK(m.call("BeginStep",{num(1.0/60)})[0].b);for(const auto* name:all)CHECK(failure(calls(name))); // the worker has it
+  for(;;) { const auto v=m.call("PollStep");if(v[0].type!=Type::Bool || v[0].b)break;std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+  for(const auto* name:all)CHECK(!failure(calls(name)));CHECK(m.call("SourceView",{Value::boolean(false)})[0].b);CHECK(calls("SourcePlan")[0].n<0);
+  nl::glass::SourceMesh out;out.kind=nl::glass::SourceMesh::Load;out.key=77;out.whole=true;out.last=false;out.origin={1,2,3};out.reach=40;out.unit=.25f;out.quads={7,0,9};
+  m.lua.stack.clear();REQUIRE(nl::glass::push_source_mesh(&m.lua,out)==10);REQUIRE(m.lua.Top()==10);const auto& s=m.lua.stack;
+  CHECK(s[0].n==3);CHECK(s[1].n==77);CHECK(s[2].b);CHECK((s[3].type==Type::Bool && !s[3].b));CHECK((s[4].n==1 && s[5].n==2 && s[6].n==3));CHECK(s[7].n==40);CHECK(s[8].n==.25);
+  CHECK(s[9].s==std::string("\7\0\t",3));
 }
 TEST_CASE("glass module refuses nonclient and foreign realms") {
   Lua server;lua_State s{};s.luabase=&server;

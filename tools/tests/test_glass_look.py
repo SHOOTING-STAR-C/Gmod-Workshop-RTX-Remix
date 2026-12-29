@@ -48,6 +48,21 @@ class LookTests(unittest.TestCase):
     def test_the_finest_glass_is_the_native_worlds_and_a_sheet_comes_down_as_one(self):
         self.assertIn('grains OK', self.run_lua('tools/tests/glass_debris_harness.lua', 'glass/addon/lua', 'tools/qa/glass_debris_jolt_probe.lua', 'grains'))
 
+    def test_source_is_told_of_loose_glass_once_lights_it_by_its_place_and_costs_the_path_tracer_nothing(self):
+        self.assertIn('source OK', self.run_lua('tools/tests/glass_debris_harness.lua', 'glass/addon/lua', 'tools/qa/glass_debris_jolt_probe.lua', 'source'))
+
+    def test_a_pane_in_source_has_the_light_of_its_place_and_the_path_tracers_loop_is_its_own(self):
+        self.assertIn('panes in Source OK', self.run_lua('tools/tests/glass_look_harness.lua', 'glass/addon/lua', 'source'))
+
+    def test_native_and_lua_read_the_same_bytes_of_source_meshes(self):
+        # Each side checks these numbers for itself (test_source_view.cpp, mode source of the harness): here, that they are the same ones.
+        native = (ROOT / 'glass/native/tests/test_source_view.cpp').read_text(encoding='utf-8')
+        lua = (ROOT / 'tools/tests/glass_debris_harness.lua').read_text(encoding='utf-8')
+        for name, size in (('die', 28), ('sheet', 32), ('placed', 34)):
+            numbers = re.search(r'const std::uint8_t ' + name + r'\[\]\{([\d,]+)\};', native).group(1)
+            self.assertEqual(numbers.count(',') + 1, size, name)
+            self.assertIn('string.char(' + numbers + ')', lua, name)
+
     def test_crumbs_and_dice_are_bounded_and_end_as_one_mesh(self):
         self.assertIn('crumbs OK', self.run_lua('tools/tests/glass_debris_harness.lua', 'glass/addon/lua', 'tools/qa/glass_debris_jolt_probe.lua', 'crumbs'))
 

@@ -28,6 +28,7 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 
 namespace nl::glass {
 namespace {
@@ -224,7 +225,9 @@ struct World::Impl {
   std::vector<SheetInfo> coming;              // struck since the last step
   std::vector<std::unique_ptr<Front>> fronts; // sheets on their way down
   std::vector<PlateShown> shown;              // what the last steps changed of them
-  std::uint64_t next_plate=1;
+  std::uint64_t next_plate_key=1;
+  std::uint32_t sheet_steps=0;                // steps in which a sheet came down
+  bool source_on=false,source_ready=false;V3 source_eye; // Source draws the world; its next plan is made; from where it is seen
   std::vector<Solid> solids;
   double grain_ms=0;
   std::vector<JPH::BodyID> statics;
@@ -278,7 +281,7 @@ struct World::Impl {
     for(auto& p:pieces)if(p.id) { destroy(p.body);p.id=0;p.queued=no_queue;p.damage_queued=false;p.damage=0;p.kinds=0;p.front=nullptr; }
     ids.clear();free.clear();for(unsigned i=static_cast<unsigned>(pieces.size());i>0;--i)free.push_back(i-1);
     accumulator=0;output.clear();pose_slots.clear();damage_count=0;sound_count=0;
-    fronts.clear();coming.clear();shown.clear();grains.clear();view.hide();
+    fronts.clear();coming.clear();shown.clear();webs.clear();edges.clear();untell.clear();source_ready=false;grains.clear();view.hide();
     clear_scene();
   }
   void unhinge(std::size_t i) { physics->RemoveConstraint(joints[i].hinge);joints[i]=std::move(joints.back());joints.pop_back(); }
@@ -1077,7 +1080,11 @@ void World::step_impl(double dt) {
     w.accumulator=std::max(0.0,w.accumulator-discard);w.dropped+=discard;w.skip_mirrors(static_cast<float>(discard));
   }
   w.step_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
-  if(w.grains_on) { w.show_plates();w.step_grains(static_cast<float>(std::min(dt,.05)),static_cast<float>(dt)); }
+  if(w.grains_on) {
+    if(!w.fronts.empty())++w.sheet_steps;
+    w.webs.clear();w.edges.clear();w.show_plates();w.step_grains(static_cast<float>(std::min(dt,.05)),static_cast<float>(dt));
+    if(w.source_on) { w.plan_plates(w.source_eye);w.grains.source_prepare(static_cast<float>(dt),w.most_moving());w.source_ready=true; }
+  }
 }
 bool World::grains_open(const std::wstring& pictures,std::string& why) {
   auto& w=idle();if(!w.view.open(pictures,why))return false;
@@ -1085,36 +1092,26 @@ bool World::grains_open(const std::wstring& pictures,std::string& why) {
 }
 void World::grains_offline() { idle().grains_on=true; }
 std::vector<V3> World::grain_places(bool moving) const { return idle().grains.places(moving); }
-SourceGlass World::source_glass(V3 eye) const {
-  need(eye.valid(),"invalid glass viewpoint");
-  const auto& w=idle();
-  SourceGlass out;
-  w.grains.source(eye,out);
-  // Match the transform that show_plates sent to RTX. Read each broken
-  // plate without taking the worker's pending uploads or changing its age.
-  const auto alpha=static_cast<float>(w.accumulator*60);
-  GrainMesh faces,edges;
-  for(const auto& f:w.fronts)for(const auto& h:f->plates)if(h.id && h.seen) {
-    const auto& p=w.pieces[w.ids.at(h.id)];
-    const auto at=vec(h.loose?p.previous+(p.current-p.previous)*alpha:p.current)-eye;
-    if(at.dot(at)>960.f*960.f)continue;
-    const auto q=h.loose?p.before.SLERP(p.after,alpha):p.after;
-    const Turn turn{q.GetX(),q.GetY(),q.GetZ(),q.GetW()};
-    faces.clear();edges.clear();
-    draw_plate(h.shape,f->info.drawn,static_cast<std::uint32_t>(h.key),faces,edges,
-      turn(V3{0,0,1}).dot(at)>0?-1:1);
-    auto append=[&](const GrainMesh& mesh,std::vector<SourceGlass::Corner>& to) {
-      for(const auto index:mesh.indices) {
-        if(to.size()>=SourceGlass::kTriangles*3)break;
-        const auto& v=mesh.vertices[index];
-        to.push_back(SourceGlass::corner(at+turn(V3{v.position[0],v.position[1],v.position[2]}),
-          v.texcoord[0],v.texcoord[1]));
-      }
-    };
-    append(faces,out.faces);append(edges,out.edges);
-  }
-  return out;
+void World::source_view(bool on) {
+  auto& w=idle();w.webs.clear();w.edges.clear();w.untell.clear();w.source_on=on;w.source_ready=false;
+  for(auto& f:w.fronts) { f->bundles.clear();for(auto& h:f->plates)h.told=h.edged=0; }
+  if(on)w.grains.source_open();else w.grains.source_close();
 }
+std::uint32_t World::source_changes() const { const auto& w=idle();return w.grains.changes()+w.sheet_steps; }
+float World::source_plan(V3 eye,V3 ahead,double now,unsigned moving) {
+  need(eye.valid() && ahead.valid(2) && std::isfinite(now) && moving<=kMostAwake,"invalid view of the glass");
+  auto& w=idle();w.source_eye=eye;if(!std::exchange(w.source_ready,false))w.plan_plates(eye);
+  const float wait=w.grains.source_plan(eye,ahead,now,moving,w.most_moving());
+  return w.webs.empty() && w.edges.empty() && w.untell.empty()?wait:0;
+}
+// What moves comes first, then plates that are not to be seen yet or go now, then what lies; plates that will go or lost a corner, broken edges and the sides of dice
+// are for when there is time.
+bool World::source_mesh(SourceMesh& out,unsigned quads) {
+  auto& w=idle();
+  return w.grains.source_moving(out) || w.next_plate(out,quads,1) || w.grains.source_still(out,quads,false) || w.next_plate(out,quads,3) ||
+    w.next_plate(out,quads,1,true) || w.grains.source_still(out,quads,true);
+}
+void World::source_places(std::vector<Grains::Placed>& plates,std::vector<Grains::Placed>& things) { auto& w=idle();plates.clear();things.clear();w.place_plates(plates);w.grains.source_places(things); }
 void World::grains_shown(std::vector<Grains::Square>& squares,GrainMesh& moving) { idle().grains.draw(squares,moving); }
 void World::grains_add(std::span<const Grain> grains) { auto& w=idle();if(w.grains_on)for(const auto& g:grains)w.grains.add(g); }
 void World::grains_view(V3 eye,float life,unsigned most,float give) {

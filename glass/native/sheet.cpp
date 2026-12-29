@@ -88,9 +88,7 @@ void draw_plate(const Plate& plate,float half,std::uint32_t seed,GrainMesh& face
   std::vector<P2> line;line.reserve(64);
   for(std::size_t i=0;i<n;++i) {
     const auto a=plate.outline[i],b=plate.outline[(i+1)%n];const float l=std::hypot(b.x-a.x,b.y-a.y);
-    // Source sees one side of a moving plate and needs fewer subdivisions
-    // along its chipped edges. Keep all fracture corners at both settings.
-    const auto parts=std::max(1u,static_cast<unsigned>(l/(visibleSide?2.4f:.8f)+.5f));
+    const auto parts=plate_parts(l,visibleSide);
     for(unsigned k=0;k<parts;++k) {
       const float t=static_cast<float>(k)/parts,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;
       line.push_back({x+noise(x*1.7f,y*1.7f,11)*.36f,y+noise(x*1.7f,y*1.7f,12)*.36f});

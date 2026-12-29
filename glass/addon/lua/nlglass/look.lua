@@ -24,39 +24,143 @@ else
 end
 -- The materials a server may name: its own choice of glass, never a file of another add-on's making.
 L.Glass={["nlglass/clear"]=true,["nlglass/green"]=true,["nlglass/bronze"]=true,["nlglass/grey"]=true,["nlglass/blue"]=true,["nlglass/frost"]=true}
--- Keep the same pane, impact and debris meshes across shader changes. An
--- off-screen view under fixed shaders still needs the plain glass fallback.
+-- While Source draws the world (ADR 0630) the same meshes have other materials: our own pictures as the game's pictures, lit as the game's models are. A view of a
+-- camera under fixed shaders, and the moment while one renderer takes over from the other, have plain glass instead: there a tag would be a dark board.
 L.Raster=Material("models/props_combine/health_charger_glass")
 local detailed=L.Traced and file.Exists("materials/nlglass/source/crack.vtf","GAME")
 local source={}
-local function overlay(name)
-    return CreateMaterial("nlglass_source_"..name,"UnlitGeneric",{["$basetexture"]="nlglass/source/"..name,
-        ["$translucent"]="1",["$nocull"]="1",["$vertexalpha"]="1",["$vertexcolor"]="1"})
+local function lit(name,picture,more)
+    local t={["$basetexture"]=picture,["$nocull"]="1",["$model"]="1"}
+    for key,value in pairs(more or {}) do t[key]=value end
+    return CreateMaterial("nlglass_lit_"..name,"VertexLitGeneric",t)
 end
 local function prepare()
     for _,kind in ipairs({"Crack","Crush","Edge","Wire","Craze","Crumb","Pile"}) do
-        source[L[kind]]=overlay(string.lower(kind))
+        local name=string.lower(kind)
+        source[L[kind]]=lit(name,"nlglass/source/"..name,kind~="Crumb" and {["$translucent"]="1"} or nil) -- (a die has no holes: near ones hide those behind)
     end
-    source[L.Material("nlglass/frost")]=overlay("frost")
+    source[L.Material("nlglass/frost")]=lit("frost","nlglass/source/frost",{["$translucent"]="1"})
     local tints={clear="[0.69 0.81 0.85]",green="[0.33 0.65 0.52]",bronze="[0.66 0.44 0.24]",grey="[0.28 0.32 0.36]",blue="[0.24 0.48 0.75]"}
     for name,colour in pairs(tints) do
-        local glass=CreateMaterial("nlglass_source_"..name,"UnlitGeneric",{["$basetexture"]="models/debug/debugwhite",
-            ["$translucent"]="1",["$alpha"]=name=="clear" and "0.08" or "0.21",["$color"]=colour,["$nocull"]="1",
+        local glass=lit("pane_"..name,"models/debug/debugwhite",{["$translucent"]="1",["$alpha"]=name=="clear" and "0.08" or "0.21",["$color2"]=colour,
             ["$envmap"]="env_cubemap",["$envmaptint"]="[0.10 0.10 0.10]"})
         local path="nlglass/"..name
         source[L.Material(path)],source[L.Lying(path,glass)]=glass,glass
         if name=="clear" then source[L.Rain]=glass end
     end
 end
+-- Neither flag of the renderer switch tells what is on the screen between the moment Source's picture comes and the one the switch notices, nor between the
+-- one it is done with it and the path tracer's first picture. From a change on the runtime itself is asked, until it traces and nobody wants anything else.
+local asking,off=0,false
+local function shows()
+    local status=NativeLoaderRenderer and NativeLoaderRenderer.status
+    local active,wanted if status then active,wanted=status() end
+    if not active and not wanted and not off and SysTime()>=asking then asking=nil end
+    return active==true or wanted==true -- (asked for is enough: it answers for the picture before, and the next one is Source's already)
+end
+if cvars and cvars.AddChangeCallback then -- (off: a server may make a change wait)
+    cvars.AddChangeCallback("nativeloader_rtx",function(_,_,new) asking,off=SysTime()+2,tonumber(new)==0 end,"NLGlass.Look")
+end
+-- L.Turned(source): told when Source begins to draw the world, and when it ends (debris_grains.lua).
 function L.Pass()
-    L.source=detailed and NativeLoaderDX9Active==true
-    if L.source and not source[L.Crack] then prepare() end
-    L.raster=L.Traced and not L.source and (NativeLoaderRasterActive==true or render.GetRenderTarget and render.GetRenderTarget()~=nil) or false
+    local now=detailed and NativeLoaderDX9Active==true
+    if now~=L.source then
+        L.source=now
+        if now then asking=asking or 0 if not source[L.Crack] then prepare() end L.Forget() end
+        if L.Turned then L.Turned(now) end
+    end
+    L.raster=L.Traced and not now and (NativeLoaderRasterActive==true or asking and shows() or render.GetRenderTarget and render.GetRenderTarget()~=nil) or false
     return L.raster
 end
 function L.Seen(material)
     if L.source then return source[material] or L.Raster end
     return L.raster and L.Raster or material
+end
+-- Light, for Source alone: six colours, one for each way a surface may look, that the engine works out for a place, as it does for its models. What is near
+-- one another shares a place, 32 units wide: with larger ones what fell into a dark room had the light of the yard before its window. A new one
+-- is asked for when it is needed, for a third of a millisecond in a picture; those that are seen again ten times a second while they change, else one after the other,
+-- twenty a second, and never more than two in a picture. When one of these has changed, as when a lamp goes out, all others are asked at once, in the time that new
+-- ones have. Nothing of this is called while the path tracer draws.
+local TIME=.0003
+local WAYS={Vector(1,0,0),Vector(-1,0,0),Vector(0,1,0),Vector(0,-1,0),Vector(0,0,1),Vector(0,0,-1)}
+local places,known,spent,frame,shining,torch,fresh={},0,0,0,nil,false,false
+local moment,first,second,oldest=0 -- the time of the picture; of the places that are due the two that have waited longest, and of all others that one: asked before the next picture
+local shone,before,hurry,pace=0,0,0,0 -- how many places have shone in this picture, and in the one before; until when all that are due are asked; when the next of the others is
+local visit=0
+function L.Forget() fresh,visit=true,visit+1 for _,p in pairs(places) do p[1],p.every=nil,.1 end end -- Source begins: all are asked in its first picture, for the switch has just taken seconds
+function L.Place(x,y,z)
+    local key=(math.floor(x/32)+4096)+(math.floor(y/32)+4096)*8192+(math.floor(z/64)+2048)*67108864
+    local p=places[key]
+    if not p then
+        if known>=1500 then -- glass has fallen past most of them, and nobody looks at those any more
+            for old,q in pairs(places) do if q.at<frame-300 then places[old],known=nil,known-1 end end
+            if known>=1000 then places,known={},0 end
+        end
+        p={x=x,y=y,z=z,till=0,every=.1,last=0,at=0} places[key],known=p,known+1
+    end
+    return p
+end
+local function ask(p)
+    local from=SysTime()
+    local now,at,changed=moment,Vector(p.x,p.y,p.z),not p[1]
+    for i=1,6 do
+        local c,k=render.ComputeLighting(at,WAYS[i]),i*3-2
+        local r,g,b=c.x,c.y,c.z
+        changed=changed or math.abs(r-p[k])+math.abs(g-p[k+1])+math.abs(b-p[k+2])>.05
+        p[k],p[k+1],p[k+2]=r,g,b
+    end
+    if changed and p.every>=1 then hurry=now+1 for _,other in pairs(places) do other.till=math.min(other.till,now) end end
+    p.every=changed and .1 or p.every*2 p.last,p.till=now,p.every<1 and now+p.every or math.huge
+    spent=spent+SysTime()-from
+end
+-- who: something large that moves (all dice in the air, a car with some on it). It has a light of its own, which follows that of the places it goes through within some
+-- tenths of a second: at the edge of each it would jump. When there is no time left for a new place its turn comes later, and until then who has the light it had, and all
+-- else that of what was drawn before it. The first of a hook is always asked for: before it there is only pure white.
+function L.Shine(p,who)
+    if torch or p==shining and not who then return end
+    if p.at~=frame then p.at,shone=frame,shone+1 end
+    if who and who.visit~=visit then who.visit,who.glow=visit,nil end
+    if not p[1] then
+        if spent<TIME or not shining and not (who and who.glow) then ask(p) end
+    elseif p.till<=moment then
+        if moment<hurry and spent<TIME then ask(p)
+        elseif p~=first and p~=second then
+            if not first or p.till<first.till then first,second=p,first elseif not second or p.till<second.till then second=p end
+        end
+    elseif not oldest or p.last<oldest.last then oldest=p end
+    if who then
+        local own=who.glow
+        if p[1] and not own then own={unpack(p,1,18)} who.glow=own
+        elseif p[1] and who.lit~=frame then local k=math.min(1,FrameTime()*10) for i=1,18 do own[i]=own[i]+(p[i]-own[i])*k end end
+        who.lit,p=frame,own or p
+    end
+    if p==shining or not p[1] then return end
+    shining=p
+    for i=0,5 do render.SetModelLighting(i,p[i*3+1],p[i*3+2],p[i*3+3]) end
+end
+-- draw(): everything of one hook, with the light of its places and once more for each flashlight that shines somewhere.
+local MOST=4
+function L.Lit(draw)
+    local now=FrameNumber()
+    if now~=frame then
+        frame,spent,moment,fresh,before,shone=now,fresh and -1 or 0,RealTime(),false,shone,0
+        local a,b=first,second
+        if not b and oldest and moment>=pace then b,pace=oldest,moment+math.max(.05,1/math.max(1,before)) end
+        first,second,oldest=nil,nil,nil
+        if a then ask(a) end if b then ask(b) end
+    end
+    render.SuppressEngineLighting(true) shining,torch=nil,false
+    local ok,why=pcall(draw,false)
+    render.SuppressEngineLighting(false) -- whatever happened: the game's models want their own light
+    if not ok then error(why,0) end
+    torch=true local n=0
+    render.RenderFlashlights(function() n=n+1 if n<=MOST then draw(true) end end)
+    torch=false
+end
+-- How bright white powder is there: numbers from 0 to 1 as a colour has them.
+function L.Tone(at)
+    local c=render.ComputeLighting(at)
+    return math.min(1,math.max(0,c.x))^.4545,math.min(1,math.max(0,c.y))^.4545,math.min(1,math.max(0,c.z))^.4545
 end
 local byName={}
 -- What has left its frame: one thin sheet of the same colour (debris_mesh.lua, Build).

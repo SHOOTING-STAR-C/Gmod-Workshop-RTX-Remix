@@ -79,15 +79,18 @@ struct GrainMesh {
   bool empty() const { return indices.empty() && clear_ones.empty() && thin_ones.empty(); }
 };
 
-// Read-only Source view of the last completed step. Coordinates are relative
-// to the view origin, packed as unsigned 16-bit words for one Lua transfer.
-struct SourceGlass {
-  struct Corner { std::uint16_t x,y,z,u,v; };
-  static_assert(sizeof(Corner)==10);
-  static constexpr std::size_t kQuads=kMostAwake+kMostLying,kTriangles=9600;
-  std::vector<Corner> grains,settled,faces,edges;
-  unsigned pieces=0;
-  static Corner corner(V3 relative,float u,float v);
+// For Source: a mesh, or a part of one, that goes through the game's mesh library (source_view.cpp). Every number is a word, the lower byte first.
+// Of grains and of a plate's broken edge a quad has 28 bytes: x, y, z of its four corners, its normal (three bytes, 127 is one), and which part of the
+// picture it shows (0-7 a side of a die, 8-11 a splinter, 12-23 an edge). Of a plate's web 32: x, y, u, v of its four corners.
+struct SourceMesh {
+  enum Kind : unsigned { Moving=1,Floor,Load,Web,Edge }; // what moves now; a square of floor; what lies on a thing, in its frame; a plate and its edge, in the plate's
+  static constexpr float kPicture=1/2048.0f;             // of a web: what one is in u and v
+  unsigned kind=0;std::uint64_t key=0;
+  bool whole=true,last=true; // it takes the place of all that its key had, or is one more layer of it; no more follows of it. Without a corner: its key has nothing
+  V3 origin;float reach=0,unit=1/128.0f; // a corner is origin + unit * (number - 32768), and lies within reach of the origin
+  std::vector<std::uint8_t> quads;
+  void quad(const V3 (&corners)[4],V3 normal,unsigned look); // corners in the place the origin is in
+  void web(const float (&corners)[4][4]);                    // x, y from the origin; u, v
 };
 
 class Grains {
@@ -126,7 +129,24 @@ public:
   float height(float x,float y,float z) const;
   std::pair<V3,V3> bounds() const;
   std::vector<V3> places(bool moving=false) const; // for tests: where each lies, or is on its way
-  void source(V3 eye,SourceGlass& out) const;
+  // What Source is shown (source_view.cpp): meshes of its own, told one by one, and none that has not changed. The path tracer's go on beside it.
+  // Counts up with everything that one could see.
+  std::uint32_t changes() const { return changes_; }
+  void source_open(); // all of it is told anew; closed: nothing is kept for it
+  void source_close();
+  // What there is to be told by now (seconds of the caller's clock), the most urgent first, and what moves, at most so many of it (0: not asked for).
+  // Answers after how many seconds there is something: 0 now, less than 0 nothing until changes() has gone on.
+  float source_plan(V3 eye,V3 ahead,double now,unsigned moving,unsigned most=~0u); // most: no more of what moves while there is something larger to be told
+  void source_prepare(float seconds,unsigned most=~0u);          // the same on the thread of a step, for the plan that comes after it
+  bool source_moving(SourceMesh& out);                           // the next mesh of what moves
+  bool source_still(SourceMesh& out,unsigned quads,bool calm);   // the next one of what lies, at most so many quads of it; calm: also those that only get better
+  struct Placed {
+    std::uint64_t key=0;std::array<float,12> place{}; // rows of three, the fourth its place
+    // 34 bytes, every number with its lowest byte first: the key, x, y, z in 64ths of a unit (four bytes each, 2^31 is zero), the three rows of its turn
+    // (words, 32768 is zero and 32767 more is one).
+    void pack(std::vector<std::uint8_t>& to) const;
+  };
+  void source_places(std::vector<Placed>& out);                  // where the things are now that bear a mesh of Source's and have moved
   template<class F> void each(F&& square) const { // the squares where any lie: their corners
     for(const auto& [k,p]:plots_)if(!p.empty())
       square(V3{static_cast<float>(p.x*kSquare),static_cast<float>(p.y*kSquare),p.lo},V3{static_cast<float>((p.x+1)*kSquare),static_cast<float>((p.y+1)*kSquare),p.hi});
@@ -150,7 +170,9 @@ private:
     GrainShape shape=GrainShape::Die;
     std::uint8_t look=1,hops=0;
     bool fresh=true,edge=false,off=false; // edge: one runs through the four units it is in; off: over an edge, it asks for the floor under itself and not for that of its four units
+    bool shown=false; // Source has it in its picture
   };
+  static constexpr std::uint16_t kComing=0x8000;
   struct Rest {
     V3 p;                 // the middle
     Turn q;               // as it came to rest
@@ -158,7 +180,9 @@ private:
     std::uint32_t seed=0;
     GrainShape shape=GrainShape::Die;
     std::uint8_t look=1;
+    std::uint16_t told=0; // in which view of Source's it is part of a mesh, kComing more while that one still goes over in parts; kComing alone: of none, it is shown with what moves; 0: not at all
   };
+  static_assert(sizeof(Rest)==52);
   struct Quarter {
     std::vector<Rest> rest;
     unsigned baked=0;     // the first ones are in a still mesh, the others in the moving one until that is made anew
@@ -174,6 +198,7 @@ private:
     std::array<float,kSquare*kSquare> heap{};
     float lo=1e9f,hi=-1e9f,stirred=-9;
     bool stacked=true;Shown shown=Shown::Quarters;
+    bool own=false;std::uint32_t changes=0; // for Source: it has a mesh of its own; counts up when one comes, goes or is moved
     std::size_t count() const { return parts[0].rest.size()+parts[1].rest.size()+parts[2].rest.size()+parts[3].rest.size(); }
     bool empty() const { return parts[0].rest.empty() && parts[1].rest.empty() && parts[2].rest.empty() && parts[3].rest.empty(); }
   };
@@ -185,11 +210,13 @@ private:
     std::vector<Rest> rest;std::unordered_map<std::uint64_t,float> heap;
     std::size_t baked=0;float built=-9;
     bool drops=false,lost=false,shown=false,moved=true,stacked=true;
+    bool went=true,ahead=false;float since=0;std::uint32_t changes=0; // for Source: it moved; it is shown ahead of where it is, since then; counts up as a square's do
     V3 middle() const { return position+turn(centre); }
     std::uint64_t cell(V3 local) const;
   };
   struct Top { float z=-1e9f;V3 normal{0,0,1};const Solid* on=nullptr; }; // the highest thing under a place
   static bool under(Surroundings& around,std::span<const Solid> solids,V3 from,float to,Top& top);
+  std::array<float,12> where(const Bearer& bearer) const; // it is drawn
   void carry(float dt,std::span<const Solid> solids);
   void lie_on(Awake& g,const Solid& s,float floor,float heap);
   float height_on(const Solid& s,V3 at) const;
@@ -232,12 +259,39 @@ private:
   std::vector<Wave> blasts_;
   std::vector<GrainEvent> events_;
   std::vector<std::uint64_t> gone_; // squares whose last grain went
+  // Source's view. Told: one of its meshes, by the key of a square (twice it), of sixteen thinly strewn ones (twice theirs and one) or of a thing.
+  struct Told {
+    std::uint64_t changes=0,now=0,last=0;         // what it shows, as it was told, as it is, and as it was in the plan before
+    std::uint32_t seen=0,waits=0;                 // the plan it was found in; the last one in which it had to wait for a square that leaves it
+    unsigned count=0,frame=0;float at=0,stirred=0; // how many it shows; told last, or found first; when it was seen to change
+    int x=0,y=0,z=0;std::uint8_t layers=0;bool there=false,full=false,placed=false; // full: three sides of each; placed: of a thing, in which frame its mesh is
+  };
+  struct Due { std::uint64_t key=0;float score=0;bool load=false,whole=false,full=false; };
+  struct Untold { Rest* grain=nullptr;const Bearer* on=nullptr; };
+  float work_out(unsigned moving);
+  template<class F> void squares_of(std::uint64_t key,const Told& t,F&& f);
+  void tell(const Due& due);
+  std::unordered_map<std::uint64_t,Told> told_squares_,told_loads_;
+  std::vector<Due> due_,calm_;
+  std::vector<Untold> untold_;
+  std::vector<SourceMesh> stream_;std::size_t streamed_=0;bool streams_=false; // what moves; how much of it was told; whether Source has a picture of some
+  std::vector<std::pair<std::uint64_t,bool>> vanished_;                        // keys that have nothing any more, and whether of things
+  SourceMesh telling_;std::size_t told_=0;unsigned telling_in_=0;              // the one that goes over in parts, and in which frame of its thing
+  bool stream_on_=false,prepared_=false;unsigned moving_=0;float waits_=-1;    // whether what moves is asked for; the next plan is there already
+  unsigned room_=~0u;bool wide_=true;                                          // how many sides of what moves there was room for last; three of each die
+  double opened_=-1;float now_=0;V3 eye_now_,ahead_now_{1,0,0};std::uint32_t plan_=0,changes_=0;std::uint16_t view_=0,views_=0; // view: 0 while Source is shown nothing
   std::uint32_t seed_=0x9e3779b9;
   float gravity_=600,life_=120,clock_=0,aged_=0,give_=1,frame_=0;
   unsigned lying_=0,most_=kMostLying,unbaked_=0,asked_=0,looked_=0;
   bool changed_=false;
   V3 eye_;
 };
+// The shape of a grain about its middle: the eight corners of a die, the lower four first, its six sides (the first and the last, the second and the fourth, the third
+// and the fifth lie across from one another), which of the picture's eight sides of dice one of them is, and the four corners of a splinter.
+void die_corners(float size,std::uint32_t seed,V3 (&corners)[8]);
+constexpr unsigned kDieSides[6][4]={{4,5,6,7},{0,1,5,4},{1,2,6,5},{2,3,7,6},{3,0,4,7},{3,2,1,0}};
+unsigned die_side(std::uint32_t seed,unsigned side);
+void flake_corners(float size,float longer,std::uint8_t look,V3 (&corners)[4]);
 // One grain's corners, for tests: appends it to a mesh. previous: where and how it was in the frame before.
 void draw_grain(GrainMesh& mesh,GrainShape shape,V3 p,Turn q,float size,float longer,std::uint8_t look,std::uint32_t seed,
   const V3* before=nullptr,const Turn* before_q=nullptr,bool resting=false);

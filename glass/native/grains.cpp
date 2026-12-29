@@ -26,6 +26,23 @@ float Grains::tall(GrainShape shape,float size,std::uint32_t seed) {
 float Grains::tall(const Rest& r) { return tall(r.shape,r.size,r.seed); }
 
 // ------------------------------------------------------------------------------------------------ drawing
+void die_corners(float size,std::uint32_t seed,V3 (&c)[8]) {
+  static constexpr float corners[4][2]={{-1,-1},{1,-1},{1,1},{-1,1}};
+  const float h=size*(1.5f+own(seed,3)*.7f)*.5f;
+  for(unsigned i=0;i<4;++i) {
+    const float e=corners[i][0]*(.66f+own(seed,6+i)*.52f)*size,w=corners[i][1]*(.66f+own(seed,13+i)*.52f)*size;
+    c[i]={e,w,-h};c[i+4]={e*(.66f+own(seed,27+i)*.42f),w*(.66f+own(seed,34+i)*.42f),h+(own(seed,20+i)-.5f)*.36f*size};
+  }
+}
+// Each side of a die has a look of its own (tools/glass/textures.py, crumb): into one of them one sees the dark clear depth, another is a
+// white break. In a hundred: clear, deep green, grey, white; light green, dark green, a mirror, pale.
+unsigned die_side(std::uint32_t seed,unsigned side) {
+  static constexpr unsigned upto[8]={14,24,38,66,76,82,88,100};
+  const float d=own(seed,70+side)*100;unsigned k=0;while(k<7 && d>=static_cast<float>(upto[k]))++k;return k;
+}
+void flake_corners(float size,float longer,std::uint8_t look,V3 (&c)[4]) {
+  const float l=size*1.4f*longer,w=size*.85f/std::sqrt(longer),one=look<3?.912f:1,h=size*.4f/one;c[0]={l,0,0};c[1]={0,w,0};c[2]={-l*.7f,0,h};c[3]={0,-w,0};
+}
 // A die is a little box, none of its corners square: the lower four, the upper four, and six sides. One that lies has a flat
 // top and a round of sides that share their corners, twelve for twenty-four: what a frame costs is the way of its corners. A flake
 // is a splinter of four, folded a little, whose normals lean apart: whichever way it lies it glints.
@@ -46,22 +63,10 @@ void draw_grain(GrainMesh& mesh,GrainShape shape,V3 p,Turn q,float size,float lo
   auto& indices=!glass?mesh.indices:shape==GrainShape::Die?mesh.clear_ones:mesh.thin_ones;
   // The path tracer takes a side for a front where its corners run clockwise, as the game's own meshes have them.
   auto quad=[&](std::uint32_t first) { for(auto i:{0u,2u,1u,0u,3u,2u})indices.push_back(first+i); };
-  // Each side of a die has a look of its own (tools/glass/textures.py, crumb): into one of them one sees the dark clear depth, another is a
-  // white break. In a hundred: clear, deep green, grey, white; light green, dark green, a mirror, pale.
   struct Look { float left,right,v; };
-  auto side=[&](unsigned i) {
-    static constexpr unsigned upto[8]={14,24,38,66,76,82,88,100};
-    const float d=own(seed,70+i)*100;unsigned k=0;while(k<7 && d>=static_cast<float>(upto[k]))++k;
-    return Look{(k%4+1)*.25f-.19f,(k%4+1)*.25f-.06f,k<4?.125f:.875f};
-  };
+  auto side=[&](unsigned i) { const auto k=die_side(seed,i);return Look{(k%4+1)*.25f-.19f,(k%4+1)*.25f-.06f,k<4?.125f:.875f}; };
   if(shape==GrainShape::Die) {
-    static constexpr float corners[4][2]={{-1,-1},{1,-1},{1,1},{-1,1}};
-    std::array<V3,8> c;const float h=size*(1.5f+own(seed,3)*.7f)*.5f;
-    for(unsigned i=0;i<4;++i) {
-      const float e=corners[i][0]*(.66f+own(seed,6+i)*.52f)*size,w=corners[i][1]*(.66f+own(seed,13+i)*.52f)*size;
-      c[i]={e,w,-h};c[i+4]={e*(.66f+own(seed,27+i)*.42f),w*(.66f+own(seed,34+i)*.42f),h+(own(seed,20+i)-.5f)*.36f*size};
-    }
-    static constexpr unsigned sides[6][4]={{4,5,6,7},{0,1,5,4},{1,2,6,5},{2,3,7,6},{3,0,4,7},{3,2,1,0}};
+    V3 c[8];die_corners(size,seed,c);
     if(resting && !glass && q({0,0,1}).z>.7f) { // clear glass is a closed body, whatever lies under it
       const auto first=static_cast<std::uint32_t>(mesh.vertices.size());const V3 up=q({0,0,1});
       const Look top=side(0),round=side(1);
@@ -72,7 +77,7 @@ void draw_grain(GrainMesh& mesh,GrainShape shape,V3 p,Turn q,float size,float lo
       return;
     }
     for(unsigned s=0;s<6;++s) {
-      const auto& k=sides[s];const V3 n=q(normalized((c[k[2]]-c[k[0]]).cross(c[k[3]]-c[k[1]])));
+      const auto& k=kDieSides[s];const V3 n=q(normalized((c[k[2]]-c[k[0]]).cross(c[k[3]]-c[k[1]])));
       if(resting && !glass && n.z<-.7f)continue; // nobody sees what it lies on
       const auto first=static_cast<std::uint32_t>(mesh.vertices.size());
       const Look l=side(s);
@@ -80,61 +85,11 @@ void draw_grain(GrainMesh& mesh,GrainShape shape,V3 p,Turn q,float size,float lo
     }
     return;
   }
-  const float l=size*1.4f*longer,w=size*.85f/std::sqrt(longer),lean=look<3?.41f:0,one=look<3?.912f:1,h=size*.4f/one;
+  V3 c[4];flake_corners(size,longer,look,c);const float lean=look<3?.41f:0,one=look<3?.912f:1;
   const V3 x=q({1,0,0}),y=q({0,1,0}),n=q({0,0,1})*one;
   const auto first=static_cast<std::uint32_t>(mesh.vertices.size());
-  put({l,0,0},n+x*lean,left,.3f);put({0,w,0},n+y*lean,left,.7f);put({-l*.7f,0,h},n-x*lean,right,.7f);put({0,-w,0},n-y*lean,right,.3f);
+  put(c[0],n+x*lean,left,.3f);put(c[1],n+y*lean,left,.7f);put(c[2],n-x*lean,right,.7f);put(c[3],n-y*lean,right,.3f);
   quad(first);
-}
-
-SourceGlass::Corner SourceGlass::corner(V3 p,float u,float v) {
-  auto pack=[](float f,float scale) {
-    return static_cast<std::uint16_t>(std::isfinite(f)?std::clamp(f*scale+32768.5f,0.f,65535.f):32768.f);
-  };
-  return {pack(p.x,32),pack(p.y,32),pack(p.z,32),pack(u,256),pack(v,256)};
-}
-
-void Grains::source(V3 eye,SourceGlass& out) const {
-  // draw() consumes the path tracer's changes. Instead read the underlying
-  // bodies, including the ones baked into floor meshes before this switch.
-  // Use the same seeded corners and UVs. Represent small dice by their most
-  // visible facet, with the adjacent facets on larger nearby pieces.
-  GrainMesh shape;
-  auto* stream=&out.grains;
-  out.grains.reserve((awake_.size()+carried())*4);
-  out.settled.reserve(lying_*4);
-  const bool sides=awake_.size()+lying_<2000;
-  auto emit=[&](const auto& g,V3 at,Turn q) {
-    const V3 toward=eye-at;
-    const float d2=toward.dot(toward);
-    if(d2>980.f*980.f || stream->size()>=4*SourceGlass::kQuads)return;
-    shape.clear();
-    draw_grain(shape,g.shape,at,q,g.size,g.longer,g.look,g.seed);
-    if(shape.vertices.empty())return;
-    auto face=[&](std::size_t i) {
-      for(auto j:{0u,3u,2u,1u}) {
-        const auto& v=shape.vertices[i+j];
-        stream->push_back(SourceGlass::corner(V3{v.position[0],v.position[1],v.position[2]}-eye,
-          v.texcoord[0],v.texcoord[1]));
-      }
-    };
-    auto facing=[&](std::size_t i) {
-      const auto& n=shape.vertices[i].normal;
-      return toward.dot(V3{n[0],n[1],n[2]});
-    };
-    std::size_t best=0;
-    for(std::size_t i=4;i<shape.vertices.size();i+=4)if(facing(i)>facing(best))best=i;
-    face(best);
-    ++out.pieces;
-    if(sides && g.size*g.size*12000.f>d2) {
-      for(std::size_t i=0;i<shape.vertices.size() && stream->size()<4*SourceGlass::kQuads;i+=4)
-        if(i!=best && facing(i)>0)face(i);
-    }
-  };
-  for(const auto& g:awake_)emit(g,g.p,g.q);
-  for(const auto& [key,b]:bearers_)for(const auto& g:b.rest)emit(g,b.position+b.turn(g.p),b.turn*g.q);
-  stream=&out.settled;
-  for(const auto& [key,p]:plots_)for(const auto& part:p.parts)for(const auto& g:part.rest)emit(g,g.p,g.q);
 }
 
 // ------------------------------------------------------------------------------------------------ where they lie
@@ -216,20 +171,21 @@ void Grains::restack(Plot& p) {
     r->p.z=std::min(r->p.z,r->floor+h+t*.5f);
     h+=2*r->size*2*r->size*t*kPack;p.lo=std::min(p.lo,r->p.z-t);p.hi=std::max(p.hi,r->p.z+t);
   }
+  ++p.changes;++changes_;
 }
 void Grains::set_most(unsigned lying) { most_=std::min(lying,kMostLying); }
 void Grains::forget(Plot& p,Quarter& q,std::size_t index) {
   if(index<q.baked) { // the still mesh loses one: what is left of it stays in front
     --q.baked;std::swap(q.rest[index],q.rest[q.baked]);index=q.baked;q.lost=true;
   } else --unbaked_;
-  std::swap(q.rest[index],q.rest.back());q.rest.pop_back();--lying_;p.stacked=false;p.stirred=clock_;changed_=true;
+  std::swap(q.rest[index],q.rest.back());q.rest.pop_back();--lying_;p.stacked=false;p.stirred=clock_;changed_=true;++p.changes;++changes_;
 }
 Grains::Awake* Grains::wake(Plot& p,Quarter& q,std::size_t index,V3 velocity) {
   if(awake_.size()>=kMostAwake)return nullptr;
   const auto r=q.rest[index];forget(p,q,index);
   Awake g;g.p=r.p;g.v=velocity;g.size=r.size;g.longer=r.longer;g.seed=r.seed;g.shape=r.shape;g.look=r.look;g.fresh=false;
   g.q=r.q;
-  g.seen=g.p;g.seen_q=g.q;g.high=tall(r)*.5f;
+  g.seen=g.p;g.seen_q=g.q;g.high=tall(r)*.5f;g.shown=r.told!=0;
   awake_.push_back(g);return &awake_.back();
 }
 void Grains::lie(Awake& g,float floor) {
@@ -237,10 +193,10 @@ void Grains::lie(Awake& g,float floor) {
   const unsigned at=cell(g.p.x,g.p.y);auto& q=p.parts[(at%kSquare>=kSquare/2?1:0)+(at/kSquare>=kSquare/2?2:0)];
   const float t=g.high*2;auto& h=p.heap[at];
   Rest r;r.p={g.p.x,g.p.y,floor+h+g.high};r.floor=floor;r.size=g.size;r.longer=g.longer;r.seed=g.seed;r.shape=g.shape;r.look=g.look;
-  r.born=clock_;
+  r.born=clock_;r.told=g.shown?kComing:0;
   r.q=g.q; // as one saw it last: nobody sees it change its look
   h+=2*g.size*2*g.size*t*kPack;p.lo=std::min(p.lo,r.p.z-t);p.hi=std::max(p.hi,r.p.z+t);p.stirred=clock_;
-  q.rest.push_back(r);++lying_;++unbaked_;
+  q.rest.push_back(r);++lying_;++unbaked_;++p.changes;++changes_;
 }
 
 // ------------------------------------------------------------------------------------------------ what comes and goes
@@ -302,6 +258,7 @@ void Grains::clear() {
   for(const auto& [k,b]:blocks_)gone_.push_back(k*8+6);
   for(const auto& [k,b]:bearers_)if(b.shown)unloaded_.push_back(k);
   bearers_.clear();awake_.clear();laid_.clear();plots_.clear();blocks_.clear();levels_.clear();blasts_.clear();events_.clear();lying_=unbaked_=0;changed_=!gone_.empty() || !unloaded_.empty();
+  ++changes_;if(view_)source_open(); // whoever cleared this has thrown Source's meshes away too
 }
 std::vector<GrainEvent> Grains::take_events() { std::vector<GrainEvent> out;out.swap(events_);return out; }
 
@@ -435,7 +392,7 @@ void Grains::age() {
   });
   for(auto& [k,b]:bearers_)for(std::size_t i=b.rest.size();i-->0;) {
     const auto& r=b.rest[i];const float lived=clock_-r.born;
-    if((life_>0 && lived>life_+own(r.seed,40)*4) || (lived>1 && own(r.seed,turn)<over)) { b.rest[i]=b.rest.back();b.rest.pop_back();--lying_;b.lost=true;b.stacked=false;changed_=true; }
+    if((life_>0 && lived>life_+own(r.seed,40)*4) || (lived>1 && own(r.seed,turn)<over)) { b.rest[i]=b.rest.back();b.rest.pop_back();--lying_;b.lost=true;b.stacked=false;changed_=true;++b.changes;++changes_; }
   }
 }
 
@@ -586,6 +543,7 @@ void Grains::step(float dt,Surroundings& around,std::span<const Solid> solids) {
   age();
   for(auto& [k,p]:plots_)restack(p);
   for(auto& [k,b]:bearers_)settle(b);
+  if(!awake_.empty())++changes_;
 }
 
 // ------------------------------------------------------------------------------------------------ what is drawn

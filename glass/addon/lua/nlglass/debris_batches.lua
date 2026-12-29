@@ -152,9 +152,22 @@ function B.Tick(individual)
     B.tick_ms=(SysTime()-before)*1000
     B.tick_peak_ms=math.max(B.tick_peak_ms or 0,B.tick_ms)
 end
+-- In Source a mesh has the light of the one of its pieces that lies nearest to their middle: where that is, is no wall.
+local function light(area,b)
+    local x,y,z,n=0,0,0,0
+    for id in pairs(b.members) do local p=area.members[id] if p then p=p.position x,y,z,n=x+p.x,y+p.y,z+p.z,n+1 end end
+    x,y,z=x/math.max(1,n),y/math.max(1,n),z/math.max(1,n)
+    local at,near=nil,math.huge
+    for id in pairs(b.members) do
+        local p=area.members[id] p=p and p.position
+        local far=p and (p.x-x)^2+(p.y-y)^2+(p.z-z)^2
+        if far and far<near then at,near=p,far end
+    end
+    return at and L.Place(at.x,at.y,at.z+6) or L.Place(area.x,area.y,area.z)
+end
 function B.Draw(view)
     local calls,culled,materialName=0,0,nil
-    local rims=0
+    local rims,source=0,L.source
     local near=B.NEAR
     for _,area in pairs(B.areas) do
         local visible=view.Visible(area,area.radius,false)
@@ -166,6 +179,7 @@ function B.Draw(view)
             if b.valid then
                 if not visible then culled=culled+b.count
                 elseif b.mesh then
+                    if source then b.light=b.light or light(area,b) L.Shine(b.light) end
                     if materialName~=area.materialName then render.SetMaterial(L.Seen(area.material));materialName=area.materialName end
                     b.mesh:Draw();calls=calls+1
                 end
@@ -177,6 +191,7 @@ function B.Draw(view)
         for _,area in pairs(B.areas) do if area.close then
             local surface=area.craze and L.Craze or L.Edge
             for _,b in ipairs(area.batches) do if b.valid and b.rim then
+                if source then b.light=b.light or light(area,b) L.Shine(b.light) end
                 if bound~=surface then render.SetMaterial(L.Seen(surface));bound=surface end
                 b.rim:Draw();calls=calls+1
             end end

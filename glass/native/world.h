@@ -96,7 +96,15 @@ public:
   // C++ tests and pictures without the game only, never the game's Lua: steps it without the path tracer, and what it would show.
   void grains_offline();
   std::vector<V3> grain_places(bool moving=false) const;
-  SourceGlass source_glass(V3 eye) const;
+  // What Source is shown of loose glass and of sheets, only while it draws the world (source_view.cpp). A view that is opened is told all of it, one that is
+  // open what has changed since; changes counts up with whatever one could see. A plan says what is to be told by now and answers after how many seconds
+  // there is something (0: now; less than 0: nothing until changes has gone on); then source_mesh hands over one mesh after the other, of what lies at most
+  // so many quads at a time, until it has no more; places: where those plates and things are now that have moved.
+  void source_view(bool on);
+  std::uint32_t source_changes() const;
+  float source_plan(V3 eye,V3 ahead,double now,unsigned moving);
+  bool source_mesh(SourceMesh& out,unsigned quads);
+  void source_places(std::vector<Grains::Placed>& plates,std::vector<Grains::Placed>& things);
   void grains_shown(std::vector<Grains::Square>& squares,GrainMesh& moving);
   std::vector<PlateShown> take_plates();
   void grains_add(std::span<const Grain> grains);
