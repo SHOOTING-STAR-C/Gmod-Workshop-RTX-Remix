@@ -188,3 +188,6 @@ ends the process when it does.
 
 `material_changed` counts what `NativeLoaderRenderGuard.MaterialChanged` is told: each setter that can make a material
 another kind once, with the guard on and off, and none for a colour, a frame or an alpha.
+
+`shaders` also binds stock and created Sobel materials through the HUD drawing APIs, then draws a plain material.
+It checks both sides of a live renderer switch and the guard's off switch.

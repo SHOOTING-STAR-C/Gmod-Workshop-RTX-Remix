@@ -451,6 +451,10 @@ applies only on the traced side. There is no new general shader or native comman
 The stock DX9 family enables screen effects and previews at the player's selected
 level. The version indicator is independent of these capabilities.
 
+Direct Sobel bindings in HUDs use the same RTX refusal as other unsupported draws, including new materials with
+the Sobel shader. Only the current binding is skipped. A plain material draws immediately afterwards. Switching
+to Source rechecks the same objects and allows the effect, including those created while RTX was on.
+
 Every `IMaterial` write that passes the checks is also reported, with the file of its caller, to
 [`_nativeloader_material_writes.lua`](_nativeloader_material_writes.lua.md), whether the guard is on or off:
 a renderer switch makes the materials anew, and that file writes the values again. The refused ones are not

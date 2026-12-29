@@ -1548,7 +1548,10 @@ do
         if mat == nil then return false end
         if policy.inertMaterials[mat] or creationHints[mat] or policy.lost(mat) then return true end
         if checks[mat] ~= nil then return checks[mat] end
-        local denied = policy.shader(shaderName(mat))
+        -- A tactical map binds Sobel directly. Judge it here, where a renderer change
+        -- clears the answer, so CreateMaterial does not keep a refusal in Source.
+        local shader = shaderName(mat)
+        local denied = (shader == "sobel" and not NativeLoaderDX9Active) or policy.shader(shader)
         if not denied then
             local ok, method = pcall(function() return mat.GetString end)
             if ok and type(method) == "function" then
