@@ -13,6 +13,7 @@ Jolt 5.3.0 is statically linked from [the pinned source](../../third_party/jolt/
 | `sheet.h`, `sheet.cpp` | A pane of tempered glass that lets go (ADR 0568): the plates it comes down in, their seams, a corner that crumbles, and what a plate looks like |
 | `world_sheet.inl` | Part of `world.cpp`: those plates as bodies that hang by their seams and in their frame, tear, tumble and are dice in the end |
 | `bearers.cpp` | Part of `Grains`: what lies on things that stand there or move slowly (ADR 0579), kept in each thing's own frame; riding along, sliding off, falling when the thing is gone |
+| `source_view.cpp` | Part of `Grains`: what Source is shown of them while it draws the world ([below](#source-display)); the plates' part is in `world_sheet.inl` |
 | `grain_view.h`, `grain_view.cpp` | Hands both to the path tracer through its own interface ([`third_party/remix`](../../third_party/remix/README.md)), from the thread that steps them. It names itself version 0.1000.1, as every client of the package must (the renderer keeps one version for all of them, [ADR 0445](../../docs/decisions/0445-old-api-clients-material-extensions-read-at-their-own-size.md)), and hands surfaces over at that version's size |
 | `module.cpp` | Client-only `ILuaBase` binding, raw table access, numeric/type validation and exception-to-result boundary |
 | `tests/fixture.h` | Generated synthetic room, displacement and static-prop BSP; no game files |
@@ -21,6 +22,7 @@ Jolt 5.3.0 is statically linked from [the pinned source](../../third_party/jolt/
 | `tests/test_r9.cpp` | Irregular one-unit fracture, multi-child budgets, bounded sounds, BSP buoyancy, reverse-velocity reproductions and environment CPU costs |
 | `tests/test_r19.cpp` | R19 review: expansion charged before inflating (collision and static-prop lumps), the static-prop total across aliased entries, the leaf walk's work budget, and import cancellation when a world is destroyed |
 | `tests/test_grains.cpp` | Grains and sheets: rest and heaps, a lane behind a foot, a crate's bow wave, bullets and blasts, edges and ponds, limits, that what lies costs nothing, stairs, two floors close together, that a die at rest looks as it did, dice on crates, tables, lifts, planks that tilt and things that go, plates that fill their pane, a pane that comes down as dice; prints what a step costs |
+| `tests/test_source_view.cpp` | What Source is told, by a client that keeps the meshes as the add-on does: once and nothing at rest wherever one goes, new glass alone, a foot through 3,000 dice, no die that is missing for a picture (also when squares go over in parts, when more fly than there is room for, and when nearer ones come), that nothing moves any more whichever plan says so, a lift that goes and stops, squares that are emptied, a pane near and far and with time for few meshes, a street of panes, the numbers' bytes, and that the path tracer's lists stay the same corner for corner; prints what a picture costs |
 | `tests/import_probe.cpp` | Read-only offline map counts/timings; run `nl_glass_import_probe <map.bsp>` explicitly, never via CTest |
 | `tests/scene_replay.cpp` | Replays actual Lua capture rows from stdin into a generated sleeping nine-piece pile; checks movement/damage, prescribed mirror trajectories and the disabled control |
 | `tests/fake_lua.h`, `tests/test_binding.cpp` | Strict stack-based `ILuaBase` double executing the actual exported callbacks, including realm refusal and reused pose tables |
@@ -121,6 +123,11 @@ ignores piece-piece damage, rejects minimum-size pieces early and records only h
 | `GrainView` | `(eye, life, most, give)` -> true; from where they are looked at, how long and how many lie, how readily they give way (0-4) |
 | `Shed` | `(pieceId, count, apart)` -> true; splinters from a piece's edges, with its motion |
 | `Sheet` | `(outline, origin, angles, blow, more)` -> boolean; a pane of tempered glass comes down with the next steps. `outline`: x, y of each corner (convex, 3-64). `blow`, in the pane's axes: x, y, push (three), speed, 1 for a bullet, then x, y, radius of up to 16 parts that came through. `more`: thickness, drawn half thickness, tint (0 clear, green, bronze, grey, blue), dice, seed, and 1 to 2, how much larger a die is than usual (may be left out). Its plates are no pieces: no pose, no id |
+| `SourceView` | `(boolean)` -> true; Source begins to draw the world, and is told all of the loose glass anew, or ends |
+| `SourceChanges` | `()` -> a number that counts up with whatever one could see of it; while it stands still there is nothing to ask |
+| `SourcePlan` | `(eye, ahead, seconds, moving)` -> after how many seconds there is something to tell (0 now, less than 0 not before `SourceChanges` has gone on). `ahead` is a unit vector, `seconds` any clock, `moving` how many quads of what moves are wanted, 0 for none |
+| `SourceMesh` | `(quads)` -> nothing, or the next mesh or part of one, the most urgent first: `kind, key, whole, last, x, y, z, reach, unit, data` |
+| `SourcePlaces` | `()` -> two strings, of plates and of things: where those are now that have moved |
 | `ReadGrains` | `()` -> whether another step is wanted, and false or rows `{kind, place, count, mass, key}` (1 a foot kicked some, 2 something ploughs through them, 3 a bullet or a blast), how many lie, and how many of those on things |
 | `Clear`, `Shutdown` | `()` -> true; remove pieces / release the whole world and worker pool (a running import is cancelled first) |
 
@@ -233,3 +240,33 @@ moves is one mesh a frame that knows where each corner was in the frame before. 
 a foot through 11,000 dice took 0.17 ms to work out and 0.5 ms to draw, 1.2 MB of corners a frame; a sheet of 232 plates 3.5 ms in its first step, then well
 below one (offline, 2026-12-24, busy machine). New statistics: `grains_awake`, `grains_lying`, `plates`, `grain_ms`, `grain_draw_ms`, `grain_squares`,
 `grain_refused`.
+
+## Source display
+
+While Source draws the world ([ADR 0632](../../docs/decisions/0632-source-simulation-draws.md), [ADR 0645](../../docs/decisions/0645-source-is-told-of-loose-glass-mesh-by-mesh.md)) the client asks for loose glass and sheets here, between two steps, and makes meshes of
+them. Nothing of it runs while the path tracer draws, and its own lists are the same with and without a view (`source_view.cpp`).
+
+- **What lies is told once.** A square of floor with more than sixty grains is a mesh, thinly strewn squares share one between sixteen, and what lies on a thing is one in that
+  thing's own frame. They are bound to the floor and not to the eye. New grains are one layer more, at most six; where one goes the square is told again, at most eight times
+  a second. What is buried is left out. At rest there is nothing to ask.
+- **What moves is told with each picture**, the nearest and those before the eye first, and of what is equally far those that the picture before had: when more fly than there is room for, new
+  ones do not push out one that somebody sees fall. A die that has come to rest stays among them until all of the mesh of its square is there, also while that goes over in parts.
+- **That nothing moves any more** is told until it is taken over: most plans above sixty pictures a second are for a picture that does not ask for what moves.
+- **A die has three of its six sides**: the uppermost and one of each other pair. While more than 1,200 wait it has the one towards the eye, and the other two after a second of peace. So
+  whoever comes from the path tracer sees 22,000 dice within 0.4 s, and all their sides after 1.5.
+- **A sheet that hangs is a few meshes** in its own frame, bundles of up to twelve plates that let go at about the same time. Before the first of a bundle goes each of its
+  plates gets a mesh of its own, out of sight; when all have one the bundle goes and they are placed, anew with each step. Broken edges are told of near ones (420 units). What moves has less
+  room (at least a quarter of a thousand quads) when three panes or more want theirs at once, and has it back little by little.
+- **The next plan is worked out at the end of a step**, on its thread, from where one looked last.
+- What lies on a lift that goes up is placed as far ahead as the path tracer's mesh is, and where it is as soon as the lift has stood for 0.06 seconds: a thing that stands has no more steps.
+
+`kind` is 1 for what moves, 2 a square of floor, 3 what lies on a thing, 4 a plate's web (or a bundle's), 5 a plate's edge. `whole`: it takes the place of all that its key
+had; else it is a layer more. `last`: no more parts of it follow, and none of another square or thing comes between. Empty `data`: the key has nothing any more; a plate takes its edge
+with it. What moves replaces all that moved. All numbers have their lowest byte first:
+
+- 28 bytes a quad of grains and edges: x, y, z of four corners (words, `origin + unit * (n - 32768)`), the normal (bytes, `(n - 128) / 127`), and which part of the picture it shows:
+  0-7 a side of a die, 8-11 a splinter, 12-23 an edge.
+- 32 bytes a quad of a web: x, y in the plate's plane (words, as above, without an origin) and u, v (words, `(n - 32768) / 2048`) of four corners.
+- 34 bytes a place: the key and x, y, z (four bytes each, `(n - 2147483648) / 64`), and three rows of its turn (words, `(n - 32768) / 32767`). A plate without a place is not to be drawn yet.
+
+`tests/test_source_view.cpp` and `tools/tests/glass_debris_harness.lua` (mode `source`) read the same bytes; `tests/test_binding.cpp` holds the order of the values.

@@ -55,7 +55,8 @@ OPTIONS = {
 # rtx.particleTextures (tools/remix_defaults.py, the table of what is drawn in the air); the engine's hair marks stand first since
 # ADR 0522's order was repaired. No key was added: 232 declared, 0 undeclared.
 BASELINE_HASHES = {
-    'classic_remix_defaults.conf': '251d76e493c530052391fc439fcb7e6f6f3101c29a120cafd036ea29a9c0bd24',
+    # ADR 0599 enables exactly the SM3 level and the GMod shader profile. Check both below.
+    'classic_remix_defaults.conf': 'ca366972c118eaaadf0eb39ed9b488b89e705f7966909924f44f668f66a826b8',
     'compiler_threads.conf': 'fdb168ee65505699c13d8f8396825dc22e38666cf9f2864c5026677ce9f1ebb0',
 }
 
@@ -99,6 +100,14 @@ def validate_tier(text):
 
 
 class RuntimeTierTests(unittest.TestCase):
+    def test_dual_renderer_changes_only_the_shader_profile_in_the_accepted_baseline(self):
+        data = (REPO / 'packages/runtime/layers/classic_remix_defaults.conf').read_bytes()
+        profile = b'd3d9.shaderModel = 3\nd3d9.gmodSourceShaders = True'
+        self.assertEqual(data.count(profile), 1)
+        old = data.replace(profile, b'd3d9.shaderModel = 0')
+        self.assertEqual(hashlib.sha256(old).hexdigest(),
+                         '251d76e493c530052391fc439fcb7e6f6f3101c29a120cafd036ea29a9c0bd24')
+
     def test_every_packaged_layer_is_validated_or_pinned_baseline(self):
         paths = sorted((REPO / 'packages/runtime/layers').glob('*.conf'))
         self.assertLessEqual({'low.conf', 'medium.conf', *BASELINE_HASHES}, {p.name for p in paths})

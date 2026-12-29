@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:28:16 -0700
+Subject: [PATCH 220/244] Generate RTX frames with the game's anti-aliasing on
+
+The copy of the frame without its interface is always single-sampled, and is no longer dropped when the back buffer is
+multisampled.
+---
+ src/d3d9/d3d9_swapchain.cpp          | 5 ++++-
+ tests/rtx/unit/test_dlfg_hudless.cpp | 5 +++++
+ 2 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/d3d9/d3d9_swapchain.cpp b/src/d3d9/d3d9_swapchain.cpp
+index c5cb9daa0..b4de32e3d 100644
+--- a/src/d3d9/d3d9_swapchain.cpp
++++ b/src/d3d9/d3d9_swapchain.cpp
+@@ -1241,7 +1241,7 @@ namespace dxvk {
+     auto& handoff = m_device->getCommon()->metaDLFG().hudless();
+     const Rc<DxvkImage> backBuffer = backBufferView != nullptr ? backBufferView->image() : nullptr;
+ 
+-    if (m_dlfgPresenter == nullptr || backBuffer == nullptr || backBuffer->info().sampleCount != VK_SAMPLE_COUNT_1_BIT) {
++    if (m_dlfgPresenter == nullptr || backBuffer == nullptr) {
+       if (m_dlfgHudless != nullptr) {
+         handoff.dropSource(m_dlfgHudless);
+         m_dlfgHudless = nullptr;
+@@ -1258,6 +1258,9 @@ namespace dxvk {
+     }
+ 
+     DxvkImageCreateInfo info = backBuffer->info();
++    // Injection has one color a pixel, also where the game's anti-aliasing gave the back buffer more samples.
++    // GMod interpolates only frames that filled this copy (rtx_gmod_dlfg_history.h), so it must exist there, too.
++    info.sampleCount = VK_SAMPLE_COUNT_1_BIT;
+     info.usage  |= VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+     info.stages |= VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+     info.access |= VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT;
+diff --git a/tests/rtx/unit/test_dlfg_hudless.cpp b/tests/rtx/unit/test_dlfg_hudless.cpp
+index 9a56108d5..998054c52 100644
+--- a/tests/rtx/unit/test_dlfg_hudless.cpp
++++ b/tests/rtx/unit/test_dlfg_hudless.cpp
+@@ -74,6 +74,11 @@ namespace {
+     CHECK(!handoff.has(1));
+     CHECK(!handoff.has(0));
+     CHECK(!handoff.has(Handoff::kNoFrame));
++    // GMod then never gets a generated frame, so the swapchain keeps a copy of whatever back buffer it has.
++    for (uint32_t frame = 1; frame < 40; ++frame) {
++      CHECK(!handoff.mark(frame, generation));
++      CHECK(gmodDlfgStep<2>(handoff, frame) == GmodDlfgStep::RenderOnly);
++    }
+   }
+ 
+   void testAFilledFrameIsPassed() {

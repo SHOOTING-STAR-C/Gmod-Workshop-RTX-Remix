@@ -182,8 +182,27 @@ The top of **Start here** and **Common Remix settings** share one client switch 
 frame. Input and display sizes can differ. The frame generation label appears only after the
 presenter confirms interpolation. The panel itself never writes a Remix preset to switch modes.
 
+The status line waits for both the game view and the material family. It shows `DX9`
+with the game shaders and `SM 3.0` once the runtime has observed a paired version 3.0
+world draw on this visit. When the choice cannot follow at once the line says why: the 20
+seconds between two switches on another player's server, with the time that is left, or a
+poster that is still being made. In Source it says when MSAA keeps the chosen upscaler or
+frame generator from working, and in VR that path tracing is all there is. The line is
+read four times a second while the page is open. The help above it says that each switch
+stops the game for a few seconds, and for longer with many add-ons. The setting and console
+binding are unchanged.
+
+A guest of a host whose package is older runs that host's controller, which knows nothing of
+the game shaders. The line then leaves the material family out, which would never change.
+If a Garry's Mod update kept the engine guard from its work, the start is not path traced
+and the line asks for one restart, as the home page does.
+
 The Post-processing page under Remix settings shares the master and flare controls with
 Common Remix settings. It covers depth of field, autofocus, manual focus, motion blur,
 colour fringing, vignette and bloom. The default is to leave each setting to Remix.
 Opening the page writes nothing. The command nativeloader_remix_reset_post clears only
 this page's saved choices for the next map start and leaves the global replay switch alone.
+
+## Renderer profiles
+
+Common Remix settings separates the persistent Vanilla (Source) controls from the existing RTX overrides. The Source selector, quality and frame generation lists and their reset use the [renderer controller](nativeloader_renderer.lua.md). The RTX list also exposes the five standard FSR quality levels. Clearing one set leaves the other intact. The help under the Source lists says what Follow RTX does: DLSS or FSR when RTX uses it, and no upscaler or anti-aliasing with any other choice there.

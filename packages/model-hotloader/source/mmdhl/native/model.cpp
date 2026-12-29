@@ -771,6 +771,13 @@ std::shared_ptr<const StreamLayout> Model::streamLayout()const{
  std::lock_guard lock(streamMutex);if(!stream)stream=std::move(made);return stream;
 }
 void Model::invalidateSkinLayout(){{std::lock_guard lock(skinMutex);skin.reset();}{std::lock_guard lock(streamMutex);stream.reset();}std::lock_guard lock(gpuMutex);gpu.reset();}
+void Model::dropHardwareLayout()const{
+ {std::lock_guard lock(gpuMutex);gpu.reset();}
+ if(!avx2FmaAvailable())return; // both renderers need the other layout then
+ {std::lock_guard lock(skinMutex);if(!skin)return;}
+ streamLayout(); // a model that was loaded while Source drew has none yet: it is made of the other one, as long as that is there
+ std::lock_guard lock(skinMutex);if(skin.use_count()==1)skin.reset();
+}
 namespace {
 void buildGpuSkin(const Model& m,GpuSkin& out){
  size_t n=m.vertices.size(),bones=m.bones.size();const unsigned identity=unsigned(bones);out.palette=unsigned(bones+1);
@@ -969,8 +976,9 @@ void Instance::publish(double t){
     if(layoutChanged||uvState!=uvWeights){uvWeights=std::move(uvState);++uvVersion;++staticsVersion;}
     // Hardware skinning: the renderer draws most vertices from rest data and the
     // palette below; only GpuSkin::cpuVertices are deformed here. Soft bodies,
-    // frozen instances and blocked materials keep CPU skinning.
-    const bool gpu=owner&&owner->gpuSkinning&&sourceRig&&!frozen&&!gpuBlocked&&!cpuRequest&&softBodies.empty()&&!(secondary&&secondary->deformsSoft());
+    // frozen instances and blocked materials keep CPU skinning, and so does a
+    // character with holes: its draws ask for every vertex (renderer.cpp prepareDraw).
+    const bool gpu=owner&&owner->gpuSkinning&&sourceRig&&!frozen&&!gpuBlocked&&!cpuRequest&&softBodies.empty()&&!(secondary&&secondary->deformsSoft())&&!(damage&&damage->torn());
     const bool newBuffer=result->vertices.size()!=n;
     const bool rebuildStatics=newBuffer||result->staticsVersion!=staticsVersion;
     // When the render queue still owns the old buffer, seed a fresh CPU
@@ -1157,6 +1165,17 @@ void Instance::publish(double t){
     if(secondary)secondary->deformSoft(*result);
     backSnapshot=std::const_pointer_cast<Snapshot>(snapshot);snapshot=result;readCopy.reset();poseDirty=false;
     deformMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
+}
+void Instance::changeRenderer(bool hardware){
+    gpuBlocked=false;gpuBlockReason.clear();streamBlockedUntil=0;poseDirty=true;
+    // The triangles RTX Remix leaves out at the texture coordinates it last drew: nobody keeps them up to date while Source draws.
+    remixCutout.reset();remixCutoutVersion=remixCutoutFrame=0;
+    if(hardware)return;
+    // (A draw that is queued holds the rest data and the snapshot it needs.)
+    gpuRest=std::make_shared<GpuRest>();backSnapshot.reset();morphLayout.reset();scalarMorph.clear();
+    for(auto* values:{&morphX,&morphY,&morphZ,&gpuMorphWeights})std::vector<float>().swap(*values);
+    for(auto* touched:{&morphTouched,&gpuTouched})std::vector<unsigned>().swap(*touched);
+    vertexWeights.clear();
 }
 bool Instance::streams() const {
     return owner&&owner->streamedSkinning&&!owner->keepVertices&&!owner->gpuSkinning&&sourceRig&&!cpuRequest&&owner->renderFrame>=streamBlockedUntil&&

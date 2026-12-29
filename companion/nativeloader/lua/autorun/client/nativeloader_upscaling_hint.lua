@@ -122,7 +122,7 @@ local function switchUpdate()
         button, L("Start here"), L("RTX path tracing"))
     local body = intro .. "\n\n" ..
         L("With RTX off, the map uses Source lighting and shadows. You can still use DLSS, FSR and frame generation on supported hardware.") ..
-        "\n\n" .. L("Your choice carries across maps until you quit.")
+        "\n\n" .. L("The game stands still for a few seconds at each switch, longer with many add-ons. Your choice carries across maps until you quit.")
     local panel = include("nativeloader/notice.lua").Show(body, { title = L("New in RTX Remix"), seconds = 22 })
     checkedUpdate = true
     if not IsValid(panel) then return false end
@@ -141,6 +141,8 @@ end
 
 local function check()
     if finished then return end
+    -- The live snapshot describes the RTX profile only.
+    if NativeLoaderRasterActive then finished = true timer.Remove(POLL) return end
     -- The first-run guide opens after eight seconds. Stock notifications sit behind it, so wait
     -- for an unobstructed map before reading/consuming the decision. Read again after the UI closes,
     -- rather than queuing stale "off" advice while the player changes settings in a menu.

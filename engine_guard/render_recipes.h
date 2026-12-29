@@ -13,6 +13,9 @@ enum class Recipe : std::size_t { world_lights, vertex_size, vertex_format, vert
 enum class Outcome { absent, applied, already, ambiguous, busy, failed };
 using Report = std::array<Outcome, static_cast<std::size_t>(Recipe::count)>;
 
+// The dual renderer can undo the original fixed-only suppression in shaderapidx9.dll.
+// The caller holds the shader library while this bounded scan runs.
+Outcome shader_constants(void* image) noexcept;
 const char* name(Recipe recipe) noexcept;
 const char* describe(Outcome outcome) noexcept;
 // Scan one mapped PE32+ image. The caller owns a reference to it through the scan and write.

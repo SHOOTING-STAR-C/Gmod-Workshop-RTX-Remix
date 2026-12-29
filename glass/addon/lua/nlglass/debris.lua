@@ -15,6 +15,7 @@ local detail = include("nlglass/debris_detail.lua")
 local crumbs = include("nlglass/debris_crumbs.lua")
 local grains = include("nlglass/debris_grains.lua")
 crumbs.Grains = grains
+grains.Retire = individual.Retire
 local preview = detail.Preview
 local audio = NLGlass.Sounds
 local shape = NLGlass.Shape
@@ -213,7 +214,9 @@ function D.Sheet(r, impact)
         math.Clamp((area/crumbs.DIE/crumbs.MOST)^(1/3),1,1.5)}} -- the glass of a large front is thick: fewer dice, and larger ones
     rested=false
     crumbs.Blow(frame,impact,speed,area)
-    return .034 -- until the first of it is there; what the web has not reached yet is clear glass that nobody misses for two pictures
+    -- Until the first of it is there; what the web has not reached yet is clear glass that nobody misses for two pictures. Source has its plates one mesh after the
+    -- other, from the blow outwards (debris_grains.lua): there the pane stays until the last of them hangs in it.
+    return grains.view and .15 or .034
 end
 function D.Spawn(frame, fragments, impact, traceID)
     if stopped then return end
@@ -441,6 +444,7 @@ function D.Stats()
     metrics.pending=metrics.pending+queuedCount-#waiting
     metrics.waiting,metrics.crumbs,metrics.carpets=#waiting,crumbs.flying,crumbs.carpets
     metrics.grains,metrics.grains_why=grains.on,grains.reason
+    grains.SourceStats(metrics)
     metrics.rebuilds, metrics.rebuild_vertices = batches.rebuilds, batches.vertices
     metrics.rebuild_ms, metrics.upload_ms = batches.tick_ms or 0, batches.upload_ms or 0
     metrics.rebuild_peak_ms, metrics.upload_peak_ms = batches.tick_peak_ms or 0, batches.upload_peak_ms or 0
@@ -582,12 +586,12 @@ local function nothingLeft()
 end
 local function nativeTick()
     local due = grains.Due()
-    if rested and not due and nothingLeft() then return end
+    if rested and not due and nothingLeft() then if grains.view then grains.Tell() end return end
     -- Only dice lie there and nothing near them moves: that is looked at ten times a second, when the scene looks round, not in every frame.
     if count == 0 and scene.quiet and CurTime() < scene.again and not due and not stepBusy and not grains.Waiting() and #coming == 0 and
         #impulses == 0 and #rays == 0 and #landed == 0 and queuedCount == 0 and next(pending) == nil and next(removals) == nil and damageFirst > damageLast and
         knownFlags == wantedFlags() and (not interactionAvailable or knownInteraction == interact:GetBool()) and
-        not (grains.carried > 0 and scene.Stirs()) then return end
+        not (grains.carried > 0 and scene.Stirs()) then if grains.view then grains.Tell() end return end
     rested = false
     stepElapsed = math.min(.25, stepElapsed + math.min(FrameTime(), .25))
     if stepBusy then
@@ -770,19 +774,24 @@ local function think()
     sample(thinkTime, (SysTime() - before) * 1000)
 end
 hook.Add("Think", "NLGlass.Debris", think)
+local settledCalls, settledCulled, movingCalls, movingCulled, previewCalls
+local function draw(torch) -- torch: Source draws all of it once more for a flashlight
+    local a, b = batches.Draw(view)
+    local c, d = individual.Draw(view)
+    local e = preview.Draw(individual.Retire,view)+crumbs.Draw(view)+grains.DrawSource(view,torch)
+    if not torch then settledCalls, settledCulled, movingCalls, movingCulled, previewCalls = a, b, c, d, e end
+end
 hook.Add("PostDrawTranslucentRenderables", "NLGlass.Debris", function(depth, sky)
     if stopped or depth or sky then return end
     local before = SysTime()
     advanceFrame()
-    if count == 0 and next(preview.live) == nil and next(batches.areas) == nil and next(individual.groups) == nil and crumbs.flying == 0 and crumbs.carpets == 0 then
+    if count == 0 and next(preview.live) == nil and next(batches.areas) == nil and next(individual.groups) == nil and crumbs.flying == 0 and crumbs.carpets == 0 and grains.faces == 0 then
         view.CaptureOrigin() -- D.Spawn asks where the last view was
         return
     end
     view.Capture()
     NLGlass.Look.Pass()
-    local settledCalls, settledCulled = batches.Draw(view)
-    local movingCalls, movingCulled = individual.Draw(view)
-    local previewCalls=preview.Draw(individual.Retire,view)+crumbs.Draw(view)
+    if NLGlass.Look.source then NLGlass.Look.Lit(draw) else draw() end
     if previewCalls>0 and D.Observe then D.Observe("preview",nil,FrameNumber(),CurTime(),previewCalls) end
     currentDrawCalls = currentDrawCalls + settledCalls + movingCalls+previewCalls
     currentDrawTime = currentDrawTime + (SysTime() - before) * 1000

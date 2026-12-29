@@ -535,6 +535,71 @@ elseif scenario=='shadow_remix' or scenario=='shadow_source' or scenario=='shado
  if shadows then shadows:SetBool(false) end
  actor.alpha=128 step() mmdhl.UpdateNativeVisuals(true)
  check(builds==2 and registrations==2 and shadowCount==1 and actor.MMDShadowSequence==frame,'stale registered shadow')
+elseif scenario=='renderer_change' then
+ -- The RTX package changes between RTX Remix and Source's shaders while the game runs. The natives know at once, Lua hears of
+ -- it some frames later (NativeLoaderShaderChanged). Every call a frame makes for a character is written down: after a visit
+ -- to Source's shaders RTX has the frames it had before.
+ local family,calls,names,removed='rtx',{},nil,0
+ local function call(what) calls[#calls+1]=what end
+ local shadows=CreateClientConVar('r_shadows','0')
+ function V:Length() return math.sqrt(self.x*self.x+self.y*self.y+self.z*self.z) end
+ local actor=entity({index=9,nw2={MMDHLAsset='actor'},MMDHLVisual={SetPos=noop,SetRenderBoundsWS=noop},MMDHLClientInstance=7,MMDPresentationFrame=1})
+ function actor:GetColor() return {r=255,g=255,b=255,a=255} end
+ function actor:GetMaterial() return '' end
+ function actor:GetSubMaterial() return '' end
+ function actor:CallOnRemove() end
+ function actor:SetRenderBoundsWS() end
+ function actor:CreateShadow() call('CreateShadow') end
+ function actor:MarkShadowAsDirty() call('MarkShadowAsDirty') end
+ local texture={GetName=function() return 'texture' end}
+ local function material(name) return {GetName=function() return name end,IsError=function() return false end,GetTexture=function() return texture end,SetTexture=noop,SetString=function(_,key,value) call(name..' '..key..' '..value) end} end
+ function Material(name) return material(name) end
+ function CreateMaterial(name,shader) check(family=='source' or shader=='VertexLitGeneric' or shader=='ShadowBuild' and shadows:GetBool(),shader..' made for RTX') call('CreateMaterial '..name) return material(name) end
+ render={SuppressEngineLighting=noop,SetLightingOrigin=noop,ResetModelLighting=noop,SetLocalModelLights=noop,RenderFlashlights=noop,
+  GetColorModulation=function() return 1,1,1 end,GetBlend=function() return 1 end,SetColorModulation=noop,SetBlend=noop}
+ util.TableToJSON=function(v) return v end
+ mmdhl.InCache=function() return false end mmdhl.LightingOrigin=Vector mmdhl.ShadowKey=function() return 9 end
+ mmdhl.Entities=function() return {actor} end
+ mmdhl.assets.actor={materials={{path='mmd/one',softTriangles=2},{path='mmd/two',alphaTexture=true}}}
+ local n=mmdhl.native
+ n.RenderStats=function() return {fixedFunctionRemix=family=='rtx'} end
+ n.SetupSourceLighting=function() return true end
+ n.GetBoundsValues=function() return 0,0,0,10,10,20,frame end
+ n.SetInstanceMaterials=function(_,to) names=to call('SetInstanceMaterials') return true end
+ n.DrawInstance=function(_,translucent,depth) call('DrawInstance'..(translucent and ' translucent' or '')..(depth and ' depth' or '')) end
+ n.RegisterSourceShadow=function(index,instance) check(index==9 and instance==7,'wrong registration') call('RegisterSourceShadow') return true end
+ n.RemoveSourceShadow=function(index) check(index==9,'the wrong shadow was removed') removed=removed+1 end
+ local function drawn()
+  calls={} step() mmdhl.UpdateNativeVisuals(true)
+  mmdhl.DrawCarrier(actor,false,0) mmdhl.DrawCarrier(actor,true,0) mmdhl.DrawCarrier(actor,false,STUDIO_SHADOWDEPTHTEXTURE)
+  return table.concat(calls,', ')
+ end
+ local function same(what,why) for _=1,20 do local got=drawn() check(got==what,why..': '..got) end end
+ drawn() local before=drawn()
+ check(before=='DrawInstance' and names.depth[1]=='mmd/one' and names.soft[1]=='!mmdhl_soft_v1_actor_1' and not names.core,'a frame under RTX: '..before)
+ same(before,'frames under RTX differ')
+ nlengineguard={SourceShadersV1=noop}
+ for visit=1,3 do
+  -- What the legacy ragdolls are drawn with (client.lua) got its textures after it was made: it is prepared anew.
+  mmdhl.materials={actor={}}
+  hook.Run('NativeLoaderRendererChanged',false) family='source' hook.Run('NativeLoaderShaderChanged',true) check(not next(mmdhl.materials),'a legacy ragdoll keeps materials without textures')
+  drawn() check(names.core[1]=='!mmdhl_soft_core_v1_actor_1' and names.core[2]=='' and names.depth[2]=='!mmdhl_depth_v11_actor_2','Source draws with the names RTX had')
+  shadows:SetBool(true)
+  same('MarkShadowAsDirty, DrawInstance, DrawInstance translucent, DrawInstance depth','a frame with the shaders of Source')
+  -- The controller switches the shadows off again before RTX comes back, unless the player had them on there.
+  shadows:SetBool(visit==3) family='rtx' hook.Run('NativeLoaderShaderChanged',false) hook.Run('NativeLoaderRendererChanged',true)
+  drawn() check(names.depth[2]=='mmd/two' and not names.core,'RTX draws with the names Source had')
+  check(removed==math.min(visit,2),'the shadow of a visit stays, or one goes that the player wants: '..removed)
+  same(visit==3 and 'MarkShadowAsDirty, DrawInstance' or before,'RTX frames after a visit differ')
+ end
+ -- Taken back while the game stands still for it, a change has the materials made twice, and only the renderer's return is
+ -- told. The player's shadow gets again what lets light through its cut-out part.
+ hook.Run('NativeLoaderRendererChanged',false) hook.Run('NativeLoaderRendererChanged',true) local again=drawn()
+ check(again:find('mmdhl_shadow_v4_actor_2 $translucent_material mmd/two, RegisterSourceShadow',1,true) and removed==2,'a shadow stays without the texture of its cut-out part: '..again)
+ same('MarkShadowAsDirty, DrawInstance','RTX frames after a change taken back differ')
+ -- The controller has the shadows on only half a second after Source begins: one from before goes on meanwhile.
+ shadows:SetBool(false) family='source' hook.Run('NativeLoaderShaderChanged',true)
+ check(removed==2 and actor.MMDShadowAlpha==1,'Source begins with a shadow taken away')
 elseif scenario=='player_copy' then
  -- A permanent helper is drawn repeatedly. Other client models must still be able to
  -- switch from an ordinary prop to a copy of a player's character after the first draw.

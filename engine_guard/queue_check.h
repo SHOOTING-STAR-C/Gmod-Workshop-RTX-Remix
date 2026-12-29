@@ -147,6 +147,8 @@ bool append(const List& list, std::uintptr_t object) noexcept;
 std::string rtti_name(std::uintptr_t vtable) noexcept;
 // The same into a buffer, without allocating; false (and "") when there is none.
 bool rtti_name_into(std::uintptr_t vtable, char* out, std::size_t size) noexcept;
+// Whether the game was started with `option` as a word of its command line.
+bool launched_with(const wchar_t* option) noexcept;
 
 // The queued context's flush (ADR 0261): in CMatQueuedRenderContext's vtable (`vtable`, `slots` readable, in a mapped
 // image as for find_layout), the one slot whose code is
@@ -200,6 +202,11 @@ struct FlushResult {
 // Runs the calls this thread has queued through the queued context's own flush, watched as the engine's run at
 // AllowThreading(false) is (ADR 0261). Main thread only. Never throws.
 FlushResult flush() noexcept;
+
+// A material refresh can suspend render threading only through the verified wrapper
+// owned by this copy, for the exact material system that installed it.
+using Threading = bool (*)(void*, bool, int);
+Threading checked_threading(void* system) noexcept;
 
 // Tests only (ADR 0261): the flush's own logic without a game. use_for_test makes this copy's flush() use stand-ins as
 // if install() had found them (the run check off): the material system object, the layout of its queued contexts,

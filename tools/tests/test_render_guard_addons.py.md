@@ -44,3 +44,5 @@ remaining inventory against the production guard.
 The Animation Player's local timing helper uses only the normal policy. Require
 its indexed path outside the exemption list and fail if it requests materials
 or render targets.
+
+Both the client renderer controller and the home page are ordinary Lua paths. The check rejects a new material exemption for either.

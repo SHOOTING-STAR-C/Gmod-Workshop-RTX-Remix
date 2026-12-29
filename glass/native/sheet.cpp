@@ -83,12 +83,12 @@ std::vector<P2> crumble(Plate& plate,std::uint32_t seed) {
   if(plate.outline.size()>=3)measure(plate);
   return off.outline.size()>=3?std::move(off.outline):std::vector<P2>{};
 }
-void draw_plate(const Plate& plate,float half,std::uint32_t seed,GrainMesh& faces,GrainMesh& edge) {
+void draw_plate(const Plate& plate,float half,std::uint32_t seed,GrainMesh& faces,GrainMesh& edge,int visibleSide) {
   faces.clear();edge.clear();const auto n=plate.outline.size();if(n<3)return;
   std::vector<P2> line;line.reserve(64);
   for(std::size_t i=0;i<n;++i) {
     const auto a=plate.outline[i],b=plate.outline[(i+1)%n];const float l=std::hypot(b.x-a.x,b.y-a.y);
-    const auto parts=std::max(1u,static_cast<unsigned>(l/.8f+.5f));
+    const auto parts=plate_parts(l,visibleSide);
     for(unsigned k=0;k<parts;++k) {
       const float t=static_cast<float>(k)/parts,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;
       line.push_back({x+noise(x*1.7f,y*1.7f,11)*.36f,y+noise(x*1.7f,y*1.7f,12)*.36f});
@@ -101,6 +101,7 @@ void draw_plate(const Plate& plate,float half,std::uint32_t seed,GrainMesh& face
   const auto count=static_cast<std::uint32_t>(line.size());
   const float turn=hashed(seed,21)*6.2832f,co=std::cos(turn)/24,si=std::sin(turn)/24,u0=hashed(seed,22),v0=hashed(seed,23);
   for(const float side:{1.0f,-1.0f}) {
+    if(visibleSide && side!=static_cast<float>(visibleSide))continue;
     const auto first=static_cast<std::uint32_t>(faces.vertices.size());
     auto corner=[&](P2 p) { put(faces,{p.x-plate.middle.x,p.y-plate.middle.y,half*side},{0,0,side},u0+p.x*co-p.y*si,v0+(p.x*si+p.y*co)*side); };
     corner(plate.middle);for(const auto p:line)corner(p);

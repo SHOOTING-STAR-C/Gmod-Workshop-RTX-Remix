@@ -22,6 +22,9 @@ luajit tools/tests/rtx_water_underwater_harness.lua <lua/rtx_water folder> <scen
 | `older_core` | A core without `SetCameraInWater` (native Version 4) is only flushed |
 | `core_off` | Without a running core nothing is sent |
 
+The cameras of the map's water, which come before the view while Source draws, are in the scenario `views` of
+[`rtx_water_contacts_harness.lua`](rtx_water_contacts_harness.lua.md): it runs the draw hook that calls `N.Frame`.
+
 ## Output and exit codes
 
 Prints `PASS <scenario>` and exits 0; a failed check raises a Lua error (exit 1) naming what differed. No files are

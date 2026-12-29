@@ -1,0 +1,126 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:28:21 -0700
+Subject: [PATCH 227/244] Keep only the images Source's upscaler reads
+
+Images that no selected upscaler or generator reads are not made, and 600 frames after both are off they go. At
+3840x2160 DLSS-G alone needs 190 instead of 356 MiB, FSR frame generation 126 instead of 292. An upscaler that Source
+changed away from goes after 600 frames as well, 303 MiB for DLSS and 473 MiB for FSR.
+---
+ src/dxvk/rtx_render/rtx_gmod_raster.cpp | 49 ++++++++++++++++++++-----
+ 1 file changed, 40 insertions(+), 9 deletions(-)
+
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.cpp b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+index 1a8c8af38..9f4825146 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.cpp
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+@@ -232,6 +232,18 @@ namespace dxvk {
+     bool history = false;
+     bool previousProgrammable = false;
+     uint64_t failed = 0;
++    // What nothing uses goes after some seconds, and not while somebody compares the settings.
++    static constexpr uint32_t kReleaseFrames = 600;
++    uint32_t idleFrames = 0;
++    uint32_t unusedFrames = 0;
++
++    // A frame that was shown as the game drew it: the upscaler and the generator are off, and the water is still.
++    void noteIdle() {
++      if (!raw.isValid() || ++idleFrames < kReleaseFrames) return;
++      for (auto* image : { &raw, &depthCopy, &inverted, &linear, &exposure, &resolved, &encoded, &water,
++                           &reactive, &historyRead, &historyWrite }) image->reset();
++      for (auto& slot : slots) slot = {};
++    }
+ 
+     bool waterInView(RtxContext& ctx, const GmodRasterFrame& frame) {
+       const auto current = water_surface::getSurface();
+@@ -362,7 +374,8 @@ namespace dxvk {
+       ctx.setPushConstantBank(DxvkPushConstantBank::D3D9);
+     }
+ 
+-    bool allocate(RtxContext& ctx, const GmodRasterFrame& frame, bool upscale, bool interpolate) {
++    // Holds what this frame's upscaler and generator read, and nothing else. An output that nobody reads is left unbound.
++    bool allocate(RtxContext& ctx, const GmodRasterFrame& frame, bool upscale, bool dlfg, bool reversedZ) {
+       const auto input = frame.input;
+       const auto output = frame.color->info().extent;
+       const bool changed = !raw.isValid() || raw.image->info().extent != input ||
+@@ -376,16 +389,20 @@ namespace dxvk {
+         linear.reset();
+         for (auto& slot : slots) slot = {};
+       }
+-      if (!(upscale || interpolate)) {
+-        for (auto& slot : slots) slot = {};
++      // Only DLSS Frame Generation reads an earlier frame's slot while the next one is drawn.
++      for (size_t i = dlfg ? slots.size() : upscale || reversedZ ? 1 : 0; i < slots.size(); ++i) slots[i] = {};
++      if (!reversedZ) {
+         inverted.reset();
++      } else if (!inverted.isValid()) {
++        inverted = Resources::createImageResource(gpu, "Source raster reversed Z", input, VK_FORMAT_R32_SFLOAT);
++      }
++      if (!upscale) {
+         linear.reset();
+         exposure.reset();
+         reactive.reset();
+         historyRead.reset();
+         historyWrite.reset();
+       } else if (!linear.isValid()) {
+-        inverted = Resources::createImageResource(gpu, "Source raster reversed Z", input, VK_FORMAT_R32_SFLOAT);
+         linear = Resources::createImageResource(gpu, "Source raster linear", input, VK_FORMAT_R16G16B16A16_SFLOAT);
+         exposure = Resources::createImageResource(gpu, "Source raster exposure", { 1, 1, 1 }, VK_FORMAT_R32_SFLOAT);
+         reactive = Resources::createImageResource(gpu, "Source raster reactive", input, VK_FORMAT_R8_UNORM);
+@@ -403,14 +420,18 @@ namespace dxvk {
+       return changed;
+     }
+ 
+-    Slot& prepare(RtxContext& ctx, const GmodRasterFrame& frame, const Resources::Resource& scene, bool reset) {
++    Slot& prepare(RtxContext& ctx, const GmodRasterFrame& frame, const Resources::Resource& scene, bool forwardZ, bool reset) {
+       // The asynchronous NVIDIA presenter holds its own views across application frames.
+       Slot& slot = slots[ctx.isDLFGEnabled() ? slotIndex++ % slots.size() : 0];
++      Rc<DxvkContext> gpu(&ctx);
+       if (!slot.motion.isValid()) {
+-        Rc<DxvkContext> gpu(&ctx);
+-        slot.depth = Resources::createImageResource(gpu, "Source raster Z", frame.input, VK_FORMAT_R32_SFLOAT);
+         slot.motion = Resources::createImageResource(gpu, "Source raster motion", frame.input, VK_FORMAT_R16G16_SFLOAT);
+       }
++      if (!forwardZ) {
++        slot.depth.reset();
++      } else if (!slot.depth.isValid()) {
++        slot.depth = Resources::createImageResource(gpu, "Source raster Z", frame.input, VK_FORMAT_R32_SFLOAT);
++      }
+       GmodRasterArgs args = {};
+       args.resolution.x = frame.input.width;
+       args.resolution.y = frame.input.height;
+@@ -517,14 +538,24 @@ namespace dxvk {
+     // Use the game's own reflection and refraction in DX9. Only active
+     // solver tiles need the second pass. Still water costs no dispatch.
+     const bool water = state.waterInView(ctx, frame);
++    // The upscaler that Source used before, unless RTX has it selected.
++    const bool unused = (dlss.hasFeature() && !wantDlss && !RtxOptions::isDLSSEnabled()) ||
++                        (fsr.hasContext() && !wantFsr && !RtxOptions::isFSREnabled());
++    state.unusedFrames = unused ? state.unusedFrames + 1 : 0;
++    if (state.unusedFrames == State::kReleaseFrames) releaseUpscalers(ctx, wantDlss, wantFsr);
+     if (!frame.temporal && !dlfg && !fsrFg && !water) {
++      state.noteIdle();
+       state.history = false;
+       s_status.store(status);
+       return;
+     }
+ 
++    state.idleFrames = 0;
+     ctx.commitGraphicsState<true, false>();
+-    const bool resized = state.allocate(ctx, frame, upscale, dlfg || fsrFg);
++    // FidelityFX reads the depth reversed, NVIDIA as the game writes it.
++    const bool reversedZ = (upscale && wantFsr) || fsrFg;
++    const bool forwardZ = (upscale && wantDlss) || dlfg;
++    const bool resized = state.allocate(ctx, frame, upscale, dlfg, reversedZ);
+     copyScene(ctx, frame, state.raw.image);
+ 
+     DecomposeProjectionParams params = {};
+@@ -559,7 +590,7 @@ namespace dxvk {
+       return;
+     }
+     state.previousProgrammable = frame.programmable;
+-    auto& slot = state.prepare(ctx, frame, scene, reset);
++    auto& slot = state.prepare(ctx, frame, scene, forwardZ, reset);
+     bool reconstructed = false;
+     if (upscale && wantDlss) {
+       const GmodRasterImages images = { state.linear, slot.motion, slot.depth, state.exposure,

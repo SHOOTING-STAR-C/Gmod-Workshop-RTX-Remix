@@ -142,7 +142,7 @@ local function build(g,retire)
     g.dirty=false
 end
 function P.Draw(retire,view)
-    local calls,rims=0,false
+    local calls,rims,source=0,false,L.source
     for _,g in pairs(P.live) do
         g.seen=false
         if g.dirty then build(g,retire) end
@@ -154,6 +154,7 @@ function P.Draw(retire,view)
             if not view or view.Visible(g.at,g.radius) then
                 g.seen=true
                 if g.mesh then
+                    if source then L.Shine(L.Place(g.at.x,g.at.y,g.at.z)) end
                     render.SetMaterial(L.Seen(c.material));cam.PushModelMatrix(g.matrix);g.mesh:Draw();cam.PopModelMatrix()
                     calls=calls+1
                 end
@@ -165,6 +166,7 @@ function P.Draw(retire,view)
         local bound=nil
         for _,g in pairs(P.live) do if g.rim and g.seen and (not L.raster or g.surface==L.Craze) then
             if bound~=g.surface then render.SetMaterial(L.Seen(g.surface)) bound=g.surface end
+            if source then L.Shine(L.Place(g.at.x,g.at.y,g.at.z)) end
             cam.PushModelMatrix(g.matrix);g.rim:Draw();cam.PopModelMatrix() calls=calls+1
         end end
     end

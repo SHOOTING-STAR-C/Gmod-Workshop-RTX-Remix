@@ -18,8 +18,8 @@ The mocks:
 - **GMod's problems** as `garrysmod/lua/menu/problems/problems.lua` keeps them: the globals `Problems` (by id or text)
   and `ErrorLog`, `FireProblem`, `ClearProblem` and a Lua error, each recounted as `RecountProblems` does and sent to
   the main menu panel `pnlMainMenu:SetProblemCount(count, severity)` (`mainmenu.lua`), whose last call is the warning
-  sign; at each start the four hardware warnings and the four configuration warnings of an RTX start, and
-  `screen_res`, which is not RTX's. `gmodProblems()` defines them and the main menu anew, as GMod's `menu_reload` does.
+  sign; at each start the four hardware warnings and the two configuration warnings of an RTX start,
+  `screen_res`, which is not RTX's, and in `hidden` those about specular reflections and bump mapping turned off. `gmodProblems()` defines them and the main menu anew, as GMod's `menu_reload` does.
 - **GMod's Problems window**: the control table `ProblemsPanel` (`vgui.GetControlTable`), created as
   `scriptedpanels.lua` creates one (its base, its fields merged in, then `Init`), whose `Init` adds GMod's three tabs to
   a property sheet (each tab with an image whose material can change); `OpenProblemsPanel` opens it on the Lua errors

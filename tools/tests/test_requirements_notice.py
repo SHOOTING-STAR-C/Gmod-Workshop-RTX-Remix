@@ -22,7 +22,7 @@ class RequirementsNoticeTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('PASS ' + scenario, result.stdout)
 
-    def test_gmods_eight_rtx_warnings_leave_the_problems_list_and_the_count(self):
+    def test_gmods_six_rtx_warnings_leave_the_problems_list_and_the_count(self):
         self.run_lua('hidden')
 
     def test_the_problems_window_gains_an_rtx_remix_tab(self):
@@ -78,15 +78,15 @@ class RequirementsAgreeTests(unittest.TestCase):
         self.assertRegex(requirements, r'\| \*\*System memory\*\* \| 16 GB at least')
         self.assertIn('local MIN_MEMORY_GB = 16', script)
 
-    def test_the_left_out_warnings_are_the_rtx_sessions(self):
+    def test_the_session_causes_what_is_left_out_and_nothing_else(self):
         session = (REPO / 'packages/fixes/garrysmod/garrysmod/cfg/autoexec.cfg').read_text(encoding='utf-8')
-        for line in ('mat_specular 0', 'mat_bumpmap 0', 'gmod_mcore_test 1'):
+        for line in ('mat_specular 1', 'mat_bumpmap 1', 'mat_fastnobump 0', 'r_unloadlightmaps 0', 'gmod_mcore_test 1'):
             self.assertRegex(session, r'(?m)^' + re.escape(line) + r'\s*$')
         script = SCRIPT.read_text(encoding='utf-8')
         hidden = re.search(r'local HIDDEN = \{(.*?)\}', script, re.S).group(1)
         self.assertEqual(sorted(re.findall(r'"([^"]+)"', hidden)), sorted([
             '#problem.no_ps14', '#problem.no_hdr', '#problem.no_vs20', '#problem.no_ps20', 'mat_dxlevel',
-            'mat_specular', 'mat_bumpmap', 'gmod_mcore_test']))
+            'gmod_mcore_test']))
 
     def test_the_script_is_in_the_render_guards_bundled_list(self):
         guard = (REPO / 'companion/nativeloader/lua/autorun/_nativeloader_guard.lua').read_text(encoding='utf-8')

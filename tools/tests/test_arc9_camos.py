@@ -41,6 +41,9 @@ class ARC9CamoTests(unittest.TestCase):
     def test_the_settings_turn_it_off_and_on(self):
         self.run_case('switch')
 
+    def test_a_camo_shows_while_source_draws(self):
+        self.run_case('source')
+
     def test_other_proxies_are_left_alone(self):
         self.run_case('others')
 

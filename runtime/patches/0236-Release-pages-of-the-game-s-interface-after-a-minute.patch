@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:28:43 -0700
+Subject: [PATCH 236/244] Release pages of the game's interface after a minute
+
+The main menu and the loading screen are pictures of 4096 x 4096 pixels on a 4K monitor, 128 MB together. A picture of
+16 MB or more without smaller versions of itself goes after one idle minute instead of five.
+---
+ src/d3d9/d3d9_device.cpp                       |  5 +++--
+ src/d3d9/d3d9_managed_memory.h                 | 12 +++++++++++-
+ tests/rtx/unit/test_managed_texture_memory.cpp |  8 ++++++++
+ 3 files changed, 22 insertions(+), 3 deletions(-)
+
+diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
+index 917438914..8478078ae 100644
+--- a/src/d3d9/d3d9_device.cpp
++++ b/src/d3d9/d3d9_device.cpp
+@@ -6878,7 +6878,8 @@ namespace dxvk {
+     // NV-DXVK end
+     const uint64_t resident = m_managedResidentBytes > pending ? m_managedResidentBytes - pending : 0;
+     const bool pressure = m_managedMemoryPolicy.overBudget(resident);
+-    if (!pressure && (!m_managedMemoryPolicy.longIdleSeconds || m_managedTick < m_managedMemoryPolicy.longIdleSeconds)) {
++    if (!pressure && (!m_managedMemoryPolicy.longIdleSeconds ||
++                      m_managedTick < std::min(m_managedMemoryPolicy.longIdleSeconds, m_managedMemoryPolicy.imageIdleSeconds))) {
+       return;
+     }
+     // Of the long-idle images the last drawn ones stay while nobody needs their memory.
+@@ -6930,7 +6931,7 @@ namespace dxvk {
+       // An explicit dirty region can leave different data in the image and the host buffer.
+       const bool allowIdleRelease = !texture->m_keepHostCopy && (!needsReadback || m_managedReadbacks.empty());
+       candidates.push_back({ uint64_t(texture->m_residentBytes), texture->m_lastUseTick, needsReadback,
+-                             texture->m_lastLockTick, allowIdleRelease });
++                             texture->m_lastLockTick, allowIdleRelease, texture->Desc()->MipLevels == 1 });
+       textures.push_back(texture);
+     }
+     if (!pressure) {
+diff --git a/src/d3d9/d3d9_managed_memory.h b/src/d3d9/d3d9_managed_memory.h
+index 8f9b7d3e2..ecbf3bce5 100644
+--- a/src/d3d9/d3d9_managed_memory.h
++++ b/src/d3d9/d3d9_managed_memory.h
+@@ -181,8 +181,18 @@ namespace dxvk::managed_memory {
+     bool     needsReadback = false; // its CPU copy was released: read it back before the image goes
+     uint32_t lastLockTick = 0;
+     bool     allowIdleRelease = true;
++    bool     singleLevel = false;   // it has no smaller versions of itself
+   };
+ 
++  // A picture of 16 MiB and more without smaller versions is a page of the interface: the menu or a loading screen in
++  // the size of the screen. Nothing in the world is stored like that. It goes after the shorter time, and opening the
++  // page again uploads it once.
++  constexpr uint64_t kPageBytes = 16 * kMiB;
++  inline uint32_t idleSecondsFor(const Candidate& candidate, const Policy& policy) {
++    return candidate.singleLevel && candidate.bytes >= kPageBytes
++      ? std::min(policy.longIdleSeconds, policy.imageIdleSeconds) : policy.longIdleSeconds;
++  }
++
+   // Both reasons share the byte limits. One oversized image of each kind can still make progress.
+   // idleExcess: how many bytes of long-idle images have to go, the longest idle first.
+   inline std::vector<size_t> selectForRelease(const std::vector<Candidate>& candidates,
+@@ -209,7 +219,7 @@ namespace dxvk::managed_memory {
+       }
+       const uint32_t age = nowTick - lastUse;
+       const bool forBudget = pressure && age >= policy.imageIdleSeconds;
+-      const bool longIdle = policy.longIdleSeconds && c.allowIdleRelease && age >= policy.longIdleSeconds;
++      const bool longIdle = policy.longIdleSeconds && c.allowIdleRelease && age >= idleSecondsFor(c, policy);
+       if (forBudget || longIdle) {
+         order.push_back({i, lastUse, forBudget, longIdle});
+       }
+diff --git a/tests/rtx/unit/test_managed_texture_memory.cpp b/tests/rtx/unit/test_managed_texture_memory.cpp
+index b4f87121d..1ddd8e2a3 100644
+--- a/tests/rtx/unit/test_managed_texture_memory.cpp
++++ b/tests/rtx/unit/test_managed_texture_memory.cpp
+@@ -176,6 +176,14 @@ int main() {
+   check(selectForRelease(idles, 4 * kMiB, keep, 400, 2 * kMiB) == std::vector<size_t>{1, 2}, "then the next");
+   check(selectForRelease(idles, 4 * kMiB, keep, 400, 0).empty(), "None without an excess");
+   check(selectForRelease(idles, 4 * kMiB, keep, 400) == std::vector<size_t>{1, 2, 0}, "Without the limit every long-idle one, as before");
++  // Pages of the interface: one level, as large as a screen. They go after the shorter time.
++  const Policy pages = resolvePolicy(0, Mode::Off, vram32, ram64, 300);
++  const auto page = [](uint64_t bytes, bool singleLevel) { return Candidate { bytes, 100, false, 90, true, singleLevel }; };
++  const std::vector<Candidate> screens = { page(64 * kMiB, true), page(16 * kMiB, true), page(8 * kMiB, true), page(85 * kMiB, false) };
++  check(selectForRelease(screens, 200 * kMiB, pages, 159).empty(), "A page of the interface stays for a minute");
++  check(selectForRelease(screens, 200 * kMiB, pages, 160) == std::vector<size_t>{0, 1}, "and then goes, but no small picture and no model's texture");
++  check(selectForRelease(screens, 200 * kMiB, pages, 400).size() == 4, "Everything goes after five minutes, as before");
++  check(selectForRelease(screens, 200 * kMiB, resolvePolicy(0, Mode::Off, vram32, ram64, 0), 4000).empty(), "Nothing goes with the idle release off");
+   check(!memoryIsShort(ram64, 9 * kGiB, 9 * kGiB), "An eighth of the memory left is enough");
+   check(memoryIsShort(ram64, 7 * kGiB, 30 * kGiB) && memoryIsShort(ram64, 30 * kGiB, 7 * kGiB), "Little memory or little commit left is short");
+   check(memoryIsShort(ram16, kGiB, 8 * kGiB) && !memoryIsShort(ram16, 3 * kGiB, 8 * kGiB), "Small computers have a smaller limit");

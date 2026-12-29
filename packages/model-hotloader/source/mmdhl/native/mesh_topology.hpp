@@ -1,10 +1,15 @@
 #pragma once
 #include "runtime.hpp"
 #include <algorithm>
+#include <atomic>
 #include <limits>
+#include <map>
 #include <stdexcept>
+#include <tuple>
 namespace mmd {
-struct DrawChunk {std::vector<unsigned> vertices;std::vector<unsigned short> indices;std::vector<unsigned> triangles;};
+// A number no other list of triangles ever has: a new list may lie in memory where one that is gone had been.
+inline uint64_t nextList(){static std::atomic<uint64_t> last{0};return ++last;}
+struct DrawChunk {std::vector<unsigned> vertices;std::vector<unsigned short> indices;std::vector<unsigned> triangles;uint64_t list=nextList();};
 // The stamp is the last upload to *this* slot in the three-buffer ring.
 inline bool spanNeedsUpload(uint64_t uploaded,const Snapshot& snapshot,const std::vector<unsigned>& bones){
     if(uploaded<snapshot.allChanged)return true;
@@ -117,4 +122,22 @@ template<class Range> unsigned keptRanges(std::vector<Range>& out,unsigned first
     if(start>=0)out.emplace_back(start,int(first+count)-start);
     return dropped;
 }
+// What keptRanges found, for as long as the owner mask stays the same: finding it walks every triangle of a draw. A list is known by
+// its number (DrawChunk::list; 0: none, the triangles from implicitFirst on), the draw's own mask by one of the caller's (`mask`).
+template<class Range> class KeptRanges {
+public:
+    struct Kept {std::vector<Range> ranges;unsigned dropped=0;};
+    Kept& of(uint64_t list,unsigned mask,unsigned first,unsigned count,std::span<const unsigned> ids,unsigned implicitFirst,
+             std::span<const uint8_t> owner,std::span<const uint8_t> subset){
+        const Key key{list,implicitFirst,first,count,mask};auto it=kept.find(key);
+        if(it==kept.end()){Kept made;made.dropped=keptRanges(made.ranges,first,count,ids,implicitFirst,owner,subset);it=kept.emplace(key,std::move(made)).first;}
+        return it->second;
+    }
+    // A list that is gone: nobody asks for it again.
+    void forget(uint64_t list){constexpr unsigned most=~0u;kept.erase(kept.lower_bound({list,0,0,0,0}),kept.upper_bound({list,most,most,most,most}));}
+    void clear(){kept.clear();}
+    size_t size()const{return kept.size();}
+private:
+    using Key=std::tuple<uint64_t,unsigned,unsigned,unsigned,unsigned>;std::map<Key,Kept> kept;
+};
 }

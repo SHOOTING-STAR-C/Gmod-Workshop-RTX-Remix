@@ -57,6 +57,27 @@ local function grav() return gravity and gravity:GetFloat() or 600 end
 
 local V, N = Vector(), Vector()
 
+-- No light of the map's falls on these cards in Source, nor on the mist: they are as bright as the place where they are thrown
+-- was then, as the engine's own splashes are. One question to the engine for all of one hit.
+local DAY = 0.5            -- the light, a mean of all directions, from which they are as white as made (the lake of gm_construct has 0.7)
+local DIM = 0.14           -- what is left of them in the dark
+local WHITE = Vector(1, 1, 1)
+local unlit = GetConVar("mat_fullbright") -- (1 also on a map that was built without light)
+local asked, light = { x = 1e9, y = 0, z = 0, t = 0 }, nil
+local function shade(l) return max(min(l / DAY, 1) ^ (1 / 2.2), DIM) end -- (it answers in linear light)
+function W.LightAt(x, y, z)
+	local now = CurTime()
+	if max(math.abs(x - asked.x), math.abs(y - asked.y), math.abs(z - asked.z)) < 64 and now - asked.t < 0.5 and now >= asked.t then return light end
+	asked.x, asked.y, asked.z, asked.t = x, y, z, now
+	light = WHITE
+	if not (unlit and unlit:GetInt() == 1) then
+		V:SetUnpacked(x, y, z + 8)
+		local l = render.GetLightColor(V)
+		light = Vector(shade(l.x), shade(l.y), shade(l.z))
+	end
+	return light
+end
+
 -- The same dice for each stage of a cloud: its cards stay the same ones. (Two fixed functions with their state in
 -- a table: made anew for each mesh they would have LuaJIT compile the builder again each time, ADR 0521.)
 local DICE = { x = 1, spare = false }
@@ -94,10 +115,16 @@ local function build(kind, variant, class, grade, stage)
 	local v = CLASS_LOW * CLASS_STEP ^ (class - 1)
 	local along = 2 * u * (k.top or 1) * v / 600
 	local size = min(CARD_REL, CARD[grade] * (0.9 + 1.1 * u) / (v * ((1 - exp(-DRAG * along)) / DRAG + 0.008)))
+	-- Source blends every card in the cluster. Keep gaps in a column of
+	-- spray even when several clouds overlap in front of the camera.
+	local sourceSpray = W.source and not k.cards
+	if sourceSpray then size = size * (grade == 3 and 0.36 or 0.65) end
 	local rows, columns = k.cards and AIR_ROWS or ROWS, k.cards and AIR_COLUMNS or COLUMNS
 	local row = min(floor(u ^ 0.8 * rows), rows - 1)
 	if k.cards then size, row = 0.32, 2 + variant % 2 end
-	local m = Mesh(k.cards and C.airMat or C.mat)
+	local material = k.cards and C.airMat or C.mat
+	if W.source then material = k.cards and C.sourceAir or C.sourceSpray end
+	local m = Mesh(material)
 	mesh.Begin(m, MATERIAL_TRIANGLES, CARDS * 2)
 	for i = 1, CARDS do
 		-- most of the water is slow, little of it flies high
@@ -140,7 +167,8 @@ local function build(kind, variant, class, grade, stage)
 			N:SetUnpacked(nx, ny, nz)
 			mesh.Normal(N)
 			mesh.TexCoord(0, u0 + (0.5 + 0.5 * CORNERS[2 * c - 1] * turn) * (1 / columns - 2 * e) + e, v0 + (0.5 - 0.5 * CORNERS[2 * c]) * (1 / rows - 2 * e) + e)
-			mesh.Color(255, 255, 255, 255)
+			if sourceSpray then mesh.Color(134, 162, 180, grade == 3 and 92 or 148)
+			else mesh.Color(255, 255, 255, 255) end
 			mesh.AdvanceVertex()
 		end
 	end
@@ -188,10 +216,22 @@ end
 
 -- on: white water is wanted, and no core lets it fly.
 function C.Configure(on)
+	if C.sourceLayout ~= (W.source == true) then
+		for _, m in pairs(C.meshes) do m:Destroy() end
+		C.meshes, C.ready, C.sourceLayout = {}, false, W.source == true
+	end
 	C.enabled = on
 	if on and not C.mat then
 		C.mat = CreateMaterial("RTXWater_Spray", "UnlitGeneric", { ["$basetexture"] = RTXWater_Data.spray.cloud.texture, ["$nocull"] = 1 })
 		C.airMat = CreateMaterial("RTXWater_Air", "UnlitGeneric", { ["$basetexture"] = RTXWater_Data.spray.air.texture, ["$nocull"] = 1 })
+	end
+	if on and W.source and not C.sourceSpray then
+		local function source(name)
+			return CreateMaterial("RTXWater_Source_" .. name, "UnlitGeneric", {
+				["$basetexture"] = "rtx_water/source/" .. name, ["$nocull"] = 1,
+				["$translucent"] = 1, ["$vertexalpha"] = 1, ["$vertexcolor"] = 1 })
+		end
+		C.sourceSpray, C.sourceAir = source("spray"), source("air")
 	end
 	if not on then C.Free() end
 end
@@ -230,6 +270,7 @@ function C.Throw(kind, plane, x, y, z, nx, ny, speed, wide, dx, dy, dz, delay, s
 	c.early = 0.94 + 0.12 * random() -- not all change their pictures in one frame
 	c.grade = air and 2 or (size < 0.62 and 1 or (size > 1.7 and 3 or 2))
 	c.u = nil
+	c.light = W.source and W.LightAt(x, y, c.z) or nil
 	if air then c.deep, c.z, c.life = speed, z, max((plane.z - speed * 0.6 - z) / 34, 0.05) end
 	clouds[#clouds + 1] = c
 end
@@ -240,6 +281,14 @@ local function gone(i)
 	C.pool[#C.pool + 1] = clouds[i]
 	clouds[i] = clouds[#clouds]
 	clouds[#clouds] = nil
+end
+
+-- The spray thrown within `reach` of (x, y) after `since` is taken back.
+function C.Back(x, y, reach, since)
+	for i = #clouds, 1, -1 do
+		local c = clouds[i]
+		if c.kind ~= BREATH and c.t0 > since and (c.x - x) ^ 2 + (c.y - y) ^ 2 < reach * reach then gone(i) end
+	end
 end
 
 function C.Think(now)
@@ -267,20 +316,27 @@ end
 
 local M = Matrix()
 
-function C.Draw()
+-- inWater: a camera of Source's water shows only what is in it (true: the bubbles) or over it (false: the spray); nil: all.
+function C.Draw(inWater)
 	if #clouds == 0 then return end
 	local eye = EyePos()
 	local ex, ey, ez = eye.x, eye.y, eye.z
-	local inAir
+	local source, inAir, mat, lit = W.source, nil, nil, nil
 	for i = 1, #clouds do
 		local c = clouds[i]
-		if c.u then
+		local air = c.kind == BREATH
+		if c.u and (inWater == nil or inWater == air) then
 			local x, y, z = c.x + c.dx * c.s, c.y + c.dy * c.s, c.z - c.fallen
 			if (x - ex) ^ 2 + (y - ey) ^ 2 + (c.z - ez) ^ 2 > CLOSE * CLOSE then
-				local air = c.kind == BREATH
 				if air ~= inAir then
-					inAir = air
-					render.SetMaterial(air and C.airMat or C.mat)
+					inAir, lit = air, nil
+					if source then mat = air and C.sourceAir or C.sourceSpray
+					else mat = air and C.airMat or C.mat end
+					render.SetMaterial(mat)
+				end
+				if source and lit ~= (c.light or WHITE) then
+					lit = c.light or WHITE
+					mat:SetVector("$color", lit)
 				end
 				local stage = air and 1 or stageOf(c.u * c.early)
 				local D, w, f = c.D, c.D * c.wide, c.D * c.flip

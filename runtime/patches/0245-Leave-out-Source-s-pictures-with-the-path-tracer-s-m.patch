@@ -1,0 +1,307 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 04:12:33 -0700
+Subject: [PATCH] Leave out Source's pictures with the path tracer's materials
+
+Before Source's materials are in place, and again after they have gone,
+the scene is rasterised with the path tracer's. A world with HDR light is
+nearly black then, and one of these pictures stood through the pause in
+which the game makes its materials, or for seconds as a map started in
+Source. They are not presented any more: the window keeps the picture
+before them. Such a frame is known by its draws, for Source's materials
+use shaders and the path tracer's hardly any.
+
+The engine guard says whether Source's materials follow a request at all
+(NativeLoaderRasterV1, 6). Where they do not, these pictures are the only
+ones and are shown, and in any case after ten seconds of a visit.
+---
+ src/d3d9/d3d9_rtx.cpp                   | 10 ++++++
+ src/d3d9/d3d9_rtx.h                     |  3 ++
+ src/d3d9/d3d9_source_frame.h            | 31 +++++++++++++++++
+ src/d3d9/d3d9_swapchain.cpp             | 21 +++++++++++-
+ src/d3d9/d3d9_swapchain.h               |  4 ++-
+ src/dxvk/rtx_render/rtx_gmod_raster.cpp | 10 +++++-
+ src/dxvk/rtx_render/rtx_gmod_raster.h   |  2 ++
+ tests/rtx/unit/test_source_frame.cpp    | 44 ++++++++++++++++++++++++-
+ 8 files changed, 121 insertions(+), 4 deletions(-)
+
+diff --git a/src/d3d9/d3d9_rtx.cpp b/src/d3d9/d3d9_rtx.cpp
+index a82dfa139..0762911bc 100644
+--- a/src/d3d9/d3d9_rtx.cpp
++++ b/src/d3d9/d3d9_rtx.cpp
+@@ -71,6 +71,8 @@ namespace dxvk {
+     };
+     SourceCopies<D3D9CommonTexture, Blit> copies;
+     SourceEffects<D3D9CommonTexture> effects;
++    SourceStill still;
++    int64_t ended = high_resolution_clock::getCounter();
+   };
+ 
+   // The hotloader already separates affected and unaffected triangles and
+@@ -226,6 +228,7 @@ namespace dxvk {
+     // The 3D sky is drawn first, using a second camera. Keep the last world projection
+     // that actually wrote depth, excluding the view model and depth-disabled overlays.
+     if (worldDepth) {
++      batch.still.draw(shader);
+       if (shader) {
+         frame.programmable = true;
+         const auto& depth = state.depthStencil->GetCommonTexture()->GetImage();
+@@ -2366,6 +2369,13 @@ namespace dxvk {
+       ? m_parent->LockDevice() : D3D9DeviceLock();
+     if (m_gmodRaster) finishRasterScene();
+     if (m_gmodRaster && m_gmodRaster->effects.active()) endRasterEffects();
++    m_leavesPictureOut = false;
++    // Where nobody selects Source's materials these pictures are the only ones.
++    if (m_gmodRaster && GmodRaster::materialsFollow()) {
++      const int64_t now = high_resolution_clock::getCounter();
++      const int64_t last = std::exchange(m_gmodRaster->ended, now);
++      m_leavesPictureOut = m_gmodRaster->still.end(float(double(now - last) / high_resolution_clock::getFrequency()));
++    }
+     if (logPreparation) {
+       updateDrawStats(high_resolution_clock::getCounter());
+     }
+diff --git a/src/d3d9/d3d9_rtx.h b/src/d3d9/d3d9_rtx.h
+index 891bd6c11..009978c2d 100644
+--- a/src/d3d9/d3d9_rtx.h
++++ b/src/d3d9/d3d9_rtx.h
+@@ -226,6 +226,8 @@ namespace dxvk {
+     void AdjustRasterBlit(VkImageBlit& region, D3D9CommonTexture* src, D3D9CommonTexture* dst);
+     void AdjustRasterViewport(VkViewport& viewport, VkRect2D& scissor) const;
+     bool IsRasterSceneOpen() const;
++    // Whether the window goes on showing the picture before the frame that has just ended (SourceStill).
++    bool LeavesPictureOut() const { return m_leavesPictureOut; }
+     // Source's copies of the screen, which get the finished picture when something outside the scene uses them (SourceCopies).
+     void NoteRasterBlit(D3D9Surface* pFrom, const RECT* pFromRect, D3D9Surface* pTo, const RECT* pToRect, D3DTEXTUREFILTERTYPE filter);
+     void NoteRasterUse(const D3D9CommonTexture* pTexture);
+@@ -358,6 +360,7 @@ namespace dxvk {
+     const bool m_enableDrawCallConversion;
+     bool m_rtxInjectTriggered = false;
+     std::shared_ptr<struct GmodRasterDraws> m_gmodRaster;
++    bool m_leavesPictureOut = false;
+     void prepareRasterDraw();
+     template<typename Test> bool samplesTexture(Test&& test) const;
+     bool usesRasterCopy() const;
+diff --git a/src/d3d9/d3d9_source_frame.h b/src/d3d9/d3d9_source_frame.h
+index a0c9cde13..346751e22 100644
+--- a/src/d3d9/d3d9_source_frame.h
++++ b/src/d3d9/d3d9_source_frame.h
+@@ -124,4 +124,35 @@ namespace dxvk {
+     bool m_painted = false;
+     std::vector<const Texture*> m_pictures;
+   };
++
++  // The pictures of a visit to Source that the window does not show: the one before them stays. In its first frames, and again
++  // in its last ones, Source draws with the path tracer's materials, which are not made to be seen like that. The world of a
++  // map with HDR light is nearly black then, and one of these pictures would stand through the whole pause in which the game
++  // makes its materials. They are known by their draws: Source's materials use shaders, the path tracer's hardly any.
++  class SourceStill {
++  public:
++    // A draw that writes the depth of the world.
++    void draw(bool shader) {
++      ++(shader ? m_shader : m_fixed);
++    }
++
++    // The end of a frame, `seconds` after the last one. Whether to leave its picture out.
++    bool end(float seconds) {
++      const bool wrong = m_fixed > m_shader;
++      m_fixed = m_shader = 0;
++      if (!wrong || m_waited >= kPatience) {
++        return false;
++      }
++      // The pause itself does not count.
++      m_waited += std::min(seconds, 0.1f);
++      return true;
++    }
++
++    // For one visit, should Source's materials never come. A map that starts in Source waits three to six seconds for them.
++    static constexpr float kPatience = 10.f;
++
++  private:
++    uint32_t m_shader = 0, m_fixed = 0;
++    float m_waited = 0.f;
++  };
+ }
+diff --git a/src/d3d9/d3d9_swapchain.cpp b/src/d3d9/d3d9_swapchain.cpp
+index 086603ee8..a73002e5e 100644
+--- a/src/d3d9/d3d9_swapchain.cpp
++++ b/src/d3d9/d3d9_swapchain.cpp
+@@ -535,6 +535,14 @@ namespace dxvk {
+     // through the native D3D9 COM path (bypassing remixapi_Present).
+     (void)remixapi_AutoInstancePersistentLights();
+ 
++    // NV-DXVK start (GMod): a new window, presenter or V-Sync setting has to wait for the next picture as well.
++    if (m_parent->m_rtx.LeavesPictureOut()) {
++      PresentImage(0, false);
++      m_parent->FinishBufferLockFrame();
++      return D3D_OK;
++    }
++    // NV-DXVK end
++
+     uint32_t presentInterval = m_presentParams.PresentationInterval;
+ 
+     // This is not true directly in d3d9 to to timing differences that don't matter for us.
+@@ -1280,7 +1288,7 @@ namespace dxvk {
+   }
+   // NV-DXVK end
+ 
+-  void D3D9SwapChainEx::PresentImage(UINT SyncInterval) {
++  void D3D9SwapChainEx::PresentImage(UINT SyncInterval, bool Show) {
+     ScopedCpuProfileZone();
+     m_parent->Flush();
+ 
+@@ -1320,6 +1328,12 @@ namespace dxvk {
+     // NV-DXVK end
+ 
+     for (uint32_t i = 0; i < SyncInterval || i < 1; i++) {
++      // NV-DXVK start (GMod)
++      if (!Show) {
++        skipped = true;
++        break;
++      }
++      // NV-DXVK end
+       SynchronizePresent();
+ 
+       // NV-DXVK start: DLFG integration
+@@ -1424,6 +1438,11 @@ namespace dxvk {
+       SubmitSkippedFrame();
+     }
+     // NV-DXVK end
++    // NV-DXVK start (GMod): frames are told apart by the number of presents.
++    if (!Show) {
++      m_parent->EmitCs([](DxvkContext* ctx) { ctx->getDevice()->incrementPresentCount(); });
++    }
++    // NV-DXVK end
+ 
+     // Rotate swap chain buffers so that the back
+     // buffer at index 0 becomes the front buffer.
+diff --git a/src/d3d9/d3d9_swapchain.h b/src/d3d9/d3d9_swapchain.h
+index 1b128f504..74a40bf74 100644
+--- a/src/d3d9/d3d9_swapchain.h
++++ b/src/d3d9/d3d9_swapchain.h
+@@ -236,7 +236,9 @@ namespace dxvk {
+ 
+     double                    m_displayRefreshRate = 0.0;
+ 
+-    void PresentImage(UINT PresentInterval);
++    // NV-DXVK start (GMod): without `Show` the frame ends, and the window keeps the picture it has.
++    void PresentImage(UINT PresentInterval, bool Show = true);
++    // NV-DXVK end
+     
+     void SubmitPresent(const vk::PresenterSync& Sync, uint32_t FrameId, uint32_t imageIndex);
+ 
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.cpp b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+index 7d9300ad0..457faccc1 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.cpp
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+@@ -37,6 +37,7 @@ namespace dxvk {
+     std::atomic<bool> s_request{ false };
+     std::atomic<bool> s_preferRaster{ false };
+     std::atomic<bool> s_exclusive{ false };
++    std::atomic<bool> s_materialsFollow{ false };
+     std::atomic<uint32_t> s_profile{ 0 };
+     std::atomic<gmod::Generator> s_generator{ gmod::Generator::Follow };
+     std::atomic<bool> s_generatesFrames{ false };
+@@ -144,7 +145,8 @@ namespace dxvk {
+   }
+ 
+   // No caller-supplied memory. 0 reads, 1 requests RTX, 2 requests Source and 3 leaves
+-  // a map. 4/5 select RTX/Source for the next map without switching the menu itself.
++  // a map. 4/5 select RTX/Source for the next map without switching the menu itself. 6 says
++  // that Source's materials follow a request in this session.
+   // Bits 0..6 report the render path, bits 16..31 and 32..47 the real input size.
+   extern "C" uint64_t __cdecl NativeLoaderRasterV1(uint32_t action) {
+     if (action == 1 || action == 2) {
+@@ -155,6 +157,8 @@ namespace dxvk {
+       s_request.store(false);
+     } else if (action == 4 || action == 5) {
+       s_preferRaster.store(action == 5 && !s_exclusive.load());
++    } else if (action == 6) {
++      s_materialsFollow.store(true);
+     }
+     return s_status.load() | (s_request.load() ? kRequested : 0) | (s_preferRaster.load() ? kPreferRaster : 0);
+   }
+@@ -177,6 +181,10 @@ namespace dxvk {
+     return s_request.load(std::memory_order_relaxed);
+   }
+ 
++  bool GmodRaster::materialsFollow() {
++    return s_materialsFollow.load(std::memory_order_relaxed);
++  }
++
+   void GmodRaster::exclusiveView(bool inUse) {
+     s_exclusive.store(inUse, std::memory_order_relaxed);
+     if (inUse) s_request.store(false);
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.h b/src/dxvk/rtx_render/rtx_gmod_raster.h
+index a3ae38fb6..3f3d4aa45 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.h
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.h
+@@ -38,6 +38,8 @@ namespace dxvk {
+     ~GmodRaster();
+ 
+     static bool requested();
++    // Whether Source's own materials follow a request in this session. The loader's engine guard says so.
++    static bool materialsFollow();
+     static void exclusiveView(bool inUse);
+     enum class Generator { Dlss, Fsr };
+     static void interpolated(Generator generator, uint32_t frame, uint32_t count, bool hudless);
+diff --git a/tests/rtx/unit/test_source_frame.cpp b/tests/rtx/unit/test_source_frame.cpp
+index 396e15773..d7506918d 100644
+--- a/tests/rtx/unit/test_source_frame.cpp
++++ b/tests/rtx/unit/test_source_frame.cpp
+@@ -171,10 +171,52 @@ namespace {
+     }
+     return 0;
+   }
++
++  // The pictures with the path tracer's materials before and after Source's.
++  int checkStill() {
++    const auto frame = [](SourceStill& still, uint32_t shader, uint32_t fixed, float seconds = 0.01f) {
++      for (uint32_t i = 0; i < shader; ++i) still.draw(true);
++      for (uint32_t i = 0; i < fixed; ++i) still.draw(false);
++      return still.end(seconds);
++    };
++    {
++      SourceStill still;
++      // A menu or a loading screen has no world. Some of the path tracer's materials have shaders as well.
++      CHECK(!frame(still, 0, 0));
++      for (uint32_t i = 0; i < 5; ++i) CHECK(frame(still, 3, 500));
++      // The pause, then Source's materials: every picture is shown.
++      for (uint32_t i = 0; i < 1000; ++i) CHECK(!frame(still, 700, 0, i ? 0.01f : 4.f));
++      // The way back.
++      CHECK(frame(still, 3, 500, 1.5f) && frame(still, 3, 500));
++      CHECK(!frame(still, 0, 0));
++    }
++    {
++      // A map that starts in Source waits six seconds for its materials. The way back is covered all the same.
++      SourceStill still;
++      CHECK(frame(still, 0, 500, 30.f));
++      for (uint32_t i = 0; i < 300; ++i) CHECK(frame(still, 0, 500, 0.02f));
++      CHECK(!frame(still, 700, 0, 5.f));
++      for (uint32_t i = 0; i < 20; ++i) CHECK(frame(still, 0, 500, 0.02f));
++      CHECK(!frame(still, 0, 0));
++    }
++    {
++      // Source's materials never come: the pictures are shown in the end, however long the first one took. The same goes for
++      // frames that alternate, whatever makes them.
++      SourceStill never, alternating;
++      uint32_t left = 0, out = 0;
++      CHECK(frame(never, 0, 500, 30.f));
++      while (frame(never, 0, 500, 0.02f)) ++left;
++      CHECK(left >= 490 && left <= 500);
++      for (uint32_t i = 0; i < 100; ++i) CHECK(!frame(never, 0, 500));
++      for (uint32_t i = 0; i < 10000; ++i) out += frame(alternating, i & 1 ? 700 : 0, i & 1 ? 0 : 500);
++      CHECK(out >= 990 && out <= 1010);
++    }
++    return 0;
++  }
+ }
+ 
+ int main() {
+-  if (checkRefraction() || checkSlack() || checkCopies() || checkEffects()) {
++  if (checkRefraction() || checkSlack() || checkCopies() || checkEffects() || checkStill()) {
+     return 1;
+   }
+   std::puts("Source frame passed");
+-- 
+2.56.0.windows.1
+

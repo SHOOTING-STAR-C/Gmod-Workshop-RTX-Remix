@@ -37,6 +37,7 @@ python -I -m unittest discover -s tools/tests -p test_hotloader_idle_frames.py  
 | `test_presentation_reports_on_error` | A healthy presentation asks for no physics report. A failed or absent probe falls back to the report. A faulty instance stops and reports once. |
 | `test_material_poll_resolves_the_rig_once_per_pass` | A 69-part visibility and override poll makes at most eight class queries. Local changes, network revisions, custom readers and player copies keep their correct appearance. |
 | `test_light_helpers_bypass_player_copy_detection` | The client-only light helper opts out once. Other models still switch into and out of player copies. |
+| `test_rtx_frames_after_a_visit_to_source_shaders` | The RTX package's live switch, three times there and back: Source's shaders get a character's depth, core and shadow materials; back under RTX its names are RTX's again, its Source shadow is taken away unless the player has shadows on there, and a frame makes exactly the calls it made before the first visit. A change taken back while the game stands still for it registers a shadow the player has on once more |
 | `test_disabled_source_shadows_under_remix` | An explicitly disabled Source shadow under Remix needs no materials. Bounds still update, enabling the switch registers once and existing shadows follow opacity. Programmable Source and a missing switch still register immediately. |
 
 LuaJIT is optional: without it (CI) the tests are skipped. Writes nothing. Exit code 0 on success.

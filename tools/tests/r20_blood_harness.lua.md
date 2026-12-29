@@ -21,6 +21,13 @@ time and normal effect data; no game is launched. Exit 0/PASS on success, nonzer
 frame, a stain waits for its own and is dropped by a cleanup of the map; one on an entity does not wait. The drops of a
 colour share one material, the rainbow scheme has one for each pattern, and a change of colour reaches both.
 
+`renderer`: RTX Remix and Source change places and every material is made anew, from the part's own `.vmt` files or from
+what Lua created it with. The companion's real `_nativeloader_material_writes.lua` runs beside the blood files, and each
+write is reported to it as the render guard does. For the default, a plain, the rainbow and the custom scheme every stock
+decal, pattern and drop keeps its picture and colour through four changes; so do a scheme chosen and patterns first used
+while Source draws, and the files' own values when the blood is switched off. The same materials without the values written
+again are red (and the alien flesh untinted, also with the default scheme), so the scenario sees the loss.
+
 Additional scenarios cover an already-loaded screen on both realms and a server-preloaded legacy
 blood wrapper/hook set. External Lua blood droplets retain their recolour control, extra arguments
 and disabled pass-through. Stock SP/MP blood amounts remain distinct after bounded scaling.

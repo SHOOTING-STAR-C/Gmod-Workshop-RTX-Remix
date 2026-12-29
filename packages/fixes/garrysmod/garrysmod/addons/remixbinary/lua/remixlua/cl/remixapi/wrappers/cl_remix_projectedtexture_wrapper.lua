@@ -50,6 +50,40 @@ local MAX_BRIGHTNESS, MIN_FOV, MAX_FOV, MAX_FARZ = 100, 1, 179, 32768
 -- Store original ProjectedTexture function
 local OriginalProjectedTexture = ProjectedTexture
 
+-- Native loader: a light whose last Update() came while RTX showed the map lights nothing in Source, and many add-ons
+-- update a light only when something about it has changed. So each light that Lua has made and updated is updated once
+-- more in Source (the RTX package can change the renderer in a running game). To the engine such a light is a shadow, and
+-- RTX plays with the game's shadows off. They come on about half a second after Source's shaders, and only an update after
+-- that counts.
+local updated = setmetatable({}, { __mode = "k" })
+do
+    local meta = FindMetaTable("ProjectedTexture")
+    local update = meta and meta.Update
+    local shadows = GetConVar("r_shadows")
+    if isfunction(update) and shadows then
+        function meta:Update(...)
+            updated[self] = true
+            return update(self, ...)
+        end
+        local id = "RTXProjectedTexture_Source"
+        hook.Add("NativeLoaderShaderChanged", id, function(source)
+            timer.Remove(id)
+            if not source then return end
+            local on = false
+            timer.Create(id, 0.1, 100, function()
+                -- A frame with the shadows has to pass first.
+                local ready = on
+                on = shadows:GetBool()
+                if not ready then return end
+                timer.Remove(id)
+                for projTex in pairs(updated) do
+                    if IsValid(projTex) then update(projTex) end
+                end
+            end)
+        end)
+    end
+end
+
 -- Create or update RTX light from projected texture properties
 local function UpdateRTXFromProjectedTexture(projTex, textureId)
     if not IsWrapperActive() then return end
@@ -341,6 +375,9 @@ end, nil, "Reset all position offsets to zero")
 
 -- Public API
 local RTXProjectedTextureWrapper = {}
+
+-- The game's own function, for a light that only Source shows (lua/entities/gmod_lamp.lua).
+RTXProjectedTextureWrapper.Original = OriginalProjectedTexture
 
 function RTXProjectedTextureWrapper.GetWrappedCount()
     return table.Count(wrappedProjectedTextures)

@@ -1,0 +1,426 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 01:50:21 -0700
+Subject: [PATCH 213/216] Reset Source FSR interpolation at shader switches and
+ restore raster input layouts
+
+Deliver Source camera cuts and renderer changes through the exact FidelityFX dispatch frame. Keep the SDK's own reset and the traced path's normal handling. Return the Source inputs to their declared Vulkan layouts after both upscaling and generation preparation, including failed dispatches.
+---
+ src/dxvk/meson.build                          |  1 +
+ src/dxvk/rtx_render/rtx_fork_fsr.cpp          | 50 ++++--------
+ src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp | 54 +++++++++----
+ src/dxvk/rtx_render/rtx_fork_fsr_framegen.h   |  2 +-
+ src/dxvk/rtx_render/rtx_gmod_fsr.h            | 62 +++++++++++++++
+ tests/rtx/unit/test_source_camera.cpp         | 77 ++++++++++++++++++-
+ 6 files changed, 193 insertions(+), 53 deletions(-)
+ create mode 100644 src/dxvk/rtx_render/rtx_gmod_fsr.h
+
+diff --git a/src/dxvk/meson.build b/src/dxvk/meson.build
+index 7d4655765..c6f3998e9 100644
+--- a/src/dxvk/meson.build
++++ b/src/dxvk/meson.build
+@@ -262,6 +262,7 @@ dxvk_src = files([
+   'rtx_render/rtx_fork_capture.cpp',
+   'rtx_render/rtx_fork_fsr.cpp',
+   # NV-DXVK start: GMod's raster view
++  'rtx_render/rtx_gmod_fsr.h',
+   'rtx_render/rtx_gmod_raster.cpp',
+   'rtx_render/rtx_gmod_raster.h',
+   'rtx_render/rtx_gmod_raster_images.h',
+diff --git a/src/dxvk/rtx_render/rtx_fork_fsr.cpp b/src/dxvk/rtx_render/rtx_fork_fsr.cpp
+index 2fe64ebdd..a2ac9e6dd 100644
+--- a/src/dxvk/rtx_render/rtx_fork_fsr.cpp
++++ b/src/dxvk/rtx_render/rtx_fork_fsr.cpp
+@@ -31,6 +31,7 @@
+ #include "rtx_options.h"
+ #include "dxvk_device.h"
+ #include "rtx_fork_fsr.h"
++#include "rtx_gmod_fsr.h"
+ #include "rtx_fork_rcas.h"
+ #include "rtx_fork_hooks.h"
+ #include "rtx_scene_manager.h"
+@@ -346,43 +347,15 @@ namespace dxvk {
+     }
+     if (!m_initialized || !m_upscalingContext) return false;
+ 
+-    // Input barriers
+-    barriers.accessImage(
+-      colorView->image(),
+-      colorView->imageSubresources(),
+-      colorView->imageInfo().layout,
+-      colorView->imageInfo().stages,
+-      colorView->imageInfo().access,
+-      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+-      VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+-      VK_ACCESS_SHADER_READ_BIT);
+-
+-    barriers.accessImage(
+-      motionView->image(),
+-      motionView->imageSubresources(),
+-      motionView->imageInfo().layout,
+-      motionView->imageInfo().stages,
+-      motionView->imageInfo().access,
+-      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+-      VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+-      VK_ACCESS_SHADER_READ_BIT);
+-
+-    barriers.accessImage(
+-      depthView->image(),
+-      depthView->imageSubresources(),
+-      depthView->imageInfo().layout,
+-      depthView->imageInfo().stages,
+-      depthView->imageInfo().access,
+-      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+-      VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+-      VK_ACCESS_SHADER_READ_BIT);
+-
+-    if (reactive != nullptr) {
+-      const auto& info = reactive->imageInfo();
+-      barriers.accessImage(reactive->image(), reactive->imageSubresources(), info.layout, info.stages,
+-        info.access, info.layout, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+-      renderContext->getCommandList()->trackResource<DxvkAccess::None>(reactive);
+-      renderContext->getCommandList()->trackResource<DxvkAccess::Read>(reactive->image());
++    // Only the Source pass supplies the reactive image. All four are reused after FFX.
++    const bool sourceRaster = reactive != nullptr;
++    const std::array inputs{ colorView.ptr(), motionView.ptr(), depthView.ptr(), reactive.ptr() };
++    transitionFsrInputs(barriers, inputs, FsrInputAccess::Read);
++    if (sourceRaster) {
++      for (auto* pInput : inputs) {
++        renderContext->getCommandList()->trackResource<DxvkAccess::None>(pInput);
++        renderContext->getCommandList()->trackResource<DxvkAccess::Read>(pInput->image());
++      }
+     }
+     // Output barrier
+     barriers.accessImage(
+@@ -479,6 +452,9 @@ namespace dxvk {
+ 
+     // Execute FSR
+     ffx::ReturnCode retCode = ffx::Dispatch(m_upscalingContext, dispatchDesc);
++    if (sourceRaster) {
++      transitionFsrInputs(barriers, inputs, FsrInputAccess::Restore);
++    }
+     
+     barriers.accessImage(outputView->image(), outputView->imageSubresources(), VK_IMAGE_LAYOUT_GENERAL,
+       VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT, outputView->imageInfo().layout,
+diff --git a/src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp b/src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp
+index 5a6a5d345..0d8c6f1a7 100644
+--- a/src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp
++++ b/src/dxvk/rtx_render/rtx_fork_fsr_framegen.cpp
+@@ -21,6 +21,7 @@
+ */
+ 
+ #include "rtx_fork_fsr_framegen.h"
++#include "rtx_gmod_fsr.h"
+ #include "rtx_gmod_raster.h"
+ #include "rtx_fork_hooks.h"
+ #include "rtx_context.h"
+@@ -63,8 +64,13 @@ namespace dxvk {
+       FfxApiResource resource = FfxApiResource({});
+     };
+ 
++    struct FsrCallbackState {
++      std::map<uint64_t, FsrPresentColorOverrideEntry> colors;
++      SourceFsrResets resets;
++    };
++
+     std::mutex g_fsrFrameGenCallbackStateMutex;
+-    std::unordered_map<ffxContext, std::map<uint64_t, FsrPresentColorOverrideEntry>> g_fsrFrameGenPresentColorOverride;
++    std::unordered_map<ffxContext, FsrCallbackState> g_fsrFrameGenCallbacks;
+ 
+     FfxApiResource createFfxResourceFromImage(const Rc<DxvkImage>& image, uint32_t state, uint32_t additionalUsages = FFX_API_RESOURCE_USAGE_READ_ONLY) {
+       if (image == nullptr)
+@@ -192,9 +198,11 @@ namespace dxvk {
+ 
+     {
+       std::lock_guard<std::mutex> lock(g_fsrFrameGenCallbackStateMutex);
+-      auto ctxIt = g_fsrFrameGenPresentColorOverride.find(ctx);
+-      if (ctxIt != g_fsrFrameGenPresentColorOverride.end()) {
+-        auto& perFrame = ctxIt->second;
++      auto ctxIt = g_fsrFrameGenCallbacks.find(ctx);
++      if (ctxIt != g_fsrFrameGenCallbacks.end()) {
++        // FidelityFX ignores prepareDesc.unused_reset. Its optical flow and interpolation read this flag.
++        params->reset = ctxIt->second.resets.consume(params->frameID, params->reset);
++        auto& perFrame = ctxIt->second.colors;
+         auto frameIt = perFrame.find(params->frameID);
+ 
+         // If exact match is unavailable, prefer the newest prepared frame that is
+@@ -636,7 +644,7 @@ namespace dxvk {
+ 
+       {
+         std::lock_guard<std::mutex> lock(g_fsrFrameGenCallbackStateMutex);
+-        g_fsrFrameGenPresentColorOverride.erase(static_cast<ffxContext>(m_frameGenContext));
++        g_fsrFrameGenCallbacks.erase(static_cast<ffxContext>(m_frameGenContext));
+       }
+       
+       // Disable frame gen before destroying
+@@ -723,11 +731,11 @@ namespace dxvk {
+     FsrPresentColorOverrideEntry entry;
+     entry.image = presentColorImage;
+     entry.resource = resource;
+-    auto& perFrame = g_fsrFrameGenPresentColorOverride[ctx];
++    auto& perFrame = g_fsrFrameGenCallbacks[ctx].colors;
+     perFrame[frameId] = std::move(entry);
+ 
+     // Keep only a small recent window to avoid unbounded growth.
+-    if (perFrame.size() > 8) {
++    if (perFrame.size() > SourceFsrResets::kCapacity) {
+       const uint64_t minFrameToKeep = frameId > 4 ? frameId - 4 : 0;
+       for (auto it = perFrame.begin(); it != perFrame.end(); ) {
+         if (it->first < minFrameToKeep)
+@@ -813,7 +821,7 @@ namespace dxvk {
+     bool resetHistory,
+     uint64_t frameId,
+     float deltaTimeMs,
+-    bool unjitteredMotion)
++    bool sourceRaster)
+   {
+     if (!m_frameGenContextCreated) {
+       return;
+@@ -860,13 +868,13 @@ namespace dxvk {
+     }
+ 
+     // Helper function to create FFX resource from Vulkan image using SDK helper
+-    auto createFfxResource = [](Rc<DxvkImageView> view) -> FfxApiResource {
++    auto createFfxResource = [sourceRaster](Rc<DxvkImageView> view) -> FfxApiResource {
+       if (view == nullptr) {
+         return FfxApiResource({});
+       }
+ 
+-      // As they are, or FidelityFX's barriers name a layout the image does not have: DXVK keeps these in GENERAL.
+-      const uint32_t state = view->imageInfo().layout == VK_IMAGE_LAYOUT_GENERAL
++      // Source brackets FFX with explicit read transitions. RTX keeps its original layouts.
++      const uint32_t state = !sourceRaster && view->imageInfo().layout == VK_IMAGE_LAYOUT_GENERAL
+         ? FFX_API_RESOURCE_STATE_GENERIC_READ : FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ;
+       
+       // Build a VkImageCreateInfo from the image info for the SDK helper
+@@ -910,7 +918,7 @@ namespace dxvk {
+     prepareDesc.flags = 0;
+     prepareDesc.renderSize = { renderWidth, renderHeight };
+     // Source's velocities already exclude sample offsets. Cancelling them again makes the image swim.
+-    prepareDesc.jitterOffset = (viewModelActive || unjitteredMotion)
++    prepareDesc.jitterOffset = (viewModelActive || sourceRaster)
+       ? decltype(prepareDesc.jitterOffset){ 0.0f, 0.0f }
+       : decltype(prepareDesc.jitterOffset){ jitter[0], jitter[1] };  // Same jitter as FSR upscaler
+     // View-model motion is often from a different camera and can cause severe FG reprojection trails.
+@@ -926,8 +934,7 @@ namespace dxvk {
+     // Not a depth target: the depth is an R32 colour image, and FidelityFX would make D32 views of it.
+     prepareDesc.depth = createFfxResource(depth);
+     prepareDesc.motionVectors = createFfxResource(motionVectors);
+-    // View-model animation frequently violates the single-camera assumption used by FG reprojection.
+-    // Reset FG history on those frames to reduce persistent first-person trails.
++    // Kept for compatibility. Source also passes the reset to the dispatch callback.
+     prepareDesc.unused_reset = resetHistory || viewModelActive;
+     
+     // Add camera info for better quality (FSR 3.1.4+)
+@@ -953,13 +960,32 @@ namespace dxvk {
+     prepareDesc.header.pNext = &cameraInfo.header;
+ 
+     Logger::debug(str::format("FSR FG: Dispatching prepare pass for frame ", fgFrameId));
++    const std::array inputs{ motionVectors.ptr(), depth.ptr() };
++    if (sourceRaster) {
++      transitionFsrInputs(barriers, inputs, FsrInputAccess::Read);
++      barriers.recordCommands(ctx->getCommandList());
++    }
+     ffx::ReturnCode retCode = ffx::Dispatch(frameGenCtx, prepareDesc);
++    if (sourceRaster) {
++      transitionFsrInputs(barriers, inputs, FsrInputAccess::Restore);
++      barriers.recordCommands(ctx->getCommandList());
++    }
+     if (retCode != ffx::ReturnCode::Ok) {
+       Logger::err(str::format("FSR FG: Failed to dispatch prepare pass: ", static_cast<int>(retCode)));
+       if (m_swapchain != VK_NULL_HANDLE)
+         configureFrameGeneration(m_swapchain, m_frameId, false);
+     } else {
+       Logger::debug("FSR FG: Prepare dispatch successful");
++      {
++        std::lock_guard<std::mutex> lock(g_fsrFrameGenCallbackStateMutex);
++        const auto key = static_cast<ffxContext>(m_frameGenContext);
++        const auto it = sourceRaster
++          ? g_fsrFrameGenCallbacks.try_emplace(key).first
++          : g_fsrFrameGenCallbacks.find(key);
++        if (it != g_fsrFrameGenCallbacks.end()) {
++          it->second.resets.prepare(fgFrameId, sourceRaster, resetHistory);
++        }
++      }
+       m_preparedForPresent.store(true, std::memory_order_release);
+     }
+   }
+diff --git a/src/dxvk/rtx_render/rtx_fork_fsr_framegen.h b/src/dxvk/rtx_render/rtx_fork_fsr_framegen.h
+index 7b47df1ad..20ac3b829 100644
+--- a/src/dxvk/rtx_render/rtx_fork_fsr_framegen.h
++++ b/src/dxvk/rtx_render/rtx_fork_fsr_framegen.h
+@@ -120,7 +120,7 @@ namespace dxvk {
+       bool resetHistory,
+       uint64_t frameId,
+       float deltaTimeMs,
+-      bool unjitteredMotion = false);
++      bool sourceRaster = false);
+ 
+     /**
+      * \brief Ends FidelityFX's presenter threads, until the next frame is prepared
+diff --git a/src/dxvk/rtx_render/rtx_gmod_fsr.h b/src/dxvk/rtx_render/rtx_gmod_fsr.h
+new file mode 100644
+index 000000000..4177032f1
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_gmod_fsr.h
+@@ -0,0 +1,62 @@
++// Copyright (c) 2026 native-loader contributors. SPDX-License-Identifier: MIT
++#pragma once
++
++#include <array>
++#include <cstdint>
++#include <optional>
++
++#include <vulkan/vulkan.h>
++
++namespace dxvk {
++  // Each FidelityFX context owns its reset requests under the callback lock.
++  // Unlike the optional colour override, a reset must match the exact frame.
++  class SourceFsrResets {
++  public:
++    static constexpr uint32_t kCapacity = 8;
++
++    void prepare(uint64_t frameId, bool sourceRaster, bool resetHistory) {
++      auto& ticket = m_frames[frameId % kCapacity];
++      if (sourceRaster != m_previousSource || (sourceRaster && resetHistory)) {
++        ticket = frameId;
++      } else {
++        ticket.reset();
++      }
++      m_previousSource = sourceRaster;
++    }
++
++    bool consume(uint64_t frameId, bool sdkReset) {
++      auto& ticket = m_frames[frameId % kCapacity];
++      if (ticket == frameId) {
++        ticket.reset();
++        return true;
++      }
++      return sdkReset;
++    }
++
++  private:
++    std::array<std::optional<uint64_t>, kCapacity> m_frames{};
++    bool m_previousSource = false;
++  };
++
++  enum class FsrInputAccess { Read, Restore };
++
++  // FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ returns an input in SHADER_READ_ONLY_OPTIMAL.
++  // DXVK still expects the image's declared layout when it next writes it.
++  template<typename Barriers, typename Views>
++  void transitionFsrInputs(Barriers& barriers, const Views& inputs, FsrInputAccess access) {
++    for (auto* pInput : inputs) {
++      if (pInput == nullptr) {
++        continue;
++      }
++      const auto& info = pInput->imageInfo();
++      if (access == FsrInputAccess::Read) {
++        barriers.accessImage(pInput->image(), pInput->imageSubresources(), info.layout, info.stages, info.access,
++          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
++      } else {
++        barriers.accessImage(pInput->image(), pInput->imageSubresources(),
++          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT,
++          info.layout, info.stages, info.access);
++      }
++    }
++  }
++}
+diff --git a/tests/rtx/unit/test_source_camera.cpp b/tests/rtx/unit/test_source_camera.cpp
+index b3854a01f..21b97f160 100644
+--- a/tests/rtx/unit/test_source_camera.cpp
++++ b/tests/rtx/unit/test_source_camera.cpp
+@@ -1,11 +1,46 @@
+ // Copyright (c) 2026 native-loader contributors. SPDX-License-Identifier: MIT
+-#include "../../../src/d3d9/d3d9_source_camera.h"
++#include <array>
+ #include <cmath>
+ #include <cstdio>
+ #include <limits>
++#include <utility>
++
++#include "../../../src/d3d9/d3d9_source_camera.h"
++#include "../../../src/dxvk/rtx_render/rtx_gmod_fsr.h"
+ 
+ using namespace dxvk;
+ #define CHECK(c) do { if (!(c)) { std::fprintf(stderr, "Failure on line %d: %s\n", __LINE__, #c); return 1; } } while (0)
++
++namespace {
++  struct Input {
++    VkImageLayout layout = VK_IMAGE_LAYOUT_GENERAL;
++    VkPipelineStageFlags stages = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT;
++    VkAccessFlags access = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
++    int transitions = 0;
++
++    const Input& imageInfo() const { return *this; }
++    Input* image() { return this; }
++    int imageSubresources() const { return 1; }
++  };
++
++  struct Barriers {
++    bool valid = true;
++
++    void accessImage(Input* pInput, int count, VkImageLayout src, VkPipelineStageFlags srcStages,
++                     VkAccessFlags srcAccess, VkImageLayout dst, VkPipelineStageFlags dstStages, VkAccessFlags dstAccess) {
++      if (pInput->transitions % 2) {
++        std::swap(src, dst);
++        std::swap(srcStages, dstStages);
++        std::swap(srcAccess, dstAccess);
++      }
++      valid &= count == 1 && src == pInput->layout && srcStages == pInput->stages && srcAccess == pInput->access &&
++        dst == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL && dstStages == VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT &&
++        dstAccess == VK_ACCESS_SHADER_READ_BIT;
++      ++pInput->transitions;
++    }
++  };
++}
++
+ int main() {
+   // A real gm_construct world projection; the camera looks along world -X.
+   Vector4 rows[] = { Vector4(0, .977419f, 0, 642.164f), Vector4(0, 0, 1.73763f, 69.5052f),
+@@ -43,5 +78,45 @@ int main() {
+     CHECK(a == 0 && b == int(size));
+   }
+   std::puts("Source shader projection, rejection and scaled screen copies passed");
++
++  SourceFsrResets history, other;
++  constexpr uint64_t first = (uint64_t(1) << 32) + 10;
++  history.prepare(first - 1, false, true);
++  CHECK(!history.consume(first - 1, false)); // Leave traced-only frames to the SDK.
++  history.prepare(first, true, false);
++  history.prepare(first + 1, true, false);
++  history.prepare(first + 2, true, true); // Shader family changed during the same raster visit.
++  CHECK(!history.consume(10, false));
++  CHECK(!history.consume(first + 1, false));
++  CHECK(!other.consume(first, false));
++  CHECK(history.consume(first, false));
++  CHECK(!history.consume(first, false));
++  CHECK(history.consume(first + 2, false));
++  CHECK(history.consume(first + 3, true)); // The SDK requested its own reset.
++  history.prepare(first + 3, true, true);
++  CHECK(history.consume(first + 3, true));
++  CHECK(!history.consume(first + 3, false));
++  history.prepare(first + 4, true, true);
++  history.prepare(first + 4 + SourceFsrResets::kCapacity, true, false);
++  CHECK(!history.consume(first + 4, false));
++  history.prepare(first + 20, false, false);
++  CHECK(history.consume(first + 20, false));
++  history.prepare(first + 21, false, false);
++  CHECK(!history.consume(first + 21, false));
++
++  Input color, motion, depth, reactive;
++  Barriers barriers;
++  const std::array upscale{ &color, &motion, &depth, &reactive };
++  const std::array interpolate{ &motion, &depth };
++  transitionFsrInputs(barriers, upscale, FsrInputAccess::Read);
++  transitionFsrInputs(barriers, upscale, FsrInputAccess::Restore);
++  transitionFsrInputs(barriers, interpolate, FsrInputAccess::Read);
++  transitionFsrInputs(barriers, interpolate, FsrInputAccess::Restore);
++  CHECK(barriers.valid && color.transitions == 2 && reactive.transitions == 2);
++  CHECK(motion.transitions == 4 && depth.transitions == 4);
++  const std::array<Input*, 4> traced{ &color, &motion, &depth, nullptr };
++  transitionFsrInputs(barriers, traced, FsrInputAccess::Read);
++  CHECK(barriers.valid && color.transitions == 3 && reactive.transitions == 2);
++  std::puts("Source FSR frame resets and input layout round trips passed");
+   return 0;
+ }

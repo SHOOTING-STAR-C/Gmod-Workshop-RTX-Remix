@@ -19,14 +19,24 @@ function ENT:Think()
   self:SetCollisionBounds(P.Vector(info.mins)*scale,P.Vector(info.maxs)*scale)
  end
 end
-function ENT:Draw()
- if not P or not P.DrawAsset then return end
+local function drawSolid(self)
  if not P.DrawAsset(self:GetAssetID(),self:GetPos(),self:GetAngles(),false,self:GetColor(),P.ScaleOf(self),self) then
   -- Still loading or downloading: show where the prop is.
   render.SetColorMaterial() render.DrawWireframeBox(self:GetPos(),self:GetAngles(),self:OBBMins(),self:OBBMaxs(),Color(150,170,190),true)
  end
 end
-function ENT:DrawTranslucent() if P and P.DrawAsset then P.DrawAsset(self:GetAssetID(),self:GetPos(),self:GetAngles(),true,self:GetColor(),P.ScaleOf(self),self) end end
+function ENT:Draw()
+ if not P or not P.DrawAsset then return end
+ drawSolid(self)
+end
+function ENT:DrawTranslucent(flags)
+ if not P or not P.DrawAsset then return end
+ -- Seen through, by the colour tool or a render effect, the prop is drawn here alone. The flags say so: without
+ -- STUDIO_TWOPASS (8) no Draw belongs to this view, whatever a light's shadow or a halo has called in the same frame.
+ -- In RTX its opaque parts stay away as they always did: path tracing loses their opacity and would show them solid.
+ if NativeLoaderRasterActive==true and bit.band(flags or 0,8)==0 then drawSolid(self) end
+ P.DrawAsset(self:GetAssetID(),self:GetPos(),self:GetAngles(),true,self:GetColor(),P.ScaleOf(self),self)
+end
 function ENT:OnRemove() if self.MMDHLPropAsset and P and P.ReleaseRender then P.ReleaseRender(self.MMDHLPropAsset) end end
 -- Clients have no VPhysics body for this entity. Trace the same convex hulls
 -- natively so the Physics Gun, tool gun and bullets hit the visible shape.

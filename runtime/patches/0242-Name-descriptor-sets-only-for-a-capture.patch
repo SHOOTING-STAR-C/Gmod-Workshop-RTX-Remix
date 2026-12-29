@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:29:02 -0700
+Subject: [PATCH 242/244] Name descriptor sets only for a capture
+
+The FSR runtime turns VK_EXT_debug_utils on in every session, and each draw told the driver the name of its descriptor
+set. DXVK_NAME_DESCRIPTOR_SETS=1 brings the names back.
+---
+ src/dxvk/dxvk_descriptor.cpp | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/src/dxvk/dxvk_descriptor.cpp b/src/dxvk/dxvk_descriptor.cpp
+index cc5150d1c..97dfdd863 100644
+--- a/src/dxvk/dxvk_descriptor.cpp
++++ b/src/dxvk/dxvk_descriptor.cpp
+@@ -155,7 +155,11 @@ namespace dxvk {
+       return VK_NULL_HANDLE;
+     }
+ 
+-    if (name && m_vkd->vkSetDebugUtilsObjectNameEXT) {
++    // The FSR runtime turns VK_EXT_debug_utils on in every session, and each draw and dispatch allocates a set: tell the
++    // driver its name only for a capture (fork, perf).
++    static const bool namesSets = env::getEnvVar("DXVK_NAME_DESCRIPTOR_SETS") == "1";
++
++    if (namesSets && name && m_vkd->vkSetDebugUtilsObjectNameEXT) {
+       VkDebugUtilsObjectNameInfoEXT nameInfo;
+       nameInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT;
+       nameInfo.pNext = nullptr;

@@ -114,3 +114,7 @@ and every die are grains: they give way to whatever moves among them and no tick
 impact)` hands a pane of tempered glass over that comes down: where it stands, what struck it, how thick, which tint, how many dice, and how much larger they are (the glass of a large front is thick); it
 is taken between two steps. Answers for how many seconds the pane is still to be drawn, or nothing when it has to be done here (no such module or renderer, crumbs or
 the budget switched off). `Stats` adds `grains`, `grains_why` and the native world's own numbers.
+
+**While Source draws the world** loose glass and plates are meshes made in this Think, after a step or while all rests (`Grains.Tell`), and all of the draw hook runs in `Look.Lit`: each shard, pile
+and square in the light of its place, and once more for each flashlight. `Stats` adds `source_faces`, `source_told`, `source_meshes`, `source_ms`, `source_sum_ms`, `source_peak_ms` and
+`source_most` ([`debris_grains.lua`](debris_grains.lua.md)); they are 0 while the path tracer draws.

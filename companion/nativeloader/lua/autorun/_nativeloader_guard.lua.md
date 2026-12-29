@@ -165,8 +165,8 @@ not trusted identity; renamed code needs fresh evidence.
 ## Session pins and stock helpers
 
 RunConsoleCommand, Player:ConCommand, game.ConsoleCommand and typed ConVar setters enforce pins.
-DX/HDR, r_flashlightdepthres, mat_antialias, mat_aaquality and mat_disable_d3d9ex keep the declared
-session value or captured native value. The critical pins have no source-name exemption.
+DX/HDR, r_flashlightdepthres and mat_disable_d3d9ex keep the declared session value or captured native value;
+mat_antialias and mat_aaquality are always pinned to 0. The critical pins have no source-name exemption.
 `r_forcehwlight` is a critical pin at 0: set to 1, it sends every model Source skins on the GPU
 through fixed-function hardware skinning, which gives Remix no bones, so player models and other
 vanilla characters draw in bind pose around the pelvis (R3-016: Modern House RTX; R8: the
@@ -440,5 +440,23 @@ callback or one followed by other logged work keeps the original cleanup and res
 
 The Model Hotloader server controller is listed separately in the package file inventory.
 
+## Live material refresh
+
+A shader change invalidates cached names and bind checks. Creation hints, allocation limits,
+rejected textures and command guards remain. Accepted local material overrides on a client-only
+model are readable by slot for its studio draw, since its networked name can be empty. The built-in
+postprocessing and halo entry points run in the active Source view. The fixed preview workaround
+applies only on the traced side. There is no new general shader or native command API.
+
+The stock DX9 family enables screen effects and previews at the player's selected
+level. The version indicator is independent of these capabilities.
+
+Every `IMaterial` write that passes the checks is also reported, with the file of its caller, to
+[`_nativeloader_material_writes.lua`](_nativeloader_material_writes.lua.md), whether the guard is on or off:
+a renderer switch makes the materials anew, and that file writes the values again. The refused ones are not
+reported. `NativeLoaderRenderGuard.MaterialWriters` holds the setters below the checks for it.
+
 The packaged paths include the opt-in Life diagnostics and the recording index parts. Existing
 rendering rules and the exact-path checks are unchanged.
+
+The Lua guard pins `mat_antialias` and `mat_aaquality` to zero even after a nonzero previous setting. Only the player's direct controls can request MSAA in an unscaled Source view. [The menu script](../nativeloader/menu/renderer.lua.md) turns it off where it does not fit; the game itself refuses both names to client Lua.

@@ -1,0 +1,162 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 01:57:44 -0700
+Subject: [PATCH 216/216] Require consecutive scene copies before generating
+ GMod frames
+
+Present real frames through startup and missing HUD-less input. Start DLSS-G with reset history after the in-flight slots have valid images. Preserve the requested setting and count the frames actually queued.
+---
+ src/dxvk/rtx_render/rtx_dlfg.cpp            | 32 +++++++++++++++++--
+ src/dxvk/rtx_render/rtx_gmod_dlfg_history.h | 22 +++++++++++++
+ tests/rtx/unit/test_dlfg_hudless.cpp        | 35 +++++++++++++++++++++
+ 3 files changed, 86 insertions(+), 3 deletions(-)
+ create mode 100644 src/dxvk/rtx_render/rtx_gmod_dlfg_history.h
+
+diff --git a/src/dxvk/rtx_render/rtx_dlfg.cpp b/src/dxvk/rtx_render/rtx_dlfg.cpp
+index 3cd62e764..26fb6a20a 100644
+--- a/src/dxvk/rtx_render/rtx_dlfg.cpp
++++ b/src/dxvk/rtx_render/rtx_dlfg.cpp
+@@ -25,6 +25,8 @@
+ #include "dxvk_device.h"
+ #include "rtx_dlfg.h"
+ #include "rtx_gmod_raster.h"
++#include "rtx_gmod_dlfg_history.h"
++#include "../../util/util_env.h"
+ #include "rtx_ngx_wrapper.h"
+ #include "rtx_nsight_capture.h"
+ 
+@@ -315,12 +317,30 @@ namespace dxvk {
+ 
+       m_presentQueue.push({ status, acquiredImageIndex, presentInfo, frameInterpolationInfo });
+ 
++      // NV-DXVK start: GMod can switch between the menu, traced scenes
++      // and Source without recreating the swapchain. A screen without its
++      // matching scene copy must not move VGUI with the world's vectors.
++      auto& queued = m_presentQueue.back().frameInterpolation;
++      if (queued.valid() && env::isGarrysMod()) {
++        const auto& handoff = m_device->getCommon()->metaDLFG().hudless();
++        const auto step = acquiredImageIndex < m_hudlessViews.size() && m_hudlessViews[acquiredImageIndex] != nullptr
++          ? gmodDlfgStep<kDLFGMaxGPUFramesInFlight>(handoff, queued.frameId)
++          : GmodDlfgStep::RenderOnly;
++        if (step == GmodDlfgStep::RenderOnly) {
++          ONCE(Logger::info(str::format("[DLFG] GMod presenting real frames before interpolation, frame ", queued.frameId)));
++          queued.reset();
++        } else if (step == GmodDlfgStep::Restart) {
++          queued.resetHistory = true;
++          ONCE(Logger::info(str::format("[DLFG] GMod starting with contiguous HUD-less frames, frame ", queued.frameId)));
++        }
++      }
++      // Count only the presentations actually requested for this job.
++      m_lastPresentFrameCount = queued.interpolatedFrameCount + 1;
++      // NV-DXVK end
++
+       m_presentThread.condWorkAvailable.notify_all();
+     }
+ 
+-    // stash the number of frames we will present, so the HUD can calculate FPS
+-    m_lastPresentFrameCount = frameInterpolationInfo.interpolatedFrameCount + 1;
+-
+     return VK_EVENT_SET;
+   }
+ 
+@@ -773,6 +793,12 @@ namespace dxvk {
+ 
+       commandList->addWaitSemaphore(backbufferWaitSemaphore);
+ 
++      // NV-DXVK start: a resize can retire the copy between enqueue and use.
++      if (present.frameInterpolation.valid() && env::isGarrysMod() &&
++          !dlfg.hudless().has(present.frameInterpolation.frameId))
++        present.frameInterpolation.reset();
++      // NV-DXVK end
++
+       if (present.frameInterpolation.valid()) {
+         ScopedCpuProfileZoneN("DLFG queue: interpolate");
+ 
+diff --git a/src/dxvk/rtx_render/rtx_gmod_dlfg_history.h b/src/dxvk/rtx_render/rtx_gmod_dlfg_history.h
+new file mode 100644
+index 000000000..fa0707a40
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_gmod_dlfg_history.h
+@@ -0,0 +1,22 @@
++// Copyright (c) 2026 native-loader contributors. SPDX-License-Identifier: MIT
++#pragma once
++
++#include <cstdint>
++
++namespace dxvk {
++  // Source menus can present for many frames before the first 3D scene.
++  // Accept only consecutive HUD-less copies in the current swapchain. Let
++  // each in-flight slot see a real scene before starting interpolation.
++  enum class GmodDlfgStep { RenderOnly, Restart, Continue };
++
++  template<uint32_t InFlight, typename Handoff>
++  GmodDlfgStep gmodDlfgStep(const Handoff& handoff, uint32_t frame) {
++    static_assert(InFlight > 0 && InFlight + 1 < Handoff::kCapacity);
++    for (uint32_t age = 0; age <= InFlight; ++age) {
++      if (!handoff.has(frame - age))
++        return GmodDlfgStep::RenderOnly;
++    }
++    return handoff.has(frame - InFlight - 1)
++      ? GmodDlfgStep::Continue : GmodDlfgStep::Restart;
++  }
++}
+diff --git a/tests/rtx/unit/test_dlfg_hudless.cpp b/tests/rtx/unit/test_dlfg_hudless.cpp
+index dab574a1f..9a56108d5 100644
+--- a/tests/rtx/unit/test_dlfg_hudless.cpp
++++ b/tests/rtx/unit/test_dlfg_hudless.cpp
+@@ -6,6 +6,7 @@
+ // Standalone: cl /EHsc /std:c++17 /W4 /WX test_dlfg_hudless.cpp
+ 
+ #include "../../../src/dxvk/rtx_render/rtx_dlfg_hudless.h"
++#include "../../../src/dxvk/rtx_render/rtx_gmod_dlfg_history.h"
+ 
+ #include <atomic>
+ #include <cstdio>
+@@ -30,6 +31,39 @@ namespace {
+   using Image = std::shared_ptr<int>;
+   using Handoff = DlfgHudlessHandoff<Image>;
+ 
++  void testGmodHistory() {
++    Handoff h;
++    uint64_t generation = 0;
++    h.setSource(std::make_shared<int>(1));
++    h.source(generation);
++    using Step = GmodDlfgStep;
++    const auto draw = [&](uint32_t id) {
++      CHECK(h.mark(id, generation));
++      return gmodDlfgStep<2>(h, id);
++    };
++    CHECK(gmodDlfgStep<2>(h, 3463) == Step::RenderOnly);
++    CHECK(draw(3463) == Step::RenderOnly);
++    CHECK(draw(3464) == Step::RenderOnly);
++    CHECK(draw(3465) == Step::Restart);
++    CHECK(draw(3466) == Step::Continue);
++    CHECK(gmodDlfgStep<2>(h, 3467) == Step::RenderOnly);
++    CHECK(draw(3468) == Step::RenderOnly);
++    CHECK(draw(3469) == Step::RenderOnly);
++    CHECK(draw(3470) == Step::Restart);
++    h.setSource(std::make_shared<int>(2));
++    CHECK(!h.mark(3471, generation));
++    h.source(generation);
++    CHECK(draw(3471) == Step::RenderOnly);
++    CHECK(draw(3472) == Step::RenderOnly);
++    CHECK(draw(3473) == Step::Restart);
++    for (uint32_t frame = 3474; frame < 3530; ++frame)
++      CHECK(draw(frame) == Step::Continue);
++    CHECK(gmodDlfgStep<2>(h, Handoff::kNoFrame) == Step::RenderOnly);
++    CHECK(draw(0) == Step::RenderOnly);
++    CHECK(draw(1) == Step::RenderOnly);
++    CHECK(draw(2) == Step::Restart);
++  }
++
+   void testNothingBeforeACopy() {
+     Handoff handoff;
+     uint64_t generation = 99;
+@@ -155,6 +189,7 @@ namespace {
+ }
+ 
+ int main() {
++  testGmodHistory();
+   testNothingBeforeACopy();
+   testAFilledFrameIsPassed();
+   testANewCopyForgetsTheOld();

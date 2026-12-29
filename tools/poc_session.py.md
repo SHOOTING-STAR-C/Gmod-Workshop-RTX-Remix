@@ -69,7 +69,16 @@ dropped, so before a save or the camera the script waits until `console.log` has
 (at most 90 s), and it sends the camera Lua again until that Lua prints its `NL_SESSION_EYE` line
 (three tries).
 
+The driver accepts a Lua startup acknowledgement followed immediately by
+another add-on's bracketed log tag. This prevents an already running UI probe
+from being launched twice. It still ignores quoted examples and partial IDs.
+
 ## The user's settings in Steam Cloud
+
+If the saved configuration omits `sv_allowcslua`, the temporary restore script starts with its
+default value of 0. This clears the test-only override used by a private listen server. A saved
+explicit choice is preserved. The driver never writes Steam's cloud files. The shared cleanup
+also runs when the GMod MCP host closes a test copy.
 
 GMod keeps `cfg\config.cfg` in Steam Cloud (`Steam\userdata\<account>\4000\remote\cfg\config.cfg`),
 one copy for every install of the game: a game takes the cloud copy at start and writes its own

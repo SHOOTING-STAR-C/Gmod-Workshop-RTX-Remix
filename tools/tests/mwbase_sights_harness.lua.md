@@ -22,7 +22,9 @@ of view; an entity's bone cache invalidated and its bones set up.
 
 Usage: `luajit mwbase_sights_harness.lua <cl_mwbase.lua> <patcher folder> <scenario>`; prints `PASS <scenario>` or fails
 with a Lua error (exit 1). Scenarios: `bug` (`rtx_patcher_mwbase_sights 0`: the scope, the hide model twice and the
-reticle quad all path traced, no window, no read), `optic` (the scope traced once; the window traced with the hide
+reticle quad all path traced, no window, no read), `source` (while Source draws the game MW Base draws its sights,
+its customization view and its view blur itself, with its stencil in the view model pass, no window and no read; after the
+return the patch's drawing), `optic` (the scope traced once; the window traced with the hide
 model's 48 vertices, after MW Base's stencil section, 0.1 unit towards the eye, its texture coordinates its place in the
 camera's square, the eyepiece's centre at the middle; one camera triangle into the raytraced target with a 508 x 508
 viewport, the view's height-wide field of view and 8 units ahead; the target's hash given once; one read; then the

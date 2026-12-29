@@ -131,7 +131,10 @@ duplicator = { StoreEntityModifier = function(ent, name, data) stored[name] = da
 
 -- Entities: the engine's methods, the class's ENT table first. The NW setters refuse what the engine refuses.
 local E = {}
-function FindMetaTable(name) check(name == 'Entity', 'metatable ' .. tostring(name)) return E end
+function FindMetaTable(name)
+	if name == 'ProjectedTexture' then return end -- the wrapper's part for Source: fixes_switch_harness.lua
+	check(name == 'Entity', 'metatable ' .. tostring(name)) return E
+end
 function E:GetTable() return self end
 function E:IsValid() return self.valid end
 function E:IsPlayer() return false end

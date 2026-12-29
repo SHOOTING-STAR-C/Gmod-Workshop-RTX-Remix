@@ -20,6 +20,9 @@ class EntityDrawTests(unittest.TestCase):
     def test_what_a_draw_tells_the_engine(self):
         self.run_lua('draws', 'cl_rtx_misc.lua')
 
+    def test_every_entity_keeps_its_own_draw_across_a_change_of_renderer(self):
+        self.run_lua('switch', 'cl_rtx_misc.lua')
+
     def test_a_collection_starts_when_there_is_something_to_collect(self):
         self.run_lua('collector', 'customrender/render_core.lua')
 

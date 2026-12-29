@@ -12,7 +12,7 @@ function print() end
 function IsValid(v) return type(v) == "table" and v.valid ~= false end
 function LocalPlayer() end
 function CreateClientConVar() end
-function GetConVar() return {GetBool = function() return false end} end
+function GetConVar(name) return {GetBool = function() return name == "rtx_mat_enabled" end} end
 concommand = {Add = function() end}
 hook = {Add = function(event, id, fn) hooks[event .. "/" .. id] = fn end, Remove = function(event, id) hooks[event .. "/" .. id] = nil end}
 timer = {Simple = function(delay, fn) timers[#timers + 1] = {at = clock + delay, fn = fn} end}
@@ -21,10 +21,26 @@ game = {GetWorld = function() end}
 table.Count = function(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
 local off = {IsEnabled = function() return false end}
 RTXFixPBR, RTXFixRefract, RTXRemoveDetail = off, off, off
+-- Materials as the engine keeps them; every other name is a plain one.
+local materials = {}
+local function texture(missing) return {IsError = function() return missing end} end
+local function material(name, flags, hasBase, missing)
+    local m = {envmap = "cube", recomputed = 0}
+    function m:IsError() return missing == true end
+    function m:GetInt(key) return key == "$flags" and flags or nil end
+    function m:GetTexture(key) return texture(key ~= "$basetexture" or not hasBase) end
+    function m:SetUndefined(key) if key == "$envmap" then self.envmap = nil end end
+    function m:Recompute() self.recomputed = self.recomputed + 1 end
+    materials[name] = m
+    return m
+end
+function Material(name) return materials[name] or material(name, 0, true) end
 RTXFixSolidColor = {IsEnabled = function() return true end, ProcessMaterial = function(name)
     if not idle then idle = true clock = clock + .015 end
     fixed[name] = (fixed[name] or 0) + 1 order[#order + 1] = name clock = clock + .0002
 end}
+local cleared = {}
+function RTXFixSolidColor.ClearCache(sameFiles) cleared[#cleared + 1] = tostring(sameFiles) end
 assert(loadfile(arg[1]))()
 
 -- One frame: the timers that are due, and what they cost.
@@ -73,4 +89,66 @@ appear(entity(many)) check(run() == 0, "done again")
 -- After a map's clean-up everything is new, as before.
 hooks["PostCleanupMap/RTXMaterialPipeline_Reinit"]() run()
 appear(entity({"a"})) run() check(fixed.a == 2, "after a clean-up")
+-- Enter Source with a partly processed batch, one waiting entity and another with a timer still running.
+local renderer = hooks["NativeLoaderRendererChanged/RTXMaterialPipeline_Refresh"]
+local partial = {}
+for i = 1, 30 do partial[i] = "old/" .. i end
+order = {}
+appear(entity(partial))
+for _ = 1, 9 do frame() end
+check(#order > 0 and #order < #partial, "expected a partial batch")
+local retained = setmetatable({}, {__mode = "v"})
+local function transient(name)
+    local ent = entity({name})
+    retained[name] = ent
+    appear(ent)
+end
+transient("queued")
+transient("delayed")
+table.remove(timers, 1).fn()
+NativeLoaderRasterActive = true
+renderer(false)
+order = {}
+for i = 1, 100 do transient("source/" .. i) end
+check(#timers == 1, "scheduled entity work in Source")
+run()
+collectgarbage("collect")
+check(next(retained) == nil, "retained entities after switching to Source")
+check(#order == 0, "fixed materials in Source")
+-- Recollect only the entities now on the map, including their overrides. Resume ordinary spawns too.
+ents.GetAll = function() return {entity({"a", "current"}, {[2] = "currentOver"})} end
+NativeLoaderRasterActive = false
+renderer(true)
+hooks["Think/RTXMaterialPipeline_ProcessQueue"]()
+run()
+check(#order == 3 and fixed.a == 3 and fixed.current == 1 and fixed.currentOver == 1, "stale or missing materials on return")
+appear(entity({"new"}))
+run()
+check(fixed.new == 1, "new entities stopped after return")
+-- A change of renderer makes the materials anew and leaves the texture files alone. The player's command clears all.
+RTXMaterialPipeline.ClearCache()
+check(table.concat(cleared, " ") == "true true nil", "what the fixers are told to forget: " .. table.concat(cleared, " "))
+-- A material with $multipass (0x200) is drawn a second time for its reflection: not while tracing. One without that flag,
+-- one that is nothing but its reflection and one that the game does not have stay as they are.
+local guard, plain = material("guard", 0x240, true), material("plain", 0x40, true)
+local chrome, gone = material("chrome", 0x200, false), material("gone", 0x200, true, true)
+local all = entity({"guard", "plain", "chrome", "gone"})
+appear(all)
+run()
+check(guard.envmap == nil and guard.recomputed == 1, "the reflection's own pass stays")
+check(plain.envmap and chrome.envmap and gone.envmap and plain.recomputed + chrome.recomputed + gone.recomputed == 0,
+    "another material lost its reflection")
+-- The reload of a switch brings it back for Source, and the return takes it off again.
+NativeLoaderRasterActive = true
+renderer(false)
+guard.envmap = "cube"
+appear(all)
+run()
+check(guard.envmap == "cube", "Source without the reflection")
+ents.GetAll = function() return {all} end
+NativeLoaderRasterActive = false
+renderer(true)
+hooks["Think/RTXMaterialPipeline_ProcessQueue"]()
+run()
+check(guard.envmap == nil and guard.recomputed == 2, "the reflection's own pass after the return")
 io.write("PASS\n")

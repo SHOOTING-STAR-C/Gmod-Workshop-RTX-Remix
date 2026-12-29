@@ -174,7 +174,57 @@ function R.Add(plane, x, y, amp, lambda, speed, decay, delay)
 	}
 end
 
+-- Only the older Lua solver needs the stock wake fallback. With native
+-- water the renderer samples the real height field over the DX9 surface.
+-- Where the game leaves a wake of its own there is none of ours: at every shot, under
+-- things and players that go in, over a blast in the water.
+local rings, nextRing = {}, 1
+local wakeMaterial, up
+local function ring(plane, x, y, power)
+	if R.native or not R.enabled or not plane or power <= 0 or (R.strength or 1) <= 0 then return end
+	local e = rings[nextRing] or {}
+	rings[nextRing] = e
+	nextRing = nextRing % 32 + 1
+	e.t, e.plane, e.x, e.y, e.power = CurTime(), plane, x, y, math.Clamp(power, 0.2, 3)
+	e.pos, e.checked = nil, nil
+end
+
+function R.DrawSource()
+	if R.native or not R.enabled or not next(rings) then return end
+	local now, eye = CurTime(), EyePos()
+	local bound = false
+	for i, e in pairs(rings) do
+		local t = now - e.t
+		local life = 1.4 + e.power * 0.65
+		if t < 0 or t > life then
+			rings[i] = nil
+		else
+			local x, y, z = e.x, e.y, e.plane.z
+			local r = (3 + 27 * t) * sqrt(e.power)
+			-- Check the shore a few times a second, never project across a wall.
+			if not e.checked or now >= e.checked then
+				e.checked = now + 0.1
+				e.inside = S.PlaneAt(x + r, y, z - 1, z + 1) == e.plane and S.PlaneAt(x - r, y, z - 1, z + 1) == e.plane
+					and S.PlaneAt(x, y + r, z - 1, z + 1) == e.plane and S.PlaneAt(x, y - r, z - 1, z + 1) == e.plane
+			end
+			if e.inside and eye.z > z and (eye.x - x)^2 + (eye.y - y)^2 < 2200^2 then
+				if not bound then
+					wakeMaterial = wakeMaterial or Material("effects/splashwake1")
+					up = up or Vector(0, 0, 1)
+					render.SetMaterial(wakeMaterial)
+					bound = true
+				end
+				e.pos = e.pos or Vector(x, y, z + 0.35)
+				e.colour = e.colour or Color(190, 225, 235)
+				e.colour.a = min(180, 116 * e.power * (1 - t / life)^2)
+				render.DrawQuadEasy(e.pos, up, r * 2, r * 2, e.colour, i * 57)
+			end
+		end
+	end
+end
+
 function R.Clear()
+	rings, nextRing = {}, 1
 	R.resting = false
 	if R.native and RTXWaterNative then RTXWaterNative.ClearRipples() end
 	for i = #sources, 1, -1 do sources[i] = nil end
@@ -558,8 +608,8 @@ function R.Update()
 		end
 	end
 	-- Ultra on the native core shows every step it simulates: an update every frame. So does any
-	-- quality while the core has drops in the air.
-	local everyFrame = (R.rate or 0) <= 0 or (R.native and (R.flying or R.quality.everyFrame == true))
+	-- quality while the core has drops in the air (which Source does not show).
+	local everyFrame = (R.rate or 0) <= 0 or (R.native and (R.quality.everyFrame == true or R.flying and not W.source))
 	local real = RealTime()
 	if not everyFrame and real < (R.nextUpdate or 0) then return end
 	-- The rate holds its cadence (60 a second gives 60 at 144 frames a second, not one every third frame);
@@ -568,8 +618,12 @@ function R.Update()
 	R.nextUpdate = math.max((R.nextUpdate or 0) + interval, real)
 	if R.native then
 		local eye, fwd, q = EyePos(), EyeVector(), R.quality
+		-- Source shows the heights of the waves, which the core tells the renderer for every tile it draws, and none of its
+		-- meshes: those are made as coarse as they go, till RTX is about to come back. (32 cells a side also simulate finer
+		-- waves, which Source shows.)
+		local n = W.source and not W.returning and q.n < 32 and 4 or q.n
 		local verts, tiles, ms, flying = RTXWaterNative.Update(now, eye.x, eye.y, eye.z, fwd.x, fwd.y, fwd.z, viewCone(),
-			q.n, q.budget, R.near or NEAR, R.far or FAR)
+			n, q.budget, R.near or NEAR, R.far or FAR)
 		R.stats.verts, R.stats.tiles, R.stats.ms = verts or 0, tiles or 0, ms or 0
 		R.flying = flying == true
 		if #R.hot > 0 then readBodies() end
@@ -577,7 +631,8 @@ function R.Update()
 	end
 	local t0 = SysTime()
 	liveSources(now)
-	if #sources == 0 then
+	-- (Source draws the map's own water: no tile of ours to tessellate)
+	if #sources == 0 or W.source then
 		if #R.active > 0 then R.SetActive({}) end
 		R.DestroyMeshes()
 		R.stats.verts, R.stats.tiles = 0, 0
@@ -718,6 +773,37 @@ function R.HotNear(x, y, reach)
 			local r = reach + 16 * (st.size or 1)
 			if (st.x - x) ^ 2 + (st.y - y) ^ 2 < r * r then return true end
 		end
+	end
+	return false
+end
+
+-- The game throws a splash of its own at pos (cl_sounds.lua hears it), and in Source it is to be seen: what it is of, a thing or a
+-- player who dives, gets none of ours on top of it (cl_white.lua's A.Theirs). In a game of one's own it comes up to a tenth of a
+-- second before one sees the body there. On a server ours can be a frame early: then it goes again.
+local splashes, nextSplash = {}, 1
+-- Can this one be of a body (st) at (x, y)? How far round it, or nil.
+local function of(e, st, x, y)
+	local r = 48 + 16 * (st.size or 1)
+	return st.plane and abs(e.z - st.plane.z) < 32 and (e.x - x) ^ 2 + (e.y - y) ^ 2 < r * r and r or nil
+end
+function R.Splashed(pos)
+	local now, e = CurTime(), splashes[nextSplash] or {}
+	splashes[nextSplash], nextSplash = e, nextSplash % 16 + 1
+	e.x, e.y, e.z, e.t = pos.x, pos.y, pos.z, now
+	for i = 1, #R.hot do
+		local ent = R.hot[i]
+		local st = R.tracked[ent]
+		local r = st and (st.thing or IsValid(ent) and ent:IsPlayer()) and of(e, st, st.x, st.y)
+		if r then W.Clouds.Back(e.x, e.y, r, now - 0.1) end
+	end
+end
+
+-- Did the game throw one in the last half second for a body (st) that meets the water at (x, y)?
+function R.SplashOf(st, x, y)
+	local now = CurTime()
+	for i = 1, #splashes do
+		local e = splashes[i]
+		if abs(now - e.t) < 0.5 and of(e, st, x, y) then return true end
 	end
 	return false
 end
@@ -974,6 +1060,7 @@ end
 -- Parts of a body hit the water (h: cl_contacts.lua's C.hit, with the events it was made of).
 function R.Hit(h, E, count, stride)
 	gather(h, E, count, stride, 1)
+	if not R.native and h.speed > 55 and not h.thing and not h.ent:IsPlayer() then ring(h.plane, h.x, h.y, h.speed / 180) end
 	if h.speed > 90 and h.area > 60 then R.Stir() end
 	eachDent(h, E, count, stride, 1, dent)
 end
@@ -1008,6 +1095,7 @@ function R.Blast(plane, x, y, depth, radius)
 	local size = math.Clamp(radius / 200, 0.2, 2)
 	local near = math.Clamp(1 - abs(depth) / max(radius, 1), 0, 1)
 	if near <= 0 then return end
+	if depth <= 0 then ring(plane, x, y, 2 * size * near) end
 	if R.native then
 		local s = R.strength or 1
 		RTXWaterNative.AddImpulse(plane.index, x, y, min(13 * size * near * s, 26), 42 * size)

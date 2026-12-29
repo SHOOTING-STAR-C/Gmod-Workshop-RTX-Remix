@@ -91,6 +91,75 @@ CreateMaterial = function(name,shader,fields) local m=Material(name) for k,v in 
 local emitter_meta = {Add=function(self,mat,pos,...) return {mat=mat,pos=pos,extra={...},
     SetMaterial=function(s,m) s.mat=m s.material_changed=true end} end}
 function FindMetaTable(name) if name=='CLuaEmitter' then return emitter_meta end end
+-- A change of renderer makes every material anew, from the part's own .vmt files or from what Lua created it with, and
+-- the companion then writes again what Lua had set (_nativeloader_material_writes.lua, the real file). `change` does both.
+local change
+if scenario=='renderer' then
+    local engine,meta,writers,emitter={},{},{},FindMetaTable
+    meta.__index=meta
+    local function load(m)
+        m.values={}
+        if m.made then for key,value in pairs(m.made) do m.values[key]=value end return end
+        local f=io.open(root..'/packages/blood-overhaul-rtx/nlblood/materials/'..m.name..'.vmt','rb')
+        m.missing=not f if not f then return end
+        local text=f:read('*a'):gsub('//[^\r\n]*','') f:close()
+        m.shader=text:match('^%s*"?([%w_]+)')
+        for key,value in text:gmatch('"(%$[%w_]+)"%s+"?([^"\r\n]+)') do
+            local x,y,z=value:match('^%[%s*(%S+)%s+(%S+)%s+([^%s%]]+)')
+            m.values[key:lower()]=x and Vector(tonumber(x),tonumber(y),tonumber(z)) or value:lower()
+        end
+    end
+    local function object(m) return setmetatable({m=m},meta) end -- each look-up has an object of its own
+    function meta:GetName() return self.m.name end
+    function meta:IsError() return self.m.missing==true end
+    function meta:GetShader() return self.m.shader end
+    function meta:GetInt(key) return self.m.values[key] end
+    function meta:GetVector(key) local v=self.m.values[key] or Vector(1,1,1) return Vector(v.x,v.y,v.z) end
+    function meta:GetTexture(key) local value=self.m.values[key] return value and {GetName=function() return value end} end
+    function writers.SetTexture(self,key,value) self.m.values[key]=(type(value)=='string' and value or value:GetName()):lower() end
+    function writers.SetVector(self,key,value) self.m.values[key]=Vector(value.x,value.y,value.z) end
+    function Material(name)
+        name=name:lower()
+        if not engine[name] then engine[name]={name=name} load(engine[name]) end
+        return object(engine[name])
+    end
+    function CreateMaterial(name,shader,fields)
+        if not engine[name] then engine[name]={name=name,shader=shader,made=fields} load(engine[name]) end
+        return object(engine[name])
+    end
+    function FindMetaTable(name) if name=='IMaterial' then return meta end return emitter and emitter(name) or name=='CLuaEmitter' and emitter_meta or nil end
+    function isvector(v) return getmetatable(v)==V end
+    function ismatrix() return false end
+    function V:Set(v) self.x,self.y,self.z=v.x,v.y,v.z end
+    nlengineguard={SourceShadersV1=function() end}
+    NativeLoaderRenderGuard={MaterialWriters=writers}
+    dofile(source('autorun/_nativeloader_material_writes.lua'))
+    local guard=NativeLoaderRenderGuard
+    for method,original in pairs(writers) do
+        -- As the render guard does it: report the write with the file and line of the caller, then make it.
+        meta[method]=function(self,...)
+            local from=debug.getinfo(2,'Sl')
+            guard.MaterialWritten(self,method,from.source:gsub('\\','/'):match('/(lua/.*)$')..':'..from.currentline,...)
+            return original(self,...)
+        end
+    end
+    change=function(traced,forget)
+        for _,m in pairs(engine) do load(m) end
+        if forget then return end
+        local count,failed=guard.ReplayMaterials(traced)
+        assert(failed==0,'every value is written')
+        hook.Run('NativeLoaderShaderChanged',not traced)
+        return count
+    end
+    calls.look=function()
+        local out={}
+        for name,m in pairs(engine) do
+            local v=m.values['$color2'] or m.values['$color']
+            out[name]=tostring(m.values['$basetexture'])..(v and (' %.4f %.4f %.4f'):format(v.x,v.y,v.z) or '')
+        end
+        return out
+    end
+end
 util = {
     DecalEx=function(...) calls.decals=calls.decals or {} table.insert(calls.decals,{...}) end,
     Effect=function(...) calls.effects=calls.effects or {} table.insert(calls.effects,{...}) end,
@@ -347,6 +416,49 @@ else
         assert(one~=two and (one['$color'].x~=two['$color'].x or one['$color'].y~=two['$color'].y))
         RunConsoleCommand('bloodoverhaul_scheme','blue')
         assert(one['$color'].z==232/255 and two['$color'].z==232/255,'a change of the colours reaches the drops in the air')
+    elseif scenario=='renderer' then
+        local function differs(a,b)
+            local n,first=0
+            for name,value in pairs(a) do if b[name]~=value then n=n+1 first=first or name..': '..value..' became '..tostring(b[name]) end end
+            return n,first
+        end
+        local wall,flesh,drop='decals/blood1_subrect','decals/alienflesh/shot1_subrect','nlfluid_red_1_drop'
+        local natural,file='decals/bloodoverhaul/tex/bo_blood1 1.0000 1.0000 1.0000','decals/alienflesh/shot1'
+        BO.Apply()
+        for _,scheme in ipairs({'realistic','blue','rainbow','custom'}) do
+            RunConsoleCommand('bloodoverhaul_scheme',scheme)
+            clock=clock+1 hit()
+            for _,code in ipairs({0,1,2,6}) do for i=1,3 do BO.Pattern(code,i) end end
+            local before=calls.look()
+            assert((before[wall]==natural)==(scheme=='realistic') and before[flesh]~=file and before[drop],scheme)
+            -- Without the values written again the colours are lost: the files hold the natural red, and the game's own
+            -- picture for the flesh of aliens (that one also with the default scheme).
+            change(false,true)
+            local lost=calls.look()
+            assert(lost[wall]==natural and lost[flesh]==file and not lost[drop]:find(' '),scheme)
+            for _,traced in ipairs({false,true,false,true}) do
+                change(traced)
+                local n,first=differs(before,calls.look())
+                assert(n==0,scheme..' '..tostring(traced)..': '..n..' materials changed, '..tostring(first))
+            end
+        end
+        -- A scheme chosen, and patterns and drops first used, while Source draws.
+        change(false)
+        RunConsoleCommand('bloodoverhaul_scheme','violet')
+        BO.Pattern(0,9) BO.Pattern(1,10) clock=clock+1 hit()
+        local before=calls.look()
+        change(true)
+        assert(differs(before,calls.look())==0 and before[wall]:find('_n 0.5725 0.1725 0.8078',1,true),before[wall])
+        -- A stain of a pattern in use needs nothing: it has its colour.
+        util.DecalEx(Material('decals/blood1'),'ent','pos','normal','colour',1,1)
+        assert(calls.decals[#calls.decals][1]:GetTexture('$basetexture'):GetName():sub(-2)=='_n')
+        -- Switched off, the game's own decals are as in their files, in both renderers.
+        RunConsoleCommand('bloodoverhaul_enable','0')
+        for _,traced in ipairs({false,true}) do
+            change(traced)
+            local off=calls.look()
+            assert(off[wall]==natural and off[flesh]==file..' 1.0000 1.0000 1.0000',off[wall]..', '..off[flesh])
+        end
     elseif scenario=='stock_materials' then
         local original=Material('decals/blood1_subrect')
         local oldtex,oldcol=original:GetTexture('$basetexture'):GetName(),original:GetVector('$color')

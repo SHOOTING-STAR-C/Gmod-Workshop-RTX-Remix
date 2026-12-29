@@ -1,5 +1,9 @@
 # guide_pages.lua
 
+2026-12-28: the tab's section Remix settings says what the switch between path tracing and Vanilla (Source) does, that it stops
+the game for a few seconds, longer with many add-ons, and which settings belong to Source alone. The legend names the button Clear RTX overrides. Its
+pictures (`start_here.jpg`, `remix_settings.jpg`, `tab_overview.jpg`) still show the panel without the switch.
+
 The 2026-12-25 field revision explains the lifeless default for spawned ragdolls and the Life and Feelings submenu that wakes one. Things to try covers the use key at close range. Characters explains capturing an expression with Face Poser and resuming it, as well as the difference between pickup and impact reactions after death.
 
 2026-12-24, evening: "Where the switches are" names the page **New effects** first and has a button that opens it.

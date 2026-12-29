@@ -22,6 +22,8 @@
 -- * The engine's own water effects are flat sprites at the map's water height. Its ripple
 --   and wake quads are hidden while this addon draws the surface (its waves are real), and
 --   the spray of bullet and body splashes while it makes splashes of its own.
+-- * While Source draws (the renderer switch) the map's own water is back with its textures, and so are
+--   the engine's effects on it. The waves, bodies and marks go on: "While Source draws" below.
 -- * What bodies do in the water is found part by part (cl_contacts.lua) and drives waves, splashes, white
 --   water, sounds and drips. While nothing is at the water, nothing of all this runs (cl_ripples.lua).
 
@@ -631,14 +633,40 @@ function W.Available()
 	return RemixConfig ~= nil and RemixMaterial ~= nil and RemixConfig.SetConfigVariable ~= nil
 end
 
+-- What the renderer switch says: does Source draw the picture, and is it asked to?
+local function switch()
+	local s = NativeLoaderRenderer
+	if not s or not s.status then return false, false end
+	local drawn, asked = s.status()
+	return drawn == true, asked == true
+end
+
+-- Is this map's picture Source's? A map that was chosen to start in Source is drawn by it from its first frame on, a while
+-- before the switch announces it (NativeLoaderRendererChanged).
+local function inSource()
+	local drawn, asked = switch()
+	return NativeLoaderRasterActive == true or drawn or asked
+end
+
+-- Tells other add-ons what water RTX Water draws now, and which before: nil while it draws none, for it is off or Source
+-- draws the map's own.
+local function tellState()
+	local was = W.told
+	W.told = not W.source and W.state or nil
+	if W.told or was then hook.Run("RTXWater_StateChanged", W.told, was) end
+end
+
 function W.Refresh(force)
 	if not W.running then return end
 	local s = W.Resolve()
 	local old = W.state
 	W.state = s
-	setCategories()
-	applyOptions(s)
-	local n = applyMaterials(s)
+	local n = 0
+	if not W.source then
+		setCategories()
+		applyOptions(s)
+		n = applyMaterials(s)
+	end
 	local S = W.Surface
 	if s.native then
 		if S.built then S.Destroy() end
@@ -656,12 +684,12 @@ function W.Refresh(force)
 	if force or not old or old.type ~= s.type or old.waves ~= s.waves then
 		log("%s, %s waves on %d water materials", D.types[s.type].label, string.lower(D.waves[s.waves].label), n)
 	end
-	hook.Run("RTXWater_StateChanged", s, old)
+	tellState()
 end
 
 local function scheduleRefresh()
 	timer.Create("RTXWater_Refresh", 0.15, 1, function()
-		if NativeLoaderRasterActive == true or not W.cv.enable:GetBool() then
+		if not W.cv.enable:GetBool() then
 			W.Stop()
 		elseif W.running then
 			W.Refresh()
@@ -672,10 +700,96 @@ local function scheduleRefresh()
 end
 
 W.ScheduleRefresh = scheduleRefresh
--- Release the hidden map materials immediately. Re-enter through the normal startup path so
--- a change to the player's water preference while using Source lighting still takes effect.
-hook.Add("NativeLoaderRendererChanged", "RTXWater_Renderer", function(traced)
-	if traced then scheduleRefresh() else W.Stop() end
+
+---------------------------------------------------------------- while Source draws
+
+-- Source draws the cameras of its water before the view itself.
+-- * With the eye over the water: the mirror, whose eye stands as far below the surface as the player's over it, and the refraction,
+--   each into a target of its own. Each is drawn what it can show: the mirror nothing that is in the water, the refraction nothing
+--   that is over it. (What one sees through a pane of func_reflective_glass goes into the refraction's target too, and lacks that.)
+-- * With the eye under water: only what is over it, with the player's eye and straight to the screen, from where the game copies it.
+--   (With the eye right at the surface one more like that comes after the view.)
+-- So what is done once a frame from the player's eye (the bodies, the core, the medium the view is in, how far away a sound is)
+-- is done in the first view that goes to the screen. The mirror's eye lies in the lake.
+-- (What flies in the core is only in the traced picture, so there are no drops to let go before the player's eyes, cl_lens.lua.)
+local IN_WATER = { ["_rt_waterreflection"] = false, ["_rt_waterrefraction"] = true }
+local viewed, done = 0, 0 -- the last frame with a view to the screen, and the last one whose work is done
+local timed, spent = 0, 0 -- the frame whose views are timed, and the seconds they have taken so far
+local function drawInSource(t0)
+	local target, frame = render.GetRenderTarget(), FrameNumber()
+	if timed ~= frame then W.perf.draw, timed, spent = W.perf.draw * 0.98 + spent * 0.02, frame, 0 end
+	local inWater -- true: only what is in the water, false: only what is over it, nil: everything
+	if target then inWater = IN_WATER[string.lower(target:GetName())] else viewed = frame end
+	-- (another add-on may draw the whole picture into a target: then its first view counts, as in RTX)
+	local own = done ~= frame and (not target or inWater == nil and frame - viewed > 1)
+	if own then
+		done = frame
+		W.Ripples.Update()
+	end
+	if NativeLoaderDX9Active then
+		if inWater == nil then W.Ripples.DrawSource() end -- (they lie on the surface)
+		if not W.Ripples.resting then W.Splash.Draw(inWater) end
+		if W.Prints.count > 0 and not inWater then W.Prints.Draw() end -- (they dry while the water rests)
+	end
+	if own then W.Native.Frame() end
+	spent = spent + SysTime() - t0
+end
+
+-- The switch gives its word a moment before it asks for tracing. Till then the picture is Source's, and the lake in it the map's.
+-- So RTX is waited for picture by picture then, and nobody waits for it otherwise.
+local awaited = false
+local function settle()
+	hook.Remove("PreRender", "RTXWater_Return")
+	awaited, W.returning = false, nil
+end
+
+-- RTX draws from now on: rebind the current options before the first traced view. No surface rebuild.
+local function traced()
+	settle()
+	W.source = false
+	W.Refresh()
+end
+
+local function look()
+	local _, asked = switch()
+	if not asked then traced() end
+end
+
+-- The first picture that can be traced is the next one after the switch has asked, and PreRender comes before anything of it. (Should
+-- another add-on answer for that hook first, the draw hook looks, too.)
+local function await()
+	awaited = true
+	hook.Add("PreRender", "RTXWater_Return", look)
+end
+
+-- Release only the traced replacements. Plane identities, contact histories, the native
+-- wave field, wet marks and particles must survive both directions of a live switch.
+hook.Add("NativeLoaderRendererChanged", "RTXWater_Renderer", function(rtx)
+	settle()
+	if not W.running then
+		W.source = not rtx
+		if rtx and W.cv.enable:GetBool() then scheduleRefresh() end
+		return
+	end
+	if not W.cv.enable:GetBool() then W.Stop() return end
+	local _, asked = switch()
+	if not rtx then
+		W.source = true
+		restoreMaterials()
+		clearCategories()
+		restoreOptions()
+		W.White.Configure(W.state)
+		-- (a tick later: whoever follows the switch himself has put his layers away by then, and keeps them for the way back)
+		timer.Simple(0, function() if W.running and W.source then tellState() end end)
+	elseif asked then
+		-- what Source's picture does not show is made ready meanwhile (the core's meshes too, cl_ripples.lua)
+		W.returning = true
+		setCategories()
+		applyOptions(W.state)
+		await()
+	else
+		traced()
+	end
 end)
 for _, c in pairs(W.cv) do
 	cvars.AddChangeCallback(c:GetName(), scheduleRefresh, "RTXWater")
@@ -689,7 +803,8 @@ function W.Start()
 		recoverOriginals()
 		W.recovered = true
 	end
-	if NativeLoaderRasterActive == true or not W.cv.enable:GetBool() then return end
+	if not W.cv.enable:GetBool() then return end
+	W.source = inSource()
 	if not W.Available() then
 		log("RTX Remix API not available; RTX Water stays off.")
 		return
@@ -707,12 +822,18 @@ function W.Start()
 	W.detectedType = W.DetectType(all)
 	W.running = true
 	W.Refresh(true)
+	-- (asked for, and the switch has not said a word yet: it may still be taken back)
+	if W.source and NativeLoaderRasterActive ~= true then await() end
 	W.Ripples.Start()
 	W.Sounds.Start()
 	W.Under.Start()
 	hook.Add("PreDrawTranslucentRenderables", "RTXWater_Draw", function(depth, sky)
 		if depth or sky then return end
 		local t0 = SysTime()
+		if W.source then
+			if awaited then look() end
+			if W.source then drawInSource(t0) return end
+		end
 		-- ripples first: they decide which tiles the static meshes leave out
 		W.Ripples.Update()
 		-- the native core keeps its meshes in persistent Remix instances: nothing to draw
@@ -728,7 +849,7 @@ function W.Start()
 	end)
 	-- gmRTX's material fixers can rebind textures; keep ours, and try again categories Remix refused
 	timer.Create("RTXWater_Maintain", 5, 0, function()
-		if W.running and W.state then
+		if W.running and not W.source and W.state then
 			setCategories()
 			applyMaterials(W.state)
 		end
@@ -762,6 +883,7 @@ function W.Stop(unloading)
 	if not W.running then return end
 	W.running = false
 	hook.Remove("PreDrawTranslucentRenderables", "RTXWater_Draw")
+	settle()
 	timer.Remove("RTXWater_Maintain")
 	timer.Remove("RTXWater_Health")
 	W.Ripples.Stop()
@@ -775,9 +897,8 @@ function W.Stop(unloading)
 	if unloading then W.original = {} else restoreMaterials() end
 	clearCategories()
 	restoreOptions()
-	local old = W.state
 	W.state = nil
-	hook.Run("RTXWater_StateChanged", nil, old)
+	tellState()
 	log("stopped")
 end
 
@@ -798,8 +919,13 @@ hook.Add("RTXWater_OptionsChanged", "RTXWater_Parts", function(id)
 end)
 
 -- Public helpers for other addons
+-- What RTX Water is set to, nil while it is off. (It is that also while Source draws the map's own water.)
 function W.GetState() return W.state end
-function W.IsCalm() return not W.state or W.state.waves == "calm" or W.state.strength <= 0.01 end
+-- Is no wave pattern of RTX Water's to be seen? None is while Source draws, which goes by the switch's own flag: it is set before
+-- anybody hears of the change. (Hook RTXWater_StateChanged says when the answer is another one.)
+function W.IsCalm()
+	return NativeLoaderRasterActive == true or not W.state or W.state.waves == "calm" or W.state.strength <= 0.01
+end
 
 hook.Add("ShutDown", "RTXWater_Shutdown", function() W.Stop(true) end)
 

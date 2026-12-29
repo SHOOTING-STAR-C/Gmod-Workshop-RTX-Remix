@@ -1119,7 +1119,7 @@ msgstr " - 완료!"
 msgid " - Build appears stuck! (no progress for %d s)"
 msgstr " - 구성이 멈춘 것 같습니다!(%d초간 진행 없음)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/customrender/render_core.lua:1136
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/customrender/render_core.lua:1161
 msgid "Remix Render Debug"
 msgstr "Remix 렌더링 디버그"
 

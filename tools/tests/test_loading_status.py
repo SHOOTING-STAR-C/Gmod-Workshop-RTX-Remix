@@ -66,6 +66,10 @@ class LoadingStatusTests(unittest.TestCase):
         self.run_case('left-while-settling')
         self.run_case('next-while-settling')
 
+    def test_a_map_that_starts_in_source_is_shown_with_its_own_materials(self):
+        self.run_case('source')
+        self.run_case('source-never')
+
     def test_the_wait_ends_at_its_time_limit_and_is_learned_as_such(self):
         self.run_case('capped')
 

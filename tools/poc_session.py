@@ -40,7 +40,9 @@ MAP_MARKER = re.compile(r"(?m)^Clientside Lua startup!\s*$")
 MOUNT_MARKER = re.compile(r"(?m)^NL_SESSION_MOUNT true")
 EYE_MARKER = re.compile(r"(?m)^NL_SESSION_EYE ")
 FPS_MARKER = re.compile(r"(?m)^NL_SESSION_FPS (\{.*\})\s*$")
-LUA_MARKER = re.compile(r"(?m)^NL_SESSION_LUA (\d+)\s*$")
+# GMod may append another add-on's tagged log line before the newline.
+# A missed acknowledgement repeats the entire script, including UI clicks.
+LUA_MARKER = re.compile(r"(?m)^NL_SESSION_LUA (\d+)(?=[ \t]*(?:\r?$|\[))")
 # The game sometimes writes two prints as one line, so a marker counts wherever it stands; a quote after it is Lua code that
 # the console repeats, not a marker.
 SHOT_MARKER = re.compile(r"NL_SHOT ([A-Za-z0-9_.-]{1,48})(?=\s)")
@@ -982,6 +984,9 @@ def settings_back(root: Path, settings: bytes, send, sleep) -> str:
     copy = root / "garrysmod" / "cfg" / SETTINGS_BACK
     outcome = "not sent"
     try:
+        # GMod omits defaults from config.cfg. A private listen test can leave its explicit 1 in the next game's copy.
+        if not re.search(rb'(?im)^[ \t]*"?sv_allowcslua"?[ \t]+', settings):
+            settings = b'sv_allowcslua "0"\n' + settings
         copy.write_bytes(settings)
         sent = send("exec " + SETTINGS_BACK)
         sleep(2)

@@ -17,7 +17,7 @@ do
     mt.__call = function() return STUB end
     mt.__concat = function(a, b) return tostring(a) .. tostring(b) end
 end
-local ABSENT = {REFUSE = true, NLSounds = true, mmdhl = true, BODIES = true, SPRAY = true, BURSTS = true, LOUDEST = true, CAMERA = true, SENT = true, RTXWaterNative = true, RTXWater_Data = true, RTXWater = true, RTXFixesLoadNative = true, RTXFixesXNativeReady = true}
+local ABSENT = {REFUSE = true, NLSounds = true, mmdhl = true, BODIES = true, SPRAY = true, BURSTS = true, LOUDEST = true, CAMERA = true, SENT = true, RTXWaterNative = true, RTXWater_Data = true, RTXWater = true, RTXFixesLoadNative = true, RTXFixesXNativeReady = true, NativeLoaderRasterActive = true, NativeLoaderDX9Active = true, NativeLoaderRenderer = true}
 setmetatable(_G, {__index = function(_, name)
     if ABSENT[name] then return nil end
     if type(name) == "string" and name:match("^[A-Z][A-Z0-9_]*$") then return 0 end
@@ -1208,6 +1208,244 @@ S.cost = function()
     collectgarbage("restart")
     say(string.format("one body and sample: %.1f us with the compiler off, %.0f bytes", us, bytes))
     within(bytes, 0, 40, "garbage of a sample")
+end
+
+---------------------------------------------------------------- the renderer switch: Source draws (ADR 0630)
+
+-- The shipped W.Start and its draw hook, with what they ask of the game, and the pictures as the engine makes them (client.dll's views of the
+-- water). With the eye over water a frame of Source has three views: the mirror, whose eye stands as far below the surface as the player's over
+-- it, the refraction, and the view itself; the first two into a render target of their own. With the eye under water it has two, both with that
+-- eye and both to the screen: what is over the water, which the game then copies, and the view itself. G keeps what was drawn, by view.
+local G
+local function staged(o)
+    o = o or {}
+    G = {water = true, live = 0, meshes = {}, quads = {}, puffs = {}, bound = nil, view = "view", asked = 0, light = {1, 1, 1}, materials = {}, updates = {}, told = {}}
+    NativeLoaderRasterActive, NativeLoaderDX9Active, NativeLoaderRenderer = false, false, nil
+    me.IsListenServerHost = function() return false end
+    function table.Merge(a, b) for k, v in pairs(b) do a[k] = v end return a end
+    game = {GetMap = function() return "gm_test" end, SinglePlayer = function() return false end}
+    file = {Read = function() end, Write = function() end, Delete = function() end, CreateDir = function() end, Open = function() end, Exists = function() return false end, Find = function() return {}, {} end}
+    util.TableToJSON, util.JSONToTable = function() return "" end, function() end
+    RemixConfig = {SetConfigVariable = function() return true end, GetConfigVariable = function() return "" end}
+    RemixMaterial = {SetHashCategory = function() return true end, RemoveHashCategory = function() return true end}
+    local function material(name, kv)
+        local m = {name = name, flags = 0, kv = kv, color = {1, 1, 1}} G.materials[name] = m
+        function m:IsError() return false end function m:GetName() return name end function m:GetInt() return self.flags end function m:SetInt(_, v) self.flags = v end
+        function m:GetTexture(k) local t = kv[k] return t and {IsError = function() return false end, GetName = function() return t end} or nil end function m:SetTexture(k, v) kv[k] = v end
+        function m:GetVector() end function m:GetString() return "" end function m:GetFloat() return 0 end function m:SetVector(k, v) eq(k, "$color", "a colour") self.color = {v.x, v.y, v.z} end
+        return m
+    end
+    function Material(name) return G.materials[name] or material(name, {["$basetexture"] = "map/" .. name, ["$normalmap"] = "map/" .. name .. "_n"}) end
+    function CreateMaterial(name, _, kv) assert(not G.materials[name], name .. " made twice") return material(name, kv) end
+    -- (the modules above took the old stand-in)
+    W.Clouds.mat, W.Clouds.airMat, W.Prints.mat, W.Mist.mat, W.Mist.ready, W.Surface.mat = nil, nil, nil, nil, nil, nil
+    function Mesh(made)
+        G.live = G.live + 1 local dead, m
+        m = {Draw = function() assert(not dead, "a mesh that is gone is drawn") G.meshes[#G.meshes + 1] = {view = G.view, bound = G.bound.kv["$basetexture"], made = made.kv["$basetexture"], color = G.bound.color, corner = m.corner} end,
+            Destroy = function() assert(not dead, "a mesh destroyed twice") dead = true G.live = G.live - 1 end}
+        return m
+    end
+    render.SetMaterial = function(m) G.bound = m end
+    render.GetRenderTarget = function() if G.view ~= "view" and G.view ~= "above" then return {GetName = function() return G.view end} end end
+    render.GetLightColor = function(at) G.asked = G.asked + 1 assert(at.z == at.z) return Vector(G.light[1], G.light[2], G.light[3]) end
+    render.DrawQuadEasy = function(at, up, w, h, colour) G.quads[#G.quads + 1] = {view = G.view, bound = G.bound.name, x = at.x, y = at.y, z = at.z, w = w, a = colour.a} end
+    local filled mesh.Begin = function(m) filled = type(m) == "table" and m or nil if not filled then G.puffs[#G.puffs + 1] = G.view end end mesh.Color = function(r, g, b, a) if filled then filled.corner = {r, g, b, a} end end
+    W.Surface.Discover = function() W.Surface.worldMaterials, W.Surface.entityMaterials = {["water/lake"] = true}, {} return {faces = 1, planes = 1, tiles = 10} end
+    W.Native.Wanted = function() return o.core ~= false end
+    if o.core ~= false then
+        LIT = true Core(6) RTXWaterNative.Can.Clouds = 2 W.Native.ok, W.Native.tried = true, true
+        RTXWaterNative.Update = function(now, x, y, z, fx, fy, fz, cone, n, budget, near, far) UPDATES = UPDATES + 1 G.updates[#G.updates + 1] = {z = z, fz = fz, n = n, frame = FRAME, view = G.view} return 0, 0, 0, G.flying == true end
+        RTXWaterNative.SetCameraInWater = function(v) CAMERA = v G.told[#G.told + 1] = v end
+    end
+    for name, v in pairs(o.convars or {}) do GetConVar(name):SetString(v) end
+    if o.source then NativeLoaderRasterActive = true end
+    W.Start() assert(W.running, "RTX Water runs")
+end
+-- One picture. Whoever looks at no water has one view.
+local function views()
+    hook.Run("PreRender")
+    local function view(name, eye) G.view = name local was = EYE EYE = eye or EYE hook.Run("PreDrawTranslucentRenderables", false, false) EYE, G.view = was, "view" end
+    if G.monitor then view("_rt_Camera", G.monitor) end
+    if G.whole then view("rt_whole") return end
+    if NativeLoaderRasterActive and G.water and EYE.z > 0 then
+        local forward = EyeVector EyeVector = function() local f = forward() return Vector(f.x, f.y, -f.z) end view("_rt_WaterReflection", Vector(EYE.x, EYE.y, -EYE.z)) EyeVector = forward
+        view("_rt_WaterRefraction")
+    elseif NativeLoaderRasterActive and G.water then view("above") end
+    view("view")
+end
+-- Time goes on in frames of 1/120 s; the client's Think comes after the picture.
+local function film(seconds, pose, each)
+    local t0 = NOW
+    while NOW - t0 < seconds - 1e-9 do
+        NOW, FRAME = NOW + 1 / 120, FRAME + 1
+        if pose then pose(NOW - t0) end
+        if NOW >= nextScan then nextScan = NOW + .05 W.Ripples.Scan() end
+        views() for _, f in pairs(hooks.Think or {}) do f() end
+        if each then each(NOW - t0) end
+    end
+end
+-- The switch as its controller works it (nativeloader_renderer.lua): the word first, then the game's shaders, for which every material is read anew.
+local function reread() for _, m in pairs(G.materials) do m.flags, m.color = 0, {1, 1, 1} end end
+local function toSource() NativeLoaderRasterActive = true hook.Run("NativeLoaderRendererChanged", false) film(.02) reread() NativeLoaderDX9Active = true hook.Run("NativeLoaderShaderChanged", true) end
+local function toRTX() NativeLoaderDX9Active = false reread() hook.Run("NativeLoaderShaderChanged", false) NativeLoaderRasterActive = false hook.Run("NativeLoaderRendererChanged", true) end
+local function falls(e) local z, v = 200, 0 return function() if z > 2 or v < -60 then v = v - 5 if z < 2 then v = v * .86 + 40 end else v = v + (-6 * v - 60 * (z + 1)) / 120 end z = z + v / 120 e:place(0, 0, z, 0, 0) end end
+local function newBody() local e = Ragdoll() e:place(0, 0, 200) hook.Run("OnEntityCreated", e) return e end
+local function gone(e) e.valid = false hook.Run("EntityRemoved", e) for i, x in ipairs(ENTS) do if x == e then table.remove(ENTS, i) break end end end
+-- What was drawn: how many, by view and texture.
+local function drawnIn(view, texture) local n = 0 for _, m in ipairs(G.meshes) do if m.view == view and (not texture or m.bound == texture) then n = n + 1 end end return n end
+local SPRAY_, AIR_, WET_ = "rtx_water/source/spray", "rtx_water/source/air", "rtx_water/source/wet"
+
+-- Whoever stands over the lake in Source is not under water, though the first view of the frame, the mirror, has its eye in the lake: no dull sound of
+-- what falls in, no drops off the head at the switch back, the core told of the player's own eye, once a frame. Under water he is, in both.
+S.views = function()
+    staged() me.ShouldDrawLocalPlayer = function() return false end me.GetVelocity = function() return Vector() end
+    film(.2) eq(CAMERA, false, "over the lake in RTX") toSource() G.told, G.updates, FLUSHES = {}, {}, 0 film(1)
+    eq(W.Native.inWater, false, "over the lake in Source") for _, v in ipairs(G.told) do eq(v, false, "the core is told") end
+    local e = newBody() SOUNDS = {} film(1.4, falls(e)) assert(heard("water_splash") > 0, "it is heard") eq(heard("underwater"), 0, "as from the air")
+    assert(#G.updates > 30, "the core works on") local frames = {} for _, u in ipairs(G.updates) do eq(u.z, 60, "from the player's own eye") assert(u.fz < 0, "the way he looks") assert(not frames[u.frame], "once a frame") frames[u.frame] = true end
+    within(FLUSHES, 1, 2.45 * 120, "handed over once a frame at most") gone(e) film(4)
+    DROPS = {} toRTX() film(1.5) eq(#DROPS, 0, "drops off a head that was never in the water") eq(CAMERA, false, "nor is the view")
+    -- a dive in Source: in the water, and out of it; nothing of it falls through the view there
+    toSource() film(.1) EYE.z = -40 film(.5) eq(W.Native.inWater, true, "under water in Source") eq(CAMERA, true, "the core knows")
+    -- (two views go to the screen there: one looks after everything, both show all there is)
+    W.Bubbles(Vector(0, 0, -50), "string") film(.1) G.updates, G.meshes, FLUSHES = {}, {}, 0 film(.5) eq(FLUSHES, 60, "handed over once a frame") frames = {} for _, u in ipairs(G.updates) do assert(not frames[u.frame], "under water, too") frames[u.frame] = true end assert(drawnIn("view", AIR_) > 30 and drawnIn("above", AIR_) == drawnIn("view", AIR_), "bubbles in both")
+    EYE.z = 60 DROPS = {} film(1) eq(W.Native.inWater, false, "and up again") eq(#DROPS, 0, "Source shows no drop of the core's")
+    -- under water at the switch back, and up then
+    EYE.z = -40 film(.5) toRTX() film(.5) eq(CAMERA, true, "still under water") EYE.z = 60 DROPS = {} film(1.5) within(#DROPS, 8, 26, "it runs off")
+    -- a screen of the map's that shows another place comes before all of them: not the player's eye either
+    toSource() G.monitor = Vector(0, 0, -900) film(.1) G.told, G.updates = {}, {} G.flying = true film(.5) eq(W.Native.inWater, false, "a camera down in the lake") for _, u in ipairs(G.updates) do eq(u.z, 60, "...") end G.monitor = nil
+    -- somebody draws the whole picture into a target of his own: that is the view then
+    G.whole = true G.updates = {} W.Ripples.Wake(9) film(.5) assert(#G.updates > 20, "it goes on") G.whole, G.flying = nil, nil EYE.z = 60
+    -- what rtx_water_status says a frame costs is all of its views together (each takes one tick of this clock)
+    local clock, T = SysTime, 0 SysTime = function() T = T + .001 return T end film(5) within(W.perf.draw, .00295, .00305, "three views") EYE.z = -40 film(5) within(W.perf.draw, .00195, .00205, "two") EYE.z, SysTime = 60, clock
+end
+-- One splash a hit. In Source the game's own are to be seen, for nothing hides its pictures there: every shot has one, whoever fired and however far away, and so
+-- have heavy things and players who dive. RTX Water adds none of its own to those. What the game leaves out is RTX Water's: corpses, people, light things.
+S.source_hits = function()
+    staged() local down = {x = 0, y = 0, z = -1}
+    local function games(x, z) hook.Run("EntityEmitSound", {SoundName = "ambient/water/water_splash2.wav", Pos = Vector(x, 0, z or 0), SoundLevel = 75, Pitch = 100, Volume = 1}) end
+    local function spray() local n = 0 for _, c in ipairs(W.Clouds.list) do if c.kind ~= W.White.BREATH then n = n + 1 end end return n end
+    local function ours() return spray() + #W.Mist.puffs end
+    local function shown() return bit.band(Material("effects/splash2").flags, 4) == 0 and bit.band(Material("effects/splashwake1").flags, 4) == 0 end
+    film(.2) CLOUDS = {} W.Ripples.Shot(plane, 0, 0, down, 1) film(.1) eq(#CLOUDS, 1, "RTX: a shot's") eq(shown(), false, "and the game's is hidden") film(2)
+    toSource() film(.1)
+    for _, far in ipairs {200, 1700, 2700, 9000} do EYE.y = -far for i = 1, 20 do IMPULSES, SOUNDS = {}, {} W.Ripples.Shot(plane, 0, 0, down, i % 3 + 1) film(.02) eq(ours(), 0, "none of ours " .. far .. " units away") eq(shown(), true, "the game's is there") assert(#IMPULSES > 0, "with its waves") if far < 1900 then assert(#SOUNDS > 0, "and its sound") end film(.1) end end EYE.y = -200
+    -- a body goes in at x: how much of ours flies then. early: how many seconds before one sees it there the game throws its own; late: how many frames after ours
+    -- it does (then only what is left of our spray counts, its mist may stay); both nil: it throws none. x0, z0: where, if not there;
+    -- first: where another of its splashes is heard just before.
+    local reached = 0 local reach = W.Reach.Splash W.Reach.Splash = function(...) reached = reached + 1 return reach(...) end
+    local function drop(e, x, early, late, z0, x0, first)
+        local z, v, told, since, most, half = 200, 0, false, 0, 0, e.names and 4 or 20 e:place(x, 0, z) hook.Run("OnEntityCreated", e) reached = 0
+        local function fall() v = v - 5 if z < 0 then v = v * .8 end z = z + v / 120 e:place(x, 0, z) if early and not told and z - half + v * early <= 0 then told = true games(x0 or x, z0) end end
+        film(1.2, fall, function() if late and not told and spray() > 0 then since = since + 1 if since >= late then told = true if first then games(first) end games(x) end end if not late then most = math.max(most, ours()) elseif told then most = math.max(most, spray()) end end)
+        assert(told or not (early or late), "the game's word")
+        assert(reached > 0, "who stands beside it gets wet") gone(e) film(3) eq(ours(), 0, "over") return most
+    end
+    local function crate() return Thing(40, 40, 40) end
+    assert(drop(crate(), 0) > 8, "light for its size: the game throws none, ours is there")
+    eq(drop(crate(), 0, .1), 0, "a heavy one: the game's alone, which comes before one sees it touch the water") eq(drop(crate(), 0, 0), 0, "in the same moment") eq(drop(crate(), 0, nil, 1), 0, "on a server ours was a frame early: it goes again") eq(drop(crate(), 0, nil, 3), 0, "or a few")
+    GetConVar("rtx_water_sounds"):SetString("0") eq(drop(crate(), 0, .1), 0, "with RTX Water's sounds off, too") GetConVar("rtx_water_sounds"):SetString("1")
+    assert(drop(crate(), 0, .1, nil, 300) > 8, "a splash in a pool on another floor is no word of it") assert(drop(crate(), 600, .1) == 0 and drop(Ragdoll(), 0, .1) > 8, "a corpse has none of the game's: what is heard beside it is of something else")
+    local diver = Ragdoll("player") diver.IsPlayerV = true eq(drop(diver, 0, .1), 0, "a player who dives has") diver = Ragdoll("player") diver.IsPlayerV = true assert(drop(diver, 0) > 8, "one who goes in too slowly for it has ours")
+    local lies = crate() lies:place(300, 0, 5) hook.Run("OnEntityCreated", lies) film(1) assert(drop(Ragdoll(), 0, nil, 1, nil, nil, 300) > 8, "nor is the word of a crate one for the corpse that has just gone in elsewhere") gone(lies) film(3)
+    -- it counts for what goes in there within half a second, and nowhere else
+    assert(drop(crate(), 0, .1, nil, nil, 400) > 8, "one somewhere else") games(0) film(.3) assert(drop(crate(), 0) > 8, "one of a while ago") drop(crate(), 0, .1) assert(drop(crate(), 0) > 8, "and the next one is ours again")
+    -- RTX has all of them from the core, whatever the game does behind its hidden pictures
+    toRTX() eq(shown(), false, "hidden again") CLOUDS = {} local e = crate() local z, v = 200, 0 e:place(0, 0, z) hook.Run("OnEntityCreated", e) film(1.2, function() v = v - 5 if z < 0 then v = v * .8 end z = z + v / 120 e:place(0, 0, z) if z < 40 and z > 0 then games(0) end end) assert(#CLOUDS > 8, "white water in RTX") gone(e)
+end
+-- A hit in Source throws the same white water as in RTX, drawn from Lua with Source's pictures: the spray in the mirror and the view, the bubbles in the
+-- refraction and the view. The core gets it too, for the switch back. RTX draws none of it from here, and keeps nothing.
+S.source_white = function()
+    staged() local e = newBody() film(1.4, falls(e)) assert(#CLOUDS > 10, "white water in RTX") eq(#W.Clouds.list, 0, "the core's alone") eq(#G.meshes, 0, "nothing drawn from Lua") eq(G.live, 0, "nor made") eq(G.asked, 0, "nor asked") gone(e) film(4)
+    -- (before the game's own shaders are in nothing of ours is drawn)
+    NativeLoaderRasterActive = true hook.Run("NativeLoaderRendererChanged", false) e = newBody() film(1, falls(e)) eq(#G.meshes, 0, "with the fixed shaders") gone(e) film(3)
+    reread() NativeLoaderDX9Active = true hook.Run("NativeLoaderShaderChanged", true)
+    CLOUDS, G.meshes, G.puffs, G.asked = {}, {}, {}, 0 e = newBody() local most = 0 film(1.4, falls(e), function() most = math.max(most, #W.Clouds.list) end)
+    local thrown = #CLOUDS assert(thrown > 10, "the core gets it") within(most, 8, 56, "clouds of Lua's at once")
+    local view, mirror = drawnIn("view", SPRAY_), drawnIn("_rt_WaterReflection", SPRAY_) assert(view > 200, "spray in the view: " .. view) within(mirror / view, .95, 1.05, "and in the mirror")
+    eq(drawnIn("_rt_WaterRefraction", SPRAY_), 0, "none in the refraction, whose picture begins below it")
+    for _, m in ipairs(G.meshes) do assert(m.bound == m.made and (m.bound == SPRAY_ or m.bound == AIR_), "with Source's pictures, on meshes made for them: " .. m.bound) end
+    -- the mist over it, the same way
+    local puffs = {} for _, v in ipairs(G.puffs) do puffs[v] = (puffs[v] or 0) + 1 end assert((puffs.view or 0) > 30 and (puffs._rt_WaterReflection or 0) > 30, "mist in both") eq(puffs._rt_WaterRefraction, nil, "none in the refraction")
+    -- somebody breathes out under water: seen through the surface, not in it
+    gone(e) film(5) G.meshes = {} eq(W.Bubbles(Vector(0, 0, -50), "string"), true, "air") film(2)
+    assert(drawnIn("view", AIR_) > 30, "bubbles in the view") assert(drawnIn("_rt_WaterRefraction", AIR_) > 30, "and in the refraction") eq(drawnIn("_rt_WaterReflection"), 0, "none in the mirror") eq(drawnIn("view", SPRAY_), 0, "no spray")
+    -- blood in the water, too
+    G.puffs = {} eq(W.Under.Blood(Vector(0, 0, -20), Vector(0, 0, 1), 1, {r = 120, g = 10, b = 8}), true, "blood") film(.2) local seen = {} for _, v in ipairs(G.puffs) do seen[v] = true end eq(seen._rt_WaterRefraction, true, "seen through the surface")
+    -- splashes off: only the bubbles stay
+    W.cv.splashes:SetString("0") W.Refresh() e = newBody() CLOUDS, G.meshes = {}, {} film(1.4, falls(e)) eq(drawnIn("view", SPRAY_), 0, "splashes off") gone(e) film(4) G.meshes = {} W.Bubbles(Vector(0, 0, -50), "string") film(2) assert(drawnIn("view", AIR_) > 30, "bubbles without splashes") W.cv.splashes:SetString("1") W.Refresh()
+    -- and back in the middle of it: the core flies it on, Lua gives everything back
+    e = newBody() film(.9, falls(e)) assert(#W.Clouds.list > 0 and G.live > 0, "in the air") toRTX() eq(G.live, 0, "no mesh is left") G.meshes = {} film(1) eq(#G.meshes, 0, "nor drawn") eq(W.Clouds.enabled, false, "nor wanted")
+    toSource() e = newBody() film(1, falls(e)) assert(G.live > 0, "again") W.Stop() eq(G.live, 0, "RTX Water stops in Source")
+end
+-- Without a core Lua's clouds are drawn in both renderers, each with its own pictures and meshes: RTX knows the spray by its tag and gives its solid cards
+-- light and shadow; Source blends them, so they let the ones behind them through.
+S.source_layout = function()
+    staged({core = false}) local tag = RTXWater_Data.spray.cloud.texture
+    local function hit(spray, other, solid, why) local e = newBody() G.meshes = {} film(1.2, falls(e)) gone(e) local n = 0
+        for _, m in ipairs(G.meshes) do assert(m.bound ~= other and m.made ~= other, "the other renderer's picture, " .. why) if m.bound == spray then n = n + 1 eq(m.made, spray, "a mesh made for it, " .. why) eq(m.corner[4] == 255, solid, "solid, " .. why) end end assert(n > 100, "spray, " .. why) end
+    hit(tag, SPRAY_, true, "in RTX") film(4) toSource() hit(SPRAY_, tag, false, "in Source") toRTX() hit(tag, SPRAY_, true, "back in RTX")
+end
+-- No light falls on these cards in Source: they take that of the place, one question a hit. White as made in daylight, never quite black.
+S.source_light = function()
+    staged() toSource() film(.1)
+    local function hit(r, g, b) G.light, G.asked, G.meshes = {r, g, b}, 0, {} local e, m, p = newBody(), nil, nil film(1.2, falls(e), function() p = p or W.Mist.puffs[1] and {r = W.Mist.puffs[1].r, b = W.Mist.puffs[1].b} end) gone(e) local asked = G.asked
+        for _, x in ipairs(G.meshes) do if x.bound == SPRAY_ then m = x break end end film(4) return m.color, p, asked end
+    local c, p, asked = hit(1.7, .7, .5) eq(c[1], 1, "by day") eq(c[2], 1, "...") eq(c[3], 1, "...") within(p.r, 231, 233, "the mist") within(asked, 1, 6, "questions for all of its clouds")
+    c, p = hit(.1, .05, 0) within(c[1], .47, .49, "in the shade, as the eye sees it") within(c[2], .34, .36, "in its colour") within(c[3], .1, .2, "a little is left") within(p.r, 110, 113, "the mist") within(p.b, 30, 36, "...")
+    G.light = {.1, .1, .1} W.Under.Blood(Vector(0, 0, -20), Vector(0, 0, 1), 1, {r = 100, g = 10, b = 8}) within(W.Mist.puffs[1].r, 47, 49, "blood in the water, too") W.Mist.Clear()
+    -- one that flew when the switch came is white, not in the colour of the one before
+    W.Clouds.Clear() W.White.Throw(1, plane, 0, 0, 0, 1, 0, 200, 1, 0, 0, 0, 0, 1, 1) W.White.Throw(1, plane, 300, 0, 0, 1, 0, 200, 1, 0, 0, 0, 0, 1, 1) W.Clouds.list[2].light = nil W.Ripples.Wake(2) G.meshes = {} film(.05)
+    local dark, white = 0, 0 for _, m in ipairs(G.meshes) do if m.color[1] == 1 then white = white + 1 else dark = dark + 1 end end assert(dark > 0 and dark == white, "each its own: " .. dark .. ", " .. white)
+    -- a map without any light is drawn as if all of it were bright (the engine's mat_fullbright)
+    CreateClientConVar("mat_fullbright", "0"):SetString("1") dofile(dir .. "/cl_clouds.lua") G.asked = 0 eq(W.LightAt(0, 0, 0).x, 1, "white") eq(G.asked, 0, "without a question") GetConVar("mat_fullbright"):SetString("0") within(W.LightAt(500, 0, 0).x, .47, .49, "and with light") eq(G.asked, 1, "with one") W.Clouds.Configure(true)
+    -- RTX lights them by itself
+    toRTX() G.asked = 0 local e = newBody() film(1.2, falls(e)) eq(G.asked, 0, "questions in RTX")
+end
+-- Wet soles and spots stay where they are through both switches, on the same mesh, with Source's picture there and the tag here; not in the refraction, which
+-- shows nothing of dry ground.
+S.source_prints = function()
+    staged() GROUND = 2 local tag = RTXWater_Data.spray.wet.texture for i = 1, 6 do W.Prints.Drop(nil, nil, 1500 + 20 * i, 0, 10, 1) NOW = NOW + .2 end eq(W.Prints.count, 6, "spots")
+    film(.3) assert(drawnIn("view", tag) > 20, "in RTX") local marks = W.Prints.marks toSource() eq(W.Prints.marks, marks, "the same ones") eq(W.Prints.count, 6, "all of them")
+    G.meshes = {} film(.3) local n = drawnIn("view", WET_) assert(n > 20, "in Source") eq(drawnIn("view", tag), 0, "no tag") eq(drawnIn("_rt_WaterReflection", WET_), n, "in the mirror") eq(drawnIn("_rt_WaterRefraction"), 0, "not in the refraction")
+    toRTX() G.meshes = {} film(.3) assert(drawnIn("view", tag) > 20, "in RTX again") eq(drawnIn("view", WET_), 0, "nothing of Source's") eq(W.Prints.count, 6, "all of them")
+    toSource() film(60) eq(W.Prints.count, 0, "dry in time, in Source too") eq(W.Prints.mesh, nil, "and given back")
+end
+-- Lua's own solver has nothing to draw in Source, which has the map's water: its surface stays, is not drawn and not tessellated, and the rings run on. What the
+-- game leaves no wake of gets one of ours with its picture, wider and fainter: seen from above, only where the lake is all round it, gone in two seconds.
+S.source_wakes = function()
+    staged({core = false}) local down, tag = {x = 0, y = 0, z = -1}, W.Surface.mat.kv["$basetexture"] local function blast(x, y, deep) W.Ripples.Blast(plane, x, y or 0, deep or -20, 200) end
+    blast(0) film(.3) eq(#G.quads, 0, "none in RTX, where the waves are real") assert(drawnIn("view", tag) > 0, "which draws the surface") assert(W.Ripples.stats.tiles > 0 and #W.Ripples.meshes > 0, "with waves in it")
+    blast(100) toSource() G.quads, G.meshes = {}, {} blast(-300) film(1)
+    local first, last for _, q in ipairs(G.quads) do eq(q.view, "view", "on the surface, which neither the mirror nor the refraction shows") if q.x == -300 then first, last = first or q, q eq(q.bound, "effects/splashwake1", "the engine's own") within(q.z, .3, .4, "on the water") end end
+    assert(first, "a wake of a blast over the water") assert(last.w > first.w * 3 and last.a < first.a and last.a > 0, "wider and fainter") for _, m in ipairs(G.meshes) do assert(m.bound ~= tag, "a surface of ours in " .. m.view) end
+    eq(W.Ripples.stats.tiles, 0, "nothing tessellated") eq(#W.Ripples.meshes, 0, "...") assert(W.Ripples.Count() > 0, "though the rings run on") film(4) G.quads = {} film(.2) eq(#G.quads, 0, "gone")
+    -- at the shore, where it would lie on the land, there is none, nor seen from under water; at most 32 at once
+    blast(2046) film(.2) eq(#G.quads, 0, "at the shore") blast(0) EYE.z = -40 film(.2) eq(#G.quads, 0, "from below") EYE.z = 60 for i = 1, 80 do blast(20 * i - 800, 300) end film(.1) G.quads = {} film(1 / 120) eq(#G.quads, 32, "at once")
+    -- a corpse that falls in leaves one. Under a shot, a thing, a player who goes in and a blast in the water there is one of the game's own already
+    film(5) local e = newBody() G.quads = {} film(1.2, falls(e)) assert(#G.quads > 0, "a corpse's") gone(e) film(5) G.quads = {} local player = Ragdoll("player") player.IsPlayerV = true
+    for i, x in ipairs {player, Thing(40, 40, 40)} do x:place(0, 0, 200) hook.Run("OnEntityCreated", x) film(1.2, falls(x)) gone(x) film(5) eq(#G.quads, 0, i == 1 and "a player's" or "a crate's") end W.Ripples.Shot(plane, 0, 0, down, 1) blast(500, 0, 20) film(.5) eq(#G.quads, 0, "a shot's, a blast's in the water") film(5)
+    -- with the waves of bodies switched off none, nor the ones from before when they are on again; and none with the core, whose waves the renderer shows
+    blast(0) W.cv.interaction:SetString("0") W.Refresh() G.quads = {} blast(0) film(.2) eq(#G.quads, 0, "switched off") W.cv.interaction:SetString("1") W.Refresh() film(.2) eq(#G.quads, 0, "and on again") toRTX() G.meshes = {} W.Ripples.Shot(plane, 0, 0, down, 1) film(.3) assert(drawnIn("view", tag) > 0 and W.Ripples.stats.tiles > 0, "the surface and its waves again") W.Stop() eq(G.live, 0, "and all given back")
+    staged() toSource() blast(0) film(.5) eq(#G.quads, 0, "with the core")
+end
+-- What Source shows of the core is the height of its waves. So the core makes its meshes as coarse as they go, at the player's rate also while its drops fly, and
+-- nobody asks in every frame where wet things are, whom only the path tracer shows. RTX is as it was.
+S.source_cost = function()
+    staged({convars = {rtx_water_interaction_quality = "3"}}) local e = newBody() film(1.4, falls(e)) G.flying = true
+    local function second() G.updates = {} CALLS = {} film(1, function(t) e:place(10 * t, 0, -2 + math.sin(6 * t)) end) local n = G.updates[1].n for _, u in ipairs(G.updates) do eq(u.n, n, "one detail") end return #G.updates, n end
+    local rate, n = second() within(rate, 118, 121, "RTX: an update a frame while drops fly") eq(n, 16, "High") toSource() film(.1) rate, n = second() within(rate, 58, 62, "Source: sixty a second") eq(n, 4, "as coarse as it goes")
+    -- on the way back the switch gives its word a moment before it asks for tracing: the first traced picture has the fine ones
+    local asked = true NativeLoaderRenderer = {status = function() return asked, asked end} toRTX() G.updates = {} film(.2) eq(W.source, true, "still Source's picture") eq(G.updates[#G.updates].n, 16, "made ready") asked = false film(.1) eq(W.source, false, "RTX's")
+    -- (also where another add-on answers for the hook before every picture, so that RTX Water's is never asked)
+    asked = true toSource() film(.1) toRTX() hook.Remove("PreRender", "RTXWater_Return") film(.1) eq(W.source, true, "Source's till then") asked = false film(1 / 120) eq(W.source, false, "and RTX's with the first view") eq(bit.band(Material("water/lake").flags, 4), 4, "with its water") NativeLoaderRenderer = nil
+    rate, n = second() within(rate, 118, 121, "and back") eq(n, 16, "...")
+    -- (Ultra simulates finer waves with its finer mesh, and every step is drawn)
+    W.cv.quality:SetString("4") W.Refresh() toSource() film(.1) rate, n = second() within(rate, 118, 121, "Ultra") eq(n, 32, "keeps its detail") W.cv.quality:SetString("3") W.Refresh() toRTX() G.flying = nil gone(e) film(3)
+    -- wet things: a crate that has dripped off and dries in the air, carried about
+    local p = Thing(30, 30, 30) p:place(0, 300, -3) hook.Run("OnEntityCreated", p) film(1) film(16, function() p:place(0, 300, 80) end)
+    local function carried() local calls = WETS CALLS = {} film(1, function(t) p:place(30 * t, 300, 80) end) return WETS - calls, CALLS.GetWorldTransformMatrix or 0 end
+    local told, asked = carried() assert(told > 100 and asked > 100, "RTX: in every frame") toSource() film(.3) told, asked = carried() within(told, 4, 7, "Source: as it dries") within(asked, 4, 7, "and as few questions") toRTX() told, asked = carried() assert(told > 100, "RTX again") assert(W.Wet(p), "it is wet all the while")
 end
 
 assert(S[scenario], "unknown scenario " .. scenario)

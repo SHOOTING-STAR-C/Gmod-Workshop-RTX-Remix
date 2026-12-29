@@ -94,6 +94,8 @@ local function puff(at,velocity,count,wide,quick,size)
     if not emitter then return end
     emitter:SetPos(at)
     local speed=velocity:Length()
+    local red,green,blue=246,246,246
+    if L.source then red,green,blue=L.Tone(at) red,green,blue=red*246,green*246,blue*246 end -- the path tracer lights it by itself
     for _=1,count do
         local p=emitter:Add(L.Dust,at+Vector(dice()-.5,dice()-.5,dice()-.5)*wide)
         if p then
@@ -107,7 +109,7 @@ local function puff(at,velocity,count,wide,quick,size)
                 p:SetStartSize((5+dice()*5)*size) p:SetEndSize((16+dice()*16)*size) p:SetAirResistance(120) p:SetGravity(Vector(0,0,-14))
             end
             p:SetRoll(dice()*360) p:SetRollDelta((dice()-.5)*.8)
-            p:SetColor(246,246,246) p:SetCollide(false) p:SetLighting(false)
+            p:SetColor(red,green,blue) p:SetCollide(false) p:SetLighting(false)
         end
     end
 end
@@ -596,11 +598,12 @@ function C.Tick(lifetime)
 end
 function C.Draw(view)
     if C.flying==0 and #carpets==0 or L.raster then return 0 end
-    local calls=0
+    local calls,source=0,L.source
     if C.flying>0 then
         local n=0
         for i=1,C.flying do n=splinter(out,n,x[i],y[i],z[i],size[i],angle[i],ax[i],ay[i],az[i],long[i],look[i]) end
-        render.SetMaterial(L.Crumb) L.Now(out,n) calls=1
+        if source then L.Shine(L.Place(x[1],y[1],z[1])) end
+        render.SetMaterial(L.Seen(L.Crumb)) L.Now(out,n) calls=1
     end
     local ex,ey,ez=view.x or 0,view.y or 0,view.z or 0
     local bound,hills=false,0
@@ -608,7 +611,8 @@ function C.Draw(view)
         local c=carpets[i]
         local dx,dy,dz=c.x-ex,c.y-ey,c.z-ez
         if dx*dx+dy*dy+dz*dz<1500^2 and (not view.ready or dx*view.fx+dy*view.fy+dz*view.fz>-120) then
-            if not bound then render.SetMaterial(L.Crumb) bound=true end
+            if not bound then render.SetMaterial(L.Seen(L.Crumb)) bound=true end
+            if source then L.Shine(L.Place(c.x,c.y,c.z+6)) end
             for _,m in ipairs(c.parts) do m:Draw() calls=calls+1 end
             for _,d in ipairs(c.drifts) do
                 local m=shapes[d.shape]
@@ -620,11 +624,12 @@ function C.Draw(view)
         end
     end
     if hills>0 then
-        render.SetMaterial(L.Pile)
+        render.SetMaterial(L.Seen(L.Pile))
         for i=1,#carpets do
             local c=carpets[i]
             local dx,dy,dz=c.x-ex,c.y-ey,c.z-ez
             if dx*dx+dy*dy+dz*dz<1500^2 and (not view.ready or dx*view.fx+dy*view.fy+dz*view.fz>-120) then
+                if source then L.Shine(L.Place(c.x,c.y,c.z+6)) end
                 for _,d in ipairs(c.drifts) do
                     local m=shapes[d.shape]
                     if m and d.shown>0 then cam.PushModelMatrix(d.matrix) m.hill:Draw() cam.PopModelMatrix() calls=calls+1 end

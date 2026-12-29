@@ -20,3 +20,8 @@ looked up again on later draws, while the rest of the body draws; a failed captu
 five seconds later (a mocked clock, `RealTime`). Thirty draws reuse one pose snapshot, read the
 material list once (it is re-read twice a second), make no translation vectors (the matrix doubles
 count `GetTranslation`; the proxy uses `GetField`/`SetField`) and register a categorized slot once.
+
+A change of renderer: the harness takes the texture and colour off the body's materials, as the game's reload does, and
+the companion's real `_nativeloader_material_writes.lua` writes them again
+([material_writes_double.lua](material_writes_double.lua.md)). On the return each copy has its own picture and colour,
+without a picture made again; Source gets neither. While Source draws, the category timer looks up no material.

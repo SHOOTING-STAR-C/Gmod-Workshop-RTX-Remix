@@ -114,7 +114,7 @@ local function hashesOf(state)
     local textureName = texture:GetName():lower():gsub("\\", "/")
     if textureName:sub(1, 4) ~= "mmd/" then return end
     if not state.tracked and isfunction(RemixMaterial.TrackMaterial) then
-        state.tracked = RemixMaterial.TrackMaterial(state.name) ~= false
+        state.tracked = RemixMaterial.TrackMaterial(state.soft and "!" .. state.name or state.name) ~= false
     end
     if not hashes then return first end
     local values = {}

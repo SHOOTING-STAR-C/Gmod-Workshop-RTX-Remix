@@ -1,0 +1,162 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:29:06 -0700
+Subject: [PATCH 243/244] Read the renderer's shader code from the program file
+
+Each shader kept a packed copy of its code in memory, although the code lies in d3d9.dll and is read only to make a
+pipeline.
+---
+ src/dxvk/dxvk_shader.cpp                   |  5 +++--
+ src/dxvk/dxvk_shader.h                     |  3 ++-
+ src/dxvk/rtx_render/rtx_shader_manager.cpp |  2 ++
+ src/dxvk/rtx_render/rtx_shader_manager.h   |  6 ++++--
+ src/spirv/spirv_compression.cpp            | 15 +++++++++++++++
+ src/spirv/spirv_compression.h              |  8 ++++++++
+ 6 files changed, 34 insertions(+), 5 deletions(-)
+
+diff --git a/src/dxvk/dxvk_shader.cpp b/src/dxvk/dxvk_shader.cpp
+index f6346f9dc..fd1dfa93f 100644
+--- a/src/dxvk/dxvk_shader.cpp
++++ b/src/dxvk/dxvk_shader.cpp
+@@ -118,8 +118,9 @@ namespace dxvk {
+     const DxvkInterfaceSlots&     iface,
+           SpirvCodeBuffer         code,
+     const DxvkShaderOptions&      options,
+-          DxvkShaderConstData&&   constData)
+-  : m_stage(stage), m_code(code), m_interface(iface),
++          DxvkShaderConstData&&   constData,
++    const uint32_t*               programData) // NV-DXVK: code in the program file needs no copy in memory
++  : m_stage(stage), m_code(programData ? SpirvCompressedBuffer(code.dwords(), programData) : SpirvCompressedBuffer(code)), m_interface(iface),
+     m_options(options), m_constData(std::move(constData)), m_codeWords(code.dwords()) {
+     // Write back resource slot infos
+     for (uint32_t i = 0; i < slotCount; i++)
+diff --git a/src/dxvk/dxvk_shader.h b/src/dxvk/dxvk_shader.h
+index c4ebdd6f7..eb26ec08b 100644
+--- a/src/dxvk/dxvk_shader.h
++++ b/src/dxvk/dxvk_shader.h
+@@ -147,7 +147,8 @@ namespace dxvk {
+       const DxvkInterfaceSlots&     iface,
+             SpirvCodeBuffer         code,
+       const DxvkShaderOptions&      options,
+-            DxvkShaderConstData&&   constData);
++            DxvkShaderConstData&&   constData,
++      const uint32_t*               programData = nullptr); // NV-DXVK: the same code in the program file, if it is there
+     
+     ~DxvkShader();
+     
+diff --git a/src/dxvk/rtx_render/rtx_shader_manager.cpp b/src/dxvk/rtx_render/rtx_shader_manager.cpp
+index 4a833e65b..b13998da3 100644
+--- a/src/dxvk/rtx_render/rtx_shader_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_shader_manager.cpp
+@@ -109,6 +109,7 @@ namespace dxvk {
+ 
+     if (code.size()) {
+       info.m_staticCode = code;
++      info.m_programCode = nullptr;
+     } else {
+       Logger::warn(str::format("Shader file was empty: \"", spirvPath, "\""));
+     }
+@@ -610,6 +611,7 @@ namespace dxvk {
+           // Clearing the map entry's code would keep its allocation.
+           ShaderInfo reloadInfo = info;
+           reloadInfo.m_staticCode = code;
++          reloadInfo.m_programCode = nullptr;
+           info.m_shader.push_back(findOrRegisterShader(createShader(reloadInfo), reloadInfo));
+ 
+           recreationSuccessful = true;
+diff --git a/src/dxvk/rtx_render/rtx_shader_manager.h b/src/dxvk/rtx_render/rtx_shader_manager.h
+index 649803475..89a957b86 100644
+--- a/src/dxvk/rtx_render/rtx_shader_manager.h
++++ b/src/dxvk/rtx_render/rtx_shader_manager.h
+@@ -260,6 +260,7 @@ namespace dxvk {
+         info.m_requiresExtraLayout = T::requiresGlobalExtraLayout();
+         info.m_slots = T::getResourceSlots();
+         info.m_staticCode = SpirvCodeBuffer(uint32_t(codeSize / sizeof(uint32_t)), staticCode);
++        info.m_programCode = staticCode;
+         info.m_interfaceInputs = T::getInterfaceInputSlots();
+         info.m_interfaceOutputs = T::getInterfaceOutputSlots();
+ 
+@@ -268,7 +269,7 @@ namespace dxvk {
+ #endif
+ 
+         Rc<DxvkShader> shader = createShader(info);
+-        // The shader keeps its own copy of the code, and a reload reads fresh code from disk.
++        // The shader knows where its code is, and a reload reads fresh code from disk.
+         info.m_staticCode = SpirvCodeBuffer();
+ 
+         std::lock_guard lock(m_shaderMapLock);
+@@ -313,6 +314,7 @@ namespace dxvk {
+       std::vector<Rc<DxvkShader>> m_shader;
+       std::vector<dxvk::DxvkResourceSlot> m_slots;
+       SpirvCodeBuffer m_staticCode;
++      const uint32_t* m_programCode = nullptr; // m_staticCode where it lies in this DLL. Null for code from a file.
+       const char* m_name;
+       uint32_t m_pushBufferSize;
+       bool m_requiresExtraLayout;
+@@ -383,7 +385,7 @@ namespace dxvk {
+ 
+       Rc<DxvkShader> shader = new DxvkShader(info.m_shaderType,
+         info.m_slots.size(), info.m_slots.data(), { info.m_interfaceInputs, info.m_interfaceOutputs, 0u, info.m_pushBufferSize }, info.m_staticCode,
+-        options, DxvkShaderConstData());
++        options, DxvkShaderConstData(), info.m_programCode);
+ 
+       shader->setDebugName(info.m_name);
+       shader->generateShaderKey(info.m_staticCode);
+diff --git a/src/spirv/spirv_compression.cpp b/src/spirv/spirv_compression.cpp
+index 6c3f68753..77db4a623 100644
+--- a/src/spirv/spirv_compression.cpp
++++ b/src/spirv/spirv_compression.cpp
+@@ -63,12 +63,27 @@ namespace dxvk {
+   }
+ 
+     
++  // NV-DXVK start: code in the program file needs no copy in memory
++  SpirvCompressedBuffer::SpirvCompressedBuffer(
++          uint32_t          dwords,
++    const uint32_t*         programData)
++  : m_size(dwords), m_programData(programData) {
++
++  }
++  // NV-DXVK end
++
++
+   SpirvCompressedBuffer::~SpirvCompressedBuffer() {
+ 
+   }
+ 
+ 
+   SpirvCodeBuffer SpirvCompressedBuffer::decompress() const {
++    // NV-DXVK start: code in the program file needs no copy in memory
++    if (m_programData != nullptr)
++      return SpirvCodeBuffer(m_size, m_programData);
++    // NV-DXVK end
++
+     SpirvCodeBuffer code(m_size);
+     uint32_t* data = code.data();
+ 
+diff --git a/src/spirv/spirv_compression.h b/src/spirv/spirv_compression.h
+index 444962cc2..b4ceabf58 100644
+--- a/src/spirv/spirv_compression.h
++++ b/src/spirv/spirv_compression.h
+@@ -41,6 +41,13 @@ namespace dxvk {
+ 
+     SpirvCompressedBuffer(
+       const SpirvCodeBuffer&  code);
++
++    // NV-DXVK start: code in the program file needs no copy in memory
++    // The data must stay where it is. Windows reads its pages when they are needed and may drop them again.
++    SpirvCompressedBuffer(
++            uint32_t          dwords,
++      const uint32_t*         programData);
++    // NV-DXVK end
+     
+     ~SpirvCompressedBuffer();
+     
+@@ -53,6 +60,7 @@ namespace dxvk {
+   private:
+ 
+     uint32_t              m_size;
++    const uint32_t*       m_programData = nullptr; // NV-DXVK: code in the program file
+     std::vector<uint64_t> m_mask;
+     std::vector<uint64_t> m_code;
+ 

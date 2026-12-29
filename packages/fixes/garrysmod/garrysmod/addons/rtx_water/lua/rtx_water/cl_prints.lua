@@ -210,7 +210,11 @@ function K.Draw()
 		rebuild(now)
 	end
 	if K.mesh then
-		render.SetMaterial(K.mat)
+		if W.source and not K.source then
+			K.source = CreateMaterial("RTXWater_Source_Wet", "UnlitGeneric", { ["$basetexture"] = "rtx_water/source/wet",
+				["$translucent"] = 1, ["$vertexcolor"] = 1, ["$vertexalpha"] = 1, ["$nocull"] = 1 })
+		end
+		render.SetMaterial(W.source and K.source or K.mat)
 		K.mesh:Draw()
 	end
 end

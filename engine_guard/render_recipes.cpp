@@ -180,9 +180,8 @@ const char* describe(Outcome outcome) noexcept {
   }
 }
 
-Outcome apply(Recipe recipe, void* image) noexcept {
+static Outcome apply_spec(const Spec& spec, void* image) noexcept {
   if (!image) return Outcome::absent;
-  const auto& spec = kRecipes[static_cast<std::size_t>(recipe)];
   Match match;
   if (!locate(static_cast<std::uint8_t*>(image), spec, match)) return Outcome::failed;
   if (match.count == 0) return Outcome::absent;
@@ -196,6 +195,24 @@ Outcome apply(Recipe recipe, void* image) noexcept {
     case WriteOutcome::busy: return Outcome::busy;
     default: return Outcome::failed;
   }
+}
+
+Outcome apply(Recipe recipe, void* image) noexcept {
+  return apply_spec(kRecipes[static_cast<std::size_t>(recipe)], image);
+}
+
+// The original shader API compares constants before upload. The fixed-only loader disabled
+// this on devices without constant storage. DX9 materials require the comparison and uploads.
+Outcome shader_constants(void* image) noexcept {
+  // The comparison returns the number of changed VS/PS constants. The loader's
+  // fixed-only recipe returned zero. Require the entire register comparison
+  // prologue, including its original stack adjustment, on either engine line.
+  constexpr int compare[] = {
+      0x31, 0xc0, 0xc3, 0x08, 0x4c, 0x8b, 0xda, 0x4c, 0x8b, 0xd1, 0x33, 0xd2, 0x45, 0x85, 0xc0, 0x74,
+      0x4c, 0x48, 0x89, 0x1c, 0x24, 0x49, 0x8b, 0xdb, 0x48, 0x2b, 0xd9, 0x0f, 0x1f, 0x44, 0x00, 0x00};
+  static_assert(std::size(compare) <= kMaxPattern);
+  constexpr std::uint8_t original[] = {0x48, 0x83, 0xec};
+  return apply_spec({"shader_constants", L"shaderapidx9.dll", compare, 0, original}, image);
 }
 
 // Only an explicit false in this process's own report stops the variants (ADR 0311). A report that is

@@ -3,7 +3,13 @@
 CTest runs this script as `nl_proxy_installer`. It takes `-Repo` (the worktree root) and
 `-Config Debug|Release`. It uses the built winmm and wsock32 DLLs and their PDBs in synthetic
 game roots under `out/tmp/installer-tests/<UUID>`. Run it directly with Windows PowerShell
-after building both proxies.
+after building both proxies and the existing `nl_winmm_update_fixture` and
+`nl_wsock32_update_fixture` targets. A full build includes all four targets.
+
+The mismatch and rollback cases use the unmodified, separately versioned files in
+`loader/proxy/update-fixture` under the build folder. The tests only copy and read
+them. They verify that the hashes differ before testing refusal and compare the full
+SHA-256 digests of preserved files, including the archive from a manual installation.
 
 ```powershell
 & .\loader\proxy\tests\install_tests.ps1 -Repo (Get-Location).Path -Config Release

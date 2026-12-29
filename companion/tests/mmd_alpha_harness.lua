@@ -197,7 +197,9 @@ elseif scenario == "bounded" then
     end
     assert(contains(hash))
 elseif scenario == "soft_only" then
-    assert(contains(softHash) and tracks[softName] == 1, "a part drawn only through its soft copy must be tagged by the copy's name")
+    -- The tracker looks an unknown name up as a file, and a copy that Lua made is found by its "!" name alone.
+    assert(contains(softHash) and tracks["!" .. softName] == 1 and not tracks[softName],
+        "a part drawn only through its soft copy must be tagged by the copy's name")
     assert(not contains(hash), "the public material had no hash")
 elseif scenario == "soft_late" then
     assert(value() == "", "nothing to tag before the soft copy exists")

@@ -17,4 +17,4 @@ drains. `Add(rows, context)`, `Remove(row)`, `Offset(group)`, `Impulse(origin, r
 `Clear(retire)`. Up to 24 rows that let go at the same moment share a ballistic trajectory; bodies start at the exact pose
 of the mesh. A piece may wait (`delay`): clumps of tempered glass stand a moment, white, and what lay beside a shard that went
 lets go within the next second. A blast shakes them loose (`Impulse` then answers true). The
-clock of a flight is capped at 0.5 seconds during an import; eight kicks a group. No network, files or physics.
+clock of a flight is capped at 0.5 seconds during an import; eight kicks a group. No network, files or physics. While Source draws the world each group has the light of where it flies.

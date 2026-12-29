@@ -17,11 +17,13 @@ python -I -m unittest discover -s tools\tests -p "test_rtx_water_health.py"
 scenario: the CRC-32, the package's tags, an old copy of a tag and where copies are, the faces not drawn and drawn
 again, categories tried again after a refusal and after an error, an earlier map's hidden water put back with RTX Water
 off, and Calm as the default waves. The scenarios `faces`, `categories`, `recover` and `calm` fail on the RTX Water
-published before these changes.
+published before these changes. Four more follow the renderer switch: the engine's effects are the game's own in Source
+(`source_effects`), a map that starts there keeps its water (`source_start`), the lake stays until tracing is asked for on the
+way back (`source_return`), and what other add-ons hear (`source_state`).
 
 Only `crc`, `tags_ok` and `tags_copy` need the texture bytes. They share the
 [tag reader](test_remix_tag_textures.py.md) and skip on a local checkout with only Git LFS pointers.
-GitHub Actions must have the bytes. The six remaining scenarios run in either checkout.
+GitHub Actions must have the bytes. The remaining scenarios run in either checkout.
 
 **Inputs:** RTX Water's Lua and tag textures in `packages/fixes`. **Writes:** a temporary folder, removed afterwards.
 **Exit:** unittest's.

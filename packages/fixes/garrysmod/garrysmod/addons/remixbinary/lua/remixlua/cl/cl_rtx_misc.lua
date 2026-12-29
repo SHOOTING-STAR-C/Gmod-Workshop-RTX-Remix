@@ -16,9 +16,18 @@ local cv_disable_when_unsupported = CreateClientConVar("rtx_disable_when_unsuppo
 local lastLightUpdate = 0
 local LIGHT_UPDATE_INTERVAL = 1.0
 
--- Remove halos
-halo.Add = function() end
-
+-- Halos need GMod's own shaders. The remove-halo part holds them back while tracing; hold back what another add-on
+-- has put in their place since, too.
+local heldHalo
+local function HoldHalos()
+    local submit = halo.Add
+    if submit == heldHalo then return end
+    heldHalo = function(...)
+        if NativeLoaderDX9Active and submit then return submit(...) end
+    end
+    halo.Add = heldHalo
+end
+HoldHalos()
 
 -- Pseudoplayer management
 local function CreatePseudoplayer()
@@ -131,7 +140,7 @@ end
 -- Sub-material overrides change rarely; an entity's list is read again twice a second. Its slots and materials lie in
 -- turn from 1 on, `count` of each. Entities spawned together come due a little apart, never later than half a second.
 local overrideLists = setmetatable({}, { __mode = "k" })
-local function SubMaterialOverrides(ent, methods)
+local function SubMaterialOverrides(ent, methods, bindings)
     local now = RealTime()
     local model = (methods.GetModel or ENTITY.GetModel)(ent)
     local list = overrideLists[ent]
@@ -144,6 +153,7 @@ local function SubMaterialOverrides(ent, methods)
     local getSubMaterial, count, last = methods.GetSubMaterial or ENTITY.GetSubMaterial, 0, list.count
     for slot = 0, SlotCount(ent, model, now, methods) - 1 do
         local sub = getSubMaterial(ent, slot)
+        if sub == "" and bindings then sub = bindings(ent, slot) or "" end
         if sub ~= "" then
             count = count + 1
             list[count * 2 - 1], list[count * 2] = slot, OverrideMaterial(sub)
@@ -179,23 +189,25 @@ hook.Add("PreDrawViewModels", "RTXLocalWorld", endWorld)
 hook.Add("PostRender", "RTXLocalWorld", endWorld)
 
 local function DrawFix(self, flags)
-    if NativeLoaderRasterActive == true then
-        local draw = (getmetatable(self) or ENTITY).DrawModel or ENTITY.DrawModel
-        return draw(self, flags or 0)
+    local traced = not NativeLoaderRasterActive
+    local bindings
+    if traced then
+        if ownBody and (self == ownBody or self == ownWeapon or self == ownAttachment) and not render.GetRenderTarget() then return end
+        if cv_experimental_manuallight:GetBool() then return end
+        render.SuppressEngineLighting(cv_disablevertexlighting:GetBool())
+    else
+        bindings = NativeLoaderRenderGuard and NativeLoaderRenderGuard.LocalModelMaterial
     end
-    if ownBody and (self == ownBody or self == ownWeapon or self == ownAttachment) and not render.GetRenderTarget() then return end
-    if cv_experimental_manuallight:GetBool() then return end
-    render.SuppressEngineLighting(cv_disablevertexlighting:GetBool())
-
     -- Handle material overrides
     local methods = getmetatable(self) or ENTITY
     local material = (methods.GetMaterial or ENTITY.GetMaterial)(self)
+    if material == "" and bindings then material = bindings(self, -1) or "" end
     if material ~= "" then
         render.MaterialOverride(OverrideMaterial(material))
     end
 
     -- Handle submaterials
-    local subs = SubMaterialOverrides(self, methods)
+    local subs = SubMaterialOverrides(self, methods, bindings)
     local count = subs.count
     for i = 1, count do
         render.MaterialOverrideByIndex(subs[i * 2 - 1], subs[i * 2])
@@ -204,20 +216,30 @@ local function DrawFix(self, flags)
     -- Draw the model with static lighting (handle nil flags from infmap addon). bor, not +:
     -- flags that already carry STUDIO_STATIC_LIGHTING (16) would otherwise turn into STUDIO_WIREFRAME (32).
     local drawModel = methods.DrawModel or ENTITY.DrawModel
-    drawModel(self, bor(flags or 0, STUDIO_STATIC_LIGHTING))
-    render.MaterialOverride(nil)
+    drawModel(self, traced and bor(flags or 0, STUDIO_STATIC_LIGHTING) or (flags or 0))
+    if traced or material ~= "" then render.MaterialOverride(nil) end
     -- Per-index overrides are global render state: clear them so they do not reach the next entity drawn.
     if count > 0 then render.MaterialOverrideByIndex() end
-    render.SuppressEngineLighting(false)
+    if traced then render.SuppressEngineLighting(false) end
 end
 
+-- Keep material overrides on both sides. Never apply the RTX lighting flag in Source,
+-- and leave brush entities and other add-ons' own renderers to the engine.
+-- originalDraw has what an entity drew with before the fix (false: nothing of its own). aside has the entities that go
+-- without the fix while Source draws, with what they have instead: only these get it on the return.
+local originalDraw = setmetatable({}, { __mode = "k" })
+local aside = setmetatable({}, { __mode = "k" })
 local function FixupEntity(ent)
-    if not IsValid(ent) or ent.RTXCustomDraw then return end
+    if not IsValid(ent) or ent.RTXCustomDraw or ent.RenderOverride == DrawFix then return end
     local class = ent:GetClass()
     -- Drawing a viewmodel from RenderOverride can run its draw hooks twice.
     -- Hands already have their own pass. Proxy materials belong to their owners.
     if class == "viewmodel" or class == "predicted_viewmodel" or class == "gmod_hands"
         or class == "rtx_pseudoplayer" or class == "rtx_pseudoweapon" or class == "procedural_shard" then return end
+    if class == "func_reflective_glass" then return end
+    local own = ent.RenderOverride or false
+    if NativeLoaderRasterActive and (own or class:sub(1, 5) == "func_") then aside[ent] = own return end
+    originalDraw[ent] = own
     ent.RenderOverride = DrawFix
 end
 
@@ -226,6 +248,27 @@ local function FixupEntities()
         FixupEntity(ent)
     end
 end
+
+hook.Add("NativeLoaderRendererChanged", "RTXEntityRenderer", function(traced)
+    overrideLists = setmetatable({}, { __mode = "k" })
+    overrideMaterials = {}
+    -- RTXLoad turns the map's light off for the experimental option; Source needs it.
+    if cv_experimental_manuallight:GetBool() then RunConsoleCommand("mat_fullbright", traced and "1" or "0") end
+    if not traced then
+        for ent, original in pairs(originalDraw) do
+            if IsValid(ent) and ent.RenderOverride == DrawFix and (original or ent:GetClass():sub(1, 5) == "func_") then
+                ent.RenderOverride = original or nil
+                aside[ent] = original
+            end
+        end
+        return
+    end
+    -- An owner that has changed or cleared its own draw since then keeps it, as without a switch.
+    for ent, own in pairs(aside) do
+        if IsValid(ent) and (ent.RenderOverride or false) == own then FixupEntity(ent) end
+    end
+    aside = setmetatable({}, { __mode = "k" })
+end)
 
 -- RTX initialization
 local function RTXLoad()
@@ -250,7 +293,7 @@ local function RTXLoad()
 
     -- Initialize systems
     FixupEntities()
-    halo.Add = function() end
+    HoldHalos()
 
 end
 
@@ -260,7 +303,6 @@ local function PreRender()
         render.SuppressEngineLighting(false)
         return
     end
-    if render.SupportsVertexShaders_2_0() then return end
 
     render.SuppressEngineLighting(
         cv_disablevertexlighting_old:GetBool() or 
@@ -285,7 +327,10 @@ hook.Add("PreDrawTranslucentRenderables", "RTXPreRenderTranslucent", PreRender)
 hook.Add("OnEntityCreated", "RTXEntityFixups", FixupEntity)
 
 -- Console commands
-concommand.Add("rtx_fixnow", RTXLoad)
+concommand.Add("rtx_fixnow", function()
+    -- These are settings for tracing; Source has its own, and the return brings them back.
+    if NativeLoaderRasterActive ~= true then RTXLoad() end
+end)
 concommand.Add("rtx_pseudoplayer_reload", function()
     RemovePseudoplayer()
     timer.Simple(0.1, function()

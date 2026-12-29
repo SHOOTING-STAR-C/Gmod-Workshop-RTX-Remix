@@ -384,7 +384,17 @@ do
     end
 end
 
-NativeLoaderLoadStatus = { loads = 0, Eta = Eta }
+-- The first shader-family change reloads materials after the menu has
+-- already created its dynamic image. Request the next image once the
+-- fixed family is live, instead of leaving a blue background for 30 s.
+if guard and isfunction(guard.SourceShadersV1) and isfunction(ChangeBackground) then
+    timer.Simple(1, function()
+        if IsInGame() or IsInLoading() or not IsValid(pnlMainMenu) then return end
+        if guard.SourceShadersV1() == false then pcall(ChangeBackground) end
+    end)
+end
+
+NativeLoaderLoadStatus = { loads = 0, Eta = Eta, Translate = L }
 local answeredAtStart = 0 -- the load accelerator's count when this load began (R26, load_accel.lua)
 
 -- The history the estimate learns from (ADR 0215), read once: this menu state lives as long as the game.
@@ -699,6 +709,16 @@ local function loaded(now)
     confirm(now)
 end
 
+-- A map that starts in Source goes on showing the loading picture until Source's materials are there, some seconds with a
+-- freeze at their end (nativeloader_renderer.lua). The overlay stays as long.
+local SOURCE_ASKED, SOURCE_LATEST = 32, 20 -- a flag of RasterReadV1; seconds, for the case that the materials never come
+local function changing(now)
+    if not (isfunction(guard.RasterReadV1) and isfunction(guard.SourceShadersV1)) then return false end
+    if now - settle.began > SOURCE_LATEST then return false end
+    local flags = guard.RasterReadV1()
+    return isnumber(flags) and bit.band(flags, SOURCE_ASKED) ~= 0 and guard.SourceShadersV1() ~= true
+end
+
 -- Each frame while settling: a gap between two of the menu's Thinks longer than the usual frame is a freeze.
 local function watch(now)
     local gap = now - settle.last
@@ -707,7 +727,7 @@ local function watch(now)
     gaps[#gaps + 1] = gap
     if #gaps > 16 then table.remove(gaps, 1) end
     local limit = Eta.clamp(3 * (Eta.median(gaps) or 0), HITCH, HITCH_MAX)
-    if gap > limit then settle.steady = now end
+    if gap > limit or changing(now) then settle.steady = now end
     if not settle.confirmed then
         if not confirm(now) then
             if now - settle.began >= CONFIRM then finish("cancelled", now) end

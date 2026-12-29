@@ -84,15 +84,18 @@ local function texture(name)
     return {GetName = function() return name end, IsError = function() return false end,
         Width = function() return 32 end, Height = function() return 32 end}
 end
-local createdShaders = {}
+local createdShaders, copied = {}, {}
+local writes = dofile((debug.getinfo(1, "S").source:match("^@(.*[/\\])") or "") .. "material_writes_double.lua")
+local setTexture = writes.setter("SetTexture", function(self, _, value) self.texture = value end)
+local setVector = writes.setter("SetVector", function(self, _, value) self.color = value end)
 local function material(name)
     if name == "models/player/missing" then missingLookups = missingLookups + 1 end
     return {GetName = function() return name end, IsError = function() return name == "models/player/missing" end,
         GetTexture = function() return texture(name) end,
         GetShader = function() return name:find("eyes", 1, true) and "Eyes_DX8" or "VertexLitGeneric" end,
         GetKeyValues = function() return {['$flags'] = 0x2100, ['$flags2'] = 1,
-            ['$flags_defined'] = 1, ['$flags_defined2'] = 1} end, SetTexture = function() end,
-        GetVector = function() return Vector(1, 1, 1) end, SetVector = function() end}
+            ['$flags_defined'] = 1, ['$flags_defined2'] = 1} end, SetTexture = setTexture,
+        GetVector = function() return Vector(1, 1, 1) end, SetVector = setVector}
 end
 Material = material
 CreateMaterial = function(name, shader, values)
@@ -101,7 +104,9 @@ CreateMaterial = function(name, shader, values)
         assert(values['$alphatest'] == '1' and values['$nocull'] == '1')
     end
     createdShaders[name] = shader
-    return material(name)
+    local made = material(name)
+    copied[#copied + 1] = made
+    return made
 end
 GetRenderTargetEx = texture
 local sequence = 0
@@ -286,6 +291,27 @@ print = say
 assert(overridden[1]:find("^pseudoplayermaterial_v2_") and #lines == 2, "a failed capture was not retried later")
 proxy.GetMaterials, RemixCategoryManager = getMaterials, nil
 assert(#drawErrors == 0, table.concat(drawErrors, "\n"))
+-- A change of renderer makes every material anew, without what Lua set. Source gets nothing of it, and before the first
+-- traced frame each copy has its own picture and colour again, with no picture made anew.
+do
+    local pictures, imagesBefore = {}, imageWrites
+    for index = 1, 2 do
+        local copy = proxy.RTXMaterials[index].material
+        pictures[copy] = assert(copy.texture, "a copy without a picture"):GetName()
+        assert(pictures[copy]:find("^data/rtx_player_proxy/v2_"), "the picture is not the copy's own: " .. pictures[copy])
+    end
+    local function newShaders(traced)
+        for _, made in ipairs(copied) do made.texture, made.color = nil, nil end
+        NativeLoaderRenderGuard.ReplayMaterials(traced)
+    end
+    newShaders(false)
+    for copy in pairs(pictures) do assert(not copy.texture and not copy.color, "Source has the copy's picture") end
+    newShaders(true)
+    for copy, name in pairs(pictures) do
+        assert(copy.texture and copy.texture:GetName() == name and copy.color, "a copy without its picture after the return")
+    end
+    assert(imageWrites == imagesBefore, "the return made the pictures again")
+end
 proxy.failDraw = true; overrideCleared = false; proxy:Draw()
 assert(lighting == false and overrideCleared, "a failed body draw leaked render state into arms")
 assert(#drawErrors == 1 and drawErrors[1]:find("draw failure", 1, true),
@@ -340,6 +366,14 @@ for _ = 1, 12 do clock = clock + 1; timers.RemixPseudoplayerCategory_ProxyScan()
 assert(sharedLookups["models/player/shared"] == sharedBefore, "a released shared material was looked up every second")
 assert(sharedLookups["models/ragdoll/skin"] <= 5, "an undrawn shared material was looked up every second: "
     .. sharedLookups["models/ragdoll/skin"])
+do -- While Source draws nothing is looked up: its textures are not all those that tracing sees.
+    local function lookups() local n = 0 for _, count in pairs(sharedLookups) do n = n + count end return n end
+    local before = lookups()
+    NativeLoaderRasterActive = true
+    for _ = 1, 12 do clock = clock + 1; timers.RemixPseudoplayerCategory_ProxyScan() end
+    NativeLoaderRasterActive = false
+    assert(lookups() == before, "player tags were looked up while Source drew")
+end
 ragdollDrawn, savedPlayerTags['0x789'] = true, true
 for _ = 1, 6 do clock = clock + 1; timers.RemixPseudoplayerCategory_ProxyScan() end
 assert(not savedPlayerTags['0x789'], "a shared material drawn later kept its player tag")

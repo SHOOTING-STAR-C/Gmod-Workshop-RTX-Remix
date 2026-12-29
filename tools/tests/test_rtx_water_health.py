@@ -62,6 +62,21 @@ class WaterHealthTests(unittest.TestCase):
     def test_how_much_light_the_water_throws_back_goes_with_its_type(self):
         self.run_lua('scattering')
 
+    def test_nothing_of_the_games_effects_is_hidden_in_source(self):
+        self.run_lua('source_effects')
+
+    def test_a_map_that_starts_in_source_keeps_its_water(self):
+        # RTX Water started before the switch had said so and hid the lake for three quarters of a second.
+        self.run_lua('source_start')
+
+    def test_the_lake_stays_until_tracing_is_asked_for(self):
+        # It was missing from Source's last pictures, a fifth of a second of them, at every way back to RTX.
+        self.run_lua('source_return')
+
+    def test_others_hear_that_source_draws_the_maps_own_water(self):
+        # A remaster kept its caustics over the pool floors in Source, as speckled noise.
+        self.run_lua('source_state')
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -12,8 +12,9 @@ cd tools; python -m unittest discover -s tests -p test_draw_cost.py -v
   side. It follows `skybox-room` or `leftover-edges` in `tools/ci/pins.json`; while it is the last patch, the recorded tree is
   the one its README names for that order. Nothing of the counters used for measuring is left in it. `FindVar`, whose symbol
   search must not run beside the main thread's, is called in one place, behind the check for the main thread.
-- **The regressions** (`Regressions`; Windows with the VS 2022 Build Tools) lay out the sources twice, as all patches leave them
-  and as they are without this one:
+- **The regressions** (`Regressions`; Windows with the VS 2022 Build Tools) lay out the sources twice, as the patches up to this
+  one leave them and as they are without it (a later patch that changes the tracker has a comparison of its own,
+  [test_renderer_change.py](test_renderer_change.py.md)):
   - `bind_decision_cache_test`, `render_thread_vars_test`, `bind_pins_test` and `cache_walks_test`, compiled with
     `cl /EHsc /std:c++17 /W4 /WX`: each memory and what ends it.
   - The released tracker beside the new one. Both are compiled from their own `d3d9_texture_tracker.cpp` against

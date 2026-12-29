@@ -1,0 +1,81 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:28:22 -0700
+Subject: [PATCH 231/244] Recognise the refraction copy of small windows
+
+The game halves its 1024 pixels until they fit the window: 256 at 640x480. Tracing ended there before hands, weapon
+and glass.
+---
+ src/d3d9/d3d9_source_frame.h         | 10 +++++++---
+ tests/rtx/unit/test_source_frame.cpp | 24 ++++++++++++++++++++++--
+ 2 files changed, 29 insertions(+), 5 deletions(-)
+
+diff --git a/src/d3d9/d3d9_source_frame.h b/src/d3d9/d3d9_source_frame.h
+index c8effb415..4cb96c879 100644
+--- a/src/d3d9/d3d9_source_frame.h
++++ b/src/d3d9/d3d9_source_frame.h
+@@ -6,10 +6,14 @@
+ #include <vector>
+ 
+ namespace dxvk {
+-  // The same intermediate is 512 square at 720p and 1024 square at 4K.
+-  // A full-size back buffer copy, even from a square window, is a screen read.
++  // The same intermediate is 512 square at 720p and 1024 square at 4K: the game starts at 1024 and halves until it fits
++  // the window, so a small one has 256 or less. A full-size back buffer copy, even from a square window, is a screen read.
+   constexpr bool sourceRefractionExtent(uint32_t width, uint32_t height, uint32_t dstWidth, uint32_t dstHeight) {
+-    return dstWidth == dstHeight && (dstWidth == 512 || dstWidth == 1024) &&
++    uint32_t size = 1024;
++    while (size > width || size > height) {
++      size /= 2;
++    }
++    return dstWidth == dstHeight && (dstWidth == size || dstWidth == 512 || dstWidth == 1024) &&
+            dstWidth <= width && dstHeight <= height && (dstWidth < width || dstHeight < height);
+   }
+ 
+diff --git a/tests/rtx/unit/test_source_frame.cpp b/tests/rtx/unit/test_source_frame.cpp
+index a37c523b4..3e2e52386 100644
+--- a/tests/rtx/unit/test_source_frame.cpp
++++ b/tests/rtx/unit/test_source_frame.cpp
+@@ -1,5 +1,5 @@
+ // Copyright (c) 2026 native-loader contributors. SPDX-License-Identifier: MIT
+-// What Source's frame needs to know of copies of the screen (d3d9_source_frame.h).
++// What Source's frame needs to know of sizes and of its copies of the screen (d3d9_source_frame.h).
+ // Standalone: cl /EHsc /std:c++17 /W4 /WX test_source_frame.cpp
+ #ifndef NOMINMAX
+ #define NOMINMAX
+@@ -13,6 +13,26 @@ using namespace dxvk;
+ #define CHECK(c) do { if (!(c)) { std::fprintf(stderr, "Failure on line %d: %s\n", __LINE__, #c); return 1; } } while (0)
+ 
+ namespace {
++  // The copy for refraction: 1024 square, halved until it fits the window.
++  int checkRefraction() {
++    CHECK(sourceRefractionExtent(1280, 720, 512, 512));
++    CHECK(sourceRefractionExtent(3840, 2160, 1024, 1024));
++    // Windows below 512 lines.
++    CHECK(sourceRefractionExtent(640, 480, 256, 256));
++    CHECK(sourceRefractionExtent(848, 480, 256, 256));
++    CHECK(sourceRefractionExtent(320, 240, 128, 128));
++    CHECK(!sourceRefractionExtent(640, 480, 128, 128));
++    CHECK(!sourceRefractionExtent(640, 480, 512, 512));
++    CHECK(!sourceRefractionExtent(256, 256, 256, 256));
++    CHECK(!sourceRefractionExtent(1280, 720, 256, 256));
++    CHECK(!sourceRefractionExtent(0, 0, 0, 0));
++    // A copy of the whole screen is another thing.
++    CHECK(!sourceRefractionExtent(1024, 1024, 1024, 1024));
++    CHECK(!sourceRefractionExtent(3840, 2160, 3840, 2160));
++    CHECK(!sourceRefractionExtent(3840, 2160, 1024, 512));
++    return 0;
++  }
++
+   // The game's textures by name. A blit is written down as "from>to".
+   struct Texture {
+     char name;
+@@ -88,7 +108,7 @@ namespace {
+ }
+ 
+ int main() {
+-  if (checkCopies()) {
++  if (checkRefraction() || checkCopies()) {
+     return 1;
+   }
+   std::puts("Source frame passed");

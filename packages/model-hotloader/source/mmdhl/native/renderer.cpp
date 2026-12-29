@@ -104,13 +104,13 @@ static IMaterial* sourceMaterial(const char* name,const char* group){
     return callMaterials<IMaterial*>(materialSlots().findMaterial,name,group,false,static_cast<const char*>(nullptr));
 }
 static bool remixFixedFunction=false;
+static bool syncShaderFamily(bool search);
 static std::string status="not initialized";
 struct CachedMesh {std::weak_ptr<const Snapshot> snapshot;uint64_t geometry=0;std::vector<IMesh*> meshes;size_t bytes=0;};
 static std::map<std::tuple<const Snapshot*,unsigned,bool,VertexFormat_t>,CachedMesh> cache;
 // Draw ranges derived from a mask are kept while its content is unchanged:
 // recomputing them walked every triangle of every draw in every pass.
-struct MaskedRanges {std::vector<CPrimList> ranges;unsigned dropped=0;};
-struct LightMask {std::weak_ptr<const Snapshot> snapshot;uint64_t geometry=0;std::vector<uint8_t> triangles;std::map<std::tuple<const unsigned*,unsigned,unsigned,unsigned,TriangleSubset>,MaskedRanges> ranges;};
+struct LightMask {std::weak_ptr<const Snapshot> snapshot;uint64_t geometry=0;std::vector<uint8_t> triangles;KeptRanges<CPrimList> ranges;};
 static std::map<std::pair<uint64_t,unsigned>,LightMask> lightMasks;
 // Draw execution and the buffer caches belong to the thread that holds the
 // hardware render context (the caller in mat_queue_mode 0, Source's render
@@ -154,10 +154,13 @@ static bool submit(std::function<void()> work,bool draw);static bool recordsForR
 // are published. In queued mode this runs as a call on the render thread, in
 // order after the previous frame's draws, so the published figures are the
 // last frame the render thread finished; otherwise they are taken right away.
-void beginRenderFrame(){
+bool beginRenderFrame(){
+    // As long as nobody has said that there is a choice of renderers, that is looked for now and then, not in every frame.
+    const bool changed=materials&&syncShaderFamily(renderFrame%64==0);
     ++renderFrame;prepareMs=0;frameQueued=0;
     auto publish=[]{auto counters=takeDrawCounters();std::lock_guard lock(publishedMutex);publishedCounters=std::move(counters);};
     if(materials)countersOnRenderThread=submit(publish,false);else publish();
+    return changed;
 }
 // Mode 0 reports this frame's draws so far; queued mode the last frame the
 // render thread finished (its draws run after this frame's main-thread work).
@@ -174,7 +177,13 @@ static std::string shadowError;
 // triangles the index lists hold; the key then names that instance (0: shared).
 // damage: the damaged-triangle revision (damage.hpp) a damaged part's index lists hold, and the list they came from.
 struct Topology: BatchedTopology {std::weak_ptr<Model> model;std::vector<std::vector<std::vector<unsigned>>> spanBones;uint64_t cut=0;std::weak_ptr<const RemixCutout> cutOwner;uint64_t damage=0;std::weak_ptr<const std::vector<uint8_t>> damageOwner;};
-static std::map<std::tuple<const Model*,unsigned,uint64_t>,Topology> topology;
+using Topologies=std::map<std::tuple<const Model*,unsigned,uint64_t>,Topology>;
+static Topologies topology;
+// Every hole gives a torn part new lists, which are one character's own. What its light masks kept of the old ones goes with these.
+static Topologies::iterator dropTopology(Topologies::iterator it){
+    if(it->second.damage)for(unsigned view=0;view<2;view++)if(auto mask=lightMasks.find({std::get<2>(it->first),view});mask!=lightMasks.end())for(const auto& chunk:it->second.chunks)mask->second.ranges.forget(chunk.list);
+    return topology.erase(it);
+}
 // Like topology, this scratch belongs to the thread holding renderMutex. It
 // contains only indices, never references to a model, snapshot or mesh.
 static PartTopologyScratch topologyScratch;
@@ -211,11 +220,13 @@ void setMergedParts(bool enabled,unsigned triangles){mergedParts=enabled;streame
 bool streamsVertices(){return streamedSkinning&&nativeVertexCache&&compactVertices&&fixedFunctionRenderer();}
 static std::map<std::string,bool> skinShaders;
 // The client requests its first asset before it necessarily has a render context. Only
-// skip hardware plans if the fixed-function shaders are already known. The ordinary
-// renderer's DX9 shaders take precedence when both libraries are present (initialize).
+// skip hardware plans if the fixed-function shaders are already known. A switchable
+// game has both libraries and a renderer choice independent of their load order.
 bool fixedFunctionRenderer(){
 #ifdef _WIN32
-    return materials?remixFixedFunction:!GetModuleHandleW(L"stdshader_dx9.dll")&&GetModuleHandleW(L"stdshader_dx6.dll");
+    if(materials)return remixFixedFunction;
+    if(const int family=sourceShaderFamily())return family==1;
+    return !GetModuleHandleW(L"stdshader_dx9.dll")&&GetModuleHandleW(L"stdshader_dx6.dll");
 #else
     return false;
 #endif
@@ -227,11 +238,12 @@ void setGpuSkinning(bool enabled){
     for(auto& [id,instance]:world().instances){instance->gpuBlocked=false;instance->gpuBlockReason.clear();instance->poseDirty=true;}
 }
 // Shaders known to take Source's SKINNING combo (the ones studio models draw with).
+static std::unordered_map<IMaterial*,bool> knownSkinShaders;
 static bool skinCapable(IMaterial* material){
-    static std::unordered_map<IMaterial*,bool> known;auto it=known.find(material);if(it!=known.end())return it->second;
+    auto it=knownSkinShaders.find(material);if(it!=knownSkinShaders.end())return it->second;
     std::string shader=material->GetShaderName();bool capable=false;
     for(const char* name:{"VertexLitGeneric","UnlitGeneric","DepthWrite","ShadowBuild"})capable|=shader.rfind(name,0)==0;
-    skinShaders[shader]=capable;known.emplace(material,capable);return capable;
+    skinShaders[shader]=capable;knownSkinShaders.emplace(material,capable);return capable;
 }
 static bool renderSuspended=false;
 void setRenderSuspended(bool suspended){renderSuspended=suspended;}
@@ -274,7 +286,7 @@ void pruneRenderCache(bool all){
         for(auto it=cache.begin();it!=cache.end();)if(all||it->second.snapshot.expired()){
             for(auto mesh:it->second.meshes)context->DestroyStaticMesh(mesh);it=cache.erase(it);
         }else ++it;
-        for(auto it=topology.begin();it!=topology.end();)if(all||it->second.model.expired()||(it->second.cut&&it->second.cutOwner.expired())||(it->second.damage&&it->second.damageOwner.expired()))it=topology.erase(it);else ++it;
+        for(auto it=topology.begin();it!=topology.end();)if(all||it->second.model.expired()||(it->second.cut&&it->second.cutOwner.expired())||(it->second.damage&&it->second.damageOwner.expired()))it=dropTopology(it);else ++it;
         if(topology.empty())topologyScratch={};
         for(auto it=liveMeshes.begin();it!=liveMeshes.end();){
             if(all||!vertexCache||stale(std::get<0>(it->first),it->second.lastSequence)){for(auto& slot:it->second.slots)for(auto mesh:slot.meshes)context->DestroyStaticMesh(mesh);it=liveMeshes.erase(it);}else ++it;
@@ -315,9 +327,9 @@ static void initialize(){
     static ValidationOnce validation;validation.check([]{
 #ifdef _WIN32
     auto module=GetModuleHandleW(L"materialsystem.dll");if(!module)throw std::runtime_error("Material system not loaded");
-    // Remix replaces the programmable shader family with its fixed-function
-    // stdshader_dx6.dll. It intentionally does not load stdshader_dx9.dll.
-    const auto shader=GetModuleHandleW(L"stdshader_dx9.dll")?L"stdshader_dx9.dll":L"stdshader_dx6.dll";
+    // Older Remix installations only load DX6 and DX7. A switchable installation
+    // has both families, and the one it draws with is looked at.
+    const auto shader=shaderLibrary();
     remixFixedFunction=std::wstring_view(shader)==L"stdshader_dx6.dll";
     for(auto library:{L"materialsystem.dll",L"shaderapidx9.dll",shader}){
         requireGameBinary(library);
@@ -395,7 +407,33 @@ static IClientEntityList* sourceEntityList(){
     requireOwnedSlots(entities,L"client.dll",{abi::EntityListClientEntity,abi::EntityListClientEntityFromHandle});
     return entities;
 }
-void checkRenderer(){initialize();sourceModelRender();sourceEntityList();}
+// Called on the client thread. The material system has already drained its queued
+// draws before switching. Discard only vertex streams and format decisions, preserving
+// the assets, instances, texture references and pose of each character.
+// True when another family draws from now on.
+static bool syncShaderFamily(bool search){
+#ifdef _WIN32
+    const int family=sourceShaderFamily(search);
+    if(!family||remixFixedFunction==(family==1))return false;
+    pruneRenderCache(true);
+    drainRenderQueue();
+    std::lock_guard lock(renderMutex);
+    remixFixedFunction=family==1;
+    knownSkinShaders.clear();skinShaders.clear();
+    world().gpuSkinning=gpuSkinning&&!remixFixedFunction;
+    for(auto& [id,instance]:world().instances)instance->changeRenderer(!remixFixedFunction);
+    return true;
+#else
+    return false;
+#endif
+}
+bool checkRenderer(){
+    initialize();const bool changed=syncShaderFamily(true);
+    // Lua calls this when it hears of a change, some frames later. A pass it had drawn until then for the renderer before
+    // (depth, a shadow) does not keep a character from streaming for two seconds.
+    for(auto& [id,instance]:world().instances)instance->streamBlockedUntil=0;
+    sourceModelRender();sourceEntityList();return changed;
+}
 bool readSourceBoneCache(int entity, std::span<SourceBoneMatrix> out, float time) {
     if (entity <= 0 || entity >= SourceEntitySlots || out.empty() || out.size() > MAXSTUDIOBONES ||
         !std::isfinite(time)) return false;
@@ -737,7 +775,14 @@ static void applyGpuFailures(Instance& instance){
 static bool prepareDraw(Instance& instance,DrawJob& job,bool edges,RenderTint tint){
     if(renderSuspended)return false;
     instance.lastDrawFrame=renderFrame;
-    initialize();instance.ensureSnapshot();if(!instance.snapshot)return false;
+    initialize();
+    // Source's hardware palette has a single, whole-part index buffer. The
+    // mask and its lining need the split topology and posed vertices below.
+    // Ask for those vertices only for this instance while a mask exists.
+    job.damage=instance.damage?instance.damage->drawState():nullptr;
+    if(!remixFixedFunction&&job.damage&&!job.damage->parts.empty())instance.requireCpuVertices();
+    else instance.ensureSnapshot();
+    if(!instance.snapshot)return false;
     job.instance=instance.id;job.model=instance.model;job.snapshot=instance.snapshot;job.rest=instance.gpuRest;
     job.frame=renderFrame;job.renderView=instance.renderView;job.sourceRig=instance.sourceRig!=nullptr;job.frozen=instance.frozen;job.edges=edges;job.tint=tint;
     job.rigScale=instance.sourceRig?instance.sourceRig->scale:1.f;
@@ -759,8 +804,6 @@ static bool prepareDraw(Instance& instance,DrawJob& job,bool edges,RenderTint ti
         }
         job.remixCut=instance.remixCutout;
     }
-    // Bullet damage: the parts with holes, their masks and damaged triangles (immutable, shared with queued draws).
-    job.damage=instance.damage?instance.damage->drawState():nullptr;
     if(instance.wet)job.wet=instance.wet->draws();
     if(job.damage&&std::any_of(job.damage->parts.begin(),job.damage->parts.end(),[](const damage::DrawState::Part& p){return p.beneath!=nullptr;})){
         job.lining=damage::lining();
@@ -900,10 +943,11 @@ struct WetScope {
 // further in: 2 where the clothing is the body (the character's skin), 3 inside something else that is closed (dark).
 static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const unsigned> parts,int damagePass){
     const auto& snapshot=job.snapshot;const auto& model=*job.model;unsigned part=parts[0];
-    if(remixFixedFunction&&parts.size()>1){
+    if(parts.size()>1&&(remixFixedFunction||(job.damage&&std::any_of(parts.begin(),parts.end(),
+        [&](unsigned p){return job.damage->find(p)!=nullptr;})))){
         for(auto single:parts){unsigned one[]={single};executeItem(job,draw,one);}return;
     }
-    // Bullet damage (damage.hpp): masks exist only under RTX Remix, which draws each part alone (above). A damaged part
+    // Bullet damage (damage.hpp): both shader families draw damaged parts separately. A damaged part
     // draws its other triangles without the mask, then the triangles a shot touched with it, so a part whose texels
     // other triangles share (a mirrored sleeve) keeps them whole.
     const damage::DrawState::Part* damagedPart=job.damage&&parts.size()==1?job.damage->find(part):nullptr;
@@ -1021,12 +1065,12 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
     const std::span<const uint8_t> subsetMask=draw.subset==TriangleSubset::Soft?std::span<const uint8_t>(model.softTriangles):
         draw.subset==TriangleSubset::Firm?std::span<const uint8_t>(model.firmTriangles):std::span<const uint8_t>{};
     std::span<const uint8_t> subsetKeep=subsetMask;
-    auto drawRange=[&](IMesh* mesh,unsigned first,unsigned count,std::span<const unsigned> ids,unsigned implicitFirst=0){
+    // list: whose triangles the mesh holds; none for a frozen part's, which are the model's from implicitFirst on.
+    auto drawRange=[&](IMesh* mesh,unsigned first,unsigned count,const DrawChunk* list,unsigned implicitFirst=0){
         if(lightMask.empty()&&subsetKeep.empty()){mesh->Draw(int(first),int(count));frameDrawCalls++;return;}
-        MaskedRanges computed;MaskedRanges* cached=nullptr;
-        if(maskEntry){auto key=std::make_tuple(ids.empty()?nullptr:ids.data(),implicitFirst,first,count,subsetKeep.empty()?TriangleSubset::All:draw.subset);auto it=maskEntry->ranges.find(key);if(it!=maskEntry->ranges.end())cached=&it->second;else{cached=&maskEntry->ranges.emplace(key,MaskedRanges{}).first->second;cached->dropped=~0u;}}
-        auto& result=cached?*cached:computed;
-        if(!cached||result.dropped==~0u)result.dropped=keptRanges(result.ranges,first,count,ids,implicitFirst,lightMask,subsetKeep);
+        const auto ids=list?std::span<const unsigned>(list->triangles):std::span<const unsigned>{};
+        KeptRanges<CPrimList>::Kept computed;if(!maskEntry)computed.dropped=keptRanges(computed.ranges,first,count,ids,implicitFirst,lightMask,subsetKeep);
+        auto& result=maskEntry?maskEntry->ranges.of(list?list->list:0,unsigned(subsetKeep.empty()?TriangleSubset::All:draw.subset),first,count,ids,implicitFirst,lightMask,subsetKeep):computed;
         if(maskEntry&&context->GetFlashlightMode())flashlightDuplicates+=result.dropped;
         if(!result.ranges.empty()){mesh->Draw(result.ranges.data(),int(result.ranges.size()));frameDrawCalls+=unsigned(result.ranges.size());}
     };
@@ -1114,7 +1158,7 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
                 context->LoadMatrix(modelMatrix);
                 for(size_t s=0;s<batch.bones.size();s++)context->LoadBoneMatrix(int(s),*reinterpret_cast<const matrix3x4_t*>(&snapshot->palette[size_t(batch.bones[s])*12]));
                 frameBoneLoads+=unsigned(batch.bones.size());frameSkinBatches++;
-                drawRange(slot.meshes[batch.chunk],batch.first,batch.count,skinned.chunks[batch.chunk].triangles);
+                drawRange(slot.meshes[batch.chunk],batch.first,batch.count,&skinned.chunks[batch.chunk]);
             }
         }
         skinDraws++;status="Native hardware-skinned static buffers";
@@ -1151,12 +1195,15 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
             it=cache.emplace(key,std::move(item)).first;cacheBuilds++;
         }
         {Measure time{drawMs};for(size_t i=0;i<it->second.meshes.size();i++)drawRange(it->second.meshes[i],0,
-            std::min(54000u,frozenMaterial.count-unsigned(i)*54000),{},frozenMaterial.first/3+unsigned(i)*18000);}cacheDraws++;}status="Native cached indexed mesh (frozen)";return;
+            std::min(54000u,frozenMaterial.count-unsigned(i)*54000),nullptr,frozenMaterial.first/3+unsigned(i)*18000);}cacheDraws++;}status="Native cached indexed mesh (frozen)";return;
     }
     auto requestedFormat=engineMaterial->GetVertexFormat()&~VERTEX_FORMAT_COMPRESSED;
     // Render-only layer positions are material-specific, even when two parts
     // share PMX vertex indices. Keep their upload buffers separate in Remix.
-    bool batched=!remixFixedFunction&&job.sourceRig&&nativeVertexCache&&!edges&&(requestedFormat|commonFormat)==commonFormat;
+    // A batch contains the entire model and uses the same all-ones cache key.
+    // A split pass needs its own filtered indices, including the intact pass:
+    // otherwise an unmasked copy of the cloth fills every cut from behind.
+    const bool batched=damagePass<0&&!remixFixedFunction&&job.sourceRig&&nativeVertexCache&&!edges&&(requestedFormat|commonFormat)==commonFormat;
     // Unbatched topologies are per part; draw them one at a time.
     if(!batched&&parts.size()>1){for(auto single:parts){unsigned one[]={single};executeItem(job,draw,one);}return;}
     unsigned cachePart=batched?std::numeric_limits<unsigned>::max():part;
@@ -1180,7 +1227,7 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
     // again by RTX Remix: layerDepth).
     if(damagePass>=0){constexpr unsigned Passes[]={0x01000000u,0x01800000u,0x00800000u,0x00c00000u,0x00400000u};cachePart|=Passes[skinned?4:damagePass];}
     auto topologyKey=std::make_tuple(&model,cachePart,dynamicCut||damagePass>=0?job.instance:0);auto ti=topology.find(topologyKey);
-    if(ti!=topology.end()&&(ti->second.model.expired()||ti->second.cut!=(dynamicCut?dynamicCut->revision:0)||ti->second.damage!=damageRevision)){topology.erase(ti);ti=topology.end();}
+    if(ti!=topology.end()&&(ti->second.model.expired()||ti->second.cut!=(dynamicCut?dynamicCut->revision:0)||ti->second.damage!=damageRevision)){dropTopology(ti);ti=topology.end();}
     if(ti==topology.end()){
         Topology item;item.model=job.model;if(dynamicCut){item.cut=dynamicCut->revision;item.cutOwner=job.remixCut;remixCutBuilds++;}
         if(damagePass>=0){item.damage=damageRevision;item.damageOwner=damagedPart->triangles;}
@@ -1366,10 +1413,10 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const 
                 DrawRange pending{0,0,0};bool have=false;
                 for(auto drawn:parts)for(auto& range:ti->second.parts[drawn]){
                     if(have&&range.chunk==pending.chunk&&range.first==pending.first+pending.count)pending.count+=range.count;
-                    else{if(have)drawRange(slot.meshes[pending.chunk],pending.first,pending.count,ti->second.chunks[pending.chunk].triangles);pending=range;have=true;}
+                    else{if(have)drawRange(slot.meshes[pending.chunk],pending.first,pending.count,&ti->second.chunks[pending.chunk]);pending=range;have=true;}
                 }
-                if(have)drawRange(slot.meshes[pending.chunk],pending.first,pending.count,ti->second.chunks[pending.chunk].triangles);
-            }else for(size_t i=0;i<slot.meshes.size();i++)drawRange(slot.meshes[i],0,unsigned(ti->second.chunks[i].indices.size()),ti->second.chunks[i].triangles);
+                if(have)drawRange(slot.meshes[pending.chunk],pending.first,pending.count,&ti->second.chunks[pending.chunk]);
+            }else for(size_t i=0;i<slot.meshes.size();i++)drawRange(slot.meshes[i],0,unsigned(ti->second.chunks[i].indices.size()),&ti->second.chunks[i]);
             // Every masked draw reaches the device before the mask is cleared.
             if(mask.set)context->Flush();
         }liveDraws++;status="Native shared triple-buffered vertex cache";return;

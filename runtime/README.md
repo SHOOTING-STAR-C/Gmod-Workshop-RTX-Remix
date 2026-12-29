@@ -5,12 +5,218 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## Manual MSAA and Source water, 29 December 2026
+
+[Patch 0251](patches/0251-Resolve-Source-water-at-manual-MSAA-and-report-the-s.patch)
+reports the effective profile's single-sample requirement in bit 8 of `NativeLoaderRasterV1`.
+The original submission bits still report actual upscaling and interpolation. The menu can
+now reset MSAA as soon as the player selects a conflicting feature. In plain Source with
+manual MSAA, active water resolves colour and depth for its existing displacement pass.
+The result goes through DXVK's framebuffer blit to the multisampled target. The original
+depth buffer stays intact. No temporal jitter or interpolation runs on an MSAA frame.
+Still water needs no resolve. The profile combinations are covered in `test_source_camera`.
+
+## Less memory, steadier frames (0233-0243), 28 December 2026
+
+From the review of pull request 64 ([report](../docs/handover/pr64-review-report.md)), on top of 0232. One patch per
+topic. Of the last ones 0244, 0245 and 0247 to 0250 belong to the section below.
+
+- [**0233**](patches/0233-Compile-the-game-s-cached-raster-pipelines-once-it-i.patch) Compile the game's cached raster
+  pipelines once it is rasterized ([ADR 0635](../docs/decisions/0635-what-a-path-traced-session-does-not-hold.md)):
+  `dxvk_state_cache.*` keeps the cached pipelines of the game's own shaders aside until the first rasterized frame
+  (`dxvk.holdRasterPipelines`). A draw compiles what it needs meanwhile.
+- [**0234**](patches/0234-Load-shaders-with-a-few-threads-until-the-driver-com.patch) Load shaders with a few threads
+  until the driver compiles ([ADR 0638](../docs/decisions/0638-system-memory-in-small-blocks.md)):
+  `dxvk_compile_workers.h` (`dxvk.fewCompilersWhenFast`). `test_compile_workers`.
+- [**0235**](patches/0235-Prepare-the-primary-ray-variants-that-the-settings-c.patch) Prepare the primary ray variants
+  that the settings can select ([ADR 0635](../docs/decisions/0635-what-a-path-traced-session-does-not-hold.md)):
+  `rtx_pathtracer_gbuffer.cpp`, 8 variants instead of 44. The others are compiled at their first use.
+- [**0236**](patches/0236-Release-pages-of-the-game-s-interface-after-a-minute.patch) Release pages of the game's
+  interface after a minute ([ADR 0635](../docs/decisions/0635-what-a-path-traced-session-does-not-hold.md)):
+  `d3d9_managed_memory.h` (`idleSecondsFor`), a picture of 16 MiB and more without smaller versions.
+  `test_managed_texture_memory`.
+- [**0237**](patches/0237-Take-system-memory-in-small-blocks-and-give-idle-one.patch) Take system memory in small blocks
+  and give idle ones back ([ADR 0638](../docs/decisions/0638-system-memory-in-small-blocks.md)): `dxvk_host_memory.h`,
+  `dxvk_memory.*` (`trimHostMemory`), `rtx_staging_ring.h`, the vertex blocks in `d3d9_rtx.cpp`. `test_host_memory`.
+- [**0238**](patches/0238-March-the-Standard-sky-s-clouds-where-the-sky-is-see.patch) March the Standard sky's clouds
+  where the sky is seen
+  ([ADR 0636](../docs/decisions/0636-the-standard-skys-clouds-are-marched-where-the-sky-is-seen.md)):
+  `rtx_cloud_update.h`, `cloud_visibility.comp.slang`, `cloud_pass_args.h` and slices in both grid shaders.
+  `test_cloud_update`. It changes shaders.
+- [**0239**](patches/0239-Build-the-scene-s-top-level-structure-for-faster-ray.patch) Build the scene's top level
+  structure for faster rays: one flag in `rtx_accel_manager.*` (`rtx.tlasPreferFastTrace`).
+- [**0240**](patches/0240-Free-the-path-tracer-s-memory-while-Source-draws.patch) Free the path tracer's memory while
+  Source draws ([ADR 0637](../docs/decisions/0637-source-gives-back-the-path-tracers-memory.md)):
+  `Resources::releaseRaytracingOutput`, `RtxContext::unbindPathTracer`, `RtxPass::rest`
+  (`rtx.gmod.releaseMemoryInSource`).
+- [**0241**](patches/0241-Let-a-second-frame-wait-for-the-GPU-while-Reflex-is-.patch) Let a second frame wait for the
+  GPU while Reflex is on ([ADR 0639](../docs/decisions/0639-two-frames-may-wait-while-reflex-is-on.md)):
+  `D3D9SwapChainEx::GetActualFrameLatency` and `rtx_reflex.h` (`rtx.reflexSecondFrame`). It relies on 0222, which keeps
+  the Reflex mode current in Source.
+- [**0242**](patches/0242-Name-descriptor-sets-only-for-a-capture.patch) Name descriptor sets only for a capture:
+  `dxvk_descriptor.cpp`, with `DXVK_NAME_DESCRIPTOR_SETS=1` as before. The FSR runtime turns the debug extension on in
+  every session.
+- [**0243**](patches/0243-Read-the-renderer-s-shader-code-from-the-program-fil.patch) Read the renderer's shader code
+  from the program file: `spirv_compression.*` points at the code in `d3d9.dll` instead of keeping a packed copy.
+- [**0246**](patches/0246-Read-the-Enhanced-sky-s-moons-where-they-lie.patch) Read the Enhanced sky's moons
+  where they lie ([ADR 0651](../docs/decisions/0651-the-skys-settings-are-read-where-they-lie.md)): `numosSkyMoon` in
+  `numos_night.slangh`, used in `numos_visible_discs.slangh`, `numos_ice_halos.slangh` and `numos_ground.slangh`. It
+  changes shaders.
+
+**New rows in `RtxOptions.md`**, each in the patch that brings the option: `rtx.atmosphere.cloudRenderVisibleOnly`
+(True), `rtx.atmosphere.cloudVoxelGridBakeInterval` (1/30), `rtx.gmod.releaseMemoryInSource` (True),
+`rtx.reflexSecondFrame` (True) and `rtx.tlasPreferFastTrace` (True). `dxvk.holdRasterPipelines` and
+`dxvk.fewCompilersWhenFast` (both on for Garry's Mod) are DXVK's own launch options, which that list does not hold.
+
+**`d3d9.dll` 713,033,728 bytes, SHA-256 ad960c47149a255a8518864634cb3377f0354610c66647dd1d52e4cc47f9d7a9** (0220 to 0250).
+
+## Source's picture and memory (0220-0232, 0244, 0245, 0247-0250), 28 December 2026
+
+From the same review, on the fork's `e7a0bd76c` after 0219. What they decide is in
+[ADR 0642](../docs/decisions/0642-sources-finished-picture-and-its-memory.md), the note and its reader in
+[ADR 0640](../docs/decisions/0640-rtx-does-not-depend-on-the-switch.md). The gate tests are
+[`test_source_presentation.py`](../tools/tests/test_source_presentation.py.md),
+[`test_source_device.py`](../tools/tests/test_source_device.py.md) and
+[`test_dlfg_hudless.py`](../tools/tests/test_dlfg_hudless.py.md). The first of them builds and runs the fork's
+`test_source_frame`.
+
+- [**0220**](patches/0220-Generate-RTX-frames-with-the-game-s-anti-aliasing-on.patch) Generate RTX frames with the
+  game's anti-aliasing on: the copy without the interface always has one sample. `test_dlfg_hudless`.
+- [**0221**](patches/0221-Leave-RTX-s-V-Sync-setting-alone-in-Source.patch) Leave RTX's V-Sync setting alone in Source:
+  generated frames are presented without V-Sync, the option is not written.
+- [**0222**](patches/0222-Apply-the-Reflex-mode-in-Source-frames.patch) Apply the Reflex mode in Source frames. It was
+  read in traced frames only.
+- [**0223**](patches/0223-Release-the-upscalers-and-generators-only-Source-use.patch) Release the upscalers and
+  generators only Source used, on the way back to RTX, after the GPU is idle.
+- [**0224**](patches/0224-Forget-the-splashes-of-a-visit-to-Source.patch) Forget the splashes of a visit to Source:
+  `RtxWater::forgetSplashes`, foam and drop rings.
+- [**0225**](patches/0225-Upload-Source-s-water-tables-within-Vulkan-s-limit.patch) Upload Source's water tables within
+  Vulkan's limit of 65,536 bytes for an inline update.
+- [**0226**](patches/0226-Keep-the-pixel-straight-below-the-camera-on-Source-s.patch) Keep the pixel straight below the
+  camera on Source's water: the base of a power was negative by rounding, and the pixel black on AMD. It changes a
+  shader.
+- [**0227**](patches/0227-Keep-only-the-images-Source-s-upscaler-reads.patch) Keep only the images Source's upscaler
+  reads, and none after 600 frames without one. An upscaler that neither Source nor RTX uses any more goes after 600
+  frames too.
+- [**0228**](patches/0228-Put-the-game-s-comparison-of-shader-constants-back-b.patch) Put the game's comparison of
+  shader constants back before the first frame: `d3d9_source_constants.h`, when a device is created with
+  `d3d9.gmodSourceShaders`. `test_source_constants`.
+- [**0229**](patches/0229-Create-the-device-without-Source-s-shaders-for-a-bui.patch) Create the device without Source's
+  shaders for a build the guard refused: `d3d9_source_marker.h` reads `garrysmod/data/native-loader/source-shaders.json`
+  once a process. It counts only when it names the size and the time stamp of exactly the two loaded DLLs. The device
+  then has shader model 0. `test_source_marker`.
+- [**0230**](patches/0230-End-Source-s-scene-when-something-uses-a-copy-of-the.patch) End Source's scene when something
+  uses a copy of the screen: a copy alone leaves the scene open, and one that is used is made again from the finished
+  picture (`SourceCopies` in `d3d9_source_frame.h`, `NoteRasterBlit` and `NoteRasterUse` in `d3d9_rtx.cpp`).
+  `test_source_frame`.
+- [**0231**](patches/0231-Recognise-the-refraction-copy-of-small-windows.patch) Recognise the refraction copy of small
+  windows while RTX traces: 1,024 halved until it fits, in `d3d9_source_frame.h`. `test_source_frame`.
+- [**0232**](patches/0232-Let-3D-over-Source-s-finished-picture-meet-the-scene.patch) Let 3D over Source's finished
+  picture meet the scene's depth: a depth tolerance of the size of the offset, and a smaller scene's depth stretched to
+  the screen. AMD's driver cannot stretch that format. `test_source_frame`.
+- [**0244**](patches/0244-Give-the-frame-generator-the-picture-after-screen-ef.patch) Give the frame generator the
+  picture after screen effects: what colour correction, bloom and Lua's effects paint over the finished picture goes
+  into the generator's picture without the interface as well (`SourceEffects`, `GmodRaster::repaint`). FSR 3 showed each
+  real frame twice under a colour correction. It stands after 0243 in the series. `test_source_frame`.
+- [**0245**](patches/0245-Leave-out-Source-s-pictures-with-the-path-tracer-s-m.patch) Leave out Source's pictures with
+  the path tracer's materials ([ADR 0649](../docs/decisions/0649-a-switch-shows-no-half-made-picture.md)): such a frame
+  is not presented, and the window keeps the one before it, for ten seconds of a visit at most (`SourceStill`,
+  `D3D9SwapChainEx::PresentImage`). Only when the engine guard has said that Source's materials follow a request
+  (`NativeLoaderRasterV1(6)`). `test_source_frame`.
+- [**0247**](patches/0247-Answer-visibility-tests-with-nothing-while-the-path-.patch) Answer visibility tests with
+  nothing while the path tracer draws ([ADR 0640](../docs/decisions/0640-rtx-does-not-depend-on-the-switch.md), point 3):
+  `D3D9Query::GetData` gives zero at once, for every view (`D3D9Rtx::ShowsNoGlows`), and `makeDrawCallType` leaves out the
+  main view's draws inside an occlusion query. `test_d3d9_queries`, which runs under the game's name too.
+- [**0248**](patches/0248-Reset-a-query-before-it-is-used-again.patch) Reset a query before it is used
+  again: `vkResetQueryPool` on the host in `DxvkCommandList::cmdResetQuery`, where the reset in the command list let a game
+  read the last user's count. An old fault of the fork's base, which only a rasterized game shows. `test_d3d9_queries`.
+- [**0249**](patches/0249-Keep-the-radiance-cache-over-a-visit-to-Source.patch) Keep the radiance cache over a visit
+  to Source ([ADR 0637](../docs/decisions/0637-source-gives-back-the-path-tracers-memory.md)): it is not given
+  back with the rest of 0240, and the first traced frame after a visit starts it anew only when a map was left
+  (`GmodRaster::leftMap`, `NeuralRadianceCache::setOnlyTheViewJumped`).
+- [**0250**](patches/0250-Keep-the-camera-of-the-map-s-own-sky-over-a-visit-to.patch) Keep the camera of the map's own
+  sky over a visit to Source ([ADR 0637](../docs/decisions/0637-source-gives-back-the-path-tracers-memory.md)): the count
+  of cameras of the last traced frame is kept, by which the next one knows the 3D sky's (`D3D9Rtx::EndFrame`).
+
+No new options.
+
+## Simulated Source water, 28 December 2026 UTC
+
+[Patch 0219](patches/0219-Render-native-water-disturbances-over-Source-reflect.patch)
+reuses the application's water coverage, coarse heights and fine heights.
+The Source camera can arrive before the water planes. The raster pass follows
+surface replacement and the most recent immutable simulation snapshot. A tile
+lookup maps the visible water onto the existing DX9 reflection and refraction.
+The GPU reconstructs local slopes and rejects foreground samples. The waves go on in
+RTX. Foam and drop rings made during a visit are forgotten there since 0224.
+[ADR 0632](../docs/decisions/0632-source-simulation-draws.md)
+
+## Source profiles and impact masks, 28 December 2026 UTC
+
+[Patch 0217](patches/0217-Give-Source-independent-upscaling-and-presentation-s.patch)
+adds two preference-only actions to `NativeLoaderRasterV1`. Actions 4 and 5 choose RTX
+and Source for the next map. `NativeLoaderSourceProfileV1` takes three nibbles, low to
+high, for upscaler, quality and generator. Invalid values read back the previous word.
+Zero uses the live DLSS or FSR family at full resolution and follows the RTX frame generator.
+Source overrides take effect on the command stream and expire on exit. The ordinary
+Remix configuration and hardware checks still apply. [ADR 0629](../docs/decisions/0629-map-renderer-and-profiles.md)
+
+[Patch 0218](patches/0218-Draw-existing-character-damage-masks-in-the-Source-m.patch)
+compiles a separate masked pixel program only for marked material draws. It resolves
+pending writes to the same mask that RTX samples and uses the albedo UVs on the
+Source draw. The next unmarked draw restores the regular program and releases the
+extra binding. [ADR 0631](../docs/decisions/0631-source-impact-masks.md)
+
 ## Depth of field, 28 December 2026 UTC
 
 [Patch 0210](patches/0210-Add-an-optional-depth-of-field-pass-to-the-HDR-scene.patch)
 adds an optional HDR depth-of-field pass before bloom. The four new post effects
 options control the switch, autofocus, manual distance and radius. The pass uses
 the existing post-processing targets. See [ADR 0626](../docs/decisions/0626-post-processing.md).
+
+## Continuous GMod scene copies, 28 December 2026 UTC
+
+[Patch 0216](patches/0216-Require-consecutive-scene-copies-before-generating-G.patch)
+keeps the first real frames on the normal presentation path and resets
+DLSS-G history on resumption. The check is specific to GMod. Since 0220 a frame
+with anti-aliasing has its copy too. The extended
+[`test_dlfg_hudless` replay](../tools/tests/test_dlfg_hudless.py.md) covers
+missing, replaced and consecutive scene copies. [ADR 0628](../docs/decisions/0628-source-switch-recovery.md).
+
+## Agency and the spawn menu, 27 December 2026 UTC
+
+[Patch 0215](patches/0215-Restore-GMod-menu-vertices-and-trace-past-the-4K-ref.patch)
+rebinds the fixed vertex shader after a programmable draw in the GMod dual shader
+profile. It extends 0212 to the 1024 × 1024 refraction target measured at 4K.
+Full-frame and rectangular reads still finish tracing. The extent cases run in
+`test_source_camera`. See [ADR 0600](../docs/decisions/0600-agency-renderer-handoff.md).
+
+## Source shader draws, 27 December 2026 UTC
+
+[Patch 0211](patches/0211-Reconstruct-the-Source-shader-camera-and-keep-DX9-sc.patch)
+supports the programmable world camera, copies of the screen for refraction and the output-sized HUD.
+Which copies leave the scene open changed with 0230.
+The package enables `d3d9.gmodSourceShaders` on its SM3 device. In this profile only, DXSO omits
+the vertex capture writes from programmable shaders. The engine supplies the traced geometry
+through fixed-function draws. `test_source_camera` exercises the measured registers, mirror,
+off-axis and invalid matrix rejection and fractional copy bounds. See
+[ADR 0599](../docs/decisions/0599-source-materials-on-the-live-device.md).
+
+[Patch 0212](patches/0212-Keep-the-GMod-HDR-scene-copy-ahead-of-traced-view-mo.patch)
+preserves the intermediate 512 by 512 HDR scene copy during RTX frames without ending path
+tracing before the view model. It applies only to the dual shader profile.
+
+[Patch 0213](patches/0213-Reset-Source-FSR-interpolation-at-shader-switches-an.patch)
+resets FidelityFX interpolation on the frame that changed renderer or camera. Source
+temporarily transitions the inputs to the layouts advertised to FidelityFX and restores
+them for reuse. `test_source_camera` checks context and frame-ID isolation, slot reuse,
+SDK resets and the layout changes for upscaling and generation.
+
+[Patch 0214](patches/0214-Report-observed-SM3-world-draws-with-the-submitted-S.patch)
+carries a paired 3.0 world draw from the current Source visit with the submitted
+scene. Bit 7 in `NativeLoaderRasterV1` reports the observation. The engine guard
+exposes it as the second result of `SourceShadersV1`. A return to tracing clears
+the observation. The next visit must supply its own draw.
 
 ## The in-game renderer switch, 27 December 2026 UTC
 

@@ -1,5 +1,11 @@
 # test_hotloader_damage.py
 
+The renderer check also covers the two Source fast paths. A character with
+damage needs the posed vertices. Its separate intact, cut and lining draws
+must all use filtered indices, so an intact batch cannot fill the holes. The
+ranges the light's owners leave of an index list are kept by the list's number
+and go with it: a new list may lie where an old one did.
+
 Checks bullet holes in Model Hotloader characters (GitHub issue 41): phase 2, the natives
 ([ADR 0444](../../docs/decisions/0444-bullet-holes-painted-by-the-hotloaders-natives.md)), and phase 3, the hits in the game
 ([ADR 0448](../../docs/decisions/0448-bullet-holes-from-the-games-hits.md)), with what the review before the merge changed
@@ -14,6 +20,12 @@ CTest `damage`, in the part's source) runs in their build; this file reads the s
   holes twice, sets the mask only for the second pass on the live buffers' and the stream path's draws and clears it
   after; a frozen character's cached meshes are never used for a damage pass; a pass's index lists and buffers follow
   the damage revision.
+- `test_a_change_of_renderer_reaches_every_character_and_model`: the calls between the natively tested parts of the RTX
+  package's live switch. `renderer.cpp` and `module.cpp` are in the game's client module only, so no native test has them:
+  each frame asks which shaders draw, everything made for the renderer before goes first, then every character changes
+  over; both callers free what only Source's shaders read; Lua's own question ends a wait for streaming; a torn part's
+  index lists go with what the light masks kept of them. In the game, `RenderStats` shows the whole of it: right after a
+  return to RTX, `streams.instances` is the number of characters drawn.
 - `test_a_layer_is_drawn_beneath_holes_that_open_onto_nothing`
   ([ADR 0464](../../docs/decisions/0464-a-layer-beneath-holes-and-where-a-cut-ends.md)): the two passes beneath a hole are never
   drawn in shadow or edge passes, under translucent cloth or twice for a part's soft copy; they are moved in, take the

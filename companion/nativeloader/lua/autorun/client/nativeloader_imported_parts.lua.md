@@ -48,7 +48,7 @@ Both settings act only in RTX sessions: `mmdhl.UsesRemixPreview()` must be true 
   `data/mmd_hotloader/assets/<id>/manifest.json` once, at most one manifest per second and only up to
   8 MiB (`util.JSONToTable` in `pcall`). In the field library (2026-11-04) 15 of 159 models need it.
 - Solid hair: at most one texture is being sampled, 32 rows per frame (a 256-square grid over the top
-  mip); four hair parts are looked at per frame.
+  mip); four hair parts are looked at per frame (all of them in the second after a return from Source).
 
 ## Inputs and side effects
 
@@ -57,3 +57,15 @@ nothing to disk. Changes only the `$flags` and `$allowalphatocoverage` of the pu
 of measured hair parts, in memory. Tested by [`imported_parts_harness.lua`](../../../../../tools/tests/imported_parts_harness.lua.md).
 
 Only in this machine's RTX starts ([ADR 0206](../../../../../docs/decisions/0206-rtx-a-removed-loader-left-removes-itself.md)): its first line of code returns when `NativeLoaderRTXStart()`, set by `!!!!nativeloader_engine_guard.lua`, says the loader did not activate RTX (a start through an off switch, a removed loader, files a loader left behind).
+
+## Another renderer
+
+While Source draws the map (`NativeLoaderRendererChanged(false)`) the characters look as their files say: the changed flags
+go back at once, before the game makes its materials anew, and painted shadows are drawn. Hair textures are measured there
+too, so a map that starts in Source has the shares ready at its first return. After the return
+(`NativeLoaderRendererChanged(true)`) a frame is traced a fifth of a second later, so nothing waits for its turn then: the
+next `Think` looks at every hair part and clears the flags again, and for one second each soft copy is looked for in every
+frame, since the hotloader names those again only when it next draws the character. Hair had shown its holes for up to two
+seconds before. What Lua writes on materials generally comes back by itself
+([`_nativeloader_material_writes.lua`](../_nativeloader_material_writes.lua.md)). That is no help here, because the last
+values this file wrote are those it put back for Source. A game that never changes the renderer does no more than before.

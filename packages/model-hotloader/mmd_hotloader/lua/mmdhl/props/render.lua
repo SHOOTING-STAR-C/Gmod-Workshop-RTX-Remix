@@ -38,9 +38,17 @@ function P.SetAssetStatus(id,phase,detail,current,total)
 end
 -- Textures repeat, as every source format expects: models such as game rips
 -- keep their UVs in 1..2 and would otherwise smear the texture's edge row.
+-- The texture is held until the map ends. The game keeps the prop's materials for as long, and they have it, so this costs
+-- no memory. But when the game makes all materials again (another renderer, below), it deletes every texture that nobody
+-- holds at that moment, and one made from a picture file has no .vtf to come back from. The prop then showed the missing
+-- texture, also when it was spawned again.
+P.Pictures=P.Pictures or {}
 local function textureName(hash)
- local image=Material(P.TextureRoot..hash..'.png','smooth mips noclamp')
- local texture=image and image:GetTexture('$basetexture')
+ local texture=P.Pictures[hash]
+ if not texture then
+  local image=Material(P.TextureRoot..hash..'.png','smooth mips noclamp')
+  texture=image and image:GetTexture('$basetexture') P.Pictures[hash]=texture
+ end
  return texture and texture:GetName()
 end
 local glossy=CreateClientConVar('mmdhl_prop_specular','1',true,false,'Glossy (specular) highlights on static props',0,1)
@@ -188,7 +196,7 @@ local function renderChunks(info)
  return chunks
 end
 local function releaseGraphics(entry)
- for _,p in ipairs(entry.pieces or {}) do P.RetireMesh(p.mesh) p.mesh=nil end
+ for _,p in ipairs(entry.pieces or {}) do P.RetireMesh(p.mesh) P.RetireMesh(p.plain) p.mesh=nil p.plain=nil end
  entry.tints=nil
 end
 local function fail(id,entry,err)
@@ -257,7 +265,8 @@ local function buildPiece(id,entry,p)
  local piece={mesh=meshObject,translucent=materialInfo.alpha_mode=='blend',
   hidden=materialInfo.alpha_mode=='mask' and (materialInfo.color[4] or 1)<(materialInfo.alpha_cutoff or .5),
   opacity=materialInfo.alpha_mode=='blend' and (materialInfo.color[4] or 1) or 1,
-  mins=mins,maxs=maxs,center=p.center and P.Vector(p.center) or (mins+maxs)*.5,order=#entry.pieces+1,material=p.material+1,backface=p.backface==true}
+  mins=mins,maxs=maxs,center=p.center and P.Vector(p.center) or (mins+maxs)*.5,order=#entry.pieces+1,material=p.material+1,backface=p.backface==true,
+  tangents=NativeLoaderDX9Active or nil} -- made while Source's shaders draw (below)
  entry.pieces[#entry.pieces+1]=piece
  local pass=piece.translucent and entry.blended or entry.opaque pass[#pass+1]=piece
  entry.part=entry.part+1 entry.offset=0 entry.vertices={}
@@ -304,6 +313,58 @@ hook.Add('Think','MMDHL.PropMeshes',function()
    if SysTime()>=deadline then break end
   end
  end
+end)
+-- The RTX package can change between RTX Remix and Source's shaders while the game runs (its NativeLoaderShaderChanged): the
+-- game has then made every material again. Source's shaders read a normal map along the tangents of a mesh. Mesh(material)
+-- takes the layout the material asks for, and RTX Remix's fixed shaders ask for no tangents, so a prop loaded under RTX
+-- looked in Source as if its normal map were flat. Its normal-mapped pieces get meshes with tangents there, 2 ms of Lua a
+-- frame, and draw the ones they have until then. Those are kept: when RTX is back it draws them again at once, and the
+-- others are freed.
+local FlatNormals={['dev/flat_normal']=true,['mmdhl/scmi/normal']=true}
+local relief={}
+local function normalMapped(entry,piece)
+ local mat=entry.source and entry.source[piece.material] or entry.materials[piece.material]
+ local texture=mat and mat:GetTexture('$bumpmap')
+ if texture and not texture:IsError() and not FlatNormals[(texture:GetName():lower():gsub('\\','/'))] then return mat end
+end
+local function reliefStep()
+ local deadline=SysTime()+.002
+ repeat
+  local job=relief[#relief]
+  if not job then hook.Remove('Think','MMDHL.PropRelief') return end
+  local entry,piece,vertices=job.entry,job.piece,job.vertices local p=entry.chunks[piece.order]
+  -- Not of a prop that was let go or made anew meanwhile.
+  local batch=piece.mesh and P.RenderCache[job.id]==entry and entry.pieces[piece.order]==piece
+   and native.PropReadMeshBatch(job.id,p.part,p.offset+#vertices,math.min(512,p.count-#vertices),p.backface==true)
+  for _,v in ipairs(batch or {}) do vertices[#vertices+1]=v end
+  if not batch or #batch==0 then relief[#relief]=nil
+  elseif #vertices>=p.count then
+   relief[#relief]=nil
+   local meshObject=Mesh(job.mat)
+   if pcall(meshObject.BuildFromTriangles,meshObject,vertices) then piece.plain,piece.mesh=piece.mesh,meshObject else meshObject:Destroy() end
+  end
+ until SysTime()>=deadline
+end
+-- The game knows a colour material by the first colour it had. The one it was given since is put back.
+local function recolour()
+ for _,entry in pairs(P.RenderCache) do
+  for _,slot in ipairs(entry.tints or {}) do for i,mat in pairs(slot.materials) do retint(mat,entry.info.materials[i],slot.color) end end
+ end
+end
+-- A change taken back while the game stands still for it makes the materials twice, and nobody hears of other shaders: only
+-- that RTX Remix is back.
+hook.Add('NativeLoaderRendererChanged','MMDHL.PropColours',function(traced) if traced then recolour() end end)
+hook.Add('NativeLoaderShaderChanged','MMDHL.PropShaders',function(source)
+ relief={} recolour()
+ for id,entry in pairs(P.RenderCache) do
+  for _,piece in ipairs(entry.pieces or {}) do
+   if piece.plain then P.RetireMesh(piece.mesh) piece.mesh,piece.plain=piece.plain,nil end
+   local mat=source==true and not piece.tangents and not piece.hidden and normalMapped(entry,piece)
+   if mat then relief[#relief+1]={id=id,entry=entry,piece=piece,mat=mat,vertices={}} end
+  end
+ end
+ -- (The change is told of in a Think hook, while the game goes through these: this one joins them afterwards.)
+ if relief[1] then timer.Simple(0,function() hook.Add('Think','MMDHL.PropRelief',reliefStep) end) end
 end)
 local function farthestFirst(a,b)
  if a.depth==b.depth then if a.backface~=b.backface then return a.backface end return a.order<b.order end

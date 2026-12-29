@@ -1,7 +1,9 @@
 # The engine guard (R23, ADR 0130): a client and a server binary module from one source.
 add_library(nl_engine_guard STATIC guard.cpp watchdog.cpp load_overlay.cpp load_activity.cpp load_eta.cpp crash_report.cpp
   colour_cap.cpp poster.cpp queue_check.cpp run_check.cpp target_check.cpp matrix_guard.cpp
-  game_root.cpp packed_reader.cpp render_recipes.cpp render_recipe_write.cpp eye_alias.cpp threaded_cancel.cpp reshade_settings.cpp)
+  game_root.cpp packed_reader.cpp render_recipes.cpp render_recipe_write.cpp eye_alias.cpp threaded_cancel.cpp reshade_settings.cpp
+  world_lists.cpp material_mode.cpp shader_names.cpp source_marker.cpp texture_keep.cpp shadow_depth.cpp
+  window_messages.cpp model_files.cpp decal_cache.cpp mesh_fields.cpp)
 target_include_directories(nl_engine_guard PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(nl_engine_guard PRIVATE nl_core nl_build_options user32 gdi32)
 
@@ -26,7 +28,10 @@ add_executable(nl_engine_guard_tests ../loader/tests/test_main.cpp tests/test_gu
   tests/test_load_activity.cpp tests/test_load_eta.cpp tests/test_crash_report.cpp tests/test_colour_cap.cpp
   tests/test_poster.cpp tests/test_queue_check.cpp tests/test_run_check.cpp tests/test_target_check.cpp
   tests/test_matrix_guard.cpp tests/test_game_root.cpp tests/test_render_recipes.cpp tests/test_render_recipe_write.cpp
-  tests/test_threaded_cancel.cpp tests/test_reshade_settings.cpp tests/test_packed_reader.cpp)
+  tests/test_threaded_cancel.cpp tests/test_reshade_settings.cpp tests/test_packed_reader.cpp tests/test_world_lists.cpp
+  tests/test_shader_names.cpp tests/test_slot_hooks.cpp tests/test_source_marker.cpp tests/test_texture_keep.cpp
+  tests/test_shadow_depth.cpp tests/test_window_messages.cpp tests/test_model_files.cpp
+  tests/test_decal_cache.cpp tests/test_mesh_fields.cpp)
 target_include_directories(nl_engine_guard_tests PRIVATE ../loader/tests)
 # The recipe tests run the loader's original x86-64 patches on private copies of the engine bytes.
 target_link_libraries(nl_engine_guard_tests PRIVATE nl_engine_guard nl_core nl_build_options)
@@ -107,3 +112,56 @@ add_dependencies(nl_engine_guard_eye_tests nl_engine_guard_fake_eye_shader nl_en
   nl_engine_guard_fake_fixes_x86)
 add_test(NAME nl_engine_guard_eye_tests COMMAND nl_engine_guard_eye_tests)
 set_tests_properties(nl_engine_guard_eye_tests PROPERTIES TIMEOUT 60)
+
+# The material switch end to end (ADR 0599): stand-ins of the game's modules from one source, named as the game's in a
+# folder of their own, and a test process of its own that loads them by path. The second material system has the x86-64
+# branch's layout.
+set(nl_source_fakes "${CMAKE_CURRENT_BINARY_DIR}/source_fakes")
+function(nl_source_fake name role)
+  cmake_parse_arguments(arg "" "FOLDER" "DEFINES;SOURCES" ${ARGN})
+  string(MAKE_C_IDENTIFIER "nl_engine_guard_source_${arg_FOLDER}${name}" target)
+  add_library(${target} SHARED tests/fake_source.cpp ${arg_SOURCES})
+  target_link_libraries(${target} PRIVATE nl_build_options user32)
+  target_compile_definitions(${target} PRIVATE NL_FAKE_ROLE=${role} ${arg_DEFINES})
+  target_link_options(${target} PRIVATE /INCREMENTAL:NO)
+  set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name} PREFIX ""
+    RUNTIME_OUTPUT_DIRECTORY "${nl_source_fakes}/${arg_FOLDER}" LIBRARY_OUTPUT_DIRECTORY "${nl_source_fakes}/${arg_FOLDER}"
+    ARCHIVE_OUTPUT_DIRECTORY "${nl_source_fakes}/${arg_FOLDER}")
+  add_dependencies(nl_engine_guard_material_tests ${target})
+endfunction()
+add_executable(nl_engine_guard_material_tests ../loader/tests/test_main.cpp tests/test_material_mode.cpp)
+target_include_directories(nl_engine_guard_material_tests PRIVATE ../loader/tests)
+target_link_libraries(nl_engine_guard_material_tests PRIVATE nl_engine_guard nl_build_options)
+target_compile_definitions(nl_engine_guard_material_tests PRIVATE NL_SOURCE_FAKES_DIR=L"${nl_source_fakes}"
+  NL_ENGINE_GUARD_MODULE_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/module.cpp")
+nl_source_fake(materialsystem 1 SOURCES tests/fake_source.asm)
+nl_source_fake(materialsystem 1 FOLDER extended SOURCES tests/fake_source.asm DEFINES NL_FAKE_EXTENDED)
+nl_source_fake(shaderapidx9 2 SOURCES tests/fake_source.asm DEFINES NL_FAKE_API)
+nl_source_fake(d3d9 3)
+nl_source_fake(d3d9 3 FOLDER no_switch DEFINES NL_FAKE_NO_SWITCH)
+nl_source_fake(engine 4 SOURCES tests/fake_source.asm DEFINES NL_FAKE_ENGINE)
+nl_source_fake(client 5 SOURCES tests/fake_source.asm DEFINES NL_FAKE_SHADOWS NL_FAKE_CLIENT)
+nl_source_fake(server 5)
+nl_source_fake(menusystem 5)
+nl_source_fake(gmcl_RTXFixesBinaryMain_win64 7)
+nl_source_fake(gmcl_RTXFixesBinary_win64 7)
+nl_source_fake(gmcl_RTXFixesBinary_win64 7 FOLDER older DEFINES NL_FAKE_OLDER)
+nl_source_fake(gmsv_nlengineguard_win64 6)
+nl_source_fake(gmcl_nlengineguard_win64 6)
+nl_source_fake(stdshader_dx6 60)
+nl_source_fake(stdshader_dx7 70)
+nl_source_fake(stdshader_dx8 80)
+nl_source_fake(stdshader_dx9 90)
+nl_source_fake(game_shader_generic_garrysmod 100)
+add_library(nl_engine_guard_source_vstdlib SHARED tests/fake_vstdlib.cpp)
+target_link_libraries(nl_engine_guard_source_vstdlib PRIVATE nl_build_options)
+set_target_properties(nl_engine_guard_source_vstdlib PROPERTIES OUTPUT_NAME vstdlib PREFIX ""
+  RUNTIME_OUTPUT_DIRECTORY "${nl_source_fakes}" LIBRARY_OUTPUT_DIRECTORY "${nl_source_fakes}"
+  ARCHIVE_OUTPUT_DIRECTORY "${nl_source_fakes}")
+add_dependencies(nl_engine_guard_material_tests nl_engine_guard_source_vstdlib)
+add_test(NAME nl_engine_guard_material_tests COMMAND nl_engine_guard_material_tests)
+# The same cases with the switch's textures read again, as the option asks for.
+add_test(NAME nl_engine_guard_material_reload_tests COMMAND nl_engine_guard_material_tests "material switch" -nl_reload_textures)
+# Both write their notes in one scratch folder.
+set_tests_properties(nl_engine_guard_material_tests nl_engine_guard_material_reload_tests PROPERTIES TIMEOUT 60
+  RESOURCE_LOCK nl_engine_guard_material_scratch)

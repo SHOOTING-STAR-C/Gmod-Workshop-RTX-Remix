@@ -26,5 +26,7 @@ starving other piles. `Draw(view)` conservatively culls area spheres and returns
 piece counts. Tick/upload peaks are retained until `Clear`. No file, server or network operations;
 exceptions are caught, no exit code.
 
+While Source draws the world each mesh has the light of the one of its pieces that lies nearest to their middle, where no wall is ([`look.lua`](look.lua.md#while-source-draws-the-world)).
+
 Only dirty/in-progress areas enter the rebuild work set. An unchanged settled area is never
 visited by Think; drawing still visits its visible batches.

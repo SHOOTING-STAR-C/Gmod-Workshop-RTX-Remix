@@ -87,3 +87,6 @@ Side effects: deterministic owned DATA texture cache, temporary helper target, s
 bindings and NoSave options. Shutdown restores owned bindings. No exit codes (client Lua).
 
 Only in this machine's RTX starts ([ADR 0206](../../../../../docs/decisions/0206-rtx-a-removed-loader-left-removes-itself.md)): its first line of code returns when `NativeLoaderRTXStart()`, set by `!!!!nativeloader_engine_guard.lua`, says the loader did not activate RTX (a start through an off switch, a removed loader, files a loader left behind).
+
+The renderer change hook restores eye materials before Source rebuilds them. Discovery and
+replacement pause in the Source view and resume when the traced material family returns.

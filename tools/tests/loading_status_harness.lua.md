@@ -28,6 +28,7 @@ Usage: `luajit loading_status_harness.lua <repo root> <scenario>`; prints `PASS 
   game is there half a second after the load: the wait goes on and is timed from the load's end),
   `left-while-settling` and `next-while-settling` (untimed, and the console says which), `capped` (freezes for ever:
   the wait ends at 120 s and is recorded as capped), `slow-frames` (two steady frames a second are a running game),
+  `source` and `source-never` (ADR 0649: a map that starts in Source, whose materials come late or not at all),
   `workshop` (the Workshop's fetching, downloading and extracting on the status line in both phases, not waited for,
   an old word dropped), `demo` (not timed), `old-module` (R24's module: the overlay ends with the engine's load, no
   estimate).

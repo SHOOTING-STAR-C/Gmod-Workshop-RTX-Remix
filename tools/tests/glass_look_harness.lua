@@ -2,6 +2,73 @@
 local root=assert(arg[1]).."/nlglass/"
 local F,S=dofile(root.."fracture.lua"),dofile(root.."shape.lua")
 local function def(w,h,kind,size) return {outline={{-w/2,-h/2},{w/2,-h/2},{w/2,h/2},{-w/2,h/2}},thickness=1,strength=1,kind=kind or "annealed",piece_size=size or 8,velocity_transfer=1} end
+if arg[2]=="source" then
+    -- The panes themselves (client.lua) with real fractures: as the path tracer is given them, and as Source draws them.
+    local V={} V.__index=V function Vector(x,y,z) return setmetatable({x=x or 0,y=y or 0,z=z or 0},V) end
+    function V.__add(a,b) return Vector(a.x+b.x,a.y+b.y,a.z+b.z) end function V.__sub(a,b) return Vector(a.x-b.x,a.y-b.y,a.z-b.z) end function V.__mul(a,b) return Vector(a.x*b,a.y*b,a.z*b) end
+    local up={Up=function() return Vector(1,0,0) end} -- all of them stand across the x axis
+    function Angle() return up end function Color(r,g,b,a) return {r=r,g=g,b=b,a=a or 255} end vector_origin,angle_zero,color_white=Vector(),up,Color(255,255,255)
+    function LocalToWorld(p,a,o) return o+p,up end function WorldToLocal(p,a,o) return p-o,up end
+    local time,frames,log,hooks,convars,late,meshes=10,0,{},{},{},{},{}
+    local function say(...) log[#log+1]=table.concat({...}," ") end
+    function CurTime() return time end RealTime,SysTime=CurTime,CurTime function FrameNumber() return frames end function FrameTime() return 1/60 end
+    function IsValid(v) return type(v)=="table" and v.valid==true end function Entity() end function EyePos() return Vector(0,0,0) end function EyeVector() return Vector(1,0,0) end
+    function math.Clamp(v,a,b) return math.max(a,math.min(b,v)) end
+    function CreateClientConVar(n,v) convars[n]=convars[n] or {GetBool=function() return v~="0" end,GetFloat=function() return tonumber(v) end,GetInt=function() return tonumber(v) end,GetString=function() return v end} return convars[n] end
+    function GetConVar(n) return convars[n] end CreateConVar=CreateClientConVar CreateClientConVar("rtx_glass_show_cracks","1") FCVAR_ARCHIVE,FCVAR_REPLICATED,FCVAR_NOTIFY,MASK_SOLID_BRUSHONLY=1,2,4,8
+    game={SinglePlayer=function() return true end} file={Exists=function() return true end} util={AddNetworkString=function() end,TraceLine=function() return {Hit=true} end}
+    hook={Add=function(e,n,f) hooks[e]=hooks[e] or {} hooks[e][n]=f end,Remove=function(e,n) if hooks[e] then hooks[e][n]=nil end end} net={Receive=function() end} scripted_ents={IsBasedOn=function() end}
+    timer={Simple=function(_,f) late[#late+1]=f end,Create=function() end,Remove=function() end}
+    function Material(n) return {name=n} end function CreateMaterial(n,s,p) return {name=n,shader=s,parameters=p} end
+    MATERIAL_TRIANGLES,MATERIAL_QUADS=2,7 local making
+    mesh={Begin=function(m,_,count) if type(m)=="table" then assert(not making,"one at a time") making=m m.quads=count end end,Position=function() end,Normal=function(x,y,z) assert(math.abs(x*x+y*y+z*z-1)<.01,"a normal: it is lit") end,
+        TexCoord=function() end,Color=function() end,AdvanceVertex=function() end,End=function() making=nil end}
+    local at,bound function Mesh() local m={Destroy=function(self) assert(not self.gone,"once") self.gone=true end,Draw=function(self) assert(not self.gone and at,"it is there and has its place") say("draw",bound.name,at.x) end} meshes[#meshes+1]=m return m end
+    function Matrix() local m={} function m:SetTranslation(p) self.x=p.x end function m:SetAngles() end return m end cam={PushModelMatrix=function(m) at=m end,PopModelMatrix=function() at=nil end}
+    local own,cube,torches=true,nil,0
+    render={SetMaterial=function(m) bound=m say("bind",m.name) end,SetBlend=function(a) say("blend",a) end,SetColorModulation=function(r) say("colour",r) end,GetRenderTarget=function() end,
+        SuppressEngineLighting=function(on) assert(on==own,"on and off in turn") own=not on say("own light",tostring(own)) end,SetModelLighting=function(i,r) assert(not own and i<6,"six colours, of ours only") if i==0 then say("light",r) end end,
+        ComputeLighting=function(p,way) say("ask") return Vector(p.x,0,way and way.z or 0) end,RenderFlashlights=function(draw) assert(own,"nothing else shines in its pass") for _=1,torches do say("torch") draw() end end}
+    function include(p) return dofile(arg[1].."/"..p) end
+    NLGlass={Fracture=F,Shape=S} NLGlass.Config=include("nlglass/config.lua") NLGlass.Geometry=include("nlglass/geometry.lua") NLGlass.Protocol=include("nlglass/protocol.lua") NLGlass.Damage={}
+    local L=include("nlglass/look.lua") NLGlass.Sounds={} local C=include("nlglass/client.lua")
+    local function frame() time,frames=time+1/60,frames+1 log={} for _,f in pairs(hooks.Think or {}) do f() end for _,f in pairs(hooks.PostDrawTranslucentRenderables or {}) do f(false,false) end local all=late late={} for _,f in ipairs(all) do f() end end
+    local function count(what) local n=0 for _,l in ipairs(log) do if l:sub(1,#what)==what then n=n+1 end end return n end
+    local function pane(id,x,material,kind,hits)
+        local d={outline={{-40,-30},{40,-30},{40,30},{-40,30}},thickness=1,strength=1,kind=kind or "annealed",piece_size=8,velocity_transfer=1}
+        local r={id=id,entityIndex=id,frame={origin=Vector(x,0,0),angles=up,material=material},state=F.New(d)}
+        for i=1,hits or 0 do F.Apply(r.state,{x=i*9-20,y=i*5-9,energy=150000,kind="sharp",dx=0,dy=0,dz=1,seed=i*77},false,false) end
+        assert(not r.state.all) return C.Store(r)
+    end
+    local cracked=pane(1,200,"nlglass/clear","annealed",2) pane(2,-300,"nlglass/frost") pane(3,420,"nlglass/green","wired",1) pane(4,5000,"nlglass/bronze") for _=1,12 do frame() end
+    -- The path tracer has its tags and none of the light's work. (Sun falls through what is behind the eye.)
+    local traced=table.concat(log,"\n") assert(count("draw nlglass/clear 200")==1 and count("draw nlglass_crack 200")==1 and count("draw nlglass/frost -300")==1 and count("draw nlglass_wire 420")==1 and count("draw nlglass/bronze 5000")==1,traced)
+    for _,none in ipairs({"own","light","ask","torch","draw nlglass_lit"}) do assert(count(none)==0,"nothing of Source's: "..none) end
+    -- Source: every pane that one sees, in a lit material and the light of where it stands; a far one without its small things; what is behind the eye is left out.
+    NativeLoaderDX9Active=true for _=1,3 do frame() end local seen=table.concat(log,"\n")
+    assert(count("own light false")==1 and log[#log]=="own light true","the game's models have their own light again:\n"..seen) assert(count("blend")==0 and count("colour")==0,"neither reaches a mesh")
+    for _,l in ipairs(log) do if l:sub(1,4)=="draw" then assert(l:find("nlglass_lit_",1,true),"lit: "..l) end end
+    assert(count("draw nlglass_lit_pane_clear 200")==1 and count("draw nlglass_lit_crack 200")==1 and count("draw nlglass_lit_wire 420")==1 and count("draw nlglass_lit_pane_green 420")==1 and count("draw nlglass_lit_pane_bronze 5000")==1,seen)
+    assert(count("draw nlglass_lit_frost")==0,"behind the eye") assert(count("light 200")==1 and count("light 420")==1 and count("light 5000")==1,"each in its own light:\n"..seen)
+    -- (Which one comes first is of no matter: the light before a draw is that of the pane.)
+    local light for _,l in ipairs(log) do light=l:match("^light (.*)") or light local x=l:match("^draw %S+ (.*)") assert(not x or x==light,"in another's light: "..l) end
+    -- One on a door that opens has the light of where it goes, and it does not jump.
+    local door=C.records[3] door.localOrigin=true frame() door.ox=560 frame() local now for _,l in ipairs(log) do now=tonumber(l:match("^light (.*)")) or now if l:find("draw nlglass_lit_pane_green",1,true) then break end end assert(now>420 and now<480,"on its way: "..now)
+    for _=1,60 do frame() end for _,l in ipairs(log) do now=tonumber(l:match("^light (.*)")) or now if l:find("draw nlglass_lit_pane_green",1,true) then break end end assert(math.abs(now-560)<1,"there: "..now) door.ox,door.localOrigin=420,nil for _=1,90 do frame() end
+    -- At rest it is asked for once a second.
+    for _=1,150 do frame() end local asked=0 for _=1,300 do frame() asked=asked+count("ask") end assert(asked>0 and asked<=3*6*6,"five seconds, three places: "..asked)
+    -- Once more for each flashlight, what is near, and without another's light.
+    local usual=count("draw") torches=1 frame() local lit=table.concat(log,"\n") assert(count("draw")==usual*2-1 and count("draw nlglass_lit_pane_bronze")==1,"the far one is out of its reach:\n"..lit) local after for _,l in ipairs(log) do if l=="torch" then after=true end assert(not (after and l:sub(1,5)=="light"),"no light but its own") end
+    torches=9 frame() assert(count("draw")==usual+4*(usual-1),"four at most") torches=0
+    -- An error in the middle: the game's models have their own light in the next picture all the same.
+    local draw=cracked.mesh.Draw cracked.mesh.Draw=function() error("injected") end assert(not pcall(frame) and own,"handed back") cracked.mesh.Draw=draw frame() assert(count("draw")==usual,"and all goes on")
+    -- One that has gone stays for as long as it is told to, in its light, and then goes.
+    cracked.lingers=time+.1 cracked.state.all=true C.QueueBuild(cracked,false) local stays=0 for _=1,20 do frame() stays=stays+count("draw nlglass_lit_pane_clear 200") end assert(stays>=5 and stays<=7,"a tenth of a second: "..stays)
+    -- And back: the same calls as before.
+    NativeLoaderDX9Active=nil frame() assert(count("draw nlglass/green 420")==1 and count("own")==0 and count("light")==0 and count("ask")==0,"the path tracer's again")
+    C.Clear() for _=1,3 do frame() end for _,m in ipairs(meshes) do assert(m.gone,"every mesh is gone") end assert(next(hooks.PostDrawTranslucentRenderables)==nil,"and nobody draws")
+    print("panes in Source OK") return
+end
 local HALF=.14
 -- The upper faces' area, and the promise of every triangle: finite, a unit normal, corners clockwise seen from outside.
 local function faces(o,n,what)

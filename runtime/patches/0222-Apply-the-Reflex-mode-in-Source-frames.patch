@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:28:20 -0700
+Subject: [PATCH 222/244] Apply the Reflex mode in Source frames
+
+It was only read in traced frames, so a map started in Source ran without Reflex.
+---
+ src/dxvk/rtx_render/rtx_gmod_raster.cpp | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.cpp b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+index 152785252..43da05e51 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.cpp
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+@@ -462,6 +462,8 @@ namespace dxvk {
+     const gmod::Profile profile{ s_profile.load() };
+     const auto method = profile.effective(RtxOptions::isDLSSOrRayReconstructionEnabled(), RtxOptions::isFSREnabled());
+     if (profile.generator() != gmod::activeGenerator()) s_generator.store(profile.generator());
++    // The path tracer applies the Reflex mode in its own frames, and a game that starts in Source has had none of those.
++    common->metaReflex().updateMode();
+     const bool wantDlss = method == gmod::Upscaler::Dlss &&
+       common->metaNGXContext().isInitializationComplete() && dlss.supportsDLSS();
+     const bool wantFsr = method == gmod::Upscaler::Fsr && fork_hooks::fsrRuntimeAvailable();

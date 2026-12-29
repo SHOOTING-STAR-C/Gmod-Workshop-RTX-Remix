@@ -221,6 +221,55 @@ int ringChecks(const std::shared_ptr<Model>& model,const std::string& label){
     p.life.reset();
     return checks;
 }
+// RTX Remix gives way to Source's shaders and comes back while the game runs (the RTX package's live switch). Each shows a character
+// as it shows one that has known nothing else, and what only one of them reads is there while that one draws.
+int switchChecks(const std::wstring& file,const std::string& label){
+    int checks=0;auto check=[&](bool ok,const char* what){if(!ok)throw std::runtime_error(label+", with another renderer: "+what);++checks;};
+    const auto model=parse(readFile(file)),plain=parse(readFile(file)),shaded=parse(readFile(file));const auto& m=*model;const size_t n=m.vertices.size();
+    const Json options={{"backend","source"},{"presentationDriven",true},{"secondaryCollision",0}};
+    layOutVertices(m,false);check(m.stream&&!m.skin&&!m.gpu,"a game with RTX Remix lays a model out for Source too");
+    World host,plainHost,shadedHost;host.renderFrame=500;host.streamedSkinning=shadedHost.gpuSkinning=true;
+    auto make=[&](World& world,const std::shared_ptr<Model>& of)->Instance&{auto& p=world.get(world.create(of,options));p.secondary.reset();return p;};
+    auto &p=make(host,model),&eager=make(plainHost,plain),&skinned=make(shadedHost,shaded);
+    // What renderer.cpp (syncShaderFamily) and module.cpp (rendererChanged) do.
+    auto change=[&](bool hardware){host.gpuSkinning=hardware;host.streamedSkinning=!hardware;for(auto& [id,one]:host.instances)one->changeRenderer(hardware);if(!hardware)m.dropHardwareLayout();};
+    Random random;random.seed=unsigned(n)+99;float now=0;
+    auto pose=[&](float expression){
+        for(size_t b=0;b<p.skin.size();b++){btVector3 axis(random()*2-1,random()*2-1,random()*2-1);if(axis.length2()<1e-6f)axis={0,1,0};p.skin[b]=btTransform(btQuaternion(axis.normalized(),(random()*2-1)*.5f),btVector3(random(),random(),random()));}
+        for(size_t i=0;i<m.morphs.size();i++)if(!m.vertexOffsets[i].empty()||!m.uvOffsets[i].empty())p.morphWeights[i]=i%3?expression:0.f;
+        now+=.02f;for(auto* one:{&p,&eager,&skinned}){one->skin=p.skin;one->global=p.skin;one->morphWeights=p.morphWeights;one->poseDirty=true;one->publish(now);}
+        const auto &s=*p.snapshot,&e=*eager.snapshot,&g=*skinned.snapshot;bool same=true;
+        if(host.gpuSkinning){
+            check(s.gpu&&g.gpu,"the graphics card does not skin it");
+            check(s.palette==g.palette&&p.gpuRest->positions==skinned.gpuRest->positions&&!std::memcmp(&s.minimum,&g.minimum,12)&&!std::memcmp(&s.maximum,&g.maximum,12),"Source gets other bones, rest positions or bounds");
+            for(size_t i=0;same&&i<n;i++)same=s.vertices[i].u==g.vertices[i].u&&s.vertices[i].v==g.vertices[i].v&&s.vertices[i].tw==g.vertices[i].tw;
+            for(auto i:shaded->gpuSkin()->cpuVertices)same=same&&!std::memcmp(&s.vertices[i],&g.vertices[i],sizeof(DrawVertex));
+            check(same,"a vertex differs with Source's shaders");return;
+        }
+        check(s.source&&s.vertices.empty(),"it does not stream");std::vector<DrawVertex> all;skinEverything(*s.source,m,all);same=all.size()==n;
+        for(size_t i=0;same&&i<n;i++)same=!std::memcmp(&all[i],&e.vertices[i],StreamStride);
+        check(same&&!std::memcmp(&s.minimum,&e.minimum,12)&&!std::memcmp(&s.maximum,&e.maximum,12),"a vertex differs under RTX Remix");
+    };
+    pose(.3f);pose(.6f);
+    for(int visit=0;visit<3;visit++){
+        p.remixCutout=std::make_shared<const RemixCutout>();p.remixCutoutVersion=p.uvVersion;
+        change(true);check(!p.remixCutout&&!p.remixCutoutVersion,"RTX Remix's cut of the alpha test stays");
+        pose(visit==1?0.f:.6f);pose(.25f);pose(.25f);
+        p.streamBlockedUntil=host.renderFrame+120;                       // every draw there says that it cannot stream
+        World shown;Instance* preview=nullptr;if(visit==1){preview=&make(shown,model);preview->poseDirty=true;preview->publish(now);}
+        change(false);
+        check(m.stream&&!m.gpu&&bool(m.skin)==(preview!=nullptr),"Source's layout of the model stays, or goes while a preview reads it");
+        if(preview){check(preview->morphLayout==m.skin,"a preview makes a layout of its own");shown.remove(preview->id);m.dropHardwareLayout();check(!m.skin,"a layout nobody reads any more stays");}
+        check(p.gpuRest->positions.empty()&&p.gpuRest->changed.empty()&&!p.morphX.capacity()&&!p.morphLayout&&!p.backSnapshot,"what Source drew the character from stays");
+        check(p.streams(),"a character waits two seconds until it streams again");
+        pose(visit==2?0.f:.25f);pose(.5f);
+    }
+    // One that was loaded while Source drew: RTX Remix's layout is made of the other before that goes. A model nobody draws gets none.
+    {const auto later=parse(readFile(file)),idle=parse(readFile(file));layOutVertices(*later,true);later->dropHardwareLayout();idle->dropHardwareLayout();
+     check(later->stream&&!later->skin&&!later->gpu&&!idle->stream&&!idle->skin,"a model loaded in between is laid out for the wrong renderer");
+     check(later->stream->order==m.stream->order&&later->stream->storage.size()==m.stream->storage.size()&&!std::memcmp(later->stream->data,m.stream->data,(m.stream->storage.size()-16)*4),"a model loaded in between is laid out otherwise");}
+    return checks;
+}
 }
 int wmain(int argc,wchar_t** argv){try{
  std::vector<std::wstring> files;int poses=24,times=0;
@@ -328,6 +377,7 @@ int wmain(int argc,wchar_t** argv){try{
    witness.poseDirty=true;witness.skin[0].setOrigin(btVector3(0,1,0));witness.publish(4);check(!witness.snapshot->apart,label+": one character's expression parts another's draws");
   }
   checks+=ringChecks(model,label);
+  checks+=switchChecks(file,label);
   // Nothing changed: no new snapshot. A reader that wants every vertex gets them for one snapshot.
   // Whoever reads vertices gets them whatever was there before: no snapshot yet, one that streams, and one with vertices whose
   // pose has moved since (two calls in one frame with an expression between them).

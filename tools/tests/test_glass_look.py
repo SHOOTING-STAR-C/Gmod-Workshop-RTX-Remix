@@ -48,6 +48,21 @@ class LookTests(unittest.TestCase):
     def test_the_finest_glass_is_the_native_worlds_and_a_sheet_comes_down_as_one(self):
         self.assertIn('grains OK', self.run_lua('tools/tests/glass_debris_harness.lua', 'glass/addon/lua', 'tools/qa/glass_debris_jolt_probe.lua', 'grains'))
 
+    def test_source_is_told_of_loose_glass_once_lights_it_by_its_place_and_costs_the_path_tracer_nothing(self):
+        self.assertIn('source OK', self.run_lua('tools/tests/glass_debris_harness.lua', 'glass/addon/lua', 'tools/qa/glass_debris_jolt_probe.lua', 'source'))
+
+    def test_a_pane_in_source_has_the_light_of_its_place_and_the_path_tracers_loop_is_its_own(self):
+        self.assertIn('panes in Source OK', self.run_lua('tools/tests/glass_look_harness.lua', 'glass/addon/lua', 'source'))
+
+    def test_native_and_lua_read_the_same_bytes_of_source_meshes(self):
+        # Each side checks these numbers for itself (test_source_view.cpp, mode source of the harness): here, that they are the same ones.
+        native = (ROOT / 'glass/native/tests/test_source_view.cpp').read_text(encoding='utf-8')
+        lua = (ROOT / 'tools/tests/glass_debris_harness.lua').read_text(encoding='utf-8')
+        for name, size in (('die', 28), ('sheet', 32), ('placed', 34)):
+            numbers = re.search(r'const std::uint8_t ' + name + r'\[\]\{([\d,]+)\};', native).group(1)
+            self.assertEqual(numbers.count(',') + 1, size, name)
+            self.assertIn('string.char(' + numbers + ')', lua, name)
+
     def test_crumbs_and_dice_are_bounded_and_end_as_one_mesh(self):
         self.assertIn('crumbs OK', self.run_lua('tools/tests/glass_debris_harness.lua', 'glass/addon/lua', 'tools/qa/glass_debris_jolt_probe.lua', 'crumbs'))
 
@@ -128,7 +143,13 @@ class MaterialTests(unittest.TestCase):
         pictures = {mod + f'textures/{value}.rtex.dds' for inputs in materials.MATERIALS.values()
                     for key, value in inputs.items() if key.endswith('_texture')}
         self.assertEqual(pictures, {p for p in files if p.startswith(mod + 'textures/')}, 'every picture a material names, and no other')
-        self.assertEqual(wanted, {p for p in files if p.startswith('materials/')})
+        source = {f'materials/nlglass/source/{name}.vtf' for name in
+                  ('crack', 'craze', 'crumb', 'crush', 'edge', 'frost', 'pile', 'wire')}
+        self.assertEqual(wanted | source, {p for p in files if p.startswith('materials/')})
+        plan = (ROOT / 'tools/workshop.json').read_text(encoding='utf-8')
+        for path in source:
+            self.assertIn('nlglass/' + path, plan)
+            self.assertIn('out/inputs/glass/' + path, plan)
 
     def test_what_is_laid_on_glass_is_a_decal_for_the_renderer(self):
         conf = (ROOT / 'packages/runtime/layers/classic_remix_defaults.conf').read_text(encoding='utf-8')

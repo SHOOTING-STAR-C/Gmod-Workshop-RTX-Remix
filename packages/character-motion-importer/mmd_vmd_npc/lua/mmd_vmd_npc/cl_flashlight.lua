@@ -13,7 +13,8 @@
 --     ProjectedTexture() wrapper: it is silently disabled by archived convars
 --     (rtx_lightupdater, rtx_projectedtexture_wrapper_enabled), and Remix discards
 --     the raster lighting a ProjectedTexture produces, so nothing would render.
---   * Vanilla Garry's Mod (no RemixLight): a native ProjectedTexture spotlight.
+--   * Vanilla Garry's Mod (no RemixLight): a native ProjectedTexture spotlight. Also while Source draws the map of an
+--     RTX game (NativeLoaderRasterActive): a Remix light shines on nothing then.
 --
 -- Character lighting (ADR 0209), each part off by default so the light stays as it was:
 --   * uniform lighting: the light's intensity follows its distance to the character
@@ -104,9 +105,11 @@ local function flashlight_enabled()
     return convar_bool("mmd_vmd_npc_flashlight_enabled", false)
 end
 
--- RTXFixesBinary (RTX-Remix builds) exposes RemixLight; absent in vanilla GMod.
+-- RTXFixesBinary (RTX-Remix builds) exposes RemixLight; absent in vanilla GMod. The renderer can change in a running
+-- game, so this is asked in every frame, and whichever light a slot has of the other kind goes.
 local function remix_available()
-    return istable(RemixLight)
+    return NativeLoaderRasterActive ~= true
+        and istable(RemixLight)
         and RemixLight.CreateSphere ~= nil
         and RemixLight.UpdateSphere ~= nil
 end
@@ -523,9 +526,11 @@ local function apply_projected(slot, origin, ang, fov, brightness, r, g, b, shad
     -- actually changed, e.g. a paused dance or a stationary first-person view.
     local sig = table.concat({ fov, farz, nearz, r, g, b, brightness, shadows and 1 or 0 }, ":")
 
+    if MMDVMDNPC[slot.idField] then destroy_remix_light(slot) end
     local projected = MMDVMDNPC[slot.ptField]
     if not IsValid(projected) then
-        projected = ProjectedTexture()
+        -- The game's own function: the RTX fixes' one gives each projected texture a Remix light of its own.
+        projected = (RTXProjectedTextureWrapper and RTXProjectedTextureWrapper.Original or ProjectedTexture)()
         if not IsValid(projected) then
             MMDVMDNPC[slot.ptField] = nil
             return

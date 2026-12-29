@@ -94,8 +94,11 @@ end
 -- LUA FIXERS - Run on materials BEFORE D3D9 sees them
 -- =============================================================================
 
+local MULTIPASS = 0x200 -- in $flags: the material has "$multipass" "1"
+
 -- Process a single material through all Lua fixers
 local function RunLuaFixers(matName)
+    if NativeLoaderRasterActive then return end
     if not matName or matName == "" then return end
     if State.luaProcessedMaterials[matName] then return end
     
@@ -132,6 +135,19 @@ local function RunLuaFixers(matName)
         local fixed = RTXFixSolidColor.ProcessMaterial(matName)
         if fixed and debug then
             DebugPrint("Lua Stage 0d FIXED (SolidColor): ", matName)
+        end
+    end
+    
+    -- Stage 0e: The second draw of a mesh. Source needs mat_specular 1, and with it the fixed shaders draw a material
+    -- with $multipass and $envmap (an antlion guard, a wooden bench) once more for its reflection, added on top. Path
+    -- tracing has its own reflections and would trace that copy too.
+    local mat = Material(matName)
+    if not mat:IsError() and bit.band(mat:GetInt("$flags") or 0, MULTIPASS) ~= 0 then
+        local base = mat:GetTexture("$basetexture")
+        if base and not base:IsError() then
+            mat:SetUndefined("$envmap")
+            mat:Recompute()
+            if debug then DebugPrint("Lua Stage 0e FIXED (Multipass): ", matName) end
         end
     end
 end
@@ -171,6 +187,7 @@ local ENTITY_SHARE = 0.001
 local waitingEntities, waitingMaterials, nextWaiting = {}, {}, 1
 
 local function ProcessWaitingMaterials()
+    if NativeLoaderRasterActive then return end
     if waitingEntities[1] then
         for _, ent in ipairs(waitingEntities) do
             for matName, _ in pairs(GetEntityMaterials(ent)) do
@@ -366,6 +383,7 @@ end
 
 -- Start running Lua fixers in batches (non-blocking)
 function RTXMaterialPipeline.RunLuaFixers()
+    if NativeLoaderRasterActive then return end
     if State.luaBatchProcessing then
         InfoPrint("Lua fixers already running...")
         return
@@ -384,6 +402,7 @@ end
 
 -- Synchronous version for manual command (processes all at once)
 function RTXMaterialPipeline.RunLuaFixersSync()
+    if NativeLoaderRasterActive then return end
     InfoPrint("Running Lua fixers synchronously on all materials...")
     
     local startTime = SysTime()
@@ -405,6 +424,7 @@ end
 -- =============================================================================
 
 local function OnThink()
+    if NativeLoaderRasterActive then return end
     -- Check if pipeline is enabled
     if not GetConVar("rtx_mat_enabled"):GetBool() then
         return
@@ -465,15 +485,33 @@ function RTXMaterialPipeline.ProcessAllMaterials()
 end
 
 -- Clear the cache
-function RTXMaterialPipeline.ClearCache()
+local function resetFixers(sameFiles)
+    waitingEntities, waitingMaterials, nextWaiting = {}, {}, 1
+    State.luaFixersRun = false
+    State.pendingLuaMaterials = {}
+    State.luaBatchProcessing = false
+    State.luaBatchIndex = 1
     State.luaProcessedMaterials = {}
     
     -- Clear Lua fixer caches
     if RTXFixPBR and RTXFixPBR.ClearCache then RTXFixPBR.ClearCache() end
     if RTXFixRefract and RTXFixRefract.ClearCache then RTXFixRefract.ClearCache() end
     if RTXRemoveDetail and RTXRemoveDetail.ClearCache then RTXRemoveDetail.ClearCache() end
-    if RTXFixSolidColor and RTXFixSolidColor.ClearCache then RTXFixSolidColor.ClearCache() end
+    if RTXFixSolidColor and RTXFixSolidColor.ClearCache then RTXFixSolidColor.ClearCache(sameFiles) end
     
+end
+
+-- A material family change rebuilt the VMTs. Reapply only the Lua fixes, leaving the
+-- authored replacements and the native ToPBR cache alone.
+hook.Add("NativeLoaderRendererChanged", "RTXMaterialPipeline_Refresh", function(traced)
+    resetFixers(true)
+    if traced and State.initialized and GetConVar("rtx_mat_enabled"):GetBool() then
+        RTXMaterialPipeline.RunLuaFixers()
+    end
+end)
+
+function RTXMaterialPipeline.ClearCache()
+    resetFixers()
     -- Clear C++ cache
     if MaterialPipeline and MaterialPipeline.ClearCache then
         MaterialPipeline.ClearCache()
@@ -665,12 +703,13 @@ end)
 
 -- Process new entities that spawn
 hook.Add("OnEntityCreated", "RTXMaterialPipeline_NewEntity", function(ent)
-    if not State.initialized then return end
+    -- Returning to RTX collects all live entities. A Source session needs no spawn backlog.
+    if NativeLoaderRasterActive or not State.initialized then return end
     if not IsValid(ent) then return end
     
     -- Delay slightly to ensure entity is fully set up
     timer.Simple(0.1, function()
-        if IsValid(ent) then
+        if not NativeLoaderRasterActive and IsValid(ent) then
             waitingEntities[#waitingEntities + 1] = ent
         end
     end)

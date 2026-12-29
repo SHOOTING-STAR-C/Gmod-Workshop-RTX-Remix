@@ -13,19 +13,21 @@ raised to High for an RTX session when it is below High, and a warning where it 
 
 ## GMod's warnings in an RTX start
 
-GMod's Problems window lists eight warnings in every RTX start, and the main menu's warning sign counted them. They
-describe what RTX Remix does on purpose:
+Every RTX start causes six of GMod's warnings on purpose. The script leaves them out of the Problems tab, in a start with
+the [live switch](../../autorun/client/nativeloader_renderer.lua.md) as in one without Source shaders.
 
 | GMod's warning (its id) | Why it shows under RTX |
 |---|---|
-| Pixel Shaders 1.4, Pixel Shaders 2.0, Vertex Shaders 2.0, HDR lighting (`#problem.no_ps14`, `#problem.no_ps20`, `#problem.no_vs20`, `#problem.no_hdr`; checked once at the menu's start) | The Remix runtime reports no shaders to Source (`d3d9.shaderModel = 0`), so Source draws fixed-function and Remix path traces it |
-| DirectX level 80 (`mat_dxlevel`) | The level those capabilities give: `render.GetDXLevel()` is 80 under RTX |
-| Specular reflections off, bump mapping off (`mat_specular`, `mat_bumpmap`; each with a Quick fix) | The RTX package's session settings (`cfg/nativeloader_session.cfg`, from the RTX fixes' `autoexec.cfg`): `mat_specular 0`, `mat_bumpmap 0`. The Quick fix would set them back to 1 |
-| Multicore rendering on (`gmod_mcore_test`) | The same settings: `gmod_mcore_test 1` |
+| Pixel Shaders 1.4, Pixel Shaders 2.0, Vertex Shaders 2.0, HDR lighting (`#problem.no_ps14`, `#problem.no_ps20`, `#problem.no_vs20`, `#problem.no_hdr`; checked once at the menu's start) | Remix path traces Source's fixed-function draws, so the game answers that it has no shaders: the device's own answer in a start without Source shaders (`d3d9.shaderModel = 0`), the engine guard's while RTX is selected in any other. GMod raises the one about HDR below DirectX level 80 |
+| DirectX level 80 (`mat_dxlevel`; checked every second) | The level that goes with those answers: `render.GetDXLevel()` is 80 while RTX is selected. In Vanilla (Source) it is the device's own, and GMod clears its warning |
+| Multicore rendering on (`gmod_mcore_test`) | The RTX package's session settings (`cfg/nativeloader_session.cfg`, from the RTX fixes' `autoexec.cfg`) turn it on |
 
-The script wraps GMod's `FireProblem` and `ClearProblem` (globals of `problems.lua`): these eight ids are not added to
-`Problems`, the ones GMod raised before the script ran are cleared (GMod recounts the menu's warning sign), and GMod's
-once-a-second checks keep them out. Every other warning (screen resolution, `voice_fadeouttime`, add-on conflicts, ...)
+GMod's warnings that specular reflections or bump mapping are off (`mat_specular`, `mat_bumpmap`) stay, Quick fix included:
+the session has both on, so one of these means that something turned it off.
+
+The script wraps GMod's `FireProblem` and `ClearProblem` (globals of `problems.lua`). It filters the selected IDs
+from `Problems`, clears any that GMod raised before the script ran and keeps them out during GMod's
+once-a-second checks. Every other warning (screen resolution, `voice_fadeouttime`, add-on conflicts, ...)
 stays as GMod shows it, Quick fix included. What is left out, and GMod's own words for it, is kept while it holds (GMod
 clearing one ends its record) and listed on the RTX Remix tab. A timer every five seconds wraps the functions again if
 GMod's menu Lua was loaded again (`menu_reload`), which defines them anew.
@@ -42,8 +44,8 @@ item), in fonts scaled by `ScrH() / 1080`:
 - **Minimum specification:** for the operating system, the processor, the memory and the graphics card, whether this
   computer meets the minimum (green), is below it (red) or could not be checked (yellow), what this computer has and the
   minimum. Below it, the warning (next section).
-- **GMod's warnings while RTX Remix is on:** why the eight are left out of the Problems tab, and the ones left out in
-  this start, in GMod's own words (GMod's language).
+- **GMod's warnings while RTX Remix is on** says why these are left out and lists those of this start, in GMod's own
+  language.
 
 The tab's icon is `icon16/error.png` while one of its warnings is on, otherwise `icon16/monitor.png`.
 

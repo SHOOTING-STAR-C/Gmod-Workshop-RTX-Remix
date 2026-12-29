@@ -14,9 +14,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_glass_map import glua_to_lua  # noqa: E402  (GLua's !, != and // to plain Lua)
 
 REPO = Path(__file__).resolve().parents[2]
-PORTAL = REPO / 'packages/fixes/garrysmod/garrysmod/addons/GMod-Seamless-Portals-Remix/lua/entities/seamless_portal/cl_init.lua'
+PORTALS = REPO / 'packages/fixes/garrysmod/garrysmod/addons/GMod-Seamless-Portals-Remix/lua'
+PORTAL = PORTALS / 'entities/seamless_portal/cl_init.lua'
 SHARED = PORTAL.with_name('sh_init.lua')  # cl_init.lua includes it first in the game
 HARNESS = REPO / 'tools/tests/seamless_portal_draw_harness.lua'
+RENDERER_HARNESS = REPO / 'tools/tests/seamless_portal_renderer_harness.lua'
 # Lua the package ships: its parts' add-ons, and the add-ons read from this repository.
 LUA_ROOTS = ['packages', 'glass/addon', 'companion', 'fs_accel/addon']
 DEFINITION = re.compile(r'function\s+[A-Za-z_][\w.]*[:.]GetRenderMesh\s*\(([^)]*)\)(.*?)\bend\b', re.S)
@@ -53,19 +55,32 @@ class RenderMeshEntityTests(unittest.TestCase):
         self.assertEqual(len(render_mesh_providers('function proxy:GetRenderMesh() return self.MMDHLMesh end')), 1)
         self.assertEqual(render_mesh_providers('function ENT:GetRenderMesh() end -- switched off'), [])
 
-    @unittest.skipUnless(luajit(), 'LuaJIT is not installed')
-    def test_portals_draw_their_mesh_directly(self):
+    def run_portals(self, harness, *sources):
+        """Runs a harness on portal files turned into plain Lua."""
         scratch = REPO / 'out/tmp'
         scratch.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix='seamless-portal-', dir=scratch) as folder:
-            converted = Path(folder) / 'cl_init.lua'
-            converted.write_text(glua_to_lua(PORTAL.read_text(encoding='utf-8')), encoding='utf-8')
-            shared = Path(folder) / 'sh_init.lua'
-            shared.write_text(glua_to_lua(SHARED.read_text(encoding='utf-8')), encoding='utf-8')
-            result = subprocess.run([luajit(), str(HARNESS), str(converted), str(shared)], cwd=REPO,
+            converted = []
+            for source in sources:
+                # A break is the last word of its block in Lua, and the converter writes a loop's label behind it.
+                lua = re.sub(r'\bbreak(?=\s*::)', 'do break end', glua_to_lua(source.read_text(encoding='utf-8')))
+                converted.append(Path(folder) / source.name)
+                converted[-1].write_text(lua, encoding='utf-8')
+            result = subprocess.run([luajit(), str(harness), *map(str, converted)], cwd=REPO,
                                     capture_output=True, encoding='utf-8', errors='replace', timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn('PASS: portals draw their mesh directly', result.stdout)
+        return result.stdout
+
+    @unittest.skipUnless(luajit(), 'LuaJIT is not installed')
+    def test_portals_draw_their_mesh_directly(self):
+        self.assertIn('PASS: portals draw their mesh directly', self.run_portals(HARNESS, PORTAL, SHARED))
+
+    @unittest.skipUnless(luajit(), 'LuaJIT is not installed')
+    def test_portals_change_with_the_renderer(self):
+        # In Source nobody claimed them for Remix, and linked portals were invisible but still teleported.
+        output = self.run_portals(RENDERER_HARNESS, SHARED, PORTAL, PORTALS / 'autorun/client/cl_remix_portals.lua',
+                                  PORTALS / 'autorun/client/cl_render_core.lua')
+        self.assertIn('PASS: portals change with the renderer', output)
 
 
 if __name__ == '__main__':

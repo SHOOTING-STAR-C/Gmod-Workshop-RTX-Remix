@@ -776,6 +776,90 @@ print("left " .. (#calls - before))
 cmd("nativeloader_sky_status")
 '''
 
+# The renderer switch (autorun/client/nativeloader_renderer.lua, the real one) beside the sky, on a map whose own sky and 3D
+# skybox the player chose. Here the console runs a frame after the command, as in the game: the console, the timers and Think
+# come before each picture. SOURCE: the map is started in Vanilla (Source).
+SWITCH = GMOD_MOCKS + r'''
+local direct, queue = RunConsoleCommand, {}
+function RunConsoleCommand(...) queue[#queue + 1] = { ... } end
+for name, v in pairs({ r_shadows = "0", r_radiosity = "4", r_lightinterp = "0", r_frustumcullworld = "0", r_occlusion = "0",
+  r_entityclips = "0", r_WaterDrawReflection = "0", r_WaterDrawRefraction = "0", r_drawmodeldecals = "0", mat_disable_bloom = "1",
+  mat_softwareskin = "1", r_dynamiclighting = "0", r_fastzreject = "0" }) do engine[name] = v end
+local clock, count = {}, 0
+timer = {
+  Create = function(id, delay, reps, fn) count = count + 1 clock[id] = { at = now + delay, delay = delay, left = reps, fn = fn, order = count } end,
+  Simple = function(delay, fn) timer.Create(count, delay, 1, fn) end,
+  Adjust = function(id, delay) if clock[id] then clock[id].delay = delay return true end end,
+  Remove = function(id) clock[id] = nil end, TimeLeft = function(id) return clock[id] and clock[id].at - now end,
+}
+hook.Remove = function(event, name) if hooks[event] then hooks[event][name] = nil end end
+hook.GetTable = function() return hooks end
+IsValid = function(v) return v ~= nil end
+local frame, left = 0, false
+function FrameNumber() return frame end
+function NativeLoaderRTXStart() return true end
+local create = CreateClientConVar
+function CreateClientConVar(...)
+  local c = create(...)
+  function c:SetBool(on) self:SetString(on and "1" or "0") end
+  function c:SetInt(n) self:SetString(tostring(n)) end
+  return c
+end
+local game_ = { active = false, requested = false, preferred = SOURCE == true, fixed = true, pending = true }
+nlengineguard = {
+  RasterV1 = function(source, leaving)
+    if source ~= nil then
+      game_.requested = source and not leaving
+      if not leaving then game_.preferred = source end
+      if not game_.requested then game_.pending = true end
+    end
+    return game_.active, game_.requested, 0, 0, "", "", game_.preferred
+  end,
+  SourceProfileV1 = function() return true end,
+  SourceShadersV1 = function(source) if source ~= nil then game_.pending = not source end return not game_.fixed, not game_.fixed end,
+}
+local function run(seconds)
+  local ends = now + seconds
+  while now < ends do
+    now = now + 1 / 60
+    local commands_ = queue
+    queue = {}
+    for _, c in ipairs(commands_) do direct(unpack(c)) end
+    local due = {}
+    for id, t in pairs(clock) do if now >= t.at then due[#due + 1] = { id, t } end end
+    table.sort(due, function(a, b) return a[2].order < b[2].order end)
+    for _, item in ipairs(due) do
+      local id, t = item[1], item[2]
+      if t.left == 1 then clock[id] = nil else t.at = now + t.delay end
+      t.fn()
+    end
+    hook.Run("Think")
+    frame = frame + 1
+    game_.fixed, game_.active = game_.pending, game_.requested
+    hook.Run("PreRender")
+    -- The traced picture is never drawn with Source's visibility.
+    if not game_.active and frame > 200 and not left then
+      print("traced " .. engine.r_3dsky .. " " .. engine.r_novis .. " " .. luaEngine.rtx_patch_forcenovis .. " " .. luaEngine.rtx_patch_vis_pas)
+    end
+  end
+end
+local function report(tag)
+  print(string.format("%s source=%s r_3dsky=%s r_novis=%s forcenovis=%s vis_pas=%s kept=%s", tag, tostring(game_.active), engine.r_3dsky,
+    engine.r_novis, luaEngine.rtx_patch_forcenovis, luaEngine.rtx_patch_vis_pas, convars.nativeloader_sky_engine_saved.value))
+end
+dofile(LUA .. "/autorun/nativeloader_defaults.lua")
+dofile(LUA .. "/autorun/nativeloader_sky.lua")
+dofile(LUA .. "/autorun/client/nativeloader_renderer.lua")
+run(1)
+hook.Run("InitPostEntity")
+run(8) report("start")
+if not SOURCE then convars.nativeloader_rtx:SetBool(false) run(3) report("visit") end
+convars.nativeloader_rtx:SetBool(true)
+run(3) report("back")
+convars.nativeloader_rtx:SetBool(false) run(3) convars.nativeloader_rtx:SetBool(true) run(30) report("again")
+left = true hook.Run("ShutDown") run(0.1) report("left")
+'''
+
 
 @unittest.skipUnless(LUAJIT, 'LuaJIT is not installed')
 class SkyTests(unittest.TestCase):
@@ -1895,6 +1979,26 @@ assert(numos("rainbow.strength")=="0")
         # Another map's choice stays in the file when this one changes.
         out = self.map_sky('{ "nativeloader_sky_here", "rtx" }', preset='SAVED_CHOICES = "gm_flatgrass rtx\\ngm_construct map\\n"\n')
         self.assertEqual(out['choices'], 'gm_construct rtx;gm_flatgrass rtx;')
+
+    def test_a_maps_own_3d_sky_comes_back_with_rtx_wherever_the_map_was_started(self):
+        # The renderer switch puts the engine's settings back through the console, a frame after it has said so. Read at once,
+        # Source's r_3dsky 1 and r_novis 0 looked like the sky's own and were kept as the session's values: a map started in
+        # Source lost its 3D sky for good, and the next map began without the session's visibility.
+        session = 'r_3dsky=0;r_novis=1;rtx_patch_forcenovis=1;rtx_patch_vis_pas=0'
+        choice = 'SAVED_CHOICES = "gm_construct map\\n"\n'
+        for source in (False, True):
+            with self.subTest(source=source):
+                lines = self.run_lines(choice + SWITCH, MAP='gm_construct', BSP=self.sky_map('painted', 16), SKYNAME='painted',
+                                       SOURCE=source)
+                out = {line.split(' ', 1)[0]: line for line in lines}
+                self.assertIn('source=true', out['start' if source else 'visit'])
+                if not source:
+                    self.assertIn('r_3dsky=1 r_novis=0 forcenovis=0 vis_pas=1 kept=' + session, out['start'])
+                for moment in ('back', 'again'):
+                    self.assertIn('source=false r_3dsky=1 r_novis=0 forcenovis=0 vis_pas=1 kept=' + session, out[moment])
+                # Every traced picture since the map stands: the skybox pass with visibility by the PAS.
+                self.assertEqual({line for line in lines if line.startswith('traced ')}, {'traced 1 0 0 1'})
+                self.assertIn('r_3dsky=0 r_novis=1 forcenovis=1 vis_pas=0', out['left'])
 
     def test_a_map_with_a_2d_sky_only_or_a_skybox_at_another_scale_shows_its_own_sky_without_the_3d_pass(self):
         for camera, limit in ((None, None), (64, 'Its 3D skybox (scale 64) cannot be shown under RTX yet.')):

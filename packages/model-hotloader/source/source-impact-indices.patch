@@ -1,0 +1,16 @@
+diff --git a/mmdhl/native/renderer.cpp b/mmdhl/native/renderer.cpp
+index ffa7e9ac3..2ad75496b 100644
+--- a/mmdhl/native/renderer.cpp
++++ b/mmdhl/native/renderer.cpp
+@@ -1184,7 +1184,10 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const
+     auto requestedFormat=engineMaterial->GetVertexFormat()&~VERTEX_FORMAT_COMPRESSED;
+     // Render-only layer positions are material-specific, even when two parts
+     // share PMX vertex indices. Keep their upload buffers separate in Remix.
+-    bool batched=!remixFixedFunction&&job.sourceRig&&nativeVertexCache&&!edges&&(requestedFormat|commonFormat)==commonFormat;
++    // A batch contains the entire model and uses the same all-ones cache key.
++    // A split pass needs its own filtered indices, including the intact pass:
++    // otherwise an unmasked copy of the cloth fills every cut from behind.
++    const bool batched=damagePass<0&&!remixFixedFunction&&job.sourceRig&&nativeVertexCache&&!edges&&(requestedFormat|commonFormat)==commonFormat;
+     // Unbatched topologies are per part; draw them one at a time.
+     if(!batched&&parts.size()>1){for(auto single:parts){unsigned one[]={single};executeItem(job,draw,one);}return;}
+     unsigned cachePart=batched?std::numeric_limits<unsigned>::max():part;

@@ -8,7 +8,28 @@ using namespace mmd;
 static void check(bool value){if(!value)throw std::runtime_error("Installation validation assertion failed");}
 // Code of this executable for fake vtables (vtableLength counts entries of a named module).
 static int __declspec(noinline) ownSlot(){return 7;}
+// Which shaders draw, asked of the engine guard (guard_fixture.cpp stands in for its two copies). The copy that has the choice is
+// found beside one that has nothing to tell, and is then asked for good. Without a search nobody is looked for, a copy that has not
+// told yet can go, and only the library that draws is looked at.
+static void shadersInUse(const fs::path& folder,const std::wstring& telling,const std::wstring& silent){
+ using Set=void(*)(int);
+ auto load=[&](const std::wstring& name){auto module=LoadLibraryW((folder/name).c_str());check(module!=nullptr);return module;};
+ auto set=[&](const std::wstring& name,int family){reinterpret_cast<Set>(GetProcAddress(GetModuleHandleW(name.c_str()),"fixtureFamily"))(family);};
+ auto looksAt=[](const wchar_t* library){return std::wstring_view(shaderLibrary())==library;};
+ check(sourceShaderFamily()==0&&looksAt(L"stdshader_dx6.dll"));
+ auto early=load(telling);check(sourceShaderFamily()==0);check(FreeLibrary(early)!=0&&!GetModuleHandleW(telling.c_str()));check(sourceShaderFamily()==0);
+ load(silent);set(silent,-1);auto module=load(telling);set(telling,1);
+ check(sourceShaderFamily(false)==0&&sourceShaderFamily()==1&&sourceShaderFamily(false)==1&&looksAt(L"stdshader_dx6.dll"));
+ set(telling,2);check(sourceShaderFamily(false)==2&&looksAt(L"stdshader_dx9.dll"));
+ FreeLibrary(module);FreeLibrary(module);check(GetModuleHandleW(telling.c_str())==module&&sourceShaderFamily(false)==2);
+ set(telling,7);check(sourceShaderFamily()==0);set(telling,1);check(sourceShaderFamily(false)==1);
+}
 int main(int argc,char** argv){try{
+ if(argc==3&&std::string(argv[1])=="--engine-guard"){
+  const bool client=std::string(argv[2])=="gmcl";const std::wstring copies[]={L"gmsv_nlengineguard_win64.dll",L"gmcl_nlengineguard_win64.dll"};
+  wchar_t own[32768];GetModuleFileNameW(nullptr,own,32768);shadersInUse(fs::path(own).parent_path(),copies[client],copies[!client]);
+  std::cout<<"PASS: the shaders in use, told by the "<<argv[2]<<" copy of the engine guard\n";return 0;
+ }
  if(argc>=3&&std::string(argv[1])=="--installation-test"){
   if(GetEnvironmentVariableW(L"MMDHL_TEST_WORKER_TIMEOUT",nullptr,0))Sleep(15000);
   return 37;

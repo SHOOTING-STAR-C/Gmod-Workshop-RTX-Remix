@@ -15,8 +15,8 @@ if not RTXPatcher then return end
 -- In RTX sessions the variable such a proxy sets is undefined again right after it binds, so the material draws as it
 -- does when the camo is taken off; the first time a bind left a camo there, the material is computed again, in case it
 -- was computed while the camo was set. RTX Remix never showed the camo (a part looks the same with it and without it in
--- the path-traced image); without RTX this file does not run. rtx_patcher_arc9_camos 0 (or rtx_patcher_arc9 0) leaves
--- ARC9's proxies as they are.
+-- the path-traced image); without RTX this file does not run. While Source draws the game the camos stay: its shaders
+-- have a detail texture. rtx_patcher_arc9_camos 0 (or rtx_patcher_arc9 0) leaves ARC9's proxies as they are.
 local Patcher = RTXPatcher
 
 local function createClientConVar(name, default, help)
@@ -47,7 +47,7 @@ local stats = Camos.stats
 local generation = 1
 local guarding = nil
 local function on()
-    local now = cvEnabled:GetBool() and cvCamos:GetBool()
+    local now = NativeLoaderRasterActive ~= true and cvEnabled:GetBool() and cvCamos:GetBool()
     if now ~= guarding then
         if now then generation = generation + 1 end
         guarding = now

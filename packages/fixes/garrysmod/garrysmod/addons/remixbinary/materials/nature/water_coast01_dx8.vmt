@@ -1,0 +1,12 @@
+// The fallback nature/water_coast01_beneath names below DirectX 9 and the game does not have. The same underside as
+// rtx/water_beneath: path tracing takes this one, Source draws the game's own water.
+"LightmappedGeneric"
+{
+	"$basetexture" "halflife/black"
+	"$translucent" "1"
+	"$additive" "1"
+	"$nocull" "1"
+	"$abovewater" "0"
+	"$underwateroverlay" "effects/water_warp01"
+	"$alpha" "0.1"
+}

@@ -1,5 +1,40 @@
 # Roadmap
 
+**2026-12-29 UTC · [PR #64 independent follow-up](handover/pr64-final.md) completed.**
+The field client has build `c7fd268e`. The live switches, a private host and guest,
+and Agency and Construct at 4K passed. Await owner review before merging or publishing.
+
+**2026-12-29 UTC · PR #64 independent review and fixes, started on `codex/sm3-field-28`.**
+Check material restoration, requested profiles, water with manual MSAA, model decals and guest mirrors.
+Keep the guest cooldown, the Reflex queue policy and the established clothing settings.
+
+**2026-12-29 UTC · [The live renderer switch reviewed and corrected](handover/pr64-review-report.md) (PR #64).**
+RTX no longer depends on the switch, the crash during a switch is explained and its cause removed, and what add-ons,
+remasters and players had set comes back after it. RTX needs less memory. The gate and the
+[game tests](TESTING.md#game-tests-of-the-pull-request-64-review-28-december-2026) are done. Merging is the owner's
+decision. Open afterwards: VR on the new device, Site 19 RTX in Source, a faster switch on maps with compressed files, a
+sky that sends only what has changed, new pictures for the guide.
+
+**2026-12-29 UTC · [PR #64 effects follow-up completed](handover/sm3-review-64.md#effects-follow-up-29-december-2026-utc).**
+Clothing openings, moving glass and native water ripples reached the screen
+in Source. The private field package passed four round trips at 4K. Review
+the branch before any merge or Workshop update.
+
+**2026-12-28 UTC · PR #64 effects follow-up started on `codex/sm3-field-28`.**
+Check an actual clothing cut, broken glass in motion and a wave over the
+map water. [ADR 0632](decisions/0632-source-simulation-draws.md) records
+the additional Source drawing paths.
+
+**2026-12-28 UTC · [PR #64 field review completed](handover/sm3-review-64.md).**
+The menu controls, separate profiles, MSAA handling, and shared effects
+are in the private field build. The three maps passed the 4K checks.
+The branch awaits review. No merge or Workshop upload.
+
+**2026-12-28 UTC · PR #64 review, started on `codex/sm3-field-28`.**
+Keep RTX first, make the map renderer selectable at startup and check that
+separate upscaling settings and live effects survive the round trip.
+Use the installed 1.1.1 loader and the user's 4K field client.
+
 **2026-12-28 UTC · [Gameplay and presentation implemented](RESEARCH.md#recovery-dance-playback-and-focus-28-december-2026).**
 The RTX package now has a post-processing page and first-person draw filter,
 new dance controls, personal audio alignment, and active-body recovery and
@@ -10,6 +45,27 @@ death fixes. [0622](decisions/0622-active-recovery-and-death.md) through
 Investigate repeat falls and death on an active body (#63), dance tracking, height,
 personal audio and collisions (#62), first-person arms (#60) and the most used
 Remix post-processing controls in the spawn menu (#59).
+
+**2026-12-28 UTC · [SM3 field follow-up](handover/sm3-field-28-report.md).**
+The private branch adds a DLSS-G startup check, restores console and remaster
+materials after switching and keeps the current Life changes. Construct,
+Flatgrass and Agency passed the 4K field checks. No main or Workshop rollout.
+
+**2026-12-27 UTC · [SM3 held for more testing](handover/main-menu-sm3-report.md).**
+The owner requested a revert on GitHub and continued local SM3 use. Development
+stays on `codex/agency-sm3`. The startup menu fix is in local build `d99c0767`.
+
+**2026-12-27 UTC · [Agency in the field game](handover/agency-sm3-report.md).**
+The 4K office, helipad, menu and two renderer round trips passed on build
+`f3abc78e`. The local test package supersedes `eeaf2406`. The Workshop hold remains.
+
+**2026-12-27 UTC · [SM3 in the field game](handover/source-sm3-report.md#field-test).**
+The owner is testing build `eeaf2406` as a local override. Workshop uploads are on hold.
+
+**2026-12-27 UTC · [Source shader families on the live device](handover/source-sm3-report.md).**
+The package switches between native DX9 materials and fixed-function capture in a running map.
+The menu confirms an observed 3.0 shader pair. Level 90 retains native HDR lighting. DLSS,
+FSR and both frame generators passed local verification. No loader update or rollout.
 
 **2026-12-28 UTC · [Life release settings](handover/alive-reevaluation.md#corrected-decisions).**
 The owner chose default-on reflexes, ordinary fall tension and stumbling.

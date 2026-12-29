@@ -1881,7 +1881,8 @@ end
 
 hook.Add("Think", "RemixCategoryManager_WorldScan", function()
     local job = scanJob
-    if not job then return end
+    -- While Source draws, a material says what Source's shaders make of it: the scan waits for the return.
+    if not job or NativeLoaderRasterActive == true then return end
     if job.token ~= currentMapToken or not GetConVar("rtx_auto_categorize"):GetBool() then
         MsgC(Color(255, 200, 100), "[RemixCategoryManager] Map scan stopped: the map changed or automatic categorization is off\n")
         StopWorldScan()

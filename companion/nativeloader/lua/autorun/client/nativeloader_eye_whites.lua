@@ -360,6 +360,7 @@ hook.Add("PostRender", "nativeloader_eye_white_warm", function()
 end)
 local shownBrightness, brightnessText -- the setting as last read, and its text for Remix
 local function sync()
+    if NativeLoaderRasterActive then return end
     if not istable(RemixConfig) or not isfunction(RemixConfig.SetConfigVariable) or
         not istable(RemixMaterial) or not isfunction(RemixMaterial.GetAllTextureHashes) then return end
     local now = RealTime()
@@ -427,6 +428,9 @@ local function sync()
         end
     end
 end
+hook.Add("NativeLoaderRendererChanged", "nativeloader_eye_whites", function(traced)
+    if not traced then for _, state in ipairs(list) do restore(state) end end
+end)
 hook.Add("Think", "nativeloader_eye_whites", sync)
 hook.Add("ShutDown", "nativeloader_eye_whites", function() for _, state in ipairs(list) do restore(state) end end)
 local function partFor(id, index)

@@ -176,6 +176,28 @@ void check_unwind(std::uint8_t* image, const std::uint8_t* site, r::Recipe recip
 }
 }  // namespace
 
+TEST_CASE("Source shaders: restore the constant comparison exactly once and require unique full context") {
+  Image image;
+  const auto clean = nl::manifest::parse_hex("4883ec084c8bda4c8bd133d24585c0744c48891c24498bdb482bd90f1f440000");
+  auto* code = image.data.get() + 0x1080;
+  std::copy(clean.begin(), clean.end(), code);
+  CHECK(r::shader_constants(image.data.get()) == r::Outcome::already);
+  REQUIRE(nl::patch::apply(image.data.get(), "fixture",
+      {"shader_constants_return_0", "4883ec084c", 0, "31c0c3"}).result == "applied");
+  code[20] ^= 1;
+  CHECK(r::shader_constants(image.data.get()) == r::Outcome::absent);
+  CHECK(code[0] == 0x31);
+  code[20] ^= 1;
+  std::copy(clean.begin(), clean.end(), code + 256);
+  CHECK(r::shader_constants(image.data.get()) == r::Outcome::ambiguous);
+  CHECK(code[0] == 0x31);
+  std::fill_n(code + 256, clean.size(), std::uint8_t{0});
+  CHECK(r::shader_constants(image.data.get()) == r::Outcome::applied);
+  CHECK(std::equal(clean.begin(), clean.end(), code));
+  CHECK(r::shader_constants(image.data.get()) == r::Outcome::already);
+  CHECK(r::shader_constants(nullptr) == r::Outcome::absent);
+}
+
 TEST_CASE("render recipes: every classic site changes to the verified bytes once") {
   for (const auto& s : kSites) {
     Image image;

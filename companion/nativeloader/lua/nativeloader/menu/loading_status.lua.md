@@ -1,5 +1,11 @@
 # loading_status.lua
 
+On a switchable renderer the initial shader change can invalidate the dynamic
+background that the game has just created. One second after loading the menu
+guard, the script requests the next background if the fixed family and menu
+are ready. It leaves the original slideshow, game settings and files intact.
+See [ADR 0628](../../../../../docs/decisions/0628-source-switch-recovery.md).
+
 R24 ([ADR 0134](../../../../../docs/decisions/0134-what-a-map-load-is-doing.md)): what the game is doing while a map
 loads. Garry's Mod's loading screen says only "Loading resources" or "Starting Lua", and during a blocking phase such
 as the Lua start the engine does not repaint it at all. Since [ADR 0214](../../../../../docs/decisions/0214-after-ready-to-play-the-overlay-stays-until-the-game-runs.md)
@@ -32,7 +38,10 @@ wait should take, learned from the loads before.
   cancelled or refused and the overlay ends), the script calls `LoadSettling()` and the status reads "The map has
   loaded; the game is starting". Each `Think` measures the gap since the last one: a gap longer than three times the
   median of the last sixteen (at least 0.25 s, at most 1 s) is a freeze. Two seconds without one end the wait (`LoadEnd`),
-  as does `SETTLE_LIMIT` (120 s). The game ending or the next load beginning ends it untimed.
+  as does `SETTLE_LIMIT` (120 s). The game ending or the next load beginning ends it untimed. When the map starts in
+  Source, those two seconds begin with Source's materials (`SourceShadersV1`, asked for according to `RasterReadV1`),
+  20 seconds after the load at the latest. Until then the window goes on showing the loading picture
+  ([ADR 0649](../../../../../docs/decisions/0649-a-switch-shows-no-half-made-picture.md)).
 - **The overlay** (drawn by the module's own thread): the heading and the time so far; the estimate's row; the stock
   status; what the main thread is doing ("RTX Remix is preparing the scene", "Running add-on scripts", "Building the
   spawn menu", "Loading game files"; classed by the module); "Lua: <file running>" and "File: <game file being
@@ -80,3 +89,5 @@ wait should take, learned from the loads before.
 
 Tested by [`tools/tests/test_loading_status.py`](../../../../../tools/tests/test_loading_status.py.md), which also checks
 that no companion menu script uses a name GMod's Lua reserves (`continue`).
+
+`NativeLoaderLoadStatus.Translate` shares the already loaded menu catalog with the [Map renderer panel](renderer.lua.md). This has no effect on load timing or history.

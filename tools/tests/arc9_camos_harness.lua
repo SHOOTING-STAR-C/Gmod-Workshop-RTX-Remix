@@ -239,6 +239,24 @@ elseif scenario == "switch" then
     convars.rtx_patcher_arc9 = "0"
     eq(registered.enabled(), false, "rtx_patcher_arc9 0 turns the patch off")
     eq(bindDraw("barska", mat, part), "detail pass, computed without it", "rtx_patcher_arc9 0 turns the guard off")
+elseif scenario == "source" then
+    -- While Source draws the game a part shows its camo: Source's shaders have a detail texture. On the return the
+    -- material, computed with the camo meanwhile, is computed again once.
+    addArc9Proxies()
+    apply()
+    local mat = barska("barska")
+    local part = { CustomCamoTexture = DESERT }
+    eq(bindDraw("barska", mat, part), "plain")
+    NativeLoaderRasterActive = true
+    matproxy.Call("barska", mat, part)
+    eq(mat.vars["$detail"] and mat.vars["$detail"]:GetName(), DESERT, "the camo in Source")
+    mat:Recompute()
+    eq(bindDraw("barska", mat, part), "detail pass", "Source draws it")
+    NativeLoaderRasterActive = false
+    local before = mat.recomputes
+    eq(bindDraw("barska", mat, part), "plain", "path tracing after Source")
+    eq(bindDraw("barska", mat, part), "plain")
+    eq(mat.recomputes - before, 1, "computed again once")
 elseif scenario == "others" then
     -- ARC9's other proxies and other add-ons' proxies are not wrapped.
     addArc9Proxies()

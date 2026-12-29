@@ -55,9 +55,63 @@ class HotloaderDamageTests(unittest.TestCase):
         self.assertIn('~DamageMaskScope(){if(set)set(0);}', renderer)
         # The cached meshes of a frozen character hold whole parts: a damage pass never uses them.
         self.assertIn('if(job.frozen&&!job.renderView&&!dynamicCut&&damagePass<0){', renderer)
+        # A whole-model Source batch put uncut fabric behind the masked
+        # triangles. The intact half needs a separate index list too.
+        self.assertIn('const bool batched=damagePass<0&&!remixFixedFunction', renderer)
+        self.assertIn('if(!remixFixedFunction&&job.damage&&!job.damage->parts.empty())instance.requireCpuVertices()', renderer)
+        self.assertIn('(*damagedTriangles)[local]==damageWanted', renderer)
+        # What the light's owners leave of a list is kept by the list's own number, not by its address: a torn part's new
+        # list can lie where one that went had been (light_overlap_tests.cpp), and it goes with the list.
+        self.assertIn('maskEntry->ranges.of(list?list->list:0,', renderer)
+        self.assertNotIn('ids.data()', renderer)
+        self.assertEqual(renderer.count('topology.erase('), 1, 'an index list goes without what is kept of it')
         # The index lists of a pass are per instance and damage revision.
         self.assertIn('ti->second.damage!=damageRevision', renderer)
         self.assertIn('item.damage!=ti->second.damage', renderer)
+
+    def test_a_change_of_renderer_reaches_every_character_and_model(self):
+        """The calls that join what the native tests cover (Instance::changeRenderer, Model::dropHardwareLayout, KeptRanges
+        and sourceShaderFamily). renderer.cpp and module.cpp are in the game's client module only, so no native test has them."""
+        renderer, module = read(NATIVE / 'renderer.cpp'), read(NATIVE / 'module.cpp')
+
+        def body(source, start, end='\n}'):
+            self.assertEqual(source.count(start), 1, start)
+            return source[source.index(start):source.index(end, source.index(start))]
+
+        def in_order(text, *steps):
+            at = -1
+            for step in steps:
+                self.assertEqual(text.count(step), 1, step)
+                self.assertGreater(text.index(step), at, step + ' comes too early')
+                at = text.index(step)
+
+        # Each frame begins with the question which shaders draw; whoever searches for an engine guard does so now and then.
+        frame = body(renderer, 'bool beginRenderFrame(){')
+        in_order(frame, 'const bool changed=materials&&syncShaderFamily(renderFrame%64==0);', '++renderFrame;', 'return changed;')
+        # First everything made for the renderer before goes, also what is queued. Then each character changes over.
+        sync = body(renderer, 'static bool syncShaderFamily(bool search){')
+        in_order(sync, 'const int family=sourceShaderFamily(search);', 'if(!family||remixFixedFunction==(family==1))return false;',
+                 'pruneRenderCache(true);', 'drainRenderQueue();', 'std::lock_guard lock(renderMutex);', 'remixFixedFunction=family==1;',
+                 'knownSkinShaders.clear();skinShaders.clear();', 'world().gpuSkinning=gpuSkinning&&!remixFixedFunction;',
+                 'for(auto& [id,instance]:world().instances)instance->changeRenderer(!remixFixedFunction);', 'return true;')
+        # Lua's own question comes some frames later: passes it drew until then do not keep a character from streaming.
+        check = body(renderer, 'bool checkRenderer(){')
+        in_order(check, 'const bool changed=syncShaderFamily(true);',
+                 'for(auto& [id,instance]:world().instances)instance->streamBlockedUntil=0;', 'return changed;')
+        # Whoever finds the change frees what only Source's shaders read, for the models in use and those at hand.
+        drop = body(module, 'static void rendererChanged(){')
+        in_order(drop, 'if(!fixedFunctionRenderer())return;', 'for(auto& [id,p]:world().instances)p->model->dropHardwareLayout();',
+                 'for(auto& [id,m]:context->assets)m->dropHardwareLayout();')
+        prepare = body(module, 'FUNCTION(PrepareFrame) {', '} END_FUNCTION')
+        in_order(prepare, 'if(beginRenderFrame())rendererChanged();', 'world().streamedSkinning=streamsVertices();', 'p->ensureSnapshot();')
+        self.assertIn('FUNCTION(CheckRenderer) {if(checkRenderer())rendererChanged();', module)
+        self.assertEqual(len(re.findall(r'(?<!bool )\b(?:beginRenderFrame|checkRenderer)\(\)', renderer + module)), 2,
+                         'somebody else asks and keeps the answer to himself')
+        # A torn part's index lists go with what each view's light mask kept of them.
+        gone = body(renderer, 'static Topologies::iterator dropTopology(Topologies::iterator it){')
+        in_order(gone, 'if(it->second.damage)for(unsigned view=0;view<2;view++)', 'lightMasks.find({std::get<2>(it->first),view})',
+                 'for(const auto& chunk:it->second.chunks)mask->second.ranges.forget(chunk.list);', 'return topology.erase(it);')
+        self.assertEqual(renderer.count('dropTopology('), 3, 'the lists that are out of date and those nobody draws any more')
 
     def test_a_layer_is_drawn_beneath_holes_that_open_onto_nothing(self):
         """ADR 0464: the triangles of a hole with nothing beneath them once more, a little further in: in the character's

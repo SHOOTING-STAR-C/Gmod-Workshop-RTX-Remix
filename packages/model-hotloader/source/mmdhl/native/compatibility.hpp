@@ -14,6 +14,14 @@ namespace mmd {
 Json configureCompatibility(const Json& policy);
 Json checkCompatibility(bool server);
 const Json& requireGameBinary(const wchar_t* name);
+#ifdef _WIN32
+// Which shaders draw, where the player can change them while the game runs: 1 the fixed function's (RTX Remix), 2 Source's.
+// Zero leaves legacy single-family installations on their existing detection. Asked every frame: without `search` only an
+// engine guard that has answered before is asked.
+int sourceShaderFamily(bool search=true);
+// The library the shaders that draw now are in.
+const wchar_t* shaderLibrary();
+#endif
 void requireAbiRva(const wchar_t* name, const char* guard, uintptr_t observed);
 bool matchesAbiRva(const wchar_t* name, const char* guard, uintptr_t observed);
 void requireOwnedSlots(void* object, const wchar_t* library, std::initializer_list<size_t> slots);

@@ -1,13 +1,39 @@
 # RTX fixes package inputs
 
+## Separate profiles and water on 28 December 2026
+
+Both fixes clients include the [FSR quality change](licenses/oversized-skinning/fsr-quality/README.md)
+after raster lighting. The [renderer change](licenses/oversized-skinning/renderer-change/README.md) follows it: while the
+engine makes its materials again the module's worker rests and its textures are let go, and the skinning hooks leave the
+draws of Source's own shaders alone. The [water client](garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_core.lua.md)
+keeps the simulation and releases only the traced material bindings when Source takes over.
+The Source copies of the spray, bubble and wet mark atlases come from the
+[project textures](../../tools/glass/source_textures.py.md).
+
 ## Source lighting during a live renderer switch
 
 The [studio hook](licenses/oversized-skinning/raster-lighting/README.md) keeps the engine lighting
 decision on rigid models during Source rendering. Both client lines use the patch. The companion's
 [controller](../../companion/nativeloader/lua/autorun/client/nativeloader_renderer.lua.md) tells the
-client when to stop the traced water surface and skip shadow helpers, lighting overrides and
+client when to release the traced water materials and skip shadow helpers, lighting overrides and
 unnecessary light updates. The return uses the current water setting and the saved visibility
 controls. The packaged copy keeps the compatibility shaders and geometry checks.
+
+While Source draws the map ([ADR 0646](../../docs/decisions/0646-what-rtx-and-source-share.md)):
+
+- The custom renderers of Performance Mode and the scans for categories rest. A map that starts in
+  Source is scanned at its first return.
+- A lit lamp projects its own light, and lamps and lights have Sandbox's glow.
+- The patches of ARC9 and MW Base stand back, so sights, scopes and camos are the weapon bases' own.
+- Under Seamless Portals no pair is given to Remix, and the picture in the opening is a quad of the
+  3D view instead of a rectangle on the screen.
+- Mirrors are sent to the host alone, never to another player.
+
+The game makes every material anew at a switch. What the fixes' Lua had written on them is
+written again by the companion's
+[recorder](../../companion/nativeloader/lua/autorun/_nativeloader_material_writes.lua.md), for path
+tracing only. Nothing here keeps a second list. The solid colours are painted and bound again by the
+material pipeline.
 
 The GPL-2.0 fixes are imported from the user's fork; [LICENSE](LICENSE) applies. Binary payload
 changes go through [`inputs.py import`](../../tools/inputs.py.md). Part notes and corresponding

@@ -12,7 +12,7 @@ local last={}
 local function destroy(r)
     r.buildQueued=nil r.collisionPending=nil r.glassKey=nil
     if r.lingers and r.mesh and r.lingers>CurTime() then
-        last[#last+1]={mesh=r.mesh,matrix=r.matrix,material=r.material,red=r.red,green=r.green,blue=r.blue,alpha=r.alpha,till=r.lingers}
+        last[#last+1]={mesh=r.mesh,matrix=r.matrix,material=r.material,red=r.red,green=r.green,blue=r.blue,alpha=r.alpha,till=r.lingers,x=r.ox,y=r.oy,z=r.oz}
         r.mesh=nil V.Stir()
     end
     r.lingers=nil
@@ -338,11 +338,67 @@ hook.Add("EntityRemoved","NLGlass.Detach",function(ent)
     local r=V.byIndex[ent:EntIndex()]
     if r and r.entity==ent then r.entity=nil r.posePosition=nil end
 end)
+-- While Source draws the world: the same meshes in its materials (Look.Seen), each pane in the light of where it stands, and once more for each flashlight.
+-- What is behind the eye is left out: no sun falls through it here.
+local shown,panes={},0
+local function choose()
+    local now=CurTime()
+    for i=#last,1,-1 do if now>=last[i].till then last[i].mesh:Destroy() last[i]=last[#last] last[#last]=nil end end
+    local eye,forward,show=EyePos(),EyeVector(),showCracks and showCracks:GetBool()
+    local ex,ey,ez,fx,fy,fz=eye.x,eye.y,eye.z,forward.x,forward.y,forward.z
+    panes=0
+    for i=1,V.count do
+        local r=V.list[i]
+        if r.localOrigin and IsValid(r.entity) then V.Pose(r) end
+        local dx,dy,dz,radius=r.ox-ex,r.oy-ey,r.oz-ez,r.radius
+        local distance=dx*dx+dy*dy+dz*dz
+        if distance<=(V.DRAW_DISTANCE+radius)^2 and dx*fx+dy*fy+dz*fz>=-radius then
+            if V.Observe then V.Observe("pane_draw",r.id,FrameNumber(),CurTime(),SysTime(),r.builtRevision) end
+            local side=dx*r.nx+dy*r.ny+dz*r.nz<=0 and 1 or 2
+            r.close,r.side=distance<(Look.NEAR+radius)^2,nil
+            if r.close and show and r.marked then
+                r.side=side
+                if r.sides==3-side then r.sides=3 r.builtRevision=nil V.QueueBuild(r,false) end
+            end
+            if r.mesh or r.close and (r.rim or r.wire) or r.side then
+                if r.lx~=r.ox or r.ly~=r.oy or r.lz~=r.oz then r.lx,r.ly,r.lz,r.light=r.ox,r.oy,r.oz,Look.Place(r.ox,r.oy,r.oz) end
+                panes=panes+1 shown[panes]=r
+            end
+        end
+    end
+    for i=#shown,panes+1,-1 do shown[i]=nil end
+end
+local function paint(torch)
+    if not torch then choose() end
+    local push,pop,bind=cam.PushModelMatrix,cam.PopModelMatrix,render.SetMaterial
+    for i=1,#last do
+        local g=last[i]
+        Look.Shine(Look.Place(g.x,g.y,g.z)) push(g.matrix) bind(Look.Seen(g.material)) g.mesh:Draw() pop()
+    end
+    for i=1,panes do local r=shown[i] if r.close or not torch then -- (no flashlight reaches a far one)
+        Look.Shine(r.light,r.localOrigin and r) push(r.matrix) -- (what has an entity may move with it)
+        if r.mesh then bind(Look.Seen(r.material)) r.mesh:Draw() end
+        if r.close then
+            if r.wire then bind(Look.Seen(Look.Wire)) r.wire:Draw() end
+            if r.rim then bind(Look.Seen(Look.Edge)) r.rim:Draw() end
+        end
+        local cracks,heart=nil,nil
+        if r.side==1 then cracks,heart=r.cracks1,r.crush1 elseif r.side==2 then cracks,heart=r.cracks2,r.crush2 end
+        if heart then bind(Look.Seen(Look.Crush)) heart:Draw() end
+        if cracks then bind(Look.Seen(Look.Crack)) cracks:Draw() end
+        pop()
+    end end
+end
 local draws=NLGlass.Config.Hook("PostDrawTranslucentRenderables","NLGlass.Draw",function(depth,sky)
     if depth or sky then return end
     local count=V.count
     if count==0 and #last==0 then return end
     local raster=Look.Pass()
+    if Look.source then
+        Look.Lit(paint)
+        if V.count==0 and #last==0 then V.Settle() end
+        return
+    end
     if #last>0 then
         local now=CurTime()
         for i=#last,1,-1 do

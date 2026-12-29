@@ -111,14 +111,14 @@ class PatchFiles(unittest.TestCase):
 
 @unittest.skipUnless(os.name == 'nt' and VS.is_dir(), 'MSVC x64 Build Tools unavailable')
 class Regressions(unittest.TestCase):
-    """The sources as the patches leave them, with this one (new) and without it (old)."""
+    """The sources as the patches up to this one leave them, with it (new) and without it (old)."""
 
     @classmethod
     def setUpClass(cls):
         SCRATCH.mkdir(parents=True, exist_ok=True)
         cls.directory = tempfile.TemporaryDirectory(prefix='draw-cost-', dir=SCRATCH)
         cls.root = Path(cls.directory.name)
-        others = [folder for folder in folders() if folder != FOLDER]
+        others = folders()[:folders().index(FOLDER)]
         for side, order in (('old', others), ('new', [*others, FOLDER])):
             tree = cls.root / side
             for folder in order:

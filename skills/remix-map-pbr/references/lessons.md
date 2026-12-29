@@ -1734,15 +1734,17 @@ request "avoid wasting usage", 2026-11-20)
 ## Mirrors, sprites and map clean-up
 
 **Mirrors missing** (MH, 2026-10-27)
-- gmRTX deletes `func_reflective_glass` at map start. Redraw the quads from Lua with a tag texture. The
-  mirrors' texture was also the cooktop's, so the tag keeps the cooktop black glass.
+- gmRTX keeps `func_reflective_glass` out of the path traced picture (it deleted them until the renderer switch of
+  2026-12). Redraw the quads from Lua with a tag texture, while tracing only: Vanilla (Source) shows the map's own.
+  The mirrors' texture was also the cooktop's, so the tag keeps the cooktop black glass.
 
 **Loading a save broke the frame** (MH, 2026-10-27)
 - A same-map `gm_load` (and the spawn menu's clean-up) runs `game.CleanUpMap()`, which recreated the eight
   `func_reflective_glass`; their planar reflection pass took the walls and floors out of the Remix frame and
   cost about 30 % fps. A camera cut in that state hung the GPU (display driver reset, `VK_ERROR_DEVICE_LOST`).
-- Fix in gmRTX (`d958da6` on the fork's `main`): remove the class whenever it is created. Any entity your
-  addon removes or hides must be handled at `PostCleanupMap` and on creation too.
+- Fix in gmRTX (`d958da6` on the fork's `main`): remove the class whenever it is created; since the renderer switch it
+  is kept from the players instead, on creation too. Any entity your addon removes or hides must be handled at
+  `PostCleanupMap` and on creation too.
 
 **Lua meshes invisible to Remix** (PR, 2026-10-26)
 - Drawn in `PostDrawOpaqueRenderables`, whatever the settings; `PreDrawTranslucentRenderables` draws reach

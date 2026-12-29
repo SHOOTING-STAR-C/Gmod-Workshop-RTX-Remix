@@ -32,6 +32,9 @@ class ARC9ScopeTests(unittest.TestCase):
     def test_without_the_runtime_setting_arc9s_own_scopes(self):
         self.run_case('no-runtime')
 
+    def test_while_source_draws_arc9_draws_its_scopes_itself(self):
+        self.run_case('source')
+
     def test_arc9s_own_picture_after_the_screen_is_read(self):
         self.run_case('own-picture')
 

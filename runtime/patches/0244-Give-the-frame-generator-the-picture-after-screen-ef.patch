@@ -1,0 +1,299 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:29:06 -0700
+Subject: [PATCH 244/244] Give the frame generator the picture after screen
+ effects
+
+Where the picture without the interface differs from the screen, FSR 3 shows the real frame again. Under a colour
+correction that was nearly every pixel, so each frame came twice. The generator's picture is copied again after the
+effects, before the interface.
+---
+ src/d3d9/d3d9_rtx.cpp                   | 42 +++++++++++++++++++--
+ src/d3d9/d3d9_rtx.h                     |  2 +
+ src/d3d9/d3d9_source_frame.h            | 49 +++++++++++++++++++++++++
+ src/dxvk/rtx_render/rtx_gmod_raster.cpp | 14 +++++++
+ src/dxvk/rtx_render/rtx_gmod_raster.h   |  2 +
+ tests/rtx/unit/test_source_frame.cpp    | 40 +++++++++++++++++++-
+ 6 files changed, 144 insertions(+), 5 deletions(-)
+
+diff --git a/src/d3d9/d3d9_rtx.cpp b/src/d3d9/d3d9_rtx.cpp
+index 11b3dfd3d..a82dfa139 100644
+--- a/src/d3d9/d3d9_rtx.cpp
++++ b/src/d3d9/d3d9_rtx.cpp
+@@ -70,6 +70,7 @@ namespace dxvk {
+       D3DTEXTUREFILTERTYPE filter;
+     };
+     SourceCopies<D3D9CommonTexture, Blit> copies;
++    SourceEffects<D3D9CommonTexture> effects;
+   };
+ 
+   // The hotloader already separates affected and unaffected triangles and
+@@ -139,6 +140,7 @@ namespace dxvk {
+ 
+   void D3D9Rtx::prepareRasterDraw() {
+     auto& batch = *m_gmodRaster;
++    if (batch.finished) noteRasterEffect();
+     if (batch.finished || m_parent->m_implicitSwapchain == nullptr) return;
+ 
+     const auto& state = d3d9State();
+@@ -146,7 +148,10 @@ namespace dxvk {
+     const bool usesCopy = usesRasterCopy();
+     if (!target || target != m_parent->m_implicitSwapchain->GetBackBuffer(0)) {
+       // Bloom, for one, begins with a small target that reads the copy.
+-      if (usesCopy) finishRasterScene();
++      if (usesCopy) {
++        finishRasterScene();
++        noteRasterEffect();
++      }
+       return;
+     }
+ 
+@@ -178,6 +183,7 @@ namespace dxvk {
+ 
+     if (!perspective && frame.color != nullptr && ((!zWrite && ortho) || usesCopy)) {
+       finishRasterScene();
++      noteRasterEffect();
+       return;
+     }
+     // The scene goes on. The game's tests of what is visible draw no color and leave the picture as it was copied.
+@@ -294,9 +300,13 @@ namespace dxvk {
+   void D3D9Rtx::NoteRasterBlit(D3D9Surface* pFrom, const RECT* pFromRect, D3D9Surface* pTo, const RECT* pToRect,
+                                D3DTEXTUREFILTERTYPE filter) {
+     auto& batch = *m_gmodRaster;
+-    if (!IsRasterSceneOpen() || m_parent->m_implicitSwapchain == nullptr) return;
++    if ((!IsRasterSceneOpen() && !batch.effects.active()) || m_parent->m_implicitSwapchain == nullptr) return;
+     const auto* screen = m_parent->m_implicitSwapchain->GetBackBuffer(0)->GetCommonTexture();
+     const auto* from = pFrom->GetCommonTexture();
++    if (batch.effects.active()) {
++      if (from == screen || batch.effects.has(from)) batch.effects.add(pTo->GetCommonTexture());
++      return;
++    }
+     const auto copied = [](const RECT* pRect) { return pRect ? std::optional<RECT>(*pRect) : std::nullopt; };
+     // Without Source's shaders the blit cannot read a smaller scene (AdjustRasterBlit).
+     if ((from == screen && !batch.programmable) || batch.copies.note(screen, from, pTo->GetCommonTexture(),
+@@ -306,10 +316,11 @@ namespace dxvk {
+   }
+ 
+   void D3D9Rtx::NoteRasterUse(const D3D9CommonTexture* pTexture) {
+-    if (!m_gmodRaster || m_gmodRaster->copies.empty()) return;
++    if (!m_gmodRaster || (m_gmodRaster->copies.empty() && !m_gmodRaster->effects.active())) return;
+     // The screen as well: a halo copies it, clears it for the glow and paints the copy back.
+     const bool screen = pTexture == m_parent->m_implicitSwapchain->GetBackBuffer(0)->GetCommonTexture();
+-    if (screen || m_gmodRaster->copies.has(pTexture)) finishRasterScene();
++    if (screen && m_gmodRaster->effects.active()) endRasterEffects();
++    else if (screen || m_gmodRaster->copies.has(pTexture)) finishRasterScene();
+   }
+ 
+   // Whether the next draw samples a texture that passes the test.
+@@ -331,6 +342,27 @@ namespace dxvk {
+       samplesTexture([&](const D3D9CommonTexture* pTexture) { return copies.has(pTexture); });
+   }
+ 
++  // Over the finished picture. The game measures its brightness with draws that write no color.
++  void D3D9Rtx::noteRasterEffect() {
++    auto& effects = m_gmodRaster->effects;
++    const auto& state = d3d9State();
++    if (!effects.active() || state.renderTargets[0] == nullptr || !(state.renderStates[D3DRS_COLORWRITEENABLE] & 7)) return;
++    const bool sampled = samplesTexture([&](const D3D9CommonTexture* pTexture) { return effects.has(pTexture); });
++    if (!effects.draw(m_parent->m_implicitSwapchain->GetBackBuffer(0)->GetCommonTexture(),
++                      state.renderTargets[0]->GetCommonTexture(), sampled)) {
++      endRasterEffects();
++    }
++  }
++
++  void D3D9Rtx::endRasterEffects() {
++    if (m_gmodRaster->effects.end()) {
++      const auto& color = m_parent->m_implicitSwapchain->GetBackBuffer(0)->GetCommonTexture()->GetImage();
++      m_parent->EmitCs([pass = m_gmodRaster->pass, color](DxvkContext* ctx) {
++        pass->repaint(*static_cast<RtxContext*>(ctx), color);
++      });
++    }
++  }
++
+   void D3D9Rtx::finishRasterScene() {
+     auto& batch = *m_gmodRaster;
+     if (batch.finished || batch.frame.color == nullptr) return;
+@@ -346,6 +378,7 @@ namespace dxvk {
+     });
+     batch.frame = GmodRasterFrame{};
+     m_parent->m_flags.set(D3D9DeviceFlag::DirtyViewportScissor);
++    if (GmodRaster::generatesFrames()) batch.effects.begin();
+     batch.copies.repeat([this](const GmodRasterDraws::Blit& blit) {
+       m_parent->StretchRect(blit.from.ptr(), blit.fromRect ? &*blit.fromRect : nullptr,
+                             blit.to.ptr(), blit.toRect ? &*blit.toRect : nullptr, blit.filter);
+@@ -2332,6 +2365,7 @@ namespace dxvk {
+     D3D9DeviceLock frameLock = track || logPreparation || m_gmodRaster || requested
+       ? m_parent->LockDevice() : D3D9DeviceLock();
+     if (m_gmodRaster) finishRasterScene();
++    if (m_gmodRaster && m_gmodRaster->effects.active()) endRasterEffects();
+     if (logPreparation) {
+       updateDrawStats(high_resolution_clock::getCounter());
+     }
+diff --git a/src/d3d9/d3d9_rtx.h b/src/d3d9/d3d9_rtx.h
+index 1c8cd2415..891bd6c11 100644
+--- a/src/d3d9/d3d9_rtx.h
++++ b/src/d3d9/d3d9_rtx.h
+@@ -362,6 +362,8 @@ namespace dxvk {
+     template<typename Test> bool samplesTexture(Test&& test) const;
+     bool usesRasterCopy() const;
+     void finishRasterScene();
++    void noteRasterEffect();
++    void endRasterEffects();
+     void nextRasterFrame(bool requested);
+     bool m_forceGeometryCopy = false;
+     DWORD m_texcoordIndex = 0;
+diff --git a/src/d3d9/d3d9_source_frame.h b/src/d3d9/d3d9_source_frame.h
+index 3cc0ebfdc..a0c9cde13 100644
+--- a/src/d3d9/d3d9_source_frame.h
++++ b/src/d3d9/d3d9_source_frame.h
+@@ -3,6 +3,7 @@
+ 
+ #include <algorithm>
+ #include <cstdint>
++#include <utility>
+ #include <vector>
+ 
+ namespace dxvk {
+@@ -75,4 +76,52 @@ namespace dxvk {
+ 
+     std::vector<Copy> m_copies;
+   };
++
++  // From the end of the scene to the interface: colour correction and Lua's screen effects paint a changed picture over the
++  // finished one. They read a copy of the screen, or a target that was drawn from one, as bloom does. The frame generator has
++  // to know the result: where its picture without the interface differs from the screen, FSR shows the last frame once more.
++  template<typename Texture>
++  class SourceEffects {
++  public:
++    bool active() const {
++      return m_active;
++    }
++
++    void begin() {
++      m_active = true;
++    }
++
++    // A copy of the screen.
++    void add(const Texture* texture) {
++      m_pictures.push_back(texture);
++    }
++
++    bool has(const Texture* texture) const {
++      return std::find(m_pictures.begin(), m_pictures.end(), texture) != m_pictures.end();
++    }
++
++    // Takes a draw into `target`, and whether it samples one of the pictures. False when the interface begins with it.
++    bool draw(const Texture* screen, const Texture* target, bool sampled) {
++      if (target != screen) {
++        if (sampled) {
++          add(target);
++        }
++        return true;
++      }
++      m_painted |= sampled;
++      return sampled;
++    }
++
++    // Before the interface, or a halo that clears the screen. Whether the picture has changed.
++    bool end() {
++      m_active = false;
++      m_pictures.clear();
++      return std::exchange(m_painted, false);
++    }
++
++  private:
++    bool m_active = false;
++    bool m_painted = false;
++    std::vector<const Texture*> m_pictures;
++  };
+ }
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.cpp b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+index d5060438a..7d9300ad0 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.cpp
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+@@ -685,4 +685,18 @@ namespace dxvk {
+     }
+     s_status.store(status);
+   }
++
++  void GmodRaster::repaint(RtxContext& ctx, const Rc<DxvkImage>& color) {
++    auto* common = ctx.getCommonObjects();
++    if (ctx.isDLFGEnabled()) {
++      auto& handoff = common->metaDLFG().hudless();
++      uint64_t generation = 0;
++      const auto hudless = handoff.source(generation);
++      if (hudless != nullptr && handoff.has(ctx.getDevice()->getCurrentFrameId())) {
++        RtxContext::blitImageHelper(&ctx, color, hudless, VK_FILTER_NEAREST);
++      }
++    } else if (ctx.isFSRFGEnabled() && common->metaFSRFrameGen().isInitialized()) {
++      common->metaFSRFrameGen().copyHudless(ctx, color);
++    }
++  }
+ }
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.h b/src/dxvk/rtx_render/rtx_gmod_raster.h
+index d8ab41210..a3ae38fb6 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.h
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.h
+@@ -47,6 +47,8 @@ namespace dxvk {
+     GmodRasterSize size() const { return m_size.load(std::memory_order_relaxed); }
+ 
+     void render(RtxContext& ctx, const GmodRasterFrame& frame);
++    // A screen effect has changed the picture that render() gave to the frame generator.
++    void repaint(RtxContext& ctx, const Rc<DxvkImage>& color);
+ 
+   private:
+     struct State;
+diff --git a/tests/rtx/unit/test_source_frame.cpp b/tests/rtx/unit/test_source_frame.cpp
+index a12b2f2f7..396e15773 100644
+--- a/tests/rtx/unit/test_source_frame.cpp
++++ b/tests/rtx/unit/test_source_frame.cpp
+@@ -133,10 +133,48 @@ namespace {
+     }
+     return 0;
+   }
++
++  // What the frame generator is told after the scene.
++  int checkEffects() {
++    Texture screen{ 'S' }, full{ 'F' }, small{ 'B' }, smaller{ 'b' }, panel{ 'V' };
++    {
++      // Colour correction, then the interface.
++      SourceEffects<Texture> effects;
++      CHECK(!effects.active() && !effects.has(&full));
++      effects.begin();
++      effects.add(&full);
++      CHECK(effects.active() && effects.has(&full) && !effects.has(&screen));
++      CHECK(effects.draw(&screen, &screen, true));
++      CHECK(!effects.draw(&screen, &screen, false));
++      CHECK(effects.end());
++      CHECK(!effects.active() && !effects.has(&full) && !effects.end());
++    }
++    {
++      // Bloom: two targets that pass the picture on, one that has nothing to do with it, and the last draw into the screen.
++      SourceEffects<Texture> effects;
++      effects.begin();
++      effects.add(&full);
++      CHECK(effects.draw(&screen, &small, effects.has(&full)));
++      CHECK(effects.draw(&screen, &smaller, effects.has(&small)));
++      CHECK(effects.draw(&screen, &panel, false) && !effects.has(&panel));
++      CHECK(effects.draw(&screen, &screen, effects.has(&smaller)));
++      CHECK(effects.end());
++    }
++    {
++      // The interface first, or nothing at all: the generator has the right picture already.
++      SourceEffects<Texture> effects;
++      effects.begin();
++      effects.add(&full);
++      CHECK(!effects.draw(&screen, &screen, false) && !effects.end());
++      effects.begin();
++      CHECK(!effects.has(&full) && !effects.end());
++    }
++    return 0;
++  }
+ }
+ 
+ int main() {
+-  if (checkRefraction() || checkSlack() || checkCopies()) {
++  if (checkRefraction() || checkSlack() || checkCopies() || checkEffects()) {
+     return 1;
+   }
+   std::puts("Source frame passed");

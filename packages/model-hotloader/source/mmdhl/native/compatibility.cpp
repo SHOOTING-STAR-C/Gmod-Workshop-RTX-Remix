@@ -10,6 +10,7 @@
 #include <sys/mman.h>
 #endif
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <map>
 #include <set>
@@ -342,10 +343,31 @@ static void checkInterfaces(const wchar_t* name){
   }
  });
 }
+#ifdef _WIN32
+int sourceShaderFamily(bool search){
+ // The RTX package's engine guard owns the choice. Both shader libraries stay resident for a live switch. The copy of the realm
+ // that opened first has it: the menu's, or the client's where there is none. Once a copy has answered it is part of the engine
+ // and stays; it is held here as well, so that its address can be kept.
+ using Mode=int(*)(int);static std::atomic<Mode> known{nullptr};
+ auto ask=[](Mode mode){const int value=mode(0);return value==1||value==2?value:0;};
+ if(const auto mode=known.load(std::memory_order_acquire))return ask(mode);
+ if(search)for(const wchar_t* name:{L"gmsv_nlengineguard_win64.dll",L"gmcl_nlengineguard_win64.dll"}){
+  const auto guard=GetModuleHandleW(name);const auto mode=guard?reinterpret_cast<Mode>(GetProcAddress(guard,"NativeLoaderSourceMaterialV1")):nullptr;
+  const int value=mode?ask(mode):0;if(!value)continue;
+  if(HMODULE held=nullptr;GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,reinterpret_cast<LPCWSTR>(mode),&held))known.store(mode,std::memory_order_release);
+  return value;
+ }
+ return 0;
+}
+const wchar_t* shaderLibrary(){
+ const int family=sourceShaderFamily();
+ return family==1||(!family&&!GetModuleHandleW(L"stdshader_dx9.dll"))?L"stdshader_dx6.dll":L"stdshader_dx9.dll";
+}
+#endif
 Json checkCompatibility(bool server){
  Json result={{"ready",true},{"pending",false},{"libraries",Json::array()},{"issues",Json::array()}};
 #ifdef _WIN32
- std::vector<const wchar_t*> names=server?std::vector<const wchar_t*>{L"vphysics.dll"}:std::vector<const wchar_t*>{L"engine.dll",L"client.dll",L"materialsystem.dll",L"shaderapidx9.dll",GetModuleHandleW(L"stdshader_dx9.dll")?L"stdshader_dx9.dll":L"stdshader_dx6.dll"};
+ std::vector<const wchar_t*> names=server?std::vector<const wchar_t*>{L"vphysics.dll"}:std::vector<const wchar_t*>{L"engine.dll",L"client.dll",L"materialsystem.dll",L"shaderapidx9.dll",shaderLibrary()};
  auto loaded=[](const wchar_t* name){return GetModuleHandleW(name)!=nullptr;};
  auto shown=[](const wchar_t* name){return utf8(name);};
 #else

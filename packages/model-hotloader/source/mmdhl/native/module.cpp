@@ -1027,7 +1027,14 @@ FUNCTION(DrawInstance) {
  return 0;
 } END_FUNCTION
 FUNCTION(RenderStatus) {LUA->PushString(rendererStatus().c_str());return 1;} END_FUNCTION
-FUNCTION(CheckRenderer) {checkRenderer();LUA->PushBool(true);return 1;} END_FUNCTION
+// Another renderer draws from now on (the RTX package's live switch). When it is RTX Remix again, what Source's shaders drew the
+// models from goes, also of the models at hand that no character is made of.
+static void rendererChanged(){
+ if(!fixedFunctionRenderer())return;
+ for(auto& [id,p]:world().instances)p->model->dropHardwareLayout();
+ for(auto& [id,m]:context->assets)m->dropHardwareLayout();
+}
+FUNCTION(CheckRenderer) {if(checkRenderer())rendererChanged();LUA->PushBool(true);return 1;} END_FUNCTION
 FUNCTION(RenderStats) {LUA->PushString(rendererStats().c_str());return 1;} END_FUNCTION
 FUNCTION(GetLightingState) {LUA->PushString(renderLightingState().c_str());return 1;} END_FUNCTION
 FUNCTION(SetFlashlightOverlapGuard) {setLightOverlapGuard(LUA->GetBool(1));return 0;} END_FUNCTION
@@ -1433,14 +1440,16 @@ FUNCTION(LifeView) {
 } END_FUNCTION
 #endif
 FUNCTION(PrepareFrame) {
- beginRenderFrame();auto start=std::chrono::steady_clock::now();std::vector<Instance*> pending;
+ if(beginRenderFrame())rendererChanged();
+ auto start=std::chrono::steady_clock::now();std::vector<Instance*> pending;
  // Physical fingers: other characters as the hands see them this frame (immutable snapshots), only when some
  // instance has hands.
  std::vector<hands::Peer> peers;
  bool anyHands=false;for(auto& [id,p]:world().instances)if(p->hands&&p->hands->usable()){anyHands=true;break;}
  // Hands read other characters' vertices, so while there are any every snapshot has them.
  world().renderFrame=renderFrameNumber();world().streamedSkinning=streamsVertices();world().keepVertices=anyHands;
- if(anyHands){for(auto& [id,p]:world().instances)if(p->snapshot&&p->snapshot->source)p->requireCpuVertices();peers=hands::collectPeers(world());hands::frameCost().frames++;}
+ // (A snapshot from before RTX Remix came back would have them lay the model out for Source's shaders once more.)
+ if(anyHands){for(auto& [id,p]:world().instances)if(p->snapshot&&(p->snapshot->source||(p->snapshot->gpu&&!world().gpuSkinning)))p->requireCpuVertices();peers=hands::collectPeers(world());hands::frameCost().frames++;}
  // The copy a shot was answered from goes when nobody has asked for ten seconds or so.
  for(auto& [id,p]:world().instances)if(p->readMemory&&world().renderFrame>p->readFrame+600){p->readMemory.reset();p->readCopy.reset();}
  // A character that holds still changes over too when the way its vertices are made does (a switch, a hole that healed).

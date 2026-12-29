@@ -117,7 +117,7 @@ class BundledMaterialPathTests(unittest.TestCase):
                 expected.add(virtual)
                 # ADR 0597. The switch queues a mode and restores cvars. It draws nothing and
                 # must not become a trusted origin for materials, textures or render targets.
-                if virtual == "lua/autorun/client/nativeloader_renderer.lua":
+                if virtual in {"lua/autorun/client/nativeloader_renderer.lua", "lua/nativeloader/menu/renderer.lua"}:
                     self.assertNotRegex(source.read_text(encoding="utf-8"),
                                         r"\b(?:Material|CreateMaterial|GetRenderTarget(?:Ex)?)\s*\(")
                     ordinary.add(virtual)

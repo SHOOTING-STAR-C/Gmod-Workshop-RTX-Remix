@@ -1,0 +1,109 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 05:29:12 -0700
+Subject: [PATCH 215/216] Restore GMod menu vertices and trace past the 4K
+ refraction copy
+
+On the dual shader device, a programmable pass can replace the vertex shader without changing the declaration. Rebind the fixed shader on the next fixed draw. Keep the 1024-square refraction copy in the same scene as the existing 512-square variant, with full-frame reads left intact.
+---
+ src/d3d9/d3d9_device.cpp              | 21 ++++++++++++++-------
+ src/d3d9/d3d9_source_frame.h          | 13 +++++++++++++
+ tests/rtx/unit/test_source_camera.cpp | 11 +++++++++++
+ 3 files changed, 38 insertions(+), 7 deletions(-)
+ create mode 100644 src/d3d9/d3d9_source_frame.h
+
+diff --git a/src/d3d9/d3d9_device.cpp b/src/d3d9/d3d9_device.cpp
+index 04e1246a9..b65436b9b 100644
+--- a/src/d3d9/d3d9_device.cpp
++++ b/src/d3d9/d3d9_device.cpp
+@@ -22,6 +22,7 @@
+ #include "d3d9_device.h"
+ 
+ #include "d3d9_interface.h"
++#include "d3d9_source_frame.h"
+ #include "d3d9_swapchain.h"
+ #include "d3d9_caps.h"
+ #include "d3d9_util.h"
+@@ -1167,14 +1168,14 @@ namespace dxvk {
+     if (m_implicitSwapchain != nullptr && !m_rtx.IsCompositingDone() && !m_rtx.IsGmodShaderRaster()) {
+       D3D9Surface* backBuffer = m_implicitSwapchain->GetBackBuffer(0);
+       if (backBuffer != nullptr && srcTextureInfo == backBuffer->GetCommonTexture()) {
+-        // With DX9 libraries resident, Source also copies the scene to its 512-square
+-        // effects texture before drawing the view model. Preserve the copy, but do not
+-        // end tracing before the hands and weapon. Keep real readbacks and later
+-        // screen/HUD boundaries unchanged, including the distinct full-frame copy.
+-        const auto* desc = dstTextureInfo->Desc();
++        // Source copies the opaque scene into _rt_PowerOfTwoFB for refraction
++        // before drawing the city, translucent geometry and view model. Keep the
++        // blit. Only a later screen copy or HUD draw should finish tracing.
++        const auto* srcDesc = srcTextureInfo->Desc();
++        const auto* dstDesc = dstTextureInfo->Desc();
+         const bool sceneCopy = GetOptions()->gmodSourceShaders && !m_rtx.IsGmodRaster() &&
+-          !pSourceRect && !pDestRect && desc->Width == 512 && desc->Height == 512 &&
+-          desc->Format == D3D9Format::A8R8G8B8;
++          !pSourceRect && !pDestRect && dstDesc->Format == D3D9Format::A8R8G8B8 &&
++          sourceRefractionExtent(srcDesc->Width, srcDesc->Height, dstDesc->Width, dstDesc->Height);
+         if (!sceneCopy)
+           m_rtx.FlushCompositing(srcTextureInfo->GetImage());
+       }
+@@ -3347,6 +3348,12 @@ namespace dxvk {
+         GetCommonShader(shader),
+         GetVertexShaderPermutation());
+ 
++      // NV-DXVK start: Source alternates programmable passes and fixed-function
++      // VGUI draws with identical vertex declarations. Binding a program above
++      // replaces the fixed VS even when the next draw reuses the layout.
++      if (m_d3d9Options.gmodSourceShaders)
++        m_flags.set(D3D9DeviceFlag::DirtyFFVertexShader);
++      // NV-DXVK end
+       m_vsShaderMasks = newShader->GetShaderMask();
+     }
+     else
+diff --git a/src/d3d9/d3d9_source_frame.h b/src/d3d9/d3d9_source_frame.h
+new file mode 100644
+index 000000000..a4e74163f
+--- /dev/null
++++ b/src/d3d9/d3d9_source_frame.h
+@@ -0,0 +1,13 @@
++// Copyright (c) 2026 native-loader contributors. SPDX-License-Identifier: MIT
++#pragma once
++
++#include <cstdint>
++
++namespace dxvk {
++  // The same intermediate is 512 square at 720p and 1024 square at 4K.
++  // A full-size back buffer copy, even from a square window, is a screen read.
++  constexpr bool sourceRefractionExtent(uint32_t width, uint32_t height, uint32_t dstWidth, uint32_t dstHeight) {
++    return dstWidth == dstHeight && (dstWidth == 512 || dstWidth == 1024) &&
++           dstWidth <= width && dstHeight <= height && (dstWidth < width || dstHeight < height);
++  }
++}
+diff --git a/tests/rtx/unit/test_source_camera.cpp b/tests/rtx/unit/test_source_camera.cpp
+index 21b97f160..281fa70ec 100644
+--- a/tests/rtx/unit/test_source_camera.cpp
++++ b/tests/rtx/unit/test_source_camera.cpp
+@@ -6,6 +6,7 @@
+ #include <utility>
+ 
+ #include "../../../src/d3d9/d3d9_source_camera.h"
++#include "../../../src/d3d9/d3d9_source_frame.h"
+ #include "../../../src/dxvk/rtx_render/rtx_gmod_fsr.h"
+ 
+ using namespace dxvk;
+@@ -42,6 +43,16 @@ namespace {
+ }
+ 
+ int main() {
++  CHECK(sourceRefractionExtent(1280, 720, 512, 512));
++  CHECK(sourceRefractionExtent(1920, 1080, 1024, 1024));
++  CHECK(sourceRefractionExtent(3840, 2160, 1024, 1024));
++  CHECK(!sourceRefractionExtent(3840, 2160, 3840, 2160));
++  CHECK(!sourceRefractionExtent(1024, 1024, 1024, 1024));
++  CHECK(!sourceRefractionExtent(512, 512, 512, 512));
++  CHECK(!sourceRefractionExtent(1280, 720, 1024, 1024));
++  CHECK(!sourceRefractionExtent(3840, 2160, 1024, 512));
++  CHECK(!sourceRefractionExtent(3840, 2160, 256, 256));
++
+   // A real gm_construct world projection; the camera looks along world -X.
+   Vector4 rows[] = { Vector4(0, .977419f, 0, 642.164f), Vector4(0, 0, 1.73763f, 69.5052f),
+                      Vector4(-1.00011f, 0, 0, 820.0905f), Vector4(-1, 0, 0, 823) };

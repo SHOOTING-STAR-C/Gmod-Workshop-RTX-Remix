@@ -447,6 +447,30 @@ if scenario == "bug" then
     eq(#windows(entries), 0, "no window")
     eq(reads, 0, "no read")
     eq(mwb.SightsOn(), false)
+elseif scenario == "source" then
+    -- While Source draws the game, MW Base draws all of it itself, with its stencil, in the view model pass; its own
+    -- customization drawing and view blur too. The return to path tracing has the patch's drawing again.
+    local mwb = load()
+    RTXPatcher.TryApplyAll()
+    local att = fourx()
+    local w = weapon({ att }, { aimed = true })
+    MW_CUSTOMIZEMENU = { IsValid = function() return true end }
+    local vm = {}
+    NativeLoaderRasterActive = true
+    local entries = frame(function() att:Render(w) viewModel.Draw(vm, 0) viewModel.ViewBlur(vm) end)
+    eq(#windows(entries), 0, "a window for a path tracer that does not run")
+    eq(#draws(entries, "hide"), 2, "the hide model as MW Base draws it")
+    eq(#quads(entries), 1, "the reticle once")
+    eq(quads(entries)[1].stencil and quads(entries)[1].compare, STENCIL_EQUAL, "inside the outline")
+    eq(reads, 0, "a read of the screen")
+    eq(vm.seenMenu, MW_CUSTOMIZEMENU, "MW Base's customization drawing")
+    eq(vm.blurred, 1, "MW Base's view blur")
+    NativeLoaderRasterActive = false
+    entries = frame(function() att:Render(w) viewModel.Draw(vm, 0) viewModel.ViewBlur(vm) end)
+    eq(#windows(entries, "traced"), 1, "the window after the return")
+    eq(vm.seenMenu, nil, "the customization view after the return")
+    eq(vm.blurred, 1, "the view blur after the return")
+    eq(mwb.SightsOn(), true)
 elseif scenario == "optic" then
     local mwb = load()
     local att, scope, hide = fourx()

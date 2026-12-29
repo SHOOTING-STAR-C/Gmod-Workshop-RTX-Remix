@@ -1,0 +1,118 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 06:02:00 -0700
+Subject: [PATCH] Read the Enhanced sky's moons where they lie
+
+A function that was handed the sky's settings by value picked a moon by a variable. The driver then keeps all 1552 bytes
+in the local memory of every thread, and reserves the most that any program needs for all threads the card can hold at
+once: 1584 bytes in the composite, 394 MB on an RTX 5090, and 1120 in the primary rays, 279 MB more for a minute after
+the map's start. The moon now comes from the settings' buffer itself, and the library gets it in a fixed place. The five
+programs need 48 to 368 bytes.
+---
+ src/dxvk/shaders/rtx/pass/numos/numos_ground.slangh   |  5 +++--
+ .../shaders/rtx/pass/numos/numos_ice_halos.slangh     |  2 +-
+ src/dxvk/shaders/rtx/pass/numos/numos_night.slangh    |  9 ++++++++-
+ .../shaders/rtx/pass/numos/numos_visible_discs.slangh | 11 +++++++----
+ 4 files changed, 19 insertions(+), 8 deletions(-)
+
+diff --git a/src/dxvk/shaders/rtx/pass/numos/numos_ground.slangh b/src/dxvk/shaders/rtx/pass/numos/numos_ground.slangh
+index 56e88df29..6827798b6 100644
+--- a/src/dxvk/shaders/rtx/pass/numos/numos_ground.slangh
++++ b/src/dxvk/shaders/rtx/pass/numos/numos_ground.slangh
+@@ -97,10 +97,11 @@ float3 numosBareGround(float3 origin, NumosGroundHit hit, enhanced_AtmosphereArg
+     if (((args.moonSkyLightMask >> mi) & 1u) == 0u) {
+       continue;
+     }
+-    const vec3 moonDirYUp = normalize(args.moons[mi].direction);
++    const enhanced_MoonParams moon = numosSkyMoon(mi);
++    const vec3 moonDirYUp = normalize(moon.direction);
+     const float cosMoon = dot(moonDirYUp, groundUp);
+     if (cosMoon > 0.0f) {
+-      sunIrradiance += args.moons[mi].illuminance * cosMoon
++      sunIrradiance += moon.illuminance * cosMoon
+                      * enhanced_evalSunShadowingClampedToSurface(groundPos, moonDirYUp, enhanced_AtmosphereTransmittanceLut,
+                                                         enhanced_AtmosphereSkyViewSampler, args)
+                      * (args.cloudKeyLight == mi + 1u ? keyLightCloudT : 1.0f);
+diff --git a/src/dxvk/shaders/rtx/pass/numos/numos_ice_halos.slangh b/src/dxvk/shaders/rtx/pass/numos/numos_ice_halos.slangh
+index f4c6d378d..312381383 100644
+--- a/src/dxvk/shaders/rtx/pass/numos/numos_ice_halos.slangh
++++ b/src/dxvk/shaders/rtx/pass/numos/numos_ice_halos.slangh
+@@ -31,7 +31,7 @@ float3 numosIceHaloSky(float3 view, enhanced_AtmosphereArgs args, NumosIceHaloAr
+   float3 illuminance = args.sunIlluminance;
+   float radius = args.sunAngularRadius;
+   if (args.cloudKeyLight != 0u) {
+-    const enhanced_MoonParams moon = args.moons[min(args.cloudKeyLight - 1u, enhanced_MAX_MOONS - 1u)];
++    const enhanced_MoonParams moon = numosSkyMoon(min(args.cloudKeyLight - 1u, enhanced_MAX_MOONS - 1u));
+     lightDir = moon.direction;
+     illuminance = moon.illuminance;
+     radius = .2605f * (enhanced_kPi / 180.f);
+diff --git a/src/dxvk/shaders/rtx/pass/numos/numos_night.slangh b/src/dxvk/shaders/rtx/pass/numos/numos_night.slangh
+index 205297c59..f19cd9038 100644
+--- a/src/dxvk/shaders/rtx/pass/numos/numos_night.slangh
++++ b/src/dxvk/shaders/rtx/pass/numos/numos_night.slangh
+@@ -152,13 +152,20 @@ vec3 numosShootingStar(vec3 viewDir, float timeSeconds, NumosNightArgs night) {
+   return 0.xxx;
+ }
+ 
++// One of the sky's moons, read where the settings lie (skyArgs, which every shader with this sky binds). An index into
++// the settings that a function was handed puts a copy of them, 1552 bytes, into the memory of every thread, and the
++// driver reserves the most any program needs for all threads the card can hold at once: 394 MB on an RTX 5090.
++enhanced_MoonParams numosSkyMoon(uint index) {
++  return skyArgs.moons[index];
++}
++
+ // The emitter's own pre-exposed, phase-dependent illuminance sets the halo level.
+ // Its two-and-a-half-radius Gaussian is Standard's. The disc masks it at composition.
+ vec3 numosMoonGlow(vec3 view, enhanced_AtmosphereArgs sky, NumosNightArgs night) {
+   vec3 glow = 0.xxx;
+   if (night.moonGlow <= 0.f || night.moonFade <= 0.f) return glow;
+   [unroll] for (uint i = 0; i < enhanced_MAX_MOONS; ++i) {
+-    const enhanced_MoonParams m = sky.moons[i];
++    const enhanced_MoonParams m = numosSkyMoon(i);
+     if (m.enabled < .5f || m.angularRadius <= 0.f) continue;
+     const vec3 dir = normalize(m.direction);
+     float radius = 2.5f * m.angularRadius;
+diff --git a/src/dxvk/shaders/rtx/pass/numos/numos_visible_discs.slangh b/src/dxvk/shaders/rtx/pass/numos/numos_visible_discs.slangh
+index 6a53658cf..faa3eaa00 100644
+--- a/src/dxvk/shaders/rtx/pass/numos/numos_visible_discs.slangh
++++ b/src/dxvk/shaders/rtx/pass/numos/numos_visible_discs.slangh
+@@ -12,7 +12,7 @@
+ // Coverage belongs to the real silhouette; surface shading belongs to its covered part.
+ float3 numosVisibleMoon(float3 view, uint index, enhanced_AtmosphereArgs args, float3 sunDir, out float coverage) {
+   coverage = 0.f;
+-  const enhanced_MoonParams moon = args.moons[index];
++  const enhanced_MoonParams moon = numosSkyMoon(index);
+   if (moon.enabled < .5f) return 0.xxx;
+ 
+   const float3 dir = normalize(moon.direction);
+@@ -27,6 +27,9 @@ float3 numosVisibleMoon(float3 view, uint index, enhanced_AtmosphereArgs args, f
+   coverage = numosDiscCoverage(sinRadius - offset, width);
+   if (coverage <= 0.f) return 0.xxx;
+ 
++  // The library reads its moon from the settings: always the first, for a fixed index leaves no copy (numosSkyMoon).
++  args.moons[0] = moon;
++
+   // In a partial pixel, sample halfway across the covered interval. The exact sphere
+   // tangent has no projected area and can have zero sunlight even at full Moon.
+   // Below .001 rad the library's 1-cos(radius) loses precision. Its material depends
+@@ -37,14 +40,14 @@ float3 numosVisibleMoon(float3 view, uint index, enhanced_AtmosphereArgs args, f
+     const float ratio = sin(evalRadius) / sinRadius;
+     const float3 t = tangent * (ratio * sampleOffset / max(offset, 1e-12f));
+     view = normalize(t + dir * sqrt(max(0.f, 1.f - dot(t, t))));
+-    args.moons[index].angularRadius = evalRadius;
++    args.moons[0].angularRadius = evalRadius;
+     args.skyPixelAngle *= ratio;
+   }
+   const float libraryArea = 2.f * enhanced_kPi * (1.f - cos(evalRadius));
+   const float displayArea = max(numosDiscSolidAngle(radius), 1.f / kNumosDiscPeak);
+-  args.moons[index].illuminance *= libraryArea / displayArea;
++  args.moons[0].illuminance *= libraryArea / displayArea;
+   float unusedCoverage;
+-  const float3 surface = enhanced_evalMoonDisk(view, index, args, sunDir, unusedCoverage);
++  const float3 surface = enhanced_evalMoonDisk(view, 0u, args, sunDir, unusedCoverage);
+   const float peak = max(surface.r, max(surface.g, surface.b));
+   const float illuminance = max(moon.illuminance.r, max(moon.illuminance.g, moon.illuminance.b));
+   return surface * numosMoonDiscGain(peak, illuminance);
+-- 
+2.56.0.windows.1
+

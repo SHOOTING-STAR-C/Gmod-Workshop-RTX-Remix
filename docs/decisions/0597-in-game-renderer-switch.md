@@ -3,6 +3,11 @@
 Local candidate, 27 December 2026 UTC. Package only. Addresses
 [issue 28](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/28).
 
+Published the same day. Superseded in part: the fixed-function materials of Source by
+[0599](0599-source-materials-on-the-live-device.md), what becomes of the water at a switch by
+[0630](0630-keep-live-map-effects.md) and [0644](0644-one-splash-per-hit-in-source.md), the
+controller's poll and its pause by [0643](0643-the-order-and-the-limits-of-a-switch.md).
+
 ## What a player can do
 
 Open **Q > RTX Remix > Start here** and change **RTX path tracing**. The same switch appears under

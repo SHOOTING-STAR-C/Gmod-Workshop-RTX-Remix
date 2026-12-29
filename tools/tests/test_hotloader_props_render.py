@@ -31,6 +31,7 @@ class HotloaderPropsRenderTests(unittest.TestCase):
                                 encoding='utf-8', errors='replace', timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('PASS: static props draw their meshes directly', result.stdout)
+        self.assertIn('PASS: static props keep their colours and normal maps through a change of renderer', result.stdout)
 
 
 if __name__ == '__main__':

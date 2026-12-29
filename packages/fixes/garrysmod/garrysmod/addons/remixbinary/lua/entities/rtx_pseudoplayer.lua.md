@@ -38,4 +38,6 @@ uncategorized mesh around the first-person camera. The console names each such m
 is not tried again; a failed capture or copy is retried once, five seconds later.
 
 The private shadow copy skips its draw during Source rendering. It resumes with the same model
-and settings once the player selects path tracing again.
+and settings once the player selects path tracing again. A change of renderer makes every material
+anew, without the private texture and colour. The companion writes both again before the first traced
+frame, as it does every value that Lua has set. No picture is made again.

@@ -1361,8 +1361,9 @@ void prepare_target(const std::uint8_t* image, std::uintptr_t base) {
   g_status.target_check = true;
   g_status.target_reason = "installed";
 }
+}  // namespace
 
-bool launched_with(const wchar_t* option) {
+bool launched_with(const wchar_t* option) noexcept {
   const wchar_t* line = GetCommandLineW();
   if (!line) return false;
   const std::size_t length = std::wcslen(option);
@@ -1374,6 +1375,7 @@ bool launched_with(const wchar_t* option) {
   return false;
 }
 
+namespace {
 Status install_locked() {
   if (g_status.installed || g_owner) return g_status;
   // Only where the Remix runtime is the game's d3d9.dll.
@@ -1618,6 +1620,12 @@ FlushResult flush() noexcept {
     out.why = "the queue flush failed";
     return out;
   }
+}
+
+Threading checked_threading(void* system) noexcept {
+  if (!g_owns.load() || !system || system != g_object || g_layout.allow_slot >= kMaxSlots) return nullptr;
+  const auto slot = (*static_cast<void***>(system))[g_layout.allow_slot];
+  return slot == reinterpret_cast<void*>(&hook_allow) ? &hook_allow : nullptr;
 }
 
 void use_for_test(const StandIns& stand_ins) noexcept {

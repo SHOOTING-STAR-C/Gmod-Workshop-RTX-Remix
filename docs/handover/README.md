@@ -7,6 +7,40 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-29 UTC · OpenAI Codex · [PR #64 follow-up](pr64-final.md)** on `codex/sm3-field-28`
+  after Claude Code's review at `49bfff4fd`. Build `c7fd268e` keeps model decals, restores
+  material edits independently, resets MSAA on request, preserves manual MSAA water waves
+  and filters mirrors per player. See [0652](../decisions/0652-replay-material-edits-independently.md)
+  through [0656](../decisions/0656-restore-the-private-listen-test-setting.md). The public
+  and development clients tested together. Agency and Construct passed on the field client
+  at 4K. Evidence and the active field archive are in `out/sm3/pr64-final`. Keep the archive,
+  leave the PR open and wait for the owner before merging or publishing.
+
+- **2026-12-29 UTC · Claude · [The review of pull request 64 and its corrections](pr64-review-report.md)** on
+  `claude/pr64-fixes`, from the pull request's head `17f07b29e`. 43 agents reviewed the live renderer switch, and 96 of
+  101 findings were confirmed. Ten groups corrected them, and the lead made RTX need less memory and run more evenly:
+  decisions [0633](../decisions/0633-lua-material-values-survive-a-switch.md) to
+  [0651](../decisions/0651-the-skys-settings-are-read-where-they-lie.md), runtime patches 0220 to 0250. Five testers then
+  played [the game tests](pr64-review-report.md#in-the-game), and what they found is corrected too. Everything is
+  imported, and the pull request's branch has it. Next: the owner's look and decision. Not merged and not published. A
+  merge to `main` publishes at once, because no hold is set.
+
+- **2026-12-29 UTC · Codex · [PR #64 visible effects](sm3-review-64.md#effects-follow-up-29-december-2026-utc)**
+  on `codex/sm3-field-28` after `73ea49459`. Build `3547730b` fixes the
+  uncut fabric behind holes, draws native glass fragments in Source and
+  uses simulated water heights for reflections and refraction. Four 4K
+  round trips passed on Construct and Agency. Evidence and the current
+  package are under `out/sm3/review-64/revision`, with captures in sibling
+  `runs` and `lab` directories. Keep generation 246 installed for review.
+  Leave the PR open and the Workshop unchanged.
+
+- **2026-12-28 UTC · Codex · [PR #64 review](sm3-review-64.md)** on
+  `codex/sm3-field-28` after `09e3bff0c`. The menu, Source profile,
+  single-sample controls and shared effects are in local build `11ad278e`.
+  The [field report](sm3-review-64.md) covers the 4K checks. Evidence and
+  installation backups are under `out/sm3/review-64`. Keep the local
+  package available for the owner. Await review before merging or publishing.
+
 - **2026-12-28 UTC · Codex · Animation Player labels** on `codex/dec28-gameplay`
   after `12bb15fca`. The [in-game check](../RESEARCH.md#recovery-dance-playback-and-focus-28-december-2026)
   caught two clipped units in the Motion tab. Shortened the labels across the
@@ -27,6 +61,68 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   NPC recovery and death paths. The 960-case stage and initial public PoC runs
   are under `out/qa63`. Recheck the final face calculation in the packaged game
   and verify the public and dev receipts and Release gate.
+
+- **2026-12-28 UTC · Codex · [XuanFang follow-up](sm3-field-28-report.md#xuanfang-follow-up)**.
+  On `codex/sm3-field-28`, the two compared packages have identical model reload
+  code. The map team reports a separate single-player workaround in its private
+  copy. Keep that work with the map. Field generation 244 is unchanged.
+
+- **2026-12-28 UTC · Codex · [4K field switch](sm3-field-28-report.md)**.
+  Keep SM3 on `codex/sm3-field-28` in `out/worktrees/rt28`, off main and the Workshop.
+  The branch includes the current Life release. Runtime `eedc37893` in `out/r53`,
+  local build `67fdb797`, generation 244. Four complete round trips on the final
+  build across three maps. A quiet first-frame device loss on the earlier build
+  did not recur in eight later starts. The underlying driver cause is unconfirmed.
+  See `out/sm3/field-28` in the main checkout. Keep the candidate and the rollback
+  folder. The next check is normal play and any new startup failure report.
+
+- **2026-12-27 UTC · Codex · [Main menu and SM3 hold](main-menu-sm3-report.md)**.
+  The owner requested that SM3 stay local. GitHub `main` at revert `9a81092ee`
+  has the exact tree of `cd86009b8`. Continue in `out/worktrees/rt28` on
+  `codex/agency-sm3`. The startup fix is `7da42e8c1`, local build `d99c0767`.
+  The menu drew in `out/sm3/main-menu/runs/menu05` on the private game.
+  The next check is the owner's 4K startup and return to the menu. Keep the
+  local override and Workshop hold. No more game launches in this round.
+
+- **2026-12-27 UTC · Codex · [Agency in the field game](agency-sm3-report.md)**.
+  Local `codex/agency-sm3` in `out/worktrees/rt28`, runtime fork `28fd064b2` in
+  `out/r53` (patch 0214, today 0215). Field generation 237 selects `f3abc78e`. Two 4K
+  round trips, 16 captures, six readable menus, both SM3 pairs and all 4,282
+  deployed files verified. See `out/sm3/agency` and `out/sm3/agency-release` in the
+  primary checkout. The next step is the owner's play test. Keep the archive
+  in place and keep the Workshop hold.
+
+- **2026-12-27 UTC · Codex · [Source SM3 field test](source-sm3-report.md#field-test)**.
+  The owner requested the merge to `main` from `codex/source-sm3` and local installation of
+  `eeaf2406`, with Workshop publication held. Generation 232 selects that exact local package
+  with loader 1.1.1. All 4,282 tracked files verified. Generation 231 remains the Workshop
+  rollback. Backups and receipts are in `out/sm3/field` in the primary checkout. Keep the GMA
+  at its recorded location and the hold in place until the owner requests publication.
+
+- **2026-12-27 UTC · Codex · [Source SM3 continuation](source-sm3-report.md)**.
+  Local `codex/source-sm3` in `out/worktrees/rt28`, package inputs `0d35b17a6`, guard
+  `0977175e0`, runtime fork `d4761993e` in `out/r53` (patches 0210–0213, today 0211–0214). The corrected
+  archive is `eeaf2406` in the primary checkout's `out/sm3/verified/package`. Earlier
+  candidates are superseded. See the [decision](../decisions/0599-source-materials-on-the-live-device.md),
+  [panel check](../../tools/qa/renderer_switch_probe.lua.md) and
+  [reversal check](../../tools/qa/renderer_reversal_probe.lua.md). Keep the Workshop
+  subscription and field installation unchanged pending owner evaluation.
+  All 14 packaged sessions exited normally. Release checks and both archive scans passed.
+
+- **2026-12-27 UTC · Codex · [Source SM3 handover](source-sm3-report.md#handover-at-2026-12-27-0833-utc)**.
+  The local candidate is on `codex/source-sm3` in `out/worktrees/rt28`. The runtime fork is
+  `codex/source-sm3` in `out/r53`. Shader Model 3, native water, mirrors, models and the
+  reconstruction path have been exercised in isolated games. The latest material-sort-list
+  correction is uncommitted. The existing `.gma` was built before it and must be rebuilt.
+  The earlier dev run was inconclusive on a busy machine. An x86-64 menu test crashed on exit
+  and needs an exact rerun. See the report for commits, receipts, test results and next steps.
+  GitHub, Workshop and the field game still carry the previous published switch.
+
+- **2026-12-27 UTC · Codex · [Source SM3 candidate](source-sm3-report.md)**.
+  Local `codex/source-sm3` in `out/worktrees/rt28`, guard source `db620465d` and runtime
+  patches 0210 and 0211 (today 0211 and 0212). See [ADR 0599](../decisions/0599-source-materials-on-the-live-device.md)
+  and `out/sm3` in the primary checkout for the evidence. The next step is owner evaluation.
+  The existing Workshop subscription and field install remain unchanged.
 
 - **2026-12-28 UTC · Codex · [Life settings and corrections](alive-reevaluation.md#corrected-decisions)** on
   `codex/alive-publication`. The owner requested direct corrections to the original records

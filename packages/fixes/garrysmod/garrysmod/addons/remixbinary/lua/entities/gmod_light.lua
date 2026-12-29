@@ -109,7 +109,9 @@ function ENT:GetOverlayText()
 	return self:GetPlayerName()
 end
 
-function ENT:Draw()
+function ENT:Draw( flags )
+
+	if ( NativeLoaderRasterActive == true ) then self:DrawModel( flags ) return end
 
     render.SuppressEngineLighting( true )
 	if (self:GetOn()) then 
@@ -171,3 +173,33 @@ end
 -- 	BaseClass.DrawTranslucent( self, flags )
 -- 	self:DrawEffects()
 -- end
+
+-- The glow of Sandbox's own light, which path tracing does without: drawn while Source draws, by the function in
+-- Sandbox's file, which is read when the first one is drawn (never while this file loads: test_lua_open_locals.py).
+if ( CLIENT ) then
+
+	local stock
+	local function Stock()
+		if ( stock ) then return stock end
+		local own = ENT
+		ENT = {}
+		include( "sandbox/entities/entities/gmod_light.lua" )
+		stock, ENT = ENT, own
+		return stock
+	end
+	local function Glow( depth, sky, sky3D )
+		if ( depth or sky or sky3D ) then return end
+		for _, light in ipairs( ents.FindByClass( "gmod_light" ) ) do
+			if ( light.PixVis and light.GetOn and !light:IsDormant() and !light:GetNoDraw() and Stock().DrawEffects ) then
+				stock.DrawEffects( light )
+			end
+		end
+	end
+	local function OnRenderer( traced )
+		if ( traced ) then hook.Remove( "PostDrawTranslucentRenderables", "RTXLightsInSource" ) return end
+		hook.Add( "PostDrawTranslucentRenderables", "RTXLightsInSource", Glow )
+	end
+	hook.Add( "NativeLoaderRendererChanged", "RTXLightsInSource", OnRenderer )
+	if ( NativeLoaderRasterActive == true ) then OnRenderer( false ) end
+
+end

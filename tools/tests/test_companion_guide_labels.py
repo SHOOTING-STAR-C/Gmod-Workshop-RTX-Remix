@@ -1,6 +1,6 @@
 """What the RTX Remix guide tells people to click exists. Every label and every path (A > B > C) that its page of things to try and
-its sections about water, glass and imported characters name stands in the add-ons' own texts, and in each language the guide calls
-it what the add-on's page calls it there. See test_companion_guide_labels.py.md."""
+its sections about the Remix settings, water, glass and imported characters name stands in the add-ons' own texts, and in each
+language the guide calls it what the add-on's page calls it there. See test_companion_guide_labels.py.md."""
 import re
 import subprocess
 import sys
@@ -17,10 +17,13 @@ CATALOGS = {'companion': REPO / 'companion' / 'i18n', 'addons': REPO / 'companio
 LANGUAGES = tuple(companion_i18n.LANGUAGES)
 
 # Which parts of the guide are looked at: a page and its sections (None: all of them). A question of Troubleshooting is found by a label in it.
-SCOPE = {'try': None, 'tab': {'water'}, 'characters': {'import', 'spawn', 'life', 'active', 'body'}}
+SCOPE = {'try': None, 'tab': {'water', 'remix'}, 'characters': {'import', 'spawn', 'life', 'active', 'body'}}
 
 # Label -> where its page has it: a catalog, or the key of the Model Hotloader's phrase (one English word can be two phrases there).
-COMPANION = ('Start here', 'New effects', 'Everything back to how it came', 'Sky and weather', 'Water and glass', 'Rendering', 'Things to try', 'Characters', 'Performance and memory')
+COMPANION = ('Start here', 'New effects', 'Everything back to how it came', 'Sky and weather', 'Water and glass', 'Rendering', 'Things to try', 'Characters', 'Performance and memory',
+             'Remix settings', 'Common Remix settings', 'RTX path tracing', 'Map renderer', 'Vanilla (Source)', 'Upscaler', 'Quality', 'Frame generation',
+             'Reset Source settings', 'Clear RTX overrides', 'Reapply these overrides at every launch', '(leave to Remix)', 'Sky brightness', 'Fog',
+             'Post-processing', 'The Remix menu (Alt+X)')
 ADDONS = ('RTX Water', 'Enable RTX Water', 'Water effects', 'Wet things', 'Foam, mist and bubbles', 'Sunlight in the water', 'Water type', 'Waves', 'Waves from players, NPCs and objects', 'Auto (map default)', 'Light in the water (%)', 'How lively the water is', 'Gentle',
           'Natural', 'Wild', 'Stand on the water', 'Stand and walk on the water yourself')
 GLASS = ('Glass settings', 'Glass left in the frame (%)', 'A touch knocks loose glass out', 'Map windows', 'Automatic', 'Spawned glass', 'Glass pane', 'Glass strength', 'Show cracks', 'Blasts break windows farther away',
@@ -49,10 +52,13 @@ GAME = {
     'Weapon Override': ('覆盖武器', '武器覆寫', '武器のオーバーライド', '무기 변경', 'Arme de substitution', 'Выбор оружия'),
     'None': ('无', '無音效', '無し', '없음', 'Aucun', 'Ничего'),
 }
-# Names nobody translates, and what stands in a path without being a label.
-NAMES = ("Garry's Mod", 'RTX Remix', 'RTX', 'Linlong', 'Glass Rewrite', 'NPC')
+# Names nobody translates, a label with a gap, and what stands in a path without being a label.
+NAMES = ("Garry's Mod", 'RTX Remix', 'RTX', 'Remix', 'Source', 'Alt+X', 'Set ... here', 'Linlong', 'Glass Rewrite', 'NPC')
 KEYS = {'C', 'E', 'F', 'Q'}
 PATH_WORDS = {'RTX Remix tab'}
+# How the legends of the pictures begin that describe something else than the control beside their number.
+DESCRIBED = {'For a ragdoll', 'Untick an effect that you do not like. They stand in the order of what they cost', "The water's own waves",
+             'Splashes', 'Click these two to unfold them', 'Spawn it'}
 
 EXTRACT = r'''
 local pages = dofile(arg[1]).pages
@@ -137,6 +143,13 @@ class CompanionGuideLabelTests(unittest.TestCase):
                 rest = re.sub(r'(?<!\w)' + re.escape(name) + r'(?!\w)', '\0', rest)
             words = set(re.findall(r"(?<![.!?:] )(?<!^)(?<!\w)[A-Z][\w'-]*", rest)) - KEYS
             self.assertFalse(words, f'{page}.{section}: {sorted(words)} in {text!r}')
+
+    def test_a_legend_names_the_control_beside_its_number(self):
+        # "Fog: Remix's fog presets, ...": the words before the colon are what the player looks for on the page.
+        for page, section, kind, text in self.looked_at():
+            begins = text.split(': ', 1)[0]
+            if kind == 'image' and begins != text and begins not in DESCRIBED:
+                self.assertTrue(self.pattern.search(begins), f'{page}.{section}: no page has {begins!r}')
 
     def test_every_path_is_made_of_labels(self):
         for page, section, kind, text in self.looked_at():

@@ -24,6 +24,9 @@ class MWBaseSightsTests(unittest.TestCase):
     def test_without_the_patch_the_scope_hide_model_and_reticle_go_to_the_path_tracer(self):
         self.run_case('bug')
 
+    def test_while_source_draws_mw_base_draws_its_sights_itself(self):
+        self.run_case('source')
+
     def test_an_optic_looked_through_has_a_window_and_its_lens_and_reticle_after_the_image(self):
         self.run_case('optic')
 

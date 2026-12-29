@@ -48,21 +48,21 @@ void Grains::lie_on(Awake& g,const Solid& s,float floor,float heap) {
   auto [it,fresh]=bearers_.try_emplace(s.thing);auto& b=it->second;const Turn back=s.turn.conjugated();
   if(fresh || b.rest.empty()) {
     b.up=back({0,0,1});b.east=unit(b.up.cross(std::abs(b.up.x)<.8f?V3{1,0,0}:V3{0,1,0}));b.north=b.up.cross(b.east);
-    b.position=s.position;b.turn=s.turn;b.frame=s.frame;b.looks=s.looks;b.velocity=s.velocity;b.spin=s.spin;b.heap.clear();b.drops=false;b.moved=true;
+    b.position=s.position;b.turn=s.turn;b.frame=s.frame;b.looks=s.looks;b.velocity=s.velocity;b.spin=s.spin;b.heap.clear();b.drops=false;b.moved=b.went=true;
   }
   const V3 place=back(V3{g.p.x,g.p.y,floor}-s.position);
   Rest r;r.p=back(V3{g.p.x,g.p.y,floor+heap+g.high}-s.position);r.q=(back*g.q).unit();r.floor=place.dot(b.up);
-  r.size=g.size;r.longer=g.longer;r.seed=g.seed;r.shape=g.shape;r.look=g.look;r.born=clock_;
+  r.size=g.size;r.longer=g.longer;r.seed=g.seed;r.shape=g.shape;r.look=g.look;r.born=clock_;r.told=g.shown?kComing:0;
   b.heap[b.cell(place)]+=2*g.size*2*g.size*g.high*2*kPack;
-  b.rest.push_back(r);++lying_;b.stacked=b.stacked && b.reach>0 && (r.p-b.centre).length()<b.reach;changed_=true;
+  b.rest.push_back(r);++lying_;b.stacked=b.stacked && b.reach>0 && (r.p-b.centre).length()<b.reach;changed_=true;++b.changes;++changes_;
 }
 Grains::Awake* Grains::wake(Bearer& b,std::size_t index,V3 velocity) {
   if(awake_.size()>=kMostAwake)return nullptr;
   const Rest r=b.rest[index];
   if(index<b.baked) { b.lost=true;--b.baked;std::swap(b.rest[index],b.rest[b.baked]);index=b.baked; }
-  b.rest[index]=b.rest.back();b.rest.pop_back();--lying_;b.stacked=false;changed_=true;
+  b.rest[index]=b.rest.back();b.rest.pop_back();--lying_;b.stacked=false;changed_=true;++b.changes;++changes_;
   Awake g;g.p=b.position+b.turn(r.p);g.v=velocity;g.size=r.size;g.longer=r.longer;g.seed=r.seed;g.shape=r.shape;g.look=r.look;g.fresh=false;
-  g.q=(b.turn*r.q).unit();g.seen=g.p;g.seen_q=g.q;g.high=tall(r)*.5f;
+  g.q=(b.turn*r.q).unit();g.seen=g.p;g.seen_q=g.q;g.high=tall(r)*.5f;g.shown=r.told!=0;
   awake_.push_back(g);return &awake_.back();
 }
 // Before a step: where the things are now, and what they shake off.
@@ -74,7 +74,7 @@ void Grains::carry(float dt,std::span<const Solid> solids) {
     if(s!=solids.end()) {
       if(s->frame!=b.frame)rebase(b,*s);
       if(s->looks!=b.looks)b.looks=s->looks,b.drops=true; // now one knows better where its surface is
-      if((s->position-b.position).length()>.004f || std::abs(s->turn.x*b.turn.x+s->turn.y*b.turn.y+s->turn.z*b.turn.z+s->turn.w*b.turn.w)<.9999995f || (s->velocity-b.velocity).length()>.01f)b.moved=changed_=true;
+      if((s->position-b.position).length()>.004f || std::abs(s->turn.x*b.turn.x+s->turn.y*b.turn.y+s->turn.z*b.turn.z+s->turn.w*b.turn.w)<.9999995f || (s->velocity-b.velocity).length()>.01f)b.moved=b.went=changed_=true,++changes_;
       const V3 before=b.velocity;hard=(s->velocity-before).length()/dt;
       b.position=s->position;b.turn=s->turn;b.velocity=s->velocity;b.spin=s->spin;
       left=before*.6f; // what a jerk leaves behind has the speed of before
@@ -99,7 +99,7 @@ void Grains::rebase(Bearer& b,const Solid& s) {
   const Turn back=s.turn.conjugated();const float rise=(b.position-s.position).dot(b.turn(b.up));
   for(auto& r:b.rest) { r.p=back(b.position+b.turn(r.p)-s.position);r.q=(back*b.turn*r.q).unit();r.floor+=rise; }
   b.up=back(b.turn(b.up));b.east=back(b.turn(b.east));b.north=back(b.turn(b.north));
-  b.position=s.position;b.turn=s.turn;b.frame=s.frame;b.lost=b.moved=changed_=true;b.stacked=false;
+  b.position=s.position;b.turn=s.turn;b.frame=s.frame;b.lost=b.moved=b.went=changed_=true;b.stacked=false;++b.changes;++changes_;
 }
 void Grains::lost(std::uint32_t thing) {
   const auto it=bearers_.find(thing);if(it==bearers_.end())return;
@@ -121,11 +121,16 @@ void Grains::settle(Bearer& b) {
   V3 lo{1e9f,1e9f,1e9f},hi=lo*-1;
   for(auto* r:order) {
     const float t=tall(*r),at=r->p.dot(b.up);auto& h=b.heap[b.cell(r->p+b.up*(r->floor-at))];
-    const float lower=r->floor+h+t*.5f-at;if(lower<-.02f) { r->p=r->p+b.up*lower;b.lost=true;changed_=true; }
+    const float lower=r->floor+h+t*.5f-at;if(lower<-.02f) { r->p=r->p+b.up*lower;b.lost=true;changed_=true;++b.changes;++changes_; }
     h+=2*r->size*2*r->size*t*kPack;
     lo={std::min(lo.x,r->p.x),std::min(lo.y,r->p.y),std::min(lo.z,r->p.z)};hi={std::max(hi.x,r->p.x),std::max(hi.y,r->p.y),std::max(hi.z,r->p.z)};
   }
   b.centre=(lo+hi)*.5f;b.reach=(hi-lo).length()*.5f+1;
+}
+// It is drawn where it was told to be a picture ago: on its way up they would sink into it.
+std::array<float,12> Grains::where(const Bearer& b) const {
+  const float lead=std::clamp(b.velocity.z*frame_,0.0f,4.0f);
+  const V3 x=b.turn({1,0,0}),y=b.turn({0,1,0}),z=b.turn({0,0,1});return {x.x,y.x,z.x,b.position.x,x.y,y.y,z.y,b.position.y,x.z,y.z,z.z,b.position.z+lead};
 }
 void Grains::draw_loads(std::vector<Load>& loads,GrainMesh& moving) {
   loads.clear();
@@ -142,10 +147,7 @@ void Grains::draw_loads(std::vector<Load>& loads,GrainMesh& moving) {
       const auto& r=b.rest[i];draw_grain(moving,r.shape,b.position+b.turn(r.p),(b.turn*r.q).unit(),r.size,r.longer,r.look,r.seed,nullptr,nullptr,upright);
     }
     if(!out.changed && !(b.moved && b.shown))continue;
-    // It is drawn where it was told to be a picture ago: on its way up they would sink into it.
-    const float lead=std::clamp(b.velocity.z*frame_,0.0f,4.0f);
-    const V3 x=b.turn({1,0,0}),y=b.turn({0,1,0}),z=b.turn({0,0,1});out.place={x.x,y.x,z.x,b.position.x,x.y,y.y,z.y,b.position.y,x.z,y.z,z.z,b.position.z+lead};
-    b.moved=false;
+    out.place=where(b);b.moved=false;
     if(out.changed) { out.gone=out.mesh.empty();b.shown=!out.gone; }
     loads.push_back(std::move(out));
   }

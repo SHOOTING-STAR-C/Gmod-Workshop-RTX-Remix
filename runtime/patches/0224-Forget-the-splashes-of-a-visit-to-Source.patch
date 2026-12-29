@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:28:20 -0700
+Subject: [PATCH 224/244] Forget the splashes of a visit to Source
+
+Foam and drop rings made during a visit, and those that lay on the water before it, showed when RTX returned.
+---
+ src/dxvk/rtx_render/rtx_fork_water.cpp  | 10 ++++++++++
+ src/dxvk/rtx_render/rtx_fork_water.h    |  4 ++++
+ src/dxvk/rtx_render/rtx_gmod_raster.cpp |  8 ++++++--
+ 3 files changed, 20 insertions(+), 2 deletions(-)
+
+diff --git a/src/dxvk/rtx_render/rtx_fork_water.cpp b/src/dxvk/rtx_render/rtx_fork_water.cpp
+index a9e097810..52dadb7da 100644
+--- a/src/dxvk/rtx_render/rtx_fork_water.cpp
++++ b/src/dxvk/rtx_render/rtx_fork_water.cpp
+@@ -770,6 +770,16 @@ namespace dxvk {
+     }
+   }
+ 
++  void RtxWater::forgetSplashes() {
++    water_surface::takeFoam();
++    water_surface::takeDrops();
++    m_newFoam.clear();
++    m_foamLives.clear();
++    m_foam[0].reset();
++    m_foam[1].reset();
++    m_drops.clear();
++  }
++
+   void RtxWater::releaseLight() {
+     m_heights.reset();
+     m_heightCoefficients.reset();
+diff --git a/src/dxvk/rtx_render/rtx_fork_water.h b/src/dxvk/rtx_render/rtx_fork_water.h
+index 03e967804..ba3574f38 100644
+--- a/src/dxvk/rtx_render/rtx_fork_water.h
++++ b/src/dxvk/rtx_render/rtx_fork_water.h
+@@ -46,6 +46,10 @@ namespace dxvk {
+     // Adds the place of the white water to what the light of the see-through particles is made for. Call it after updateShaderParams.
+     void addLitFoam(LitParticleBounds& particles) const;
+ 
++    // Forgets the white water and the rings that lie on the water, and those that nobody has shown yet. For a renderer that
++    // comes back after another one drew the game: all of that is over by then.
++    void forgetSplashes();
++
+     // Whether the sun lights what is under water through the waves this frame.
+     bool isLightActive() const { return m_lightActive; }
+ 
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.cpp b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+index 4990fa73d..2a730b709 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.cpp
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+@@ -196,7 +196,10 @@ namespace dxvk {
+     s_generator.store(raster ? gmod::Profile{ s_profile.load() }.generator() : gmod::Generator::Follow);
+     s_generatesFrames.store(raster && (ctx.isDLFGEnabled() || ctx.isFSRFGEnabled()));
+     ctx.m_resetHistory = true;
+-    if (!raster) releaseUpscalers(ctx);
++    if (!raster) {
++      releaseUpscalers(ctx);
++      ctx.getCommonObjects()->metaWater().forgetSplashes();
++    }
+     s_status.store(raster ? kActive : 0);
+     Logger::info(str::format("[Source raster] ", raster ? "active" : "returned to RTX",
+       " at frame ", ctx.getDevice()->getCurrentFrameId()));
+@@ -272,7 +275,8 @@ namespace dxvk {
+       if (previousWaves == waves) return hasWaves;
+       previousWaves = waves;
+       // A toroidal lookup followed by height samples. Full detail replaces
+-      // its own coarse tile. Never consume the path tracer's pending foam or drops.
++      // its own coarse tile. The foam and the drops are for the path tracer, which
++      // forgets those of the visit when it comes back (setActive).
+       constexpr uint32_t slots = WATER_TILE_WINDOW * WATER_TILE_WINDOW;
+       waveWords.assign(slots, 0);
+       float nearest = 1.e20f;

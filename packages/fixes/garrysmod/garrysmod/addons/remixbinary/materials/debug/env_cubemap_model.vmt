@@ -1,4 +1,12 @@
 "VertexlitGeneric"
 {
 	"$basetexture" "debug/env_cubemap_model"
+	// Source shows the map's reflection alone, as in the game's own file. A block cannot take the picture above away, so
+	// a black one replaces it.
+	">=dx90"
+	{
+		"$basetexture" "vgui/black"
+		"$envmap" "env_cubemap"
+		"$nocull" "1"
+	}
 }

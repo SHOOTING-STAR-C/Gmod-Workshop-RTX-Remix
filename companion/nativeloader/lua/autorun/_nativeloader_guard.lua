@@ -199,10 +199,13 @@ for _, name in ipairs({"mat_dxlevel", "mat_hdr_level"}) do
     if value then pinned[name] = pinned[name] or value:GetString() end
 end
 -- Video/depth allocations cannot be changed safely during this D3D9 session.
-for _, name in ipairs({"r_flashlightdepthres", "mat_antialias", "mat_aaquality", "mat_disable_d3d9ex"}) do
+for _, name in ipairs({"r_flashlightdepthres", "mat_disable_d3d9ex"}) do
     local value = GetConVar(name)
     if value then pinned[name] = pinned[name] or value:GetString() end
 end
+-- A previous session's sample count must never become the value that Lua is
+-- allowed to restore over the single-sample depth and colour targets.
+pinned.mat_antialias, pinned.mat_aaquality = "0", "0"
 local function exempt(s)
     return s:find("remixbinary", 1, true) or s:find("remixlua", 1, true) or s:find("nativeloader", 1, true)
 end
@@ -545,6 +548,7 @@ lua/advmat/sv_40_apply.lua
 lua/autorun/!!!!nativeloader_engine_guard.lua
 lua/autorun/_nativeloader_effect_categories.lua
 lua/autorun/_nativeloader_guard.lua
+lua/autorun/_nativeloader_material_writes.lua
 lua/autorun/advanced_bodygroup_tool.lua
 lua/autorun/advmat_loader.lua
 lua/autorun/bullet_break_simulator_loader.lua
@@ -997,7 +1001,7 @@ lua/weapons/weapon_mmdhl.lua
         local known = fn and mutators[fn]
         if known then return known end
         local source = location(getinfo(3, "Sl"))
-        known = {effect = policy.effect(source), bundled = policy.bundled(source)}
+        known = {effect = policy.effect(source), bundled = policy.bundled(source), source = source:lower()}
         if fn then mutators[fn] = known end
         return known
     end
@@ -1531,6 +1535,13 @@ end
 local plain = setmetatable({}, {__mode = "k"})
 do
     local checks, creationHints = setmetatable({}, {__mode = "k"}), setmetatable({}, {__mode = "k"})
+    -- ReloadMaterials reuses material objects. Recheck their actual shader after each
+    -- switch while retaining the origin and refused-texture checks.
+    hook.Add("NativeLoaderShaderChanged", "nativeloader_shader_cache", function()
+        shaderNames = setmetatable({}, {__mode = "k"})
+        plain = setmetatable({}, {__mode = "k"})
+        checks = setmetatable({}, {__mode = "k"})
+    end)
     -- Inspect only at an untrusted binding. Loading/reading a material is native, including
     -- ExoPBR/GPBR conversion and MMDHL's immediate shaders. No guard VMT/FS lookup is needed.
     function policy.incompatibleMaterial(mat)
@@ -1616,16 +1627,21 @@ do
     -- A material lost by its name may be known here by other objects of it.
     function policy.forgetPlain() for mat in pairs(plain) do plain[mat] = nil end end
     local meta = FindMetaTable("IMaterial")
+    -- What a write calls once it is judged. _nativeloader_material_writes.lua repeats writes with these after a switch of
+    -- the renderer, and hears of each one through state.MaterialWritten.
+    state.MaterialWriters = {}
     for _, method in ipairs({"SetShader", "SetShaderAndParams", "SetTexture", "SetString", "SetInt", "SetFloat",
         "SetVector", "SetVector4D", "SetMatrix", "SetUndefined", "SetDynamicImage", "Recompute"}) do
         local original = meta and meta[method]
         if original then
+            state.MaterialWriters[method] = original
             local whole = method == "SetShader" or method == "SetShaderAndParams" or method == "Recompute"
                 or method == "SetDynamicImage"
             meta[method] = function(self, ...)
                 local key, value = ...
+                local written = state.MaterialWritten
+                local by = (guardOn or written) and policy.mutator()
                 if guardOn then
-                    local by = policy.mutator()
                     local denied = policy.inertMaterials[self]
                     local base, valueDenied = false, false
                     if not by.bundled then
@@ -1656,6 +1672,7 @@ do
                     and type(key) == "string" and key:lower() == "$basetexture") then
                     policy.setLost(self, false)
                 end
+                if written then written(self, method, by.source, ...) end
                 return original(self, ...)
             end
         end
@@ -1675,6 +1692,13 @@ do
         end
         return policy.incompatibleMaterial(mat)
     end
+    -- Client-only models have no networked material string. Their getters can be
+    -- empty even after a successful local assignment. Never mask a server value.
+    local localBindings = setmetatable({}, {__mode = "k"})
+    function state.LocalModelMaterial(entity, index)
+        local values = localBindings[entity]
+        return values and values[index]
+    end
     for _, method in ipairs({"SetMaterial", "SetSubMaterial"}) do
         local original = meta and meta[method]
         if original then
@@ -1685,6 +1709,17 @@ do
                     if rejectNul("Entity." .. method, path, source) then return end
                     if not policy.bundled(source) and (policy.effect(source) or materialPath(path)) then
                         reject("Entity." .. method, "unsupported world/entity material replacement ignored", source) return
+                    end
+                end
+                if self.EntIndex and self:EntIndex() == -1 then
+                    local index = method == "SetMaterial" and -1 or select(1, ...)
+                    if index == nil then
+                        local old = localBindings[self]
+                        if old then localBindings[self] = {[-1] = old[-1]} end
+                    elseif type(index) == "number" and index >= -1 and index < 256 and index % 1 == 0 then
+                        local set = localBindings[self] or {}
+                        set[index] = type(path) == "string" and path ~= "" and path or nil
+                        localBindings[self] = set
                     end
                 end
                 return original(self, ...)
@@ -2514,7 +2549,7 @@ do
             state.model_preview.suppressed = suppressed
             state.model_preview.requested = frame and frame.previewSuppressed or false
             state.model_preview.overridden = policy.modelOverride ~= nil
-            if policy.previewBusy or not (active() and frame and frame.event == "PostRender" and
+            if NativeLoaderDX9Active or policy.previewBusy or not (active() and frame and frame.event == "PostRender" and
                 (suppressed or frame.previewSuppressed) and
                 policy.modelOverride == nil and entity and entity.GetMaterials and entity.GetSubMaterial) then
                 return model(data, entity, ...)
@@ -3217,13 +3252,13 @@ local function installPost()
     for _, name in ipairs(postprocess) do
         local original = _G[name]
         if type(original) == "function" and original ~= wrappedPost[name] then
-            local wrapper = function(...) if not active() then return original(...) end end
+            local wrapper = function(...) if NativeLoaderDX9Active or not active() then return original(...) end end
             wrappedPost[name], _G[name] = wrapper, wrapper
         end
     end
     if halo and type(halo.Render) == "function" and halo.Render ~= wrappedPost.halo then
         local original = halo.Render
-        local wrapper = function(...) if not active() then return original(...) end end
+        local wrapper = function(...) if NativeLoaderDX9Active or not active() then return original(...) end end
         wrappedPost.halo, halo.Render = wrapper, wrapper
     end
 end

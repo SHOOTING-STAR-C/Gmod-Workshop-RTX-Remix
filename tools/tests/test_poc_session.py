@@ -443,6 +443,12 @@ class StepRunTests(unittest.TestCase):
         self.assertEqual(sent, ps.client_lua_lines('lua1', code) + ['nl_shot_taken 1', 'nl_shot_taken 2', 'quit'])
         self.assertFalse((self.root / 'garrysmod' / 'data').exists())
 
+    def test_lua_ack_can_share_a_line_with_an_addon(self):
+        text = ('NL_SESSION_LUA 1[Light2RTX] Cleared all RTX lights\r\n'
+                'NL_SESSION_LUA 12\nNL_SESSION_LUA 3 \r\n'
+                'print("NL_SESSION_LUA 4")\nNL_SESSION_LUA 50x\n')
+        self.assertEqual(ps.LUA_MARKER.findall(text), ['1', '12', '3'])
+
     def test_a_partial_first_mount_waits_for_a_remount_for_a_while(self):
         # R3-013: "Mounted 3 of 755" first, then the remount: the map waits for the second mount. A
         # partial first mount that no remount follows counts once PARTIAL_MOUNT_GRACE has passed.
@@ -1380,8 +1386,29 @@ class SettingsBackTests(unittest.TestCase):
             outcome = ps.settings_back(root, b'fps_max "300"\n', send, lambda seconds: None)
             self.assertEqual(outcome, 'restored')
             self.assertEqual(sent, ['exec ' + ps.SETTINGS_BACK, 'host_writeconfig'])
-            self.assertEqual(seen, [b'fps_max "300"\n'])
+            self.assertEqual(seen, [b'sv_allowcslua "0"\nfps_max "300"\n'])
             self.assertFalse(copy.exists())
+
+    def test_private_listen_setting_respects_explicit_values_and_ignores_comments(self):
+        SCRATCH.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=SCRATCH) as directory:
+            root = Path(directory)
+            (root / 'garrysmod' / 'cfg').mkdir(parents=True)
+            copy = root / 'garrysmod' / 'cfg' / ps.SETTINGS_BACK
+            for saved in (b'sv_allowcslua "0"\r\n', b'  "SV_ALLOWCSLUA"\t"1"\n', b'fps_max 60\nsv_allowcslua 1\n',
+                          b'// sv_allowcslua 1\n', b'bind x "sv_allowcslua 1"\n'):
+                with self.subTest(saved=saved):
+                    seen = []
+
+                    def send(command):
+                        if command.startswith('exec '):
+                            seen.append(copy.read_bytes())
+                        return True
+
+                    explicit = not saved.startswith((b'//', b'bind'))
+                    self.assertEqual(ps.settings_back(root, saved, send, lambda seconds: None), 'restored')
+                    self.assertEqual(seen, [saved if explicit else b'sv_allowcslua "0"\n' + saved])
+                    self.assertFalse(copy.exists())
 
     def test_a_lost_command_or_a_missing_cfg_folder_is_reported(self):
         SCRATCH.mkdir(parents=True, exist_ok=True)

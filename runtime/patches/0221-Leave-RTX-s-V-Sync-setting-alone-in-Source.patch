@@ -1,0 +1,127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 01:28:19 -0700
+Subject: [PATCH 221/244] Leave RTX's V-Sync setting alone in Source
+
+Source with generated frames is presented without V-Sync, but the option is no longer written: a visit with a
+generator switched it off for good. The box in Remix's menu follows the generator that is in use.
+---
+ src/d3d9/d3d9_swapchain.cpp                  |  4 ++++
+ src/dxvk/rtx_render/rtx_fork_upscaler_ui.cpp |  7 ++++++-
+ src/dxvk/rtx_render/rtx_gmod_raster.cpp      | 14 +++++++++-----
+ src/dxvk/rtx_render/rtx_gmod_raster.h        |  2 ++
+ 4 files changed, 21 insertions(+), 6 deletions(-)
+
+diff --git a/src/d3d9/d3d9_swapchain.cpp b/src/d3d9/d3d9_swapchain.cpp
+index b4de32e3d..5c115c45d 100644
+--- a/src/d3d9/d3d9_swapchain.cpp
++++ b/src/d3d9/d3d9_swapchain.cpp
+@@ -45,6 +45,7 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
+ 
+ // NV-DXVK start: FSR FG integration
+ #include "../dxvk/rtx_render/rtx_fork_fsr_framegen.h"
++#include "../dxvk/rtx_render/rtx_gmod_raster.h"
+ // NV-DXVK end
+ 
+ namespace dxvk {
+@@ -569,6 +570,9 @@ namespace dxvk {
+     // NV-DXVK start: SteamVR paces VR frames; the mirror must not wait for the monitor
+     if (m_device->getCommon()->metaVr().active()) { presentInterval = 0; }
+     // NV-DXVK end
++    // NV-DXVK start (GMod): Source's generated frames go without V-Sync, too. The setting itself stays for RTX.
++    if (GmodRaster::generatesFrames()) { presentInterval = 0; }
++    // NV-DXVK end
+     bool vsync  = presentInterval != 0;
+ 
+     HWND window = m_presentParams.hDeviceWindow;
+diff --git a/src/dxvk/rtx_render/rtx_fork_upscaler_ui.cpp b/src/dxvk/rtx_render/rtx_fork_upscaler_ui.cpp
+index b4a63fb6a..05a1e9cd0 100644
+--- a/src/dxvk/rtx_render/rtx_fork_upscaler_ui.cpp
++++ b/src/dxvk/rtx_render/rtx_fork_upscaler_ui.cpp
+@@ -33,6 +33,7 @@
+ #include "rtx_fork_fsr.h"
+ #include "rtx_fork_fsr_framegen.h"
+ #include "rtx_fork_rcas.h"
++#include "rtx_gmod_profile.h"
+ #include "rtx_options.h"
+ #include "rtx_imgui.h"
+ #include "rtx_dlfg.h"
+@@ -89,7 +90,11 @@ namespace dxvk {
+   namespace fork_hooks {
+ 
+     bool anyFrameGenerationEnabled() {
+-      return DxvkDLFG::enable() || DxvkFSRFrameGen::enable();
++      // NV-DXVK start (GMod): Source can have a generator of its own, or none
++      const gmod::Generator choice = gmod::activeGenerator();
++      return gmod::useGenerator(choice, gmod::Generator::Dlss, DxvkDLFG::enable()) ||
++        gmod::useGenerator(choice, gmod::Generator::Fsr, DxvkFSRFrameGen::enable());
++      // NV-DXVK end
+     }
+ 
+     bool anyFrameGenerationSupported(const Rc<DxvkContext>& ctx, bool isDlfgSupported) {
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.cpp b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+index 8ca8647a3..152785252 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.cpp
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+@@ -32,6 +32,7 @@ namespace dxvk {
+     std::atomic<bool> s_exclusive{ false };
+     std::atomic<uint32_t> s_profile{ 0 };
+     std::atomic<gmod::Generator> s_generator{ gmod::Generator::Follow };
++    std::atomic<bool> s_generatesFrames{ false };
+     // Interpolation finishes on a presenter thread. Match an actual successful dispatch to the
+     // submitted raster frame, instead of calling a selected option or a fallback copy frame generation.
+     constexpr uint32_t kHistory = 32;
+@@ -142,6 +143,10 @@ namespace dxvk {
+     return s_generator.load();
+   }
+ 
++  bool GmodRaster::generatesFrames() {
++    return s_generatesFrames.load(std::memory_order_relaxed);
++  }
++
+   bool GmodRaster::requested() {
+     return s_request.load(std::memory_order_relaxed);
+   }
+@@ -171,6 +176,7 @@ namespace dxvk {
+     s_confirmed.store(0);
+     ctx.m_gmodRaster = raster;
+     s_generator.store(raster ? gmod::Profile{ s_profile.load() }.generator() : gmod::Generator::Follow);
++    s_generatesFrames.store(raster && (ctx.isDLFGEnabled() || ctx.isFSRFGEnabled()));
+     ctx.m_resetHistory = true;
+     s_status.store(raster ? kActive : 0);
+     Logger::info(str::format("[Source raster] ", raster ? "active" : "returned to RTX",
+@@ -460,7 +466,9 @@ namespace dxvk {
+       common->metaNGXContext().isInitializationComplete() && dlss.supportsDLSS();
+     const bool wantFsr = method == gmod::Upscaler::Fsr && fork_hooks::fsrRuntimeAvailable();
+     const bool dlfg = ctx.isDLFGEnabled();
+-    const bool fsrFg = fork_hooks::isFsrFrameGenEnabled(device) && common->metaFSRFrameGen().isInitialized();
++    const bool wantFsrFg = ctx.isFSRFGEnabled();
++    const bool fsrFg = wantFsrFg && common->metaFSRFrameGen().isInitialized();
++    s_generatesFrames.store(dlfg || wantFsrFg);
+     uint32_t desired[2] = {};
+     constexpr DLSSProfile dlssLevels[] = { DLSSProfile::FullResolution, DLSSProfile::MaxQuality,
+       DLSSProfile::Balanced, DLSSProfile::MaxPerf, DLSSProfile::UltraPerf };
+@@ -550,10 +558,6 @@ namespace dxvk {
+       }
+     }
+ 
+-    if ((dlfg || fsrFg) && RtxOptions::enableVsyncState != EnableVsync::Off) {
+-      RtxOptions::enableVsync.setDeferred(EnableVsync::Off);
+-      RtxOptions::enableVsyncState = EnableVsync::Off;
+-    }
+     if (requestedPath != (state.lastStatus & (kDlss | kFsr | kDlfg | kFsrFg))) s_confirmed.store(0);
+     if (dlfg || fsrFg) s_submitted[id % kHistory].store((uint64_t(id) << 8) | (dlfg ? kDlfg : kFsrFg));
+     if (dlfg) {
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.h b/src/dxvk/rtx_render/rtx_gmod_raster.h
+index 079fd5049..d8ab41210 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.h
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.h
+@@ -42,6 +42,8 @@ namespace dxvk {
+     enum class Generator { Dlss, Fsr };
+     static void interpolated(Generator generator, uint32_t frame, uint32_t count, bool hudless);
+     static void setActive(RtxContext& ctx, bool raster);
++    // Whether Source is presented with generated frames, which go without V-Sync. The presenter asks (d3d9_swapchain.cpp).
++    static bool generatesFrames();
+     GmodRasterSize size() const { return m_size.load(std::memory_order_relaxed); }
+ 
+     void render(RtxContext& ctx, const GmodRasterFrame& frame);

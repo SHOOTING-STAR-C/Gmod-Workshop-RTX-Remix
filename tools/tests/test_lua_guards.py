@@ -289,9 +289,12 @@ class LuaGuardRegressions(unittest.TestCase):
                 if (folder / part).is_dir():
                     shutil.copytree(folder / part, tree / part, dirs_exist_ok=True)
         cls.options, _ = shipped_options()
+        cls.fsr_levels = {f'rtx.fsr.preset={level}' for level in range(5)}
+        cls.fsr_refused = {'rtx.fsr.preset=', 'rtx.fsr.preset=-1', 'rtx.fsr.preset=1.5',
+                           'rtx.fsr.preset=5', 'rtx.fsr.preset=05', 'rtx.fsr.enableHDR=1'}
         keys = root / 'keys.txt'
         cls.values = shipped_values()
-        keys.write_text(''.join(line + '\n' for line in sorted(cls.options) + sorted(cls.values)), encoding='utf-8')
+        keys.write_text(''.join(line + '\n' for line in sorted(cls.options) + sorted(cls.values | cls.fsr_levels | cls.fsr_refused)), encoding='utf-8')
         script = root / 'run.ps1'
         script.write_text(SCRIPT, encoding='utf-8')
         cls.result = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script),
@@ -313,7 +316,10 @@ class LuaGuardRegressions(unittest.TestCase):
     def test_what_the_packages_lua_sets_stays_allowed(self):
         verdicts = dict(line.split(' ', 1)[::-1] for line in self.verdicts if line.strip())
         self.assertGreaterEqual(len(self.values), 20)
-        self.assertEqual(set(verdicts), set(self.options) | self.values, self.result.stdout + self.result.stderr)
+        self.assertEqual(set(verdicts), set(self.options) | self.values | self.fsr_levels | self.fsr_refused,
+                         self.result.stdout + self.result.stderr)
+        for value in self.fsr_refused:
+            self.assertEqual(verdicts.pop(value), 'refuse', value)
         refused = sorted(line for line, verdict in verdicts.items() if verdict != 'allow')
         self.assertEqual(refused, [], 'the option policy refuses options or values the package sets')
 

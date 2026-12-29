@@ -12,6 +12,7 @@ controller and the Model Hotloader's shipped `materials.lua` visibility hook. In
 | `hidden`, `remix_off`, `big_manifest` | `mmdhl.RenderHiddenParts` installed and answering per asset; nothing outside RTX; the manifest read once, refused above 8 MiB |
 | `solid`, `late_soft` | flags cleared on the public material and the soft copy, other flags kept, card hair untouched, at most 33 file reads per frame, a reloaded material cleared again, restore when off and at shutdown, the status command |
 | `reimport`, `despawn` | a replaced or removed asset put back; characters not on the map not measured |
+| `renderer` | A map that starts in Source with eight characters: their hair textures are measured there and nothing is changed; then RTX, Source and back, twice: Source gets the flags of the files at once; after the return the public materials of all characters are solid in the first `Think` and the soft copies in the first one after the hotloader has named them again; from then on at most four parts are looked at in a frame, each every two seconds |
 | `hook` | the shipped `mmdhl.SyncMaterialState` sends hidden slots as not visible, ignores an erroring or wrong answer, and does not resend an unchanged state |
 
 Input: source files and the scenario. Output: `PASS <scenario>` or an assertion failure. No disk writes,

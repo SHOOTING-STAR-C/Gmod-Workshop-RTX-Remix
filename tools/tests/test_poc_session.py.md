@@ -1,5 +1,11 @@
 # test_poc_session.py
 
+The settings tests cover the temporary reset after a private multiplayer check. An omitted
+`sv_allowcslua` returns to 0. An explicit value is kept. A comment or key binding is not a setting.
+
+The Lua acknowledgement case covers an add-on writing its bracketed log tag
+on the same line, partial numbers and a quoted example. It runs offline.
+
 The manual completion regressions ignore screenshot markers even when capture would raise an
 ImportError, outlast a 30-minute look's former Python deadline, retain real health failures,
 and distinguish an exit-0 user closure from a crash. Existing unattended capture tests remain.

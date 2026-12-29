@@ -223,6 +223,33 @@ function mmdhl.UsesRemixPreview()
  return remixPreview
 end
 local previewMaterials={}
+-- One shader DLL can no longer identify the current draw path. Source recreated
+-- the materials in place. Invalidate cached pass names, including soft alpha cores.
+-- Back under RTX Remix with the game's own shadows switched off, characters go without
+-- the shadows they had in Source, as those that were never there: their light is traced,
+-- and each would mark its shadow as changed in every frame.
+local function shadersChanged()
+ if not (nlengineguard and nlengineguard.SourceShadersV1) then return end
+ remixPreview=nil
+ local shadows=GetConVar('r_shadows') local traced=mmdhl.UsesRemixPreview() and shadows and shadows:GetBool()==false
+ previewMaterials={}
+ mmdhl.sourceMaterials={} mmdhl.sourceBlendMaterials={} mmdhl.depthMaterials={}
+ mmdhl.shadowMaterials={} mmdhl.softMaterials={} mmdhl.materials={}
+ materialRetries={color={},blend={},depth={},shadow={},soft={}}
+ for _,ent in ipairs(mmdhl.Entities()) do
+  if IsValid(ent) then
+   ent.MMDNamesVersion=nil ent.MMDShadowVersion=nil ent.MMDSoftNamesSent=nil
+   ent.MMDNamesRetry=nil ent.MMDShadowRetry=nil ent.MMDOverrideNext=nil
+   if traced and ent.MMDShadowAlpha~=nil then
+    native.RemoveSourceShadow(mmdhl.ShadowKey(ent,mmdhl.GetInstance(ent))) ent.MMDShadowAlpha=nil ent.MMDShadowSequence=nil
+   end
+  end
+ end
+end
+hook.Add('NativeLoaderShaderChanged','MMDHL.ShaderFamily',shadersChanged)
+-- A change taken back while the game stands still for it makes the materials twice, and nobody hears of other shaders. A
+-- shadow the player has on under RTX Remix then lacks what its registration gave its materials.
+hook.Add('NativeLoaderRendererChanged','MMDHL.ShaderFamily',function(traced) if traced then shadersChanged() end end)
 local function drawRemixPreview(handle,id,info,visible)
  local source,err=materials(id,info,false) if not source then return false,err end
  local cached=previewMaterials[id] or {} previewMaterials[id]=cached

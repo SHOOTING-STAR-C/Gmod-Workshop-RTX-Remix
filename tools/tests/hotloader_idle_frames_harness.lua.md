@@ -65,6 +65,13 @@ their arguments and results. An ordinary client model becomes a player copy and 
 `shadow_remix`, `shadow_source` and `shadow_unknown` count proxy bounds changes, Source
 shadow materials and registrations on the two renderers, with a live toggle or an unavailable switch.
 
+`renderer_change` changes between RTX Remix and Source's shaders three times with a character in view, as the RTX
+package does (`NativeLoaderShaderChanged` some frames after the natives know), and writes down every native and shadow
+call of a frame: the names registered for each renderer, the shadow taken away again, and RTX frames that make the
+calls they made before the first change. Then a change taken back at once, of which only `NativeLoaderRendererChanged`
+tells: the shadow of a player who has shadows on under RTX is registered again, with the material of its cut-out part.
+The legacy ragdolls' materials are prepared anew after each change.
+
 ## Repeated multiplayer ragdolls
 
 The `identity` case keeps the existing entity index and fresh generation test

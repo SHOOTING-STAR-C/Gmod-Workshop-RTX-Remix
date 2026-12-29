@@ -26,7 +26,7 @@ local stats = { materials = 0, entities = 0, checks = 0 }
 local MAX_MATERIALS = 4096 -- a bound for a session that cycles through very many weapons
 
 local function process(name)
-    if not isstring(name) or name == "" then return end
+    if NativeLoaderRasterActive == true or not isstring(name) or name == "" then return end
     name = string.lower(name)
     if seen[name] or stats.materials >= MAX_MATERIALS then return end
     seen[name] = true
@@ -41,6 +41,13 @@ local function process(name)
         pcall(RemixCategoryManager.AutoCategorizeMaterial, name)
     end
 end
+
+-- A change of renderer makes every material anew, and the pipeline starts over. Source's materials stay as they are; after
+-- the return what is in hand goes through again, and another weapon when it is drawn. (What the fixers write comes back at
+-- once with all other values, _nativeloader_material_writes.lua of the companion, but for the solid colours they paint.)
+hook.Add("NativeLoaderRendererChanged", "RTXViewModelMaterials", function()
+    seen, entityKeys, stats.materials = {}, setmetatable({}, { __mode = "k" }), 0
+end)
 
 -- Weapon-base patches send materials the pass cannot read from an entity (a client-side model's sub-materials
 -- read back empty), such as ARC9's stickers.
@@ -112,7 +119,7 @@ function VMM.AttachmentModels(wep, out)
 end
 
 function VMM.Check()
-    if not cvEnabled:GetBool() then return end
+    if NativeLoaderRasterActive == true or not cvEnabled:GetBool() then return end
     local ply = LocalPlayer()
     if not IsValid(ply) then return end
     stats.checks = stats.checks + 1

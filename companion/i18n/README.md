@@ -186,3 +186,8 @@ The guide's page **Things to try** and its new texts on water, glass, Life and F
 or change 88 messages. Their translations in all six catalogs are agent-written by Claude and not yet human-reviewed;
 the names of pages, menus and switches are the add-ons' own in each language, which
 [`test_companion_guide_labels.py`](../../tools/tests/test_companion_guide_labels.py.md) checks.
+
+The renderer switch's texts of 2026-12-28 (the freeze at each switch, the wait on another player's server, a poster, MSAA in
+the way, what Follow RTX leaves out, the restart notice of the main menu, the guide's section and what the Problems tab leaves
+out) add or change 13 messages. Their translations in all six catalogs are agent-written by Claude and not yet human-reviewed.
+**Vanilla (Source)** is now 바닐라(Source) in Korean: 기본 reads as "default", and the default is RTX Remix.

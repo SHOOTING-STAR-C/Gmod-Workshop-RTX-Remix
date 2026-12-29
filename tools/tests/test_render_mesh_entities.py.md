@@ -14,6 +14,9 @@ crashes the material system's render thread under queued rendering (`studiorende
   temporary folder under `out\tmp`, and runs [the harness](seamless_portal_draw_harness.lua.md) on them with LuaJIT
   (skipped without LuaJIT). Against the file before the change it fails at once ("the portal must not define
   ENT:GetRenderMesh").
+- `test_portals_change_with_the_renderer`: the portals' four client files together under
+  [another harness](seamless_portal_renderer_harness.lua.md), through RTX, Source and RTX again. In Source the add-on draws
+  them itself; the first picture after the return gives them to Remix again.
 
 Run `python -m unittest discover -s tools/tests -p test_render_mesh_entities.py`. No game, network, Workshop upload or
 profile change. Exit follows unittest.

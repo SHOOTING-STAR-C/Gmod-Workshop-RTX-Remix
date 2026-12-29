@@ -120,7 +120,9 @@ end
 -- Master toggle for applying a preset of render cvars
 local cv_custom_render = CreateClientConVar("rtx_custom_render", "0", true, false, "Toggle Remix custom render preset")
 
+local preset = {} -- on: what was applied last
 local function ApplyCustomRenderPreset(enable)
+    preset.on = enable
     -- r_drawworld and r_drawopaqueworld stay at 1 so the engine still collects
     -- surface data needed for overlay and decal rendering.  Shader_DrawChains is
     -- patched out instead to prevent double-drawing of world surface polygons.
@@ -154,12 +156,50 @@ local function ApplyCustomRenderPreset(enable)
 end
 
 cvars.AddChangeCallback("rtx_custom_render", function(name, oldValue, newValue)
+    if NativeLoaderRasterActive == true then return end -- the return applies it (below)
     local enable = tonumber(newValue) == 1
     ApplyCustomRenderPreset(enable)
 end, "gmrtx_custom_render_preset_cb")
 
+-- The custom renderers rest while Source draws (render_core.lua), so the engine draws the map's props, displacements
+-- and grass itself then. The return hides them again, or applies the preset if it was changed meanwhile.
+local function OnRenderer(traced)
+    local custom = cv_custom_render:GetBool()
+    if traced and custom ~= preset.on then ApplyCustomRenderPreset(custom) return end
+    if not preset.on then return end
+    for _, name in ipairs({ "r_drawstaticprops", "r_DrawDisp", "r_DrawDetailProps" }) do
+        RunConsoleCommand(name, traced and "0" or "1")
+    end
+end
+hook.Add("NativeLoaderRendererChanged", "gmrtx_custom_render_preset", OnRenderer)
+-- That event comes three seconds into a map that starts in Source, and this file has loaded before anything says so.
+hook.Add("Initialize", "gmrtx_custom_render_preset", function()
+    if NativeLoaderRasterActive == true then OnRenderer(false) end
+end)
+
 -- Apply initial state on load
 ApplyCustomRenderPreset(cv_custom_render:GetBool())
+
+-- How far a map's grass reaches. At its full DirectX level, which the renderer switch needs, the game asks for 3072
+-- units: 2.25 times the grass to trace. Path tracing keeps the 2048 it had, or less where the map says so. The game
+-- sets the distance again at every map start, so this comes a moment later. Source gets the game's own distance.
+local GRASS = 2048
+local gamesGrass -- the game's distance on this map, if it is more
+local function SetGrass()
+    if not gamesGrass then return end
+    local from, to = gamesGrass, GRASS
+    if NativeLoaderRasterActive == true then from, to = GRASS, gamesGrass end
+    -- A distance that the player has typed in since then stays.
+    if GetConVar("cl_detaildist"):GetFloat() == from then RunConsoleCommand("cl_detaildist", tostring(to)) end
+end
+hook.Add("InitPostEntity", "gmrtx_grass", function()
+    timer.Simple(0, function()
+        local distance = GetConVar("cl_detaildist"):GetFloat()
+        gamesGrass = distance > GRASS and distance or nil
+        SetGrass()
+    end)
+end)
+hook.Add("NativeLoaderRendererChanged", "gmrtx_grass", SetGrass)
 
 local function LoadSubAddons()
     local foldersToLoad = {}

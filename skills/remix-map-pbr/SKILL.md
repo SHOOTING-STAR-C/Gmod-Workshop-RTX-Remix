@@ -209,12 +209,13 @@ console and data-folder prefix (`frartx`). Whatever drives the game runs on the 
     `helpers/calib.py`, `gen_zones.py`; a bias on Remix's auto-exposure under the player's sky, fixed only where the
     add-on owns the sky), choose the tone curve by measuring all nine (`helpers/tm_ab.py`, `helpers/tmcmp.py`), set a
     soft bloom and a light vignette, no motion blur or chromatic aberration, and calibrate the exposures again.
-13. **Mirrors, water and clean-up.** gmRTX deletes `func_reflective_glass`: `gen_mirrors.py` writes the quads and a tag
-    texture, and the add-on draws them in `PreDrawTranslucentRenderables`. Water belongs to RTX Water: answer its
-    `RTXWater_MapProfile` hook from the autorun file with a type (`clear`, `pool`, `lake`, ...) and add no caustics or
-    layers of your own (TH). Hide glow sprites, fake beam cones and particle rain on the server at `InitPostEntity` and
-    `PostCleanupMap`. Fix a texture's category from the add-on: IGNORE hides fake shafts and solid-colour shine
-    overlays, removing DECAL_STATIC stops an overflowing tint and lets a floating hologram draw.
+13. **Mirrors, water and clean-up.** gmRTX keeps `func_reflective_glass` out of the path traced picture:
+    `gen_mirrors.py` writes the quads and a tag texture, and the add-on draws them in `PreDrawTranslucentRenderables`,
+    but not while `NativeLoaderRasterActive` is true: Vanilla (Source) shows the map's own mirrors. Water belongs to RTX
+    Water: answer its `RTXWater_MapProfile` hook from the autorun file with a type (`clear`, `pool`, `lake`, ...) and add
+    no caustics or layers of your own (TH). Hide glow sprites, fake beam cones and particle rain on the server at
+    `InitPostEntity` and `PostCleanupMap`. Fix a texture's category from the add-on: IGNORE hides fake shafts and
+    solid-colour shine overlays, removing DECAL_STATIC stops an overflowing tint and lets a floating hologram draw.
 14. **Visibility.** The RTX package draws the whole map and every prop each frame, behind the camera too. Keep that
     where it is affordable: culling gained nothing on small maps, and what is culled is missing from reflections,
     shadows and bounce light. The server still sends only the entities of the player's area; Modern House's `gen_vis.py`

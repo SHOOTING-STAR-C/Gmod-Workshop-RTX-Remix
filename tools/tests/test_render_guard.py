@@ -30,6 +30,12 @@ class RenderGuardTests(unittest.TestCase):
     def test_effect_observer_preserves_guard_policy_and_original_caller(self):
         self.run_case("effect_observer")
 
+    def test_the_renderer_switch_asks_for_shaders_again_and_client_models_keep_their_materials(self):
+        self.run_case("renderer_switch")
+
+    def test_what_lua_wrote_on_materials_is_written_again_after_a_switch(self):
+        self.run_case("material_writes")
+
     def test_raster_previews_restore_each_original_submaterial_even_on_error(self):
         self.run_case("preview_materials")
         self.run_case("preview_late")

@@ -1,13 +1,14 @@
 -- ADR 0246: the DirectX level a server sees from an RTX start.
 --
--- Under RTX the runtime offers Source no shaders (d3d9.shaderModel 0), so Source draws with its fixed-function
--- shaders and render.GetDXLevel() answers 80, although the game was started at mat_dxlevel 90 (the package's
--- -dxlevel 90). Servers that refuse clients below 90 (a check meant for DirectX 8 players) refused every RTX
--- player. In a multiplayer game render.GetDXLevel() here answers the level the game was started at, mat_dxlevel,
--- when that is higher, so a check that calls it and one that reads the mat_dxlevel convar (GetConVar, GetConVarNumber,
--- cvars.Number; the console's mat_dxlevel) agree. Single-player, and nativeloader_multiplayer_dxlevel 0, keep the
--- engine's answer. Nothing is hidden: the global NativeLoaderDXLevel says so and gives the engine's own answer (real)
--- to any Lua, a server's included. The render.Supports* functions, mat_info and what Source renders stay as they are.
+-- While RTX draws, Source uses its fixed-function shaders, which Remix can path trace. The engine guard has the game
+-- answer accordingly: DirectX level 80 and no shaders (render.Supports* false), although the device can do shader model
+-- 3 and the game was started at mat_dxlevel 95 (the package's -dxlevel 95). Servers that refuse clients below 90 (a
+-- check meant for DirectX 8 players) refused every RTX player. In a multiplayer game render.GetDXLevel() here answers
+-- the level the game was started at, mat_dxlevel, when that is higher, so a check that calls it and one that reads the
+-- mat_dxlevel convar (GetConVar, GetConVarNumber, cvars.Number; the console's mat_dxlevel) agree. Single-player, and
+-- nativeloader_multiplayer_dxlevel 0, keep the engine's answer. Nothing is hidden: the global NativeLoaderDXLevel says
+-- so and gives the engine's own answer (real) to any Lua, a server's included. The render.Supports* functions, mat_info
+-- and what Source renders stay as they are. In Vanilla (Source) the engine answers for the device itself, 95 and true.
 --
 -- The RTX client module runs this in each client realm before the engine runs that realm's includes/init.lua
 -- (installation "prelude"), so before any Lua a server sends; the render guard runs it where the module did not

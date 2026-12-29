@@ -1,0 +1,23 @@
+diff --git a/source/remix_option_policy.h b/source/remix_option_policy.h
+index 3016a681721a66815c28dad9adc6492c9c68b482..dadb4c104db37821b55cd9ee2ae5854ef31f6fbe 100644
+--- a/source/remix_option_policy.h
++++ b/source/remix_option_policy.h
+@@ -87,7 +87,7 @@ inline bool Allowed(std::string_view key) {
+         "rtx.ignoregamedirectionallights", "rtx.fallbacklightmode", "rtx.playermodel.enableprimaryshadows",
+         "rtx.enabledirecttranslucentshadows",
+         // the RTX Remix tab's Remix settings
+-        "rtx.graphicspreset", "rtx.upscalertype", "rtx.qualitydlss", "rtx.framegenerationtype",
++        "rtx.graphicspreset", "rtx.upscalertype", "rtx.qualitydlss", "rtx.fsr.preset", "rtx.framegenerationtype",
+         "rtx.integrateindirectmode", "rtx.pathmaxbounces",
+         // the physgun's glow
+         "rtx.legacyemissivecolorsstring", "rtx.legacyemissiveintensitiesstring",
+@@ -252,6 +252,9 @@ inline bool LuaMaySet(std::string_view key, std::string_view value, std::string*
+     if (!Allowed(key)) return Refuse(reason, "the RTX package's Lua does not set this option");
+     if (!PlainName(key)) return Refuse(reason, "the option name holds a character no option name has");
+     if (value.size() > MaxValue) return Refuse(reason, "the value is longer than 1 MiB");
++    // The FSR quality selector offers five standard tiers, from Ultra Performance to Native AA.
++    if (Normal(key) == "rtx.fsr.preset" && (value.size() != 1 || value[0] < '0' || value[0] > '4'))
++        return Refuse(reason, "choose one of the five FSR quality levels");
+     // A hash list is only hashes, commas and white space (below), and the runtime writes it anew from the hashes.
+     if (!HashList(key) && !PlainLine(value))
+         return Refuse(reason, "the value holds a line break, another control character or a quotation mark");
