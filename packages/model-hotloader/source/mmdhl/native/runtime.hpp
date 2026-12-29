@@ -227,6 +227,9 @@ struct Model {
     std::shared_ptr<const StreamLayout> streamLayout() const;
     std::shared_ptr<const GpuSkin> gpuSkin() const;
     void invalidateSkinLayout();
+    // Frees the layouts that only Source's shaders draw from, for RTX Remix takes the packed one. While somebody poses every
+    // vertex from the first of them (a preview) that one stays: it would only be made once more.
+    void dropHardwareLayout() const;
     ~Model();
     std::string text(const nanoem_unicode_string_t*) const;
     Json info() const;
@@ -574,6 +577,9 @@ struct Instance {
     // The present pose with all its vertices in the snapshot, for whoever reads them (a shot, a tool). Without this the next
     // snapshot, also the first of all, may be one that streams and has none.
     void requireCpuVertices(){if(!snapshot||poseDirty||snapshot->gpu||snapshot->source){cpuRequest=true;poseDirty=true;}ensureSnapshot();}
+    // Another renderer draws from now on: Source's shaders (hardware), or RTX Remix's fixed function. The character is posed
+    // anew, nothing that kept it from the fast way counts any more, and what only Source's shaders read is freed.
+    void changeRenderer(bool hardware);
     // Every vertex of the present pose for one who only reads them, a shot. A snapshot that streams stays what it is, and so do
     // the character's draws: this is a copy beside it, with positions, normals and UVs, kept for the next reader of the pose.
     std::shared_ptr<const std::vector<DrawVertex>> readVertices();

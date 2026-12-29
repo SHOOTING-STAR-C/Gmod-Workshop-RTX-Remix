@@ -264,6 +264,17 @@ and import the changed sources, a patch of them and `Source.md` with the four na
   `MMDHLCharacterAppeared`, `MMDHLCharacterChanged` and `MMDHLCharacterGone` say when one comes, changes and goes
   (`carrier.lua`, `instances.lua`). The joints' tick, sweep and fingers and the holes' look at every half second run only
   while there is somebody to run them for.
+- **2026-12-28, another renderer while the game runs**
+  ([ADR 0597](../../docs/decisions/0597-in-game-renderer-switch.md)): the RTX package can change between RTX Remix and
+  Source's shaders in a running game. The natives follow at the next frame and characters keep their pose
+  ([Source.md](source/Source.md), the last four patches). Characters lose the Source shadow they got there once RTX is
+  back and the game's shadows are off (`mmd_hotloader/lua/mmdhl/native_render.lua`). For static props
+  (`mmd_hotloader/lua/mmdhl/props/render.lua`) the game's reload of all materials matters most:
+  - It deletes every texture that nobody holds at that moment, and a prop's pictures are PNG files, which it cannot read
+    again by the texture's name. `P.Pictures` holds each until the map ends. The prop's materials keep it as long anyway.
+  - It puts back the colours that materials were made with. Each prop gets its present ones again.
+  - Pieces with a normal map get meshes with tangents for Source, 2 ms of Lua a frame: `Mesh(material)` made under RTX Remix
+    has none, for its fixed shaders ask for none. RTX draws the meshes it had; the others exist only while Source draws.
 
 ## Posing a character's own bones from another add-on (ADR 0376)
 

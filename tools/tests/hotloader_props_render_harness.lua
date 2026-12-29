@@ -41,9 +41,11 @@ function istable(v) return type(v)=='table' end
 function isnumber(v) return type(v)=='number' end
 function EyeAngles() return Angle(0,0,0) end
 math.Clamp=function(v,lo,hi) return math.min(math.max(v,lo),hi) end
+function Lerp(t,a,b) return a+(b-a)*t end
 local bitlib=require('bit') bit={bor=bitlib.bor,band=bitlib.band,bnot=bitlib.bnot}
 local hooks={}
-hook={Add=function(event,name,fn) hooks[event]=hooks[event] or {} hooks[event][name]=fn end,Run=function() end}
+hook={Add=function(event,name,fn) hooks[event]=hooks[event] or {} hooks[event][name]=fn end,Run=function() end,
+ Remove=function(event,name) if hooks[event] then hooks[event][name]=nil end end}
 local function run(event,...) for _,fn in pairs(hooks[event] or {}) do fn(...) end end
 cvars={AddChangeCallback=function() end}
 concommand={Add=function() end}
@@ -54,23 +56,48 @@ ents={CreateClientside=function() fail('a static prop piece must not be an entit
 scripted_ents={Register=function() fail('no proxy entity class may be registered') end}
 local Mat={} Mat.__index=Mat
 local created={}
-function Mat:GetTexture() return {GetName=function() return 'texture/'..self.name end} end
+-- The game's textures. One made of a picture file has nothing to come back from: when the game makes every material again,
+-- it deletes the textures that nobody holds just then, and no material does. From then on the name gives the missing
+-- texture, for which GetTexture answers nothing. Any other texture is read again from its own file.
+local pictures,loads={},0 -- by name: what Lua has of a picture (its material, its texture); and how often one was asked for by its file
+function Mat:GetTexture(key)
+ local name=self.params[key] or key=='$basetexture' and 'texture/'..self.name or nil
+ if not name or self.missing and self.missing[key] then return end
+ local texture={GetName=function() return name end,IsError=function() return false end}
+ if pictures[name] then pictures[name][texture]=true end
+ return texture
+end
 function Mat:SetVector(k,v) self.params[k]=v end
 function Mat:SetFloat(k,v) self.params[k]=v end
 function Mat:SetInt(k,v) self.params[k]=v end
 function Mat:GetInt(k) return self.params[k] end
 function Mat:Recompute() self.recomputed=(self.recomputed or 0)+1 end
-function Material(path) return setmetatable({name=path,params={}},Mat) end
+function Material(path)
+ local m=setmetatable({name=path,params={}},Mat)
+ if path:find('%.png$') then local name='texture/'..path loads=loads+1 pictures[name]=pictures[name] or setmetatable({},{__mode='k'}) pictures[name][m]=true end
+ return m
+end
 function CreateMaterial(name,shader,params)
  check(shader=='VertexLitGeneric','prop materials stay VertexLitGeneric')
  if created[name] then return created[name] end
- local copy={['$flags']=params['$translucent']==1 and 2097152 or 0} for k,v in pairs(params) do copy[k]=v end
- created[name]=setmetatable({name=name,params=copy},Mat) return created[name]
+ local first={['$flags']=params['$translucent']==1 and 2097152 or 0} for k,v in pairs(params) do first[k]=v end
+ created[name]=setmetatable({name=name,first=first},Mat) created[name]:reload() return created[name]
+end
+-- The game makes a material again from what it was created with: what Lua has set since is gone.
+function Mat:reload()
+ self.params={} for k,v in pairs(self.first) do self.params[k]=v end
+ self.missing={} for _,key in ipairs({'$basetexture','$bumpmap'}) do local name=self.first[key] self.missing[key]=name and name:find('%.png$') and not pictures[name] or nil end
+end
+local function reloadMaterials()
+ collectgarbage() collectgarbage()
+ for name,holders in pairs(pictures) do if not next(holders) then pictures[name]=nil end end
+ for _,m in pairs(created) do m:reload() end
 end
 local meshes,draws,destroyed={}, {}, 0
+local fixed=true -- RTX Remix's fixed shaders draw: a mesh gets no tangents from a material then
 local Msh={} Msh.__index=Msh
-function Mesh(mat) local m=setmetatable({material=mat},Msh) meshes[#meshes+1]=m return m end
-function Msh:BuildFromTriangles(vertices) self.count=#vertices end
+function Mesh(mat) local m=setmetatable({material=mat,tangents=not fixed and mat.params['$bumpmap']~=nil},Msh) meshes[#meshes+1]=m return m end
+function Msh:BuildFromTriangles(vertices) if self.refused then error('no room') end self.count=#vertices self.vertices={unpack(vertices,1,math.min(#vertices,3))} end
 local state={matrix=nil,material=nil,modulation={.25,.5,.75},blend=.6,pushes=0}
 function Msh:Draw()
  check(not self.destroyed,'a destroyed mesh was drawn')
@@ -94,13 +121,26 @@ local info={name='Fixture',format='pmx',mins={-10,-10,0},maxs={10,10,20},render_
  materials={{base_texture='',color={1,.5,.25,1},alpha_mode='opaque'},{base_texture='',color={1,1,1,.5},alpha_mode='blend'},
   {base_texture='',color={1,1,1,.1},alpha_mode='mask',alpha_cutoff=.5}},
  parts={{count=6,material=0},{count=3,material=1},{count=3,material=2}}}
-local native={PropHas=function(id) return id==ID end,PropCollisionBlob=function() return nil end,
- PropReadMeshBatch=function(_,part,offset,count) local batch={} for i=1,count do batch[i]={pos=Vector(i,0,0)} end return batch end,
+local waiting={} timer={Simple=function(_,fn) waiting[#waiting+1]=fn end}
+local RELIEF=string.rep('b',64)
+local batches,cost=0,0 -- how many, and the seconds each takes
+local native={PropHas=function(id) return id==ID or id==RELIEF end,PropCollisionBlob=function() return nil end,
+ PropReadMeshBatch=function(_,part,offset,count) batches=batches+1 NOW=NOW+cost local batch={} for i=1,count do batch[i]={pos=Vector(offset+i,part,0)} end return batch end,
  PropRelease=function() end}
 local P={native=native,MinScale=.01,MaxScale=100,Info={}}
 function P.ValidID(id) return type(id)=='string' and #id==64 end
 function P.Vector(v) return Vector(v[1],v[2],v[3]) end
-function P.Load(id,cb) cb(info) end
+-- A second prop: a normal map (two pieces, one see-through), a gloss without one, a surface that is nothing but holes, and
+-- pieces of other models drawn with those models' materials, one with a normal map and one without.
+local other={['models/steel']='models/steel_normal',['models/plain']=false}
+local relief={name='Relief',format='glb',mins={-1,-1,-1},maxs={1,1,1},separated_from={kind='model'},materials={
+  {base_texture='c1',normal_texture='n1',color={1,1,1,1},alpha_mode='opaque'},{base_texture='',normal_texture='n1',color={1,1,1,.5},alpha_mode='blend'},
+  {base_texture='',color={1,1,1,1},alpha_mode='opaque',pbr={roughness=.2,metallic=1}},{base_texture='',normal_texture='n1',color={1,1,1,.1},alpha_mode='mask',alpha_cutoff=.5},
+  {base_texture='',color={1,1,1,1},alpha_mode='opaque',source_material='models/steel'},{base_texture='',color={1,1,1,1},alpha_mode='opaque',source_material='models/plain'}},
+ parts={{count=1500,material=0},{count=600,material=1},{count=3,material=2},{count=3,material=3},{count=3,material=4},{count=3,material=5}}}
+local plainMaterial=Material
+function Material(path) local m=plainMaterial(path) if other[path] then m.params['$bumpmap']=other[path] end function m:IsError() return false end return m end
+function P.Load(id,cb) cb(id==RELIEF and relief or info) end
 function P.Forget(id) P.Info[id]=nil end
 mmdhl={props=P,L=function(k) return k end}
 
@@ -168,3 +208,86 @@ P.DestroyRender(ID)
 FRAME=1 run('Think')
 check(destroyed==before+6,'meshes retired before a frame counter reset are destroyed')
 print('PASS: static props draw their meshes directly')
+
+-- The RTX package's live switch. The game makes every material again; the prop stays in view meanwhile.
+local function nextFrame() FRAME=FRAME+1 local read=batches run('Think') return batches-read end
+local function change(source)
+ if source then run('NativeLoaderRendererChanged',false) else NativeLoaderDX9Active=false end
+ fixed=not source reloadMaterials()
+ if source then NativeLoaderDX9Active=true end
+ local before=hooks.Think['MMDHL.PropRelief'] run('NativeLoaderShaderChanged',source) if not source then run('NativeLoaderRendererChanged',true) end
+ check(hooks.Think['MMDHL.PropRelief']==before,'a Think hook was added while the game went through them')
+ local list=waiting waiting={} for _,fn in ipairs(list) do fn() end
+end
+local function shown()
+ draws={} P.DrawAsset(RELIEF,pos,ang,false,nil,1,false) P.DrawAsset(RELIEF,pos,ang,true,nil,1,false)
+ local list={} for _,d in ipairs(draws) do for i,piece in ipairs(entry.pieces) do if piece.mesh==d.mesh then list[i]=d.mesh end end end
+ check(#draws==5,'a piece is missing from the picture: '..#draws) return list
+end
+local function working() return hooks.Think['MMDHL.PropRelief']~=nil end
+entry=P.AcquireRender(RELIEF)
+for _=1,20 do run('Think') if entry.state=='ready' then break end end
+check(entry.state=='ready' and #entry.pieces==6,'the second prop prepares: '..tostring(entry.error))
+local rtx=shown() for i,m in pairs(rtx) do check(not m.tangents and entry.pieces[i].tangents==nil,'a mesh made for RTX has tangents') end
+local function keepsRTX(why) local now=shown() for i,m in pairs(rtx) do check(now[i]==m and not m.destroyed,why..' ('..i..')') end end
+-- Nine colours: the first slot has another one now than the material was made with.
+for i=1,9 do FRAME=FRAME+1 P.DrawAsset(RELIEF,pos,ang,false,Color(i*20,10,10,i==9 and 128 or 255),1,false) end
+local function colours()
+ for _,slot in ipairs(entry.tints) do for i,mat in pairs(slot.materials) do
+  local color=mat.params['$color2']
+  check(type(color)=='table' and near(color.x,slot.color.r/255) and near(mat.params['$alpha'],slot.color.a/255),'a colour is the first one again')
+  check((bitlib.band(mat.params['$flags'],2097152)~=0)==(slot.color.a<255),'a colour lost its opacity')
+ end end
+end
+check(near(entry.tints[1].color.r,180) and entry.tints[1].color.a==128 and not working(),'the first slot took the ninth colour') colours()
+-- Every picture a material was made with, for the prop as it is and in each colour. Lua has collected its garbage by the first change.
+local function pictured(why)
+ local named=0
+ for name,m in pairs(created) do for _,key in ipairs({'$basetexture','$bumpmap'}) do if m.first[key] then named=named+1 check(m:GetTexture(key),why..', '..name..' has the missing texture for '..key) end end end
+ check(named>20 and loads==2,why..', '..named..' textures of materials, pictures asked for '..loads..' times')
+end
+pictured('under RTX')
+cost=.0011 -- a batch is half of what a frame has for this
+local made=#meshes
+for visit=1,2 do
+ change(true) colours() pictured('in Source') keepsRTX('the prop waits for its new meshes')
+ local frames=0 while working() do frames=frames+1 check(nextFrame()<=2,'more than two milliseconds in a frame') shown() check(frames<20,'no end of it') end
+ check(frames>=3 and #meshes==made+3,'meshes made for a visit: '..#meshes-made..' in '..frames..' frames') made=#meshes
+ local source=shown()
+ for i,m in pairs(source) do local wanted=i==1 or i==2 or i==5 check((m~=rtx[i])==wanted and m.tangents==wanted and not rtx[i].destroyed,'piece '..i..' has the wrong mesh in Source') end
+ check(source[1].count==1500 and source[2].count==600 and source[5].count==3 and source[1].vertices[1].pos.x==1 and source[1].vertices[3].pos.x==3 and source[2].vertices[1].pos.y==1,'a new mesh holds other vertices')
+ local lost,read=destroyed,batches
+ change(false) colours() pictured('back under RTX') keepsRTX('RTX draws another mesh than before')
+ for _=1,P.RetireFrames+1 do nextFrame() end
+ check(destroyed==lost+3 and batches==read and #meshes==made and not working(),'what Source drew stays, or RTX makes meshes')
+ keepsRTX('RTX lost a mesh')
+end
+-- Taken back while the game stands still for it, a change makes every material twice, and nobody is told of other shaders.
+run('NativeLoaderRendererChanged',false) reloadMaterials() reloadMaterials() run('NativeLoaderRendererChanged',true)
+colours() pictured('after a change taken back at once') keepsRTX('a change taken back at once') check(not working() and #meshes==made)
+-- Back before the meshes are made, and a mesh the game refuses: the prop keeps what it has.
+change(true) nextFrame() check(working(),'done too early') change(false) check(not working() or nextFrame()==0,'RTX goes on making meshes for Source') keepsRTX('a visit cut short')
+local build=Msh.BuildFromTriangles Msh.BuildFromTriangles=function() error('no room') end local lost=destroyed made=#meshes
+change(true) while working() do nextFrame() end Msh.BuildFromTriangles=build
+check(destroyed==lost+3 and #meshes==made+3,'a refused mesh stays') keepsRTX('a refused mesh is drawn')
+change(false)
+-- The natives answer nil for geometry they no longer have.
+local read=native.PropReadMeshBatch native.PropReadMeshBatch=function() return nil,'Prop is still loading' end made=#meshes
+change(true) nextFrame() nextFrame() native.PropReadMeshBatch=read
+check(not working() and #meshes==made,'asks again and again for geometry that is gone') keepsRTX('geometry that is gone')
+change(false)
+-- Let go in the middle of it: nothing is left behind.
+change(true) nextFrame() check(working(),'done too early') P.DestroyRender(RELIEF)
+for _=1,P.RetireFrames+3 do nextFrame() end
+check(not working(),'work goes on for a prop that is gone') for _,m in ipairs(meshes) do check(m.destroyed,'a mesh is left of a prop that is gone') end
+-- The game keeps the materials of a prop that is gone, and makes them again as well: they have their pictures when it is back.
+change(false) change(true) entry=nil
+-- Loaded while Source draws it has them at once, on a later visit as well. RTX draws it as it is.
+entry=P.AcquireRender(RELIEF) made=#meshes
+for _=1,60 do nextFrame() if entry.state=='ready' then break end end
+pictured('gone during a change and loaded again')
+rtx=shown() check(rtx[1].tangents and rtx[2].tangents and entry.pieces[1].tangents==true,'a prop loaded in Source has no tangents')
+change(false) check(not working()) keepsRTX('a prop loaded in Source')
+change(true) while working() do nextFrame() end keepsRTX('a prop loaded in Source is made again') check(#meshes==made+6)
+NativeLoaderDX9Active=nil
+print('PASS: static props keep their colours and normal maps through a change of renderer')

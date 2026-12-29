@@ -273,6 +273,8 @@ public:
     size_t retiredMasks() const { return retired.size(); }
     void clear();
     std::shared_ptr<const DrawState> drawState() const { return state; }
+    // Whether any part has holes.
+    bool torn() const { return state && !state->parts.empty(); }
     Json info(const std::vector<std::string>& partNames) const;
     size_t bytes() const;
 private:

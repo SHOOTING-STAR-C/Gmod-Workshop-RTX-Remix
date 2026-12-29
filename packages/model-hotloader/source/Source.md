@@ -697,6 +697,39 @@ index batch still covered the hole with a second copy of the intact fabric. The
 intact, damaged and lining draws now each use the existing per-part index filter
 and a distinct cache entry. The ordinary Source and RTX batches keep their fast paths.
 
+## A change of renderer on 2026-12-28
+
+`renderer-change-20261228.patch` applies after `source-impact-indices.patch` and gives the current `mmdhl/` sources. It
+holds what follows from a change between RTX Remix and Source's shaders in a running game, and what that may cost a game
+that never changes (nothing):
+
+- `mesh_topology.hpp`, `renderer.cpp`: what the flashlight's owners leave of an index list (`KeptRanges`) is known by the
+  list's number, no longer by its address. Every hole gives a torn part new lists, and one can lie in memory where one that
+  went had been. Source then drew that part with the other list's ranges: a patch of triangles was missing and some of two
+  that lie on each other were drawn twice, until the next hole or until the owners changed. The ranges of a torn part's old
+  lists now go with the lists.
+- `compatibility.cpp`: a map start reads and hashes only the library whose shaders draw (`shaderLibrary`), as before the
+  live switch; the other one is 1 MB more at each start. The engine guard's function is kept once it has answered (4 ns a
+  frame), not looked up again in every frame (2.6 us); without an engine guard that has the switch it is looked for every
+  64th frame. Both of its copies are asked. Without the menu's (`gmsv_`) the client's own (`gmcl_`) has the choice, and with
+  no answer the natives go by the loaded libraries: both are there, which means Source.
+- `renderer.cpp`, `model.cpp` (`Instance::changeRenderer`), `module.cpp`: back under RTX Remix a character streams in the
+  first frame, not after 120. What only Source's shaders draw from goes: a model's layout and plan for hardware skinning
+  (9.0 MB for 99,476 vertices), a character's rest data (1.9 MB), expression buffers and spare snapshot. With four such
+  characters the process was 38 MB smaller after the return. A preview that poses from the layout keeps it
+  (`Model::dropHardwareLayout`). A shot in Source no longer passes through the triangles that RTX Remix's alpha test had
+  left out at the texture coordinates it last drew.
+- `model.cpp` (`Instance::publish`): a character with holes is posed once a frame in Source. Its draws ask for every
+  vertex, so the pose for hardware skinning that came first was thrown away each time.
+- `tests/`: `light_overlap_tests.cpp` (a new list where an old one lay, 400 holes one after the other),
+  `skin_stream_tests.cpp` (three visits to Source, compared with characters that never knew the other renderer, vertex by
+  vertex; what is freed, and what a preview keeps), `damage_tests.cpp` (one pose a frame with holes, and a shot after a
+  change), `installation_tests.cpp` with `guard_fixture.cpp`, which stands in for the engine guard's copies (new targets
+  `mmdhl_guard_fixture_gmsv` and `_gmcl`, new tests `shaders_in_use_gmsv` and `_gmcl`). `renderer.cpp` and `module.cpp`
+  are in the game's client module only, so no native test has the calls between these parts:
+  [test_hotloader_damage.py](../../../tools/tests/test_hotloader_damage.py) looks for them in the sources, and in the game
+  `RenderStats` shows them. Right after a return to RTX Remix `streams.instances` is the number of characters drawn.
+
 ## Build
 
 ```powershell

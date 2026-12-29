@@ -60,7 +60,17 @@ Once a frame, while a character is posed, `native.LifeView(eye, player, pixels)`
 distance of one: whoever looks at the player looks into the camera, and expressions change only as finely as one can
 see from there. Older native modules lack it; it is then not called.
 
-On a material family change, check the renderer and invalidate the depth, colour, soft alpha and
-shadow registrations. Instances keep their pose and identity. The native renderer checks both
-shader libraries in switchable sessions and drops stale geometry and skinning decisions when it
-adopts a new family.
+On a material family change (the RTX package's `NativeLoaderShaderChanged`), ask the native renderer
+which shaders draw and invalidate the depth, colour, soft alpha and shadow registrations. Instances keep
+their pose and identity. The natives ask the engine guard themselves in each frame, so their vertex
+buffers and skinning have changed with the shaders before this hook runs. They check the shader library
+in use, as a game without the switch does.
+
+Back under Remix with `r_shadows 0`, each Source shadow that a character got in between is removed again.
+The character's light is traced; a registration left over would mark that shadow as changed with every
+pose. Where the player has the game's shadows on under Remix, they stay.
+
+The same happens on `NativeLoaderRendererChanged(true)`. A change that is taken back while the game stands
+still for it makes the materials twice, and `NativeLoaderShaderChanged` may never run. The shadow materials of
+cut-out parts then need their registration again: without it they have lost the material whose texture lets
+the light through.

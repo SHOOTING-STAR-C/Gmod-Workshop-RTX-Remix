@@ -1674,6 +1674,64 @@ void testRealCharacter(const char* fixture) {
     overrideMaskApi(nullptr);
 }
 
+// With Source's shaders the graphics card skins a character, but its draws ask for every vertex of one with holes: each of its
+// poses makes them at once, and not again when it is drawn. And what a shot meets there is not what RTX Remix's alpha test left
+// at the texture coordinates it last drew.
+void testSourceShaders(const char* fixture) {
+    fake = Fake{};
+    overrideMaskApi(&fakeApi);
+    const auto model = parse(readFile(fixture));
+    World host;
+    host.gpuSkinning = true;
+    auto& p = host.get(host.create(model, {{"backend", "source"}, {"presentationDriven", true}, {"secondaryCollision", 0}}));
+    p.secondary.reset();
+    size_t fabric = 0;
+    while (fabric < model->materials.size() && model->materials[fabric].name != "Fabric") fabric++;
+    CHECK(fabric < model->materials.size());
+    int frame = 0;
+    auto show = [&] {
+        std::vector<btTransform> pose;
+        for (const auto& bone : p.sourceRig->bones) pose.push_back(btTransform(btQuaternion(btVector3(0, 0, 1), .1f * float(frame))) * bone.rest);
+        ++frame;
+        p.submitPresentationPose(pose, frame / 60., uint64_t(frame));
+        p.evaluate(false);
+        p.poseDirty = true;
+        p.ensureSnapshot();
+    };
+    Options o = roundHole(.8f);
+    o.length = 32;
+    auto shoot = [&](unsigned triangle) {
+        const auto drawn = p.readVertices();
+        auto corner = [&](unsigned k) { const auto& v = (*drawn)[model->indices[model->materials[fabric].first + triangle * 3 + k]]; return btVector3(v.x, v.y, v.z); };
+        const btVector3 a = corner(0), b = corner(1), c = corner(2), way = (b - a).cross(c - a).normalized();
+        if (!p.damage) p.damage = std::make_unique<InstanceDamage>();
+        return p.damage->hit(p, Ray{(a + b + c) / 3 + way * 12, -way, o.length}, o).contains("shot");
+    };
+    show();
+    CHECK(p.snapshot->gpu);
+    auto cut = std::make_shared<RemixCutout>();
+    cut->keep.assign(model->indices.size() / 3, 0);
+    p.remixCutout = std::move(cut);
+    CHECK(!shoot(0) && !p.damage->torn());
+    p.changeRenderer(true);
+    CHECK(shoot(0) && p.damage->torn());
+    for (int i = 0; i < 3; ++i) {
+        const auto before = p.snapshot->sequence;
+        show();
+        const auto made = p.snapshot;
+        CHECK(!made->gpu && made->vertices.size() == model->vertices.size() && made->sequence == before + 1);
+        p.requireCpuVertices();
+        CHECK(p.snapshot == made);
+    }
+    p.damage->clear();
+    show();
+    CHECK(!p.damage->torn() && p.snapshot->gpu);
+    p.damage.reset();
+    show();
+    CHECK(p.snapshot->gpu);
+    overrideMaskApi(nullptr);
+}
+
 // A made-up person at rest, 70 units tall along y and standing at x = z = 0: tubes of clothing and skin round it, one inside
 // the other, and sheets beside them. Rest and drawn places are one here.
 struct Person {
@@ -2961,6 +3019,7 @@ int main(int argc, char** argv) {
         testWordEnded();
         testSkin();
         testRealCharacter(argv[1]);
+        testSourceShaders(argv[1]);
     } catch (const std::exception& e) {
         std::printf("FAIL: exception %s\n", e.what());
         ++failures;

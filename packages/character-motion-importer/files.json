@@ -163,14 +163,14 @@
    "imported": "2026-12-28T13:30:01+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_flashlight.lua": {
-   "source": "<repo>\\out\\worktrees\\int\\out\\tmp\\flash\\cl_flashlight.lua",
+   "source": "<repo>\\out\\tmp\\import\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_flashlight.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/int",
+    "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "50c681cc789daeb150ff3b8b5ec3a1e72f244408",
+    "commit": "17f07b29e302c6135867f785fdbb6c810088a9aa",
     "dirty": false
    },
-   "imported": "2026-12-22T16:18:17+00:00"
+   "imported": "2026-12-29T10:55:42+00:00"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_light_gain.lua": {
    "source": "<repo>\\out\\worktrees\\q-light\\packages\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_light_gain.lua",
@@ -491,6 +491,16 @@
     "dirty": true
    },
    "imported": "2026-12-28T13:30:01+00:00"
+  },
+  "mmd_vmd_npc/lua/mmd_vmd_npc/cl_flashlight.lua.md": {
+   "source": "<repo>\\out\\tmp\\import\\character-motion-importer\\mmd_vmd_npc\\lua\\mmd_vmd_npc\\cl_flashlight.lua.md",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "17f07b29e302c6135867f785fdbb6c810088a9aa",
+    "dirty": false
+   },
+   "imported": "2026-12-29T10:55:42+00:00"
   }
  },
  "files": {
@@ -563,9 +573,15 @@
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_flashlight.lua": {
-   "size": 43640,
-   "sha256": "c39d524b950548e89bfd8584fa8b33b16008567e2f3df0e734fac014f9c5c0c5",
-   "mtime_ns": 1797956297537952600,
+   "size": 44192,
+   "sha256": "ee173bf3566a7628a7964e6ffde3f1bd8a68a5c8c182a84efccd7c0719895385",
+   "mtime_ns": 1798517035494651200,
+   "stored": "plain"
+  },
+  "mmd_vmd_npc/lua/mmd_vmd_npc/cl_flashlight.lua.md": {
+   "size": 1520,
+   "sha256": "7f5024cf684697acb49cd34d84079a369b8351daa2d7555c158169b47c1a3448",
+   "mtime_ns": 1798517074770475700,
    "stored": "plain"
   },
   "mmd_vmd_npc/lua/mmd_vmd_npc/cl_import_bake.lua": {

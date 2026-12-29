@@ -56,6 +56,9 @@ class IdleFramesTests(unittest.TestCase):
             with self.subTest(scenario=scenario):
                 self.run_lua(scenario)
 
+    def test_rtx_frames_after_a_visit_to_source_shaders(self):
+        self.run_lua('renderer_change')
+
     def test_a_new_character_model_is_listed_at_once(self):
         self.run_lua('spawn')
 

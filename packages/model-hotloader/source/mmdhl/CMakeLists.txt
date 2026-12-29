@@ -492,6 +492,13 @@ if(WIN32)
   add_executable(mmdhl_installation_tests tests/installation_tests.cpp)
   target_link_libraries(mmdhl_installation_tests PRIVATE mmd_runtime)
   set_target_properties(mmdhl_installation_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+  # Stand in for the two copies of the RTX package's engine guard, which tell which shaders draw (native/compatibility.cpp).
+  foreach(copy gmsv gmcl)
+    add_library(mmdhl_guard_fixture_${copy} MODULE tests/guard_fixture.cpp)
+    set_target_properties(mmdhl_guard_fixture_${copy} PROPERTIES OUTPUT_NAME ${copy}_nlengineguard_win64 LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+    add_dependencies(mmdhl_installation_tests mmdhl_guard_fixture_${copy})
+    add_test(NAME shaders_in_use_${copy} COMMAND mmdhl_installation_tests --engine-guard ${copy})
+  endforeach()
   add_test(NAME installation_and_abi_evidence COMMAND mmdhl_installation_tests)
 endif()
 # Windows' own XPRESS Huffman output decoded by the portable decoder: the addon's model packages

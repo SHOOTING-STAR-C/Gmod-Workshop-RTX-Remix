@@ -22,7 +22,10 @@ bool sourceEntityOrigin(int entity, float origin[3]);
 bool readSourceBoneCache(int entity, std::span<SourceBoneMatrix> out, float time);
 struct RenderTint {float r=1,g=1,b=1,a=1;};
 void setupSourceLighting(float x,float y,float z);
-void checkRenderer();
+// Both return whether another renderer draws than at the last call (RTX Remix's fixed function or Source's shaders,
+// compatibility.hpp sourceShaderFamily). The characters are set to it already.
+bool checkRenderer();
+bool beginRenderFrame();
 }
 class IMaterialSystem;
 namespace mmd {
@@ -74,7 +77,6 @@ bool materialIsTranslucent(const std::string& material);
 std::string rendererStatus();std::string rendererStats();void pruneRenderCache(bool all=false);
 std::string renderLightingState();
 void setLightOverlapGuard(bool enabled);
-void beginRenderFrame();
 std::string renderFrameStats();
 std::string modelAnimationDiagnostics(const std::string& path);
 }

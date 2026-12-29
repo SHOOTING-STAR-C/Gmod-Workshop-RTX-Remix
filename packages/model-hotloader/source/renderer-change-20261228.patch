@@ -1,0 +1,697 @@
+diff --git a/mmdhl/CMakeLists.txt b/mmdhl/CMakeLists.txt
+index a3bff6a2d..3fa99159d 100644
+--- a/mmdhl/CMakeLists.txt
++++ b/mmdhl/CMakeLists.txt
+@@ -492,6 +492,13 @@ if(WIN32)
+   add_executable(mmdhl_installation_tests tests/installation_tests.cpp)
+   target_link_libraries(mmdhl_installation_tests PRIVATE mmd_runtime)
+   set_target_properties(mmdhl_installation_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
++  # Stand in for the two copies of the RTX package's engine guard, which tell which shaders draw (native/compatibility.cpp).
++  foreach(copy gmsv gmcl)
++    add_library(mmdhl_guard_fixture_${copy} MODULE tests/guard_fixture.cpp)
++    set_target_properties(mmdhl_guard_fixture_${copy} PROPERTIES OUTPUT_NAME ${copy}_nlengineguard_win64 LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
++    add_dependencies(mmdhl_installation_tests mmdhl_guard_fixture_${copy})
++    add_test(NAME shaders_in_use_${copy} COMMAND mmdhl_installation_tests --engine-guard ${copy})
++  endforeach()
+   add_test(NAME installation_and_abi_evidence COMMAND mmdhl_installation_tests)
+ endif()
+ # Windows' own XPRESS Huffman output decoded by the portable decoder: the addon's model packages
+diff --git a/mmdhl/native/compatibility.cpp b/mmdhl/native/compatibility.cpp
+index 42b97705a..6efb57302 100644
+--- a/mmdhl/native/compatibility.cpp
++++ b/mmdhl/native/compatibility.cpp
+@@ -10,6 +10,7 @@
+ #include <sys/mman.h>
+ #endif
+ #include <algorithm>
++#include <atomic>
+ #include <cstring>
+ #include <map>
+ #include <set>
+@@ -343,19 +344,30 @@ static void checkInterfaces(const wchar_t* name){
+  });
+ }
+ #ifdef _WIN32
+-int sourceShaderFamily(){
+- // The pinned menu module owns the choice. Both shader libraries stay resident for a live switch.
+- const auto guard=GetModuleHandleW(L"gmsv_nlengineguard_win64.dll");
+- const auto mode=guard?reinterpret_cast<int(*)(int)>(GetProcAddress(guard,"NativeLoaderSourceMaterialV1")):nullptr;
+- if(!mode)return 0;
+- const int value=mode(0);return value==1||value==2?value:0;
++int sourceShaderFamily(bool search){
++ // The RTX package's engine guard owns the choice. Both shader libraries stay resident for a live switch. The copy of the realm
++ // that opened first has it: the menu's, or the client's where there is none. Once a copy has answered it is part of the engine
++ // and stays; it is held here as well, so that its address can be kept.
++ using Mode=int(*)(int);static std::atomic<Mode> known{nullptr};
++ auto ask=[](Mode mode){const int value=mode(0);return value==1||value==2?value:0;};
++ if(const auto mode=known.load(std::memory_order_acquire))return ask(mode);
++ if(search)for(const wchar_t* name:{L"gmsv_nlengineguard_win64.dll",L"gmcl_nlengineguard_win64.dll"}){
++  const auto guard=GetModuleHandleW(name);const auto mode=guard?reinterpret_cast<Mode>(GetProcAddress(guard,"NativeLoaderSourceMaterialV1")):nullptr;
++  const int value=mode?ask(mode):0;if(!value)continue;
++  if(HMODULE held=nullptr;GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,reinterpret_cast<LPCWSTR>(mode),&held))known.store(mode,std::memory_order_release);
++  return value;
++ }
++ return 0;
++}
++const wchar_t* shaderLibrary(){
++ const int family=sourceShaderFamily();
++ return family==1||(!family&&!GetModuleHandleW(L"stdshader_dx9.dll"))?L"stdshader_dx6.dll":L"stdshader_dx9.dll";
+ }
+ #endif
+ Json checkCompatibility(bool server){
+  Json result={{"ready",true},{"pending",false},{"libraries",Json::array()},{"issues",Json::array()}};
+ #ifdef _WIN32
+- std::vector<const wchar_t*> names=server?std::vector<const wchar_t*>{L"vphysics.dll"}:std::vector<const wchar_t*>{L"engine.dll",L"client.dll",L"materialsystem.dll",L"shaderapidx9.dll",GetModuleHandleW(L"stdshader_dx9.dll")?L"stdshader_dx9.dll":L"stdshader_dx6.dll"};
+- if(!server&&sourceShaderFamily()!=0&&GetModuleHandleW(L"stdshader_dx9.dll"))names.push_back(L"stdshader_dx6.dll");
++ std::vector<const wchar_t*> names=server?std::vector<const wchar_t*>{L"vphysics.dll"}:std::vector<const wchar_t*>{L"engine.dll",L"client.dll",L"materialsystem.dll",L"shaderapidx9.dll",shaderLibrary()};
+  auto loaded=[](const wchar_t* name){return GetModuleHandleW(name)!=nullptr;};
+  auto shown=[](const wchar_t* name){return utf8(name);};
+ #else
+diff --git a/mmdhl/native/compatibility.hpp b/mmdhl/native/compatibility.hpp
+index 0e0d463d4..2c169b86b 100644
+--- a/mmdhl/native/compatibility.hpp
++++ b/mmdhl/native/compatibility.hpp
+@@ -15,8 +15,12 @@ Json configureCompatibility(const Json& policy);
+ Json checkCompatibility(bool server);
+ const Json& requireGameBinary(const wchar_t* name);
+ #ifdef _WIN32
+-// A value of zero leaves legacy single-family installations on their existing detection.
+-int sourceShaderFamily();
++// Which shaders draw, where the player can change them while the game runs: 1 the fixed function's (RTX Remix), 2 Source's.
++// Zero leaves legacy single-family installations on their existing detection. Asked every frame: without `search` only an
++// engine guard that has answered before is asked.
++int sourceShaderFamily(bool search=true);
++// The library the shaders that draw now are in.
++const wchar_t* shaderLibrary();
+ #endif
+ void requireAbiRva(const wchar_t* name, const char* guard, uintptr_t observed);
+ bool matchesAbiRva(const wchar_t* name, const char* guard, uintptr_t observed);
+diff --git a/mmdhl/native/damage.hpp b/mmdhl/native/damage.hpp
+index e1e5ca7ec..2d224648b 100644
+--- a/mmdhl/native/damage.hpp
++++ b/mmdhl/native/damage.hpp
+@@ -273,6 +273,8 @@ public:
+     size_t retiredMasks() const { return retired.size(); }
+     void clear();
+     std::shared_ptr<const DrawState> drawState() const { return state; }
++    // Whether any part has holes.
++    bool torn() const { return state && !state->parts.empty(); }
+     Json info(const std::vector<std::string>& partNames) const;
+     size_t bytes() const;
+ private:
+diff --git a/mmdhl/native/mesh_topology.hpp b/mmdhl/native/mesh_topology.hpp
+index 0ba42ef64..30941c6dd 100644
+--- a/mmdhl/native/mesh_topology.hpp
++++ b/mmdhl/native/mesh_topology.hpp
+@@ -1,10 +1,15 @@
+ #pragma once
+ #include "runtime.hpp"
+ #include <algorithm>
++#include <atomic>
+ #include <limits>
++#include <map>
+ #include <stdexcept>
++#include <tuple>
+ namespace mmd {
+-struct DrawChunk {std::vector<unsigned> vertices;std::vector<unsigned short> indices;std::vector<unsigned> triangles;};
++// A number no other list of triangles ever has: a new list may lie in memory where one that is gone had been.
++inline uint64_t nextList(){static std::atomic<uint64_t> last{0};return ++last;}
++struct DrawChunk {std::vector<unsigned> vertices;std::vector<unsigned short> indices;std::vector<unsigned> triangles;uint64_t list=nextList();};
+ // The stamp is the last upload to *this* slot in the three-buffer ring.
+ inline bool spanNeedsUpload(uint64_t uploaded,const Snapshot& snapshot,const std::vector<unsigned>& bones){
+     if(uploaded<snapshot.allChanged)return true;
+@@ -117,4 +122,22 @@ template<class Range> unsigned keptRanges(std::vector<Range>& out,unsigned first
+     if(start>=0)out.emplace_back(start,int(first+count)-start);
+     return dropped;
+ }
++// What keptRanges found, for as long as the owner mask stays the same: finding it walks every triangle of a draw. A list is known by
++// its number (DrawChunk::list; 0: none, the triangles from implicitFirst on), the draw's own mask by one of the caller's (`mask`).
++template<class Range> class KeptRanges {
++public:
++    struct Kept {std::vector<Range> ranges;unsigned dropped=0;};
++    Kept& of(uint64_t list,unsigned mask,unsigned first,unsigned count,std::span<const unsigned> ids,unsigned implicitFirst,
++             std::span<const uint8_t> owner,std::span<const uint8_t> subset){
++        const Key key{list,implicitFirst,first,count,mask};auto it=kept.find(key);
++        if(it==kept.end()){Kept made;made.dropped=keptRanges(made.ranges,first,count,ids,implicitFirst,owner,subset);it=kept.emplace(key,std::move(made)).first;}
++        return it->second;
++    }
++    // A list that is gone: nobody asks for it again.
++    void forget(uint64_t list){constexpr unsigned most=~0u;kept.erase(kept.lower_bound({list,0,0,0,0}),kept.upper_bound({list,most,most,most,most}));}
++    void clear(){kept.clear();}
++    size_t size()const{return kept.size();}
++private:
++    using Key=std::tuple<uint64_t,unsigned,unsigned,unsigned,unsigned>;std::map<Key,Kept> kept;
++};
+ }
+diff --git a/mmdhl/native/model.cpp b/mmdhl/native/model.cpp
+index 7dda055a0..611720a3e 100644
+--- a/mmdhl/native/model.cpp
++++ b/mmdhl/native/model.cpp
+@@ -771,6 +771,13 @@ std::shared_ptr<const StreamLayout> Model::streamLayout()const{
+  std::lock_guard lock(streamMutex);if(!stream)stream=std::move(made);return stream;
+ }
+ void Model::invalidateSkinLayout(){{std::lock_guard lock(skinMutex);skin.reset();}{std::lock_guard lock(streamMutex);stream.reset();}std::lock_guard lock(gpuMutex);gpu.reset();}
++void Model::dropHardwareLayout()const{
++ {std::lock_guard lock(gpuMutex);gpu.reset();}
++ if(!avx2FmaAvailable())return; // both renderers need the other layout then
++ {std::lock_guard lock(skinMutex);if(!skin)return;}
++ streamLayout(); // a model that was loaded while Source drew has none yet: it is made of the other one, as long as that is there
++ std::lock_guard lock(skinMutex);if(skin.use_count()==1)skin.reset();
++}
+ namespace {
+ void buildGpuSkin(const Model& m,GpuSkin& out){
+  size_t n=m.vertices.size(),bones=m.bones.size();const unsigned identity=unsigned(bones);out.palette=unsigned(bones+1);
+@@ -969,8 +976,9 @@ void Instance::publish(double t){
+     if(layoutChanged||uvState!=uvWeights){uvWeights=std::move(uvState);++uvVersion;++staticsVersion;}
+     // Hardware skinning: the renderer draws most vertices from rest data and the
+     // palette below; only GpuSkin::cpuVertices are deformed here. Soft bodies,
+-    // frozen instances and blocked materials keep CPU skinning.
+-    const bool gpu=owner&&owner->gpuSkinning&&sourceRig&&!frozen&&!gpuBlocked&&!cpuRequest&&softBodies.empty()&&!(secondary&&secondary->deformsSoft());
++    // frozen instances and blocked materials keep CPU skinning, and so does a
++    // character with holes: its draws ask for every vertex (renderer.cpp prepareDraw).
++    const bool gpu=owner&&owner->gpuSkinning&&sourceRig&&!frozen&&!gpuBlocked&&!cpuRequest&&softBodies.empty()&&!(secondary&&secondary->deformsSoft())&&!(damage&&damage->torn());
+     const bool newBuffer=result->vertices.size()!=n;
+     const bool rebuildStatics=newBuffer||result->staticsVersion!=staticsVersion;
+     // When the render queue still owns the old buffer, seed a fresh CPU
+@@ -1158,6 +1166,17 @@ void Instance::publish(double t){
+     backSnapshot=std::const_pointer_cast<Snapshot>(snapshot);snapshot=result;readCopy.reset();poseDirty=false;
+     deformMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
+ }
++void Instance::changeRenderer(bool hardware){
++    gpuBlocked=false;gpuBlockReason.clear();streamBlockedUntil=0;poseDirty=true;
++    // The triangles RTX Remix leaves out at the texture coordinates it last drew: nobody keeps them up to date while Source draws.
++    remixCutout.reset();remixCutoutVersion=remixCutoutFrame=0;
++    if(hardware)return;
++    // (A draw that is queued holds the rest data and the snapshot it needs.)
++    gpuRest=std::make_shared<GpuRest>();backSnapshot.reset();morphLayout.reset();scalarMorph.clear();
++    for(auto* values:{&morphX,&morphY,&morphZ,&gpuMorphWeights})std::vector<float>().swap(*values);
++    for(auto* touched:{&morphTouched,&gpuTouched})std::vector<unsigned>().swap(*touched);
++    vertexWeights.clear();
++}
+ bool Instance::streams() const {
+     return owner&&owner->streamedSkinning&&!owner->keepVertices&&!owner->gpuSkinning&&sourceRig&&!cpuRequest&&owner->renderFrame>=streamBlockedUntil&&
+         softBodies.empty()&&!(secondary&&secondary->deformsSoft())&&avx2FmaAvailable();
+diff --git a/mmdhl/native/module.cpp b/mmdhl/native/module.cpp
+index a5a92fff1..a3ef01e1f 100644
+--- a/mmdhl/native/module.cpp
++++ b/mmdhl/native/module.cpp
+@@ -1027,7 +1027,14 @@ FUNCTION(DrawInstance) {
+  return 0;
+ } END_FUNCTION
+ FUNCTION(RenderStatus) {LUA->PushString(rendererStatus().c_str());return 1;} END_FUNCTION
+-FUNCTION(CheckRenderer) {checkRenderer();LUA->PushBool(true);return 1;} END_FUNCTION
++// Another renderer draws from now on (the RTX package's live switch). When it is RTX Remix again, what Source's shaders drew the
++// models from goes, also of the models at hand that no character is made of.
++static void rendererChanged(){
++ if(!fixedFunctionRenderer())return;
++ for(auto& [id,p]:world().instances)p->model->dropHardwareLayout();
++ for(auto& [id,m]:context->assets)m->dropHardwareLayout();
++}
++FUNCTION(CheckRenderer) {if(checkRenderer())rendererChanged();LUA->PushBool(true);return 1;} END_FUNCTION
+ FUNCTION(RenderStats) {LUA->PushString(rendererStats().c_str());return 1;} END_FUNCTION
+ FUNCTION(GetLightingState) {LUA->PushString(renderLightingState().c_str());return 1;} END_FUNCTION
+ FUNCTION(SetFlashlightOverlapGuard) {setLightOverlapGuard(LUA->GetBool(1));return 0;} END_FUNCTION
+@@ -1433,14 +1440,16 @@ FUNCTION(LifeView) {
+ } END_FUNCTION
+ #endif
+ FUNCTION(PrepareFrame) {
+- beginRenderFrame();auto start=std::chrono::steady_clock::now();std::vector<Instance*> pending;
++ if(beginRenderFrame())rendererChanged();
++ auto start=std::chrono::steady_clock::now();std::vector<Instance*> pending;
+  // Physical fingers: other characters as the hands see them this frame (immutable snapshots), only when some
+  // instance has hands.
+  std::vector<hands::Peer> peers;
+  bool anyHands=false;for(auto& [id,p]:world().instances)if(p->hands&&p->hands->usable()){anyHands=true;break;}
+  // Hands read other characters' vertices, so while there are any every snapshot has them.
+  world().renderFrame=renderFrameNumber();world().streamedSkinning=streamsVertices();world().keepVertices=anyHands;
+- if(anyHands){for(auto& [id,p]:world().instances)if(p->snapshot&&p->snapshot->source)p->requireCpuVertices();peers=hands::collectPeers(world());hands::frameCost().frames++;}
++ // (A snapshot from before RTX Remix came back would have them lay the model out for Source's shaders once more.)
++ if(anyHands){for(auto& [id,p]:world().instances)if(p->snapshot&&(p->snapshot->source||(p->snapshot->gpu&&!world().gpuSkinning)))p->requireCpuVertices();peers=hands::collectPeers(world());hands::frameCost().frames++;}
+  // The copy a shot was answered from goes when nobody has asked for ten seconds or so.
+  for(auto& [id,p]:world().instances)if(p->readMemory&&world().renderFrame>p->readFrame+600){p->readMemory.reset();p->readCopy.reset();}
+  // A character that holds still changes over too when the way its vertices are made does (a switch, a hole that healed).
+diff --git a/mmdhl/native/renderer.cpp b/mmdhl/native/renderer.cpp
+index 2ad75496b..4a4f648cc 100644
+--- a/mmdhl/native/renderer.cpp
++++ b/mmdhl/native/renderer.cpp
+@@ -104,14 +104,13 @@ static IMaterial* sourceMaterial(const char* name,const char* group){
+     return callMaterials<IMaterial*>(materialSlots().findMaterial,name,group,false,static_cast<const char*>(nullptr));
+ }
+ static bool remixFixedFunction=false;
+-static void syncShaderFamily();
++static bool syncShaderFamily(bool search);
+ static std::string status="not initialized";
+ struct CachedMesh {std::weak_ptr<const Snapshot> snapshot;uint64_t geometry=0;std::vector<IMesh*> meshes;size_t bytes=0;};
+ static std::map<std::tuple<const Snapshot*,unsigned,bool,VertexFormat_t>,CachedMesh> cache;
+ // Draw ranges derived from a mask are kept while its content is unchanged:
+ // recomputing them walked every triangle of every draw in every pass.
+-struct MaskedRanges {std::vector<CPrimList> ranges;unsigned dropped=0;};
+-struct LightMask {std::weak_ptr<const Snapshot> snapshot;uint64_t geometry=0;std::vector<uint8_t> triangles;std::map<std::tuple<const unsigned*,unsigned,unsigned,unsigned,TriangleSubset>,MaskedRanges> ranges;};
++struct LightMask {std::weak_ptr<const Snapshot> snapshot;uint64_t geometry=0;std::vector<uint8_t> triangles;KeptRanges<CPrimList> ranges;};
+ static std::map<std::pair<uint64_t,unsigned>,LightMask> lightMasks;
+ // Draw execution and the buffer caches belong to the thread that holds the
+ // hardware render context (the caller in mat_queue_mode 0, Source's render
+@@ -155,11 +154,13 @@ static bool submit(std::function<void()> work,bool draw);static bool recordsForR
+ // are published. In queued mode this runs as a call on the render thread, in
+ // order after the previous frame's draws, so the published figures are the
+ // last frame the render thread finished; otherwise they are taken right away.
+-void beginRenderFrame(){
+-    if(materials)syncShaderFamily();
++bool beginRenderFrame(){
++    // As long as nobody has said that there is a choice of renderers, that is looked for now and then, not in every frame.
++    const bool changed=materials&&syncShaderFamily(renderFrame%64==0);
+     ++renderFrame;prepareMs=0;frameQueued=0;
+     auto publish=[]{auto counters=takeDrawCounters();std::lock_guard lock(publishedMutex);publishedCounters=std::move(counters);};
+     if(materials)countersOnRenderThread=submit(publish,false);else publish();
++    return changed;
+ }
+ // Mode 0 reports this frame's draws so far; queued mode the last frame the
+ // render thread finished (its draws run after this frame's main-thread work).
+@@ -176,7 +177,13 @@ static std::string shadowError;
+ // triangles the index lists hold; the key then names that instance (0: shared).
+ // damage: the damaged-triangle revision (damage.hpp) a damaged part's index lists hold, and the list they came from.
+ struct Topology: BatchedTopology {std::weak_ptr<Model> model;std::vector<std::vector<std::vector<unsigned>>> spanBones;uint64_t cut=0;std::weak_ptr<const RemixCutout> cutOwner;uint64_t damage=0;std::weak_ptr<const std::vector<uint8_t>> damageOwner;};
+-static std::map<std::tuple<const Model*,unsigned,uint64_t>,Topology> topology;
++using Topologies=std::map<std::tuple<const Model*,unsigned,uint64_t>,Topology>;
++static Topologies topology;
++// Every hole gives a torn part new lists, which are one character's own. What its light masks kept of the old ones goes with these.
++static Topologies::iterator dropTopology(Topologies::iterator it){
++    if(it->second.damage)for(unsigned view=0;view<2;view++)if(auto mask=lightMasks.find({std::get<2>(it->first),view});mask!=lightMasks.end())for(const auto& chunk:it->second.chunks)mask->second.ranges.forget(chunk.list);
++    return topology.erase(it);
++}
+ // Like topology, this scratch belongs to the thread holding renderMutex. It
+ // contains only indices, never references to a model, snapshot or mesh.
+ static PartTopologyScratch topologyScratch;
+@@ -279,7 +286,7 @@ void pruneRenderCache(bool all){
+         for(auto it=cache.begin();it!=cache.end();)if(all||it->second.snapshot.expired()){
+             for(auto mesh:it->second.meshes)context->DestroyStaticMesh(mesh);it=cache.erase(it);
+         }else ++it;
+-        for(auto it=topology.begin();it!=topology.end();)if(all||it->second.model.expired()||(it->second.cut&&it->second.cutOwner.expired())||(it->second.damage&&it->second.damageOwner.expired()))it=topology.erase(it);else ++it;
++        for(auto it=topology.begin();it!=topology.end();)if(all||it->second.model.expired()||(it->second.cut&&it->second.cutOwner.expired())||(it->second.damage&&it->second.damageOwner.expired()))it=dropTopology(it);else ++it;
+         if(topology.empty())topologyScratch={};
+         for(auto it=liveMeshes.begin();it!=liveMeshes.end();){
+             if(all||!vertexCache||stale(std::get<0>(it->first),it->second.lastSequence)){for(auto& slot:it->second.slots)for(auto mesh:slot.meshes)context->DestroyStaticMesh(mesh);it=liveMeshes.erase(it);}else ++it;
+@@ -321,11 +328,9 @@ static void initialize(){
+ #ifdef _WIN32
+     auto module=GetModuleHandleW(L"materialsystem.dll");if(!module)throw std::runtime_error("Material system not loaded");
+     // Older Remix installations only load DX6 and DX7. A switchable installation
+-    // validates both families before using either one.
+-    const auto shader=GetModuleHandleW(L"stdshader_dx9.dll")?L"stdshader_dx9.dll":L"stdshader_dx6.dll";
+-    const int family=sourceShaderFamily();
+-    if(family)requireGameBinary(L"stdshader_dx6.dll");
+-    remixFixedFunction=family?family==1:std::wstring_view(shader)==L"stdshader_dx6.dll";
++    // has both families, and the one it draws with is looked at.
++    const auto shader=shaderLibrary();
++    remixFixedFunction=std::wstring_view(shader)==L"stdshader_dx6.dll";
+     for(auto library:{L"materialsystem.dll",L"shaderapidx9.dll",shader}){
+         requireGameBinary(library);
+     }
+@@ -405,19 +410,30 @@ static IClientEntityList* sourceEntityList(){
+ // Called on the client thread. The material system has already drained its queued
+ // draws before switching. Discard only vertex streams and format decisions, preserving
+ // the assets, instances, texture references and pose of each character.
+-static void syncShaderFamily(){
++// True when another family draws from now on.
++static bool syncShaderFamily(bool search){
+ #ifdef _WIN32
+-    const int family=sourceShaderFamily();
+-    if(!family||remixFixedFunction==(family==1))return;
++    const int family=sourceShaderFamily(search);
++    if(!family||remixFixedFunction==(family==1))return false;
+     pruneRenderCache(true);
+     drainRenderQueue();
+     std::lock_guard lock(renderMutex);
+     remixFixedFunction=family==1;
+     knownSkinShaders.clear();skinShaders.clear();
+-    setGpuSkinning(gpuSkinning.load());
++    world().gpuSkinning=gpuSkinning&&!remixFixedFunction;
++    for(auto& [id,instance]:world().instances)instance->changeRenderer(!remixFixedFunction);
++    return true;
++#else
++    return false;
+ #endif
+ }
+-void checkRenderer(){initialize();syncShaderFamily();sourceModelRender();sourceEntityList();}
++bool checkRenderer(){
++    initialize();const bool changed=syncShaderFamily(true);
++    // Lua calls this when it hears of a change, some frames later. A pass it had drawn until then for the renderer before
++    // (depth, a shadow) does not keep a character from streaming for two seconds.
++    for(auto& [id,instance]:world().instances)instance->streamBlockedUntil=0;
++    sourceModelRender();sourceEntityList();return changed;
++}
+ bool readSourceBoneCache(int entity, std::span<SourceBoneMatrix> out, float time) {
+     if (entity <= 0 || entity >= SourceEntitySlots || out.empty() || out.size() > MAXSTUDIOBONES ||
+         !std::isfinite(time)) return false;
+@@ -1049,12 +1065,12 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const
+     const std::span<const uint8_t> subsetMask=draw.subset==TriangleSubset::Soft?std::span<const uint8_t>(model.softTriangles):
+         draw.subset==TriangleSubset::Firm?std::span<const uint8_t>(model.firmTriangles):std::span<const uint8_t>{};
+     std::span<const uint8_t> subsetKeep=subsetMask;
+-    auto drawRange=[&](IMesh* mesh,unsigned first,unsigned count,std::span<const unsigned> ids,unsigned implicitFirst=0){
++    // list: whose triangles the mesh holds; none for a frozen part's, which are the model's from implicitFirst on.
++    auto drawRange=[&](IMesh* mesh,unsigned first,unsigned count,const DrawChunk* list,unsigned implicitFirst=0){
+         if(lightMask.empty()&&subsetKeep.empty()){mesh->Draw(int(first),int(count));frameDrawCalls++;return;}
+-        MaskedRanges computed;MaskedRanges* cached=nullptr;
+-        if(maskEntry){auto key=std::make_tuple(ids.empty()?nullptr:ids.data(),implicitFirst,first,count,subsetKeep.empty()?TriangleSubset::All:draw.subset);auto it=maskEntry->ranges.find(key);if(it!=maskEntry->ranges.end())cached=&it->second;else{cached=&maskEntry->ranges.emplace(key,MaskedRanges{}).first->second;cached->dropped=~0u;}}
+-        auto& result=cached?*cached:computed;
+-        if(!cached||result.dropped==~0u)result.dropped=keptRanges(result.ranges,first,count,ids,implicitFirst,lightMask,subsetKeep);
++        const auto ids=list?std::span<const unsigned>(list->triangles):std::span<const unsigned>{};
++        KeptRanges<CPrimList>::Kept computed;if(!maskEntry)computed.dropped=keptRanges(computed.ranges,first,count,ids,implicitFirst,lightMask,subsetKeep);
++        auto& result=maskEntry?maskEntry->ranges.of(list?list->list:0,unsigned(subsetKeep.empty()?TriangleSubset::All:draw.subset),first,count,ids,implicitFirst,lightMask,subsetKeep):computed;
+         if(maskEntry&&context->GetFlashlightMode())flashlightDuplicates+=result.dropped;
+         if(!result.ranges.empty()){mesh->Draw(result.ranges.data(),int(result.ranges.size()));frameDrawCalls+=unsigned(result.ranges.size());}
+     };
+@@ -1142,7 +1158,7 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const
+                 context->LoadMatrix(modelMatrix);
+                 for(size_t s=0;s<batch.bones.size();s++)context->LoadBoneMatrix(int(s),*reinterpret_cast<const matrix3x4_t*>(&snapshot->palette[size_t(batch.bones[s])*12]));
+                 frameBoneLoads+=unsigned(batch.bones.size());frameSkinBatches++;
+-                drawRange(slot.meshes[batch.chunk],batch.first,batch.count,skinned.chunks[batch.chunk].triangles);
++                drawRange(slot.meshes[batch.chunk],batch.first,batch.count,&skinned.chunks[batch.chunk]);
+             }
+         }
+         skinDraws++;status="Native hardware-skinned static buffers";
+@@ -1179,7 +1195,7 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const
+             it=cache.emplace(key,std::move(item)).first;cacheBuilds++;
+         }
+         {Measure time{drawMs};for(size_t i=0;i<it->second.meshes.size();i++)drawRange(it->second.meshes[i],0,
+-            std::min(54000u,frozenMaterial.count-unsigned(i)*54000),{},frozenMaterial.first/3+unsigned(i)*18000);}cacheDraws++;}status="Native cached indexed mesh (frozen)";return;
++            std::min(54000u,frozenMaterial.count-unsigned(i)*54000),nullptr,frozenMaterial.first/3+unsigned(i)*18000);}cacheDraws++;}status="Native cached indexed mesh (frozen)";return;
+     }
+     auto requestedFormat=engineMaterial->GetVertexFormat()&~VERTEX_FORMAT_COMPRESSED;
+     // Render-only layer positions are material-specific, even when two parts
+@@ -1211,7 +1227,7 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const
+     // again by RTX Remix: layerDepth).
+     if(damagePass>=0){constexpr unsigned Passes[]={0x01000000u,0x01800000u,0x00800000u,0x00c00000u,0x00400000u};cachePart|=Passes[skinned?4:damagePass];}
+     auto topologyKey=std::make_tuple(&model,cachePart,dynamicCut||damagePass>=0?job.instance:0);auto ti=topology.find(topologyKey);
+-    if(ti!=topology.end()&&(ti->second.model.expired()||ti->second.cut!=(dynamicCut?dynamicCut->revision:0)||ti->second.damage!=damageRevision)){topology.erase(ti);ti=topology.end();}
++    if(ti!=topology.end()&&(ti->second.model.expired()||ti->second.cut!=(dynamicCut?dynamicCut->revision:0)||ti->second.damage!=damageRevision)){dropTopology(ti);ti=topology.end();}
+     if(ti==topology.end()){
+         Topology item;item.model=job.model;if(dynamicCut){item.cut=dynamicCut->revision;item.cutOwner=job.remixCut;remixCutBuilds++;}
+         if(damagePass>=0){item.damage=damageRevision;item.damageOwner=damagedPart->triangles;}
+@@ -1397,10 +1413,10 @@ static void executeItem(const DrawJob& job,const DrawItem& draw,std::span<const
+                 DrawRange pending{0,0,0};bool have=false;
+                 for(auto drawn:parts)for(auto& range:ti->second.parts[drawn]){
+                     if(have&&range.chunk==pending.chunk&&range.first==pending.first+pending.count)pending.count+=range.count;
+-                    else{if(have)drawRange(slot.meshes[pending.chunk],pending.first,pending.count,ti->second.chunks[pending.chunk].triangles);pending=range;have=true;}
++                    else{if(have)drawRange(slot.meshes[pending.chunk],pending.first,pending.count,&ti->second.chunks[pending.chunk]);pending=range;have=true;}
+                 }
+-                if(have)drawRange(slot.meshes[pending.chunk],pending.first,pending.count,ti->second.chunks[pending.chunk].triangles);
+-            }else for(size_t i=0;i<slot.meshes.size();i++)drawRange(slot.meshes[i],0,unsigned(ti->second.chunks[i].indices.size()),ti->second.chunks[i].triangles);
++                if(have)drawRange(slot.meshes[pending.chunk],pending.first,pending.count,&ti->second.chunks[pending.chunk]);
++            }else for(size_t i=0;i<slot.meshes.size();i++)drawRange(slot.meshes[i],0,unsigned(ti->second.chunks[i].indices.size()),&ti->second.chunks[i]);
+             // Every masked draw reaches the device before the mask is cleared.
+             if(mask.set)context->Flush();
+         }liveDraws++;status="Native shared triple-buffered vertex cache";return;
+diff --git a/mmdhl/native/renderer.hpp b/mmdhl/native/renderer.hpp
+index d283bb6e0..c65f40628 100644
+--- a/mmdhl/native/renderer.hpp
++++ b/mmdhl/native/renderer.hpp
+@@ -22,7 +22,10 @@ bool sourceEntityOrigin(int entity, float origin[3]);
+ bool readSourceBoneCache(int entity, std::span<SourceBoneMatrix> out, float time);
+ struct RenderTint {float r=1,g=1,b=1,a=1;};
+ void setupSourceLighting(float x,float y,float z);
+-void checkRenderer();
++// Both return whether another renderer draws than at the last call (RTX Remix's fixed function or Source's shaders,
++// compatibility.hpp sourceShaderFamily). The characters are set to it already.
++bool checkRenderer();
++bool beginRenderFrame();
+ }
+ class IMaterialSystem;
+ namespace mmd {
+@@ -74,7 +77,6 @@ bool materialIsTranslucent(const std::string& material);
+ std::string rendererStatus();std::string rendererStats();void pruneRenderCache(bool all=false);
+ std::string renderLightingState();
+ void setLightOverlapGuard(bool enabled);
+-void beginRenderFrame();
+ std::string renderFrameStats();
+ std::string modelAnimationDiagnostics(const std::string& path);
+ }
+diff --git a/mmdhl/native/runtime.hpp b/mmdhl/native/runtime.hpp
+index 7eb2a8bc3..24ab1d5a0 100644
+--- a/mmdhl/native/runtime.hpp
++++ b/mmdhl/native/runtime.hpp
+@@ -227,6 +227,9 @@ struct Model {
+     std::shared_ptr<const StreamLayout> streamLayout() const;
+     std::shared_ptr<const GpuSkin> gpuSkin() const;
+     void invalidateSkinLayout();
++    // Frees the layouts that only Source's shaders draw from, for RTX Remix takes the packed one. While somebody poses every
++    // vertex from the first of them (a preview) that one stays: it would only be made once more.
++    void dropHardwareLayout() const;
+     ~Model();
+     std::string text(const nanoem_unicode_string_t*) const;
+     Json info() const;
+@@ -574,6 +577,9 @@ struct Instance {
+     // The present pose with all its vertices in the snapshot, for whoever reads them (a shot, a tool). Without this the next
+     // snapshot, also the first of all, may be one that streams and has none.
+     void requireCpuVertices(){if(!snapshot||poseDirty||snapshot->gpu||snapshot->source){cpuRequest=true;poseDirty=true;}ensureSnapshot();}
++    // Another renderer draws from now on: Source's shaders (hardware), or RTX Remix's fixed function. The character is posed
++    // anew, nothing that kept it from the fast way counts any more, and what only Source's shaders read is freed.
++    void changeRenderer(bool hardware);
+     // Every vertex of the present pose for one who only reads them, a shot. A snapshot that streams stays what it is, and so do
+     // the character's draws: this is a copy beside it, with positions, normals and UVs, kept for the next reader of the pose.
+     std::shared_ptr<const std::vector<DrawVertex>> readVertices();
+diff --git a/mmdhl/tests/damage_tests.cpp b/mmdhl/tests/damage_tests.cpp
+index a3d7ea7c4..29785fd6d 100644
+--- a/mmdhl/tests/damage_tests.cpp
++++ b/mmdhl/tests/damage_tests.cpp
+@@ -1674,6 +1674,64 @@ void testRealCharacter(const char* fixture) {
+     overrideMaskApi(nullptr);
+ }
+ 
++// With Source's shaders the graphics card skins a character, but its draws ask for every vertex of one with holes: each of its
++// poses makes them at once, and not again when it is drawn. And what a shot meets there is not what RTX Remix's alpha test left
++// at the texture coordinates it last drew.
++void testSourceShaders(const char* fixture) {
++    fake = Fake{};
++    overrideMaskApi(&fakeApi);
++    const auto model = parse(readFile(fixture));
++    World host;
++    host.gpuSkinning = true;
++    auto& p = host.get(host.create(model, {{"backend", "source"}, {"presentationDriven", true}, {"secondaryCollision", 0}}));
++    p.secondary.reset();
++    size_t fabric = 0;
++    while (fabric < model->materials.size() && model->materials[fabric].name != "Fabric") fabric++;
++    CHECK(fabric < model->materials.size());
++    int frame = 0;
++    auto show = [&] {
++        std::vector<btTransform> pose;
++        for (const auto& bone : p.sourceRig->bones) pose.push_back(btTransform(btQuaternion(btVector3(0, 0, 1), .1f * float(frame))) * bone.rest);
++        ++frame;
++        p.submitPresentationPose(pose, frame / 60., uint64_t(frame));
++        p.evaluate(false);
++        p.poseDirty = true;
++        p.ensureSnapshot();
++    };
++    Options o = roundHole(.8f);
++    o.length = 32;
++    auto shoot = [&](unsigned triangle) {
++        const auto drawn = p.readVertices();
++        auto corner = [&](unsigned k) { const auto& v = (*drawn)[model->indices[model->materials[fabric].first + triangle * 3 + k]]; return btVector3(v.x, v.y, v.z); };
++        const btVector3 a = corner(0), b = corner(1), c = corner(2), way = (b - a).cross(c - a).normalized();
++        if (!p.damage) p.damage = std::make_unique<InstanceDamage>();
++        return p.damage->hit(p, Ray{(a + b + c) / 3 + way * 12, -way, o.length}, o).contains("shot");
++    };
++    show();
++    CHECK(p.snapshot->gpu);
++    auto cut = std::make_shared<RemixCutout>();
++    cut->keep.assign(model->indices.size() / 3, 0);
++    p.remixCutout = std::move(cut);
++    CHECK(!shoot(0) && !p.damage->torn());
++    p.changeRenderer(true);
++    CHECK(shoot(0) && p.damage->torn());
++    for (int i = 0; i < 3; ++i) {
++        const auto before = p.snapshot->sequence;
++        show();
++        const auto made = p.snapshot;
++        CHECK(!made->gpu && made->vertices.size() == model->vertices.size() && made->sequence == before + 1);
++        p.requireCpuVertices();
++        CHECK(p.snapshot == made);
++    }
++    p.damage->clear();
++    show();
++    CHECK(!p.damage->torn() && p.snapshot->gpu);
++    p.damage.reset();
++    show();
++    CHECK(p.snapshot->gpu);
++    overrideMaskApi(nullptr);
++}
++
+ // A made-up person at rest, 70 units tall along y and standing at x = z = 0: tubes of clothing and skin round it, one inside
+ // the other, and sheets beside them. Rest and drawn places are one here.
+ struct Person {
+@@ -2961,6 +3019,7 @@ int main(int argc, char** argv) {
+         testWordEnded();
+         testSkin();
+         testRealCharacter(argv[1]);
++        testSourceShaders(argv[1]);
+     } catch (const std::exception& e) {
+         std::printf("FAIL: exception %s\n", e.what());
+         ++failures;
+diff --git a/mmdhl/tests/guard_fixture.cpp b/mmdhl/tests/guard_fixture.cpp
+new file mode 100644
+index 000000000..f4e4ce1b5
+--- /dev/null
++++ b/mmdhl/tests/guard_fixture.cpp
+@@ -0,0 +1,4 @@
++// A copy of the RTX package's engine guard as native/compatibility.cpp asks it: which shaders draw. Tests only (installation_tests.cpp).
++static int family=0;
++extern "C" __declspec(dllexport) int NativeLoaderSourceMaterialV1(int){return family;}
++extern "C" __declspec(dllexport) void fixtureFamily(int value){family=value;}
+diff --git a/mmdhl/tests/installation_tests.cpp b/mmdhl/tests/installation_tests.cpp
+index 649090f74..79a848067 100644
+--- a/mmdhl/tests/installation_tests.cpp
++++ b/mmdhl/tests/installation_tests.cpp
+@@ -8,7 +8,28 @@ using namespace mmd;
+ static void check(bool value){if(!value)throw std::runtime_error("Installation validation assertion failed");}
+ // Code of this executable for fake vtables (vtableLength counts entries of a named module).
+ static int __declspec(noinline) ownSlot(){return 7;}
++// Which shaders draw, asked of the engine guard (guard_fixture.cpp stands in for its two copies). The copy that has the choice is
++// found beside one that has nothing to tell, and is then asked for good. Without a search nobody is looked for, a copy that has not
++// told yet can go, and only the library that draws is looked at.
++static void shadersInUse(const fs::path& folder,const std::wstring& telling,const std::wstring& silent){
++ using Set=void(*)(int);
++ auto load=[&](const std::wstring& name){auto module=LoadLibraryW((folder/name).c_str());check(module!=nullptr);return module;};
++ auto set=[&](const std::wstring& name,int family){reinterpret_cast<Set>(GetProcAddress(GetModuleHandleW(name.c_str()),"fixtureFamily"))(family);};
++ auto looksAt=[](const wchar_t* library){return std::wstring_view(shaderLibrary())==library;};
++ check(sourceShaderFamily()==0&&looksAt(L"stdshader_dx6.dll"));
++ auto early=load(telling);check(sourceShaderFamily()==0);check(FreeLibrary(early)!=0&&!GetModuleHandleW(telling.c_str()));check(sourceShaderFamily()==0);
++ load(silent);set(silent,-1);auto module=load(telling);set(telling,1);
++ check(sourceShaderFamily(false)==0&&sourceShaderFamily()==1&&sourceShaderFamily(false)==1&&looksAt(L"stdshader_dx6.dll"));
++ set(telling,2);check(sourceShaderFamily(false)==2&&looksAt(L"stdshader_dx9.dll"));
++ FreeLibrary(module);FreeLibrary(module);check(GetModuleHandleW(telling.c_str())==module&&sourceShaderFamily(false)==2);
++ set(telling,7);check(sourceShaderFamily()==0);set(telling,1);check(sourceShaderFamily(false)==1);
++}
+ int main(int argc,char** argv){try{
++ if(argc==3&&std::string(argv[1])=="--engine-guard"){
++  const bool client=std::string(argv[2])=="gmcl";const std::wstring copies[]={L"gmsv_nlengineguard_win64.dll",L"gmcl_nlengineguard_win64.dll"};
++  wchar_t own[32768];GetModuleFileNameW(nullptr,own,32768);shadersInUse(fs::path(own).parent_path(),copies[client],copies[!client]);
++  std::cout<<"PASS: the shaders in use, told by the "<<argv[2]<<" copy of the engine guard\n";return 0;
++ }
+  if(argc>=3&&std::string(argv[1])=="--installation-test"){
+   if(GetEnvironmentVariableW(L"MMDHL_TEST_WORKER_TIMEOUT",nullptr,0))Sleep(15000);
+   return 37;
+diff --git a/mmdhl/tests/light_overlap_tests.cpp b/mmdhl/tests/light_overlap_tests.cpp
+index 1c3b9472a..99319dbb2 100644
+--- a/mmdhl/tests/light_overlap_tests.cpp
++++ b/mmdhl/tests/light_overlap_tests.cpp
+@@ -3,6 +3,38 @@
+ #include <iostream>
+ using namespace mmd;
+ void check(bool ok,const char* why){if(!ok)throw std::runtime_error(why);}
++// What a mask leaves of a list is kept by the list's number. Every hole gives a torn part new lists, and one of them can lie
++// where one that went had been: known by its address it was taken for that one, and drew that one's triangles.
++void keptByNumber(const char* file){
++ using Ranges=std::vector<std::pair<int,int>>;using Known=KeptRanges<std::pair<int,int>>;
++ {const std::vector<uint8_t> owner{1,1,0,1,1,1},firm{1,0,1,1,1,1};Known known;
++  auto ask=[&](const DrawChunk& list,unsigned mask=0){return known.of(list.list,mask,0,12,list.triangles,0,owner,mask?std::span<const uint8_t>(firm):std::span<const uint8_t>{});};
++  DrawChunk before;before.triangles={0,1,2,3};const auto* place=before.triangles.data();
++  check(ask(before).ranges==Ranges{{0,6},{9,3}}&&ask(before).dropped==1&&known.size()==1,"A list is not kept");
++  check(ask(before,1).ranges==Ranges{{0,3},{9,3}}&&ask(before).ranges.size()==2&&known.size()==2,"A draw's own mask is mistaken for another's");
++  DrawChunk after;after.triangles.swap(before.triangles);std::copy_n(std::array<unsigned,4>{2,3,4,5}.data(),4,after.triangles.begin());
++  check(after.triangles.data()==place&&after.list!=before.list,"The new list does not lie where the old one did");
++  check(ask(after).ranges==Ranges{{3,9}},"A new list draws the triangles of the one before it");
++  const DrawChunk moved=std::move(after);check(ask(moved).ranges==Ranges{{3,9}}&&known.size()==3,"A list that moves is worked out again");
++  known.forget(before.list);check(known.size()==1&&ask(moved).ranges==Ranges{{3,9}}&&known.size()==1,"A list that went is kept, or another went with it");
++  check(known.of(0,0,0,6,{},3,owner,{}).ranges==Ranges{{0,6}}&&known.of(0,0,0,6,{},1,owner,{}).ranges==Ranges{{0,3}},"Two frozen parts have one place");}
++ // A part that is hit again and again: cloth laid twice, the first of each pair the light's to leave out in places.
++ auto m=parse(readFile(file));constexpr unsigned Cells=700;m->vertices.resize(Cells*6);m->indices.clear();m->materials.resize(1);
++ for(unsigned c=0;c<Cells;c++)for(unsigned k=0;k<6;k++){auto& v=m->vertices[c*6+k];v.position={float(c)*2+float(k%3==1),float(k%3==2),0};v.uv={v.position.x(),v.position.y()};m->indices.push_back(c*6+k);}
++ m->materials[0].first=0;m->materials[0].count=Cells*6;buildLightOverlaps(*m);
++ Snapshot s;s.vertices.resize(m->vertices.size());for(size_t i=0;i<s.vertices.size();i++){auto& d=s.vertices[i];const auto& p=m->vertices[i].position;d.x=p.x();d.y=p.y();d.z=i/6%3?p.z():p.z()+float(i%6/3)*.1f;d.u=p.x();d.v=p.y();}
++ const auto owner=lightOverlapMask(*m,s,.001f);check(m->lightOverlaps.size()==Cells&&std::count(owner.begin(),owner.end(),0)==Cells-(Cells+2)/3,"The cloth does not lie twice");
++ PartTopologyScratch scratch;Known known;std::vector<uint8_t> torn(Cells*2,0);uint32_t seed=5;auto below=[&](unsigned n){seed=seed*1664525u+1013904223u;return (seed>>8)%n;};
++ size_t asked=0,most=0;
++ for(int hole=0;hole<400;hole++){
++  if(hole%20==0)torn.assign(torn.size(),0);for(int k=0;k<6;k++)torn[below(unsigned(torn.size()))]=1;
++  std::vector<DrawChunk> lists;for(uint8_t wanted:{0,1})for(unsigned first=0;first<Cells*6;first+=1500)lists.push_back(scratch.build(*m,first,std::min(1500u,Cells*6-first),false,true,[&](unsigned t){return torn[t]==wanted;}));
++  for(int frame=0;frame<3;frame++)for(const auto& list:lists){Ranges fresh;const auto count=unsigned(list.indices.size());const auto dropped=keptRanges(fresh,0,count,list.triangles,0,owner,{});
++   const auto& kept=known.of(list.list,0,0,count,list.triangles,0,owner,{});check(kept.ranges==fresh&&kept.dropped==dropped,"A torn part draws the triangles it had before the last hole");asked++;}
++  most=std::max(most,known.size());for(const auto& list:lists)known.forget(list.list);
++ }
++ check(asked==400*3*6&&most==6&&known.size()==0,"What was kept of lists that went stays");
++}
+ int main(int argc,char** argv){try{
+  check(remixLayerSeparation(0,3)==0,"Base layer moved");
+  check(remixLayerSeparation(2,3)>remixLayerSeparation(1,3),"Remix layer order inverted");
+@@ -38,6 +70,7 @@ int main(int argc,char** argv){try{
+  check(keptRanges(kept,0,18,{},0,{},subset)==0&&kept==Ranges{{0,3},{6,9}},"Subset mask alone not applied");
+  check(keptRanges(kept,3,12,listed,0,owner,subset)==1&&kept==Ranges{{3,6}},"Listed triangle ids not masked");
+  check(keptRanges(kept,0,9,{},3,owner,subset)==0&&kept==Ranges{{0,6}},"Implicit triangle offset not applied");
++ keptByNumber(argv[1]);
+  std::swap(m->indices[4],m->indices[5]);buildLightOverlaps(*m);
+  check(m->lightOverlaps.empty(),"Intentional reverse-wound surface suppressed");
+  std::swap(m->indices[4],m->indices[5]);m->materials.resize(2);
+@@ -53,5 +86,5 @@ int main(int argc,char** argv){try{
+   check(m->tracedLayerRanks==(sides?std::vector<unsigned>{0,1}:std::vector<unsigned>{0,0}),sides?"A two-sided cloth lies on its lining for a ray tracer":"One-sided layers are moved");
+  }
+  if(argc>2){auto real=parse(readFile(argv[2]));std::cout<<"Real model: "<<real->vertices.size()<<" vertices, "<<real->indices.size()/3<<" triangles, "<<real->lightOverlaps.size()<<" overlap candidate groups, layers that stand off:";for(size_t i=0;i<real->tracedLayerRanks.size();i++)if(real->tracedLayerRanks[i])std::cout<<' '<<real->materials[i].name<<'='<<real->tracedLayerRanks[i]<<(real->lightLayerRanks[i]==real->tracedLayerRanks[i]?"":" (its lining's side)");std::cout<<'\n';}
+- std::cout<<"Coincident flashlight surfaces, animation/UV separation, winding, visibility and masked ranges passed\n";return 0;
++ std::cout<<"Coincident flashlight surfaces, animation/UV separation, winding, visibility, masked ranges and lists that replace others passed\n";return 0;
+ }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
+diff --git a/mmdhl/tests/skin_stream_tests.cpp b/mmdhl/tests/skin_stream_tests.cpp
+index d2ee3b94e..ebb6c906d 100644
+--- a/mmdhl/tests/skin_stream_tests.cpp
++++ b/mmdhl/tests/skin_stream_tests.cpp
+@@ -221,6 +221,55 @@ int ringChecks(const std::shared_ptr<Model>& model,const std::string& label){
+     p.life.reset();
+     return checks;
+ }
++// RTX Remix gives way to Source's shaders and comes back while the game runs (the RTX package's live switch). Each shows a character
++// as it shows one that has known nothing else, and what only one of them reads is there while that one draws.
++int switchChecks(const std::wstring& file,const std::string& label){
++    int checks=0;auto check=[&](bool ok,const char* what){if(!ok)throw std::runtime_error(label+", with another renderer: "+what);++checks;};
++    const auto model=parse(readFile(file)),plain=parse(readFile(file)),shaded=parse(readFile(file));const auto& m=*model;const size_t n=m.vertices.size();
++    const Json options={{"backend","source"},{"presentationDriven",true},{"secondaryCollision",0}};
++    layOutVertices(m,false);check(m.stream&&!m.skin&&!m.gpu,"a game with RTX Remix lays a model out for Source too");
++    World host,plainHost,shadedHost;host.renderFrame=500;host.streamedSkinning=shadedHost.gpuSkinning=true;
++    auto make=[&](World& world,const std::shared_ptr<Model>& of)->Instance&{auto& p=world.get(world.create(of,options));p.secondary.reset();return p;};
++    auto &p=make(host,model),&eager=make(plainHost,plain),&skinned=make(shadedHost,shaded);
++    // What renderer.cpp (syncShaderFamily) and module.cpp (rendererChanged) do.
++    auto change=[&](bool hardware){host.gpuSkinning=hardware;host.streamedSkinning=!hardware;for(auto& [id,one]:host.instances)one->changeRenderer(hardware);if(!hardware)m.dropHardwareLayout();};
++    Random random;random.seed=unsigned(n)+99;float now=0;
++    auto pose=[&](float expression){
++        for(size_t b=0;b<p.skin.size();b++){btVector3 axis(random()*2-1,random()*2-1,random()*2-1);if(axis.length2()<1e-6f)axis={0,1,0};p.skin[b]=btTransform(btQuaternion(axis.normalized(),(random()*2-1)*.5f),btVector3(random(),random(),random()));}
++        for(size_t i=0;i<m.morphs.size();i++)if(!m.vertexOffsets[i].empty()||!m.uvOffsets[i].empty())p.morphWeights[i]=i%3?expression:0.f;
++        now+=.02f;for(auto* one:{&p,&eager,&skinned}){one->skin=p.skin;one->global=p.skin;one->morphWeights=p.morphWeights;one->poseDirty=true;one->publish(now);}
++        const auto &s=*p.snapshot,&e=*eager.snapshot,&g=*skinned.snapshot;bool same=true;
++        if(host.gpuSkinning){
++            check(s.gpu&&g.gpu,"the graphics card does not skin it");
++            check(s.palette==g.palette&&p.gpuRest->positions==skinned.gpuRest->positions&&!std::memcmp(&s.minimum,&g.minimum,12)&&!std::memcmp(&s.maximum,&g.maximum,12),"Source gets other bones, rest positions or bounds");
++            for(size_t i=0;same&&i<n;i++)same=s.vertices[i].u==g.vertices[i].u&&s.vertices[i].v==g.vertices[i].v&&s.vertices[i].tw==g.vertices[i].tw;
++            for(auto i:shaded->gpuSkin()->cpuVertices)same=same&&!std::memcmp(&s.vertices[i],&g.vertices[i],sizeof(DrawVertex));
++            check(same,"a vertex differs with Source's shaders");return;
++        }
++        check(s.source&&s.vertices.empty(),"it does not stream");std::vector<DrawVertex> all;skinEverything(*s.source,m,all);same=all.size()==n;
++        for(size_t i=0;same&&i<n;i++)same=!std::memcmp(&all[i],&e.vertices[i],StreamStride);
++        check(same&&!std::memcmp(&s.minimum,&e.minimum,12)&&!std::memcmp(&s.maximum,&e.maximum,12),"a vertex differs under RTX Remix");
++    };
++    pose(.3f);pose(.6f);
++    for(int visit=0;visit<3;visit++){
++        p.remixCutout=std::make_shared<const RemixCutout>();p.remixCutoutVersion=p.uvVersion;
++        change(true);check(!p.remixCutout&&!p.remixCutoutVersion,"RTX Remix's cut of the alpha test stays");
++        pose(visit==1?0.f:.6f);pose(.25f);pose(.25f);
++        p.streamBlockedUntil=host.renderFrame+120;                       // every draw there says that it cannot stream
++        World shown;Instance* preview=nullptr;if(visit==1){preview=&make(shown,model);preview->poseDirty=true;preview->publish(now);}
++        change(false);
++        check(m.stream&&!m.gpu&&bool(m.skin)==(preview!=nullptr),"Source's layout of the model stays, or goes while a preview reads it");
++        if(preview){check(preview->morphLayout==m.skin,"a preview makes a layout of its own");shown.remove(preview->id);m.dropHardwareLayout();check(!m.skin,"a layout nobody reads any more stays");}
++        check(p.gpuRest->positions.empty()&&p.gpuRest->changed.empty()&&!p.morphX.capacity()&&!p.morphLayout&&!p.backSnapshot,"what Source drew the character from stays");
++        check(p.streams(),"a character waits two seconds until it streams again");
++        pose(visit==2?0.f:.25f);pose(.5f);
++    }
++    // One that was loaded while Source drew: RTX Remix's layout is made of the other before that goes. A model nobody draws gets none.
++    {const auto later=parse(readFile(file)),idle=parse(readFile(file));layOutVertices(*later,true);later->dropHardwareLayout();idle->dropHardwareLayout();
++     check(later->stream&&!later->skin&&!later->gpu&&!idle->stream&&!idle->skin,"a model loaded in between is laid out for the wrong renderer");
++     check(later->stream->order==m.stream->order&&later->stream->storage.size()==m.stream->storage.size()&&!std::memcmp(later->stream->data,m.stream->data,(m.stream->storage.size()-16)*4),"a model loaded in between is laid out otherwise");}
++    return checks;
++}
+ }
+ int wmain(int argc,wchar_t** argv){try{
+  std::vector<std::wstring> files;int poses=24,times=0;
+@@ -328,6 +377,7 @@ int wmain(int argc,wchar_t** argv){try{
+    witness.poseDirty=true;witness.skin[0].setOrigin(btVector3(0,1,0));witness.publish(4);check(!witness.snapshot->apart,label+": one character's expression parts another's draws");
+   }
+   checks+=ringChecks(model,label);
++  checks+=switchChecks(file,label);
+   // Nothing changed: no new snapshot. A reader that wants every vertex gets them for one snapshot.
+   // Whoever reads vertices gets them whatever was there before: no snapshot yet, one that streams, and one with vertices whose
+   // pose has moved since (two calls in one frame with an expression between them).
