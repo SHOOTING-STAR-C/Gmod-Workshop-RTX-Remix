@@ -80,6 +80,9 @@ Runtime runtime();
 // The state's name in Lua: idle, starting, rendering, writing, done or failed.
 const char* state_name(std::uint32_t state);
 
+// Why the runtime made no poster. It answers "busy" too while Source is requested, which waiting does not end.
+const char* error_text(int code, bool source) noexcept;
+
 std::string utf8(const wchar_t* text);
 
 // What Lua and the console see of a poster's file (review finding 18): "screenshots/<name>" for a file in a folder

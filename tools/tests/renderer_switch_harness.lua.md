@@ -1,35 +1,59 @@
 # renderer_switch_harness.lua
 
-The fake game for [test_renderer_switch.py](test_renderer_switch.py.md). It runs the actual client
-controller with a queued command buffer, a separate renderer acknowledgement, a clock and a frame
-counter. It checks the default and saved map choice, older packages, rapid reversals, a stopped renderer,
-shutdown, poster work and VR. A Lua-only switch would fail the queued case.
+The mocked game behind [test_renderer_switch.py](test_renderer_switch.py.md). It runs the real
+[renderer controller](../../companion/nativeloader/lua/autorun/client/nativeloader_renderer.lua.md) and plays one scenario.
 
-The Agency cases simulate the remaster reapplying its sky and visibility settings
-each frame. They check handoff, exit, a prior stock choice, an unrelated map,
-a replacement instance and a changed flag.
+```powershell
+luajit tools\tests\renderer_switch_harness.lua <controller.lua> <scenario>
+luajit tools\tests\renderer_switch_harness.lua <controller.lua> probe <probe of tools\qa> [<fault>]
+```
 
-The `tags` cases simulate the Construct and Flatgrass remasters and check binding
-order, repeated visits, a timer whose pause returns no value, an already paused
-timer, an expired timer, a foreign hook, an error and map shutdown.
+It prints `PASS <scenario>` and exits 0, or raises a Lua error. No game, network or files.
 
-Run `luajit tools/tests/renderer_switch_harness.lua <controller.lua> <case>`. The Python test names the
-cases. Inputs are those arguments and the controller source. It prints `PASS` and exits zero on success,
-or raises a Lua error and exits nonzero. No game, network or disk writes.
+## What the game does here
 
-The `sm3`, `reversed`, `reenter`, `turnaround` and `leaving` scenarios defer renderer, material and console changes.
-They check shader notifications, delayed shadows, and both directions of reversal. The harness
-holds the frame counter still after queuing the original settings and checks that neither
-tracing nor another Source settings snapshot can start until the frame advances.
-It reverses before and after the fixed-material acknowledgement, then stalls the presentation
-thread to verify that another Source reload waits for an acknowledged RTX frame.
+- **A frame** has the order of the game's: the player's click, the console, the timers, `Think`, then the picture. That one
+  begins with the reload of the materials if one is due, then come `PreRender`, `PreDrawTranslucentRenderables` and
+  `PostRender`. A frame of a menu alone has the reload and none of the hooks.
+- **The console** runs a command on the next frame, and refuses the picture's names that Garry's Mod refuses to client Lua
+  (from the 332-name list in its `client.dll`, the same in the public, dev and x86-64 builds): `mat_antialias`,
+  `mat_aaquality`, `r_waterforceexpensive` and others raise an error. So does a write to a setting whose change makes the
+  game read all its materials once more (`mat_specular`, `r_flashlightdepthtexture` and three others).
+- **The renderer and the materials** answer when a frame is presented, not when they are asked. A material reload takes six
+  seconds of real time and none of the game's, and drops everything Lua had written on a material. The runtime's own state
+  outlives a map.
+- **Rasterised frames with path tracing's materials** are not shown by the runtime for ten seconds of a visit. More than
+  ten of them in a row (half a second) are an error, or forty when someone clicks all the time.
+- **The render guard** writes those values again when it is told to (its script has [tests of its
+  own](test_material_writes.py.md)). A picture without them is an error, and so are a replay for the wrong renderer, one
+  without a reload and one while the map closes.
+- **Hooks** are walked as the game walks them. Adding one to an event that is running is an error.
+- **Timers** count game time. `timer.Pause` may not say that it worked.
+- **Shadows** that come within 0.55 seconds or four frames of a change of the visibility or the materials are an error: that
+  can end the game.
+- **After every return** the settings must be exactly what they were, and nothing of the controller may run from frame to
+  frame.
 
-`timings` moves two reversals across 26 first-click and 24 second-click delays at
-seven presentation cadences. The shader acknowledgement and clock can advance at
-different rates. Every one of the 4,368 schedules must settle in SM3 and then
-restore the original renderer and settings.
+## Scenarios
 
-The `dx9` scenario activates effects with the native family, delays the observed
-3.0 pair and checks that reporting the first pair does not reload materials.
-
-The `launch` and `profiles` scenarios drive the menu preference, independent Source settings and their reset. The harness simulates a direct MSAA edit and rejects any nonzero sample count or quality assigned by the controller.
+| Scenario | Checks |
+|---|---|
+| `vanilla`, `old` | nothing registered in a start without RTX, or with a module without the switch |
+| `idle` | ten minutes of RTX: no poll, nothing sent, one look a second; a Source view that other Lua asked for is taken back; a key pressed in another `Think` hook still switches |
+| `normal`, `own`, `rapid`, `queued`, `shutdown`, `busy` | both directions with fixed materials, the raster picture announced before the second frame of it, a player's own settings, fast clicks, a stalled renderer, leaving, a poster, VR |
+| `sm3`, `reversed`, `reenter`, `turnaround`, `dx9`, `leaving`, `new-game` | both directions with Source's shaders: the frame before the reload, reversals before and after each acknowledgement, a first 3.0 pair that comes late, leaving, a map from the New Game screen where cheat variables cannot change |
+| `timings` | 4,368 schedules of three clicks at seven presentation rates, each of which must settle |
+| `writes`, `writes-older`, `writes-error` | what Lua wrote on materials is back in the first picture after each reload, what was made for path tracing with RTX only; without a render guard that can do it, and with one that fails, the switch goes on; nothing is written once the map closes, in the middle of a return too |
+| `freeze-click` | a click while the game stands still, which comes with the first frame after it: every reload is told of, at once |
+| `covered` | the reload comes with frames that show a menu alone |
+| `taken` | other Lua takes Source's materials away: the flags follow, and they are asked for again |
+| `card`, `card-other`, `card-none` | Source draws the map's depth first on an NVIDIA card only, not on another one or without a report of the loader |
+| `msaa` | either direction goes ahead with MSAA on, and `msaa()` tells when it keeps Source's upscaler or generator from working |
+| `profiles` | the three Source settings go to the runtime together, once for each change |
+| `launch`, `launch-cancel`, `map`, `next-map` | a map started in Source, RTX chosen before it was handed over, a module that cannot start in Source, the choice over a change of the map |
+| `copy`, `copy-alone` | a guest whose package runs a second time through the real `loader/client/bootstrap.lua`: one controller, flags that both copies read, each script told once; and a server without the package |
+| `server`, `server-host`, `server-launch` | the 20 seconds between switches, what the panel is told, a server that toggles every second; no pause for a host, nor for the first change |
+| `server-stuck`, `server-leave` | a switch that never comes to its end leaves the way back open after 20 seconds; a choice that waits when the map changes holds for the next one |
+| `agency*`, `tags*` | the hand-over to two remasters: stock mode, a paused, expired or foreign timer, a replaced owner, a changed flag, an error |
+| `remaster*` | a remaster of each kind after an RTX start, after a switch just before its own start, and after a Source start. In Source its mirrors are gone, its glow sprites show and none of its values stands on a material. Before the first traced picture its textures, hidden materials, settings and own sun are as after an untouched start, and the RTX fixes' textures do not stay over its own. One that never starts holds nobody up. After a Source start and just before its own the load accelerator's function stands in the place of its callback |
+| `probe` | a probe of `tools/qa` beside the controller, in a game that does everything right or with one fault: `water` (the water does not hand over), `setting` (one is not restored), `materials` (Source keeps the fixed shaders), `dx9` (no 3.0 pair), `msaa` (MSAA stays on), `support` (RTX says it has shaders), `writes` (what Lua wrote on a material is lost) |

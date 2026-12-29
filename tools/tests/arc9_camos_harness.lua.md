@@ -18,7 +18,8 @@ whether the material was computed without `$detail` or, after a recompute, with 
 the camo is taken away, its other variables left alone), `computed-with-camo` (a material computed while the camo was
 set is computed again at the first guarded bind), `advanced` (ARC9's advanced camo proxy; one naming no variable left
 alone), `templates` (a material loaded after the patch copies the guarded template, nothing wrapped twice), `reload`
-(ARC9 adding its proxies again), `switch` (off, on again with one more recompute, `rtx_patcher_arc9 0`), `others`
+(ARC9 adding its proxies again), `switch` (off, on again with one more recompute, `rtx_patcher_arc9 0`), `source` (while Source draws the game the camo's texture
+stays and is drawn; after the return the guard works and the material is computed again once), `others`
 (`Arc9EnvMapTint` and other add-ons' proxies not wrapped), `error` (ARC9's error goes on with its own message, the
 material as ARC9 left it) and `not-ready` (no ARC9: the patch waits, the status command exists). Reads only the patch.
 Run by [`test_arc9_camos.py`](test_arc9_camos.py.md).

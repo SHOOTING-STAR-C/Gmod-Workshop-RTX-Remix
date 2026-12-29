@@ -28,10 +28,16 @@ end
 function P.ApplySettings(quiet)
 	local cfg = PoolRTX_Config
 	local haveLights = #PoolRTX_Lights.lights > 0
+	-- With "Remix fog near you" the companion's Enhanced sky gives Remix's fog a colour that
+	-- it measures over kilometres. Over this map's ten metres that is thick fog, so the haze
+	-- is the sky's then.
+	local sky = NATIVELOADER_SKY and NATIVELOADER_SKY.sentOptions and NATIVELOADER_SKY.sentOptions()
+	local skysFog = sky and sky["rtx.atmosphere.numos.volumetrics"] == "1"
 	local n = 0
 	for key, value in pairs(cfg.remix) do
 		-- Never switch the game's lights off without the replacement lights present.
 		if not haveLights and string.find(key, "^rtx%.ignoreGame") then continue end
+		if skysFog and string.find(key, "^rtx%.volumetrics") then continue end
 		if P.saved[key] == nil then
 			P.saved[key] = currentValue(key) or cfg.defaults[key] or false
 		end
@@ -111,6 +117,24 @@ function P.CreateLights(scale)
 	return made
 end
 
+---------------------------------------------------------------- what this file draws
+
+-- Hook name -> draw. The hooks are there while the map is path traced (P.traced), and the
+-- curved tiles' until Source's own shaders are in (see "Source rendering" below).
+-- PostDrawOpaqueRenderables draws never reach Remix in this setup; this pass does.
+local DRAW_PASS = "PreDrawTranslucentRenderables"
+P.draws = P.draws or {}
+
+local function addDraw(id, draw)
+	P.draws[id] = draw
+	hook.Add(DRAW_PASS, id, draw)
+end
+
+local function removeDraw(id)
+	P.draws[id] = nil
+	hook.Remove(DRAW_PASS, id)
+end
+
 ---------------------------------------------------------------- light fixtures
 
 -- Emissive ceiling panels for the vaulted north hall, which has no openings of its
@@ -140,8 +164,7 @@ function P.BuildPanels()
 	end
 	mesh.End()
 	P.panelMesh = m
-	-- PostDrawOpaqueRenderables draws never reach Remix in this setup; this pass does.
-	hook.Add("PreDrawTranslucentRenderables", "PoolRTX_Panels", function(depth, sky)
+	addDraw("PoolRTX_Panels", function(depth, sky)
 		if sky or depth or not P.panelMesh then return end
 		render.SetMaterial(P.panelMat)
 		P.panelMesh:Draw()
@@ -149,7 +172,7 @@ function P.BuildPanels()
 end
 
 function P.DestroyPanels()
-	hook.Remove("PreDrawTranslucentRenderables", "PoolRTX_Panels")
+	removeDraw("PoolRTX_Panels")
 	if P.panelMesh then P.panelMesh:Destroy() P.panelMesh = nil end
 end
 
@@ -203,7 +226,7 @@ function P.BuildStretchy()
 		mesh.End()
 		P.stretchyMeshes[#P.stretchyMeshes + 1] = m
 	end
-	hook.Add("PreDrawTranslucentRenderables", "PoolRTX_Stretchy", function(depth, sky)
+	addDraw("PoolRTX_Stretchy", function(depth, sky)
 		if sky or depth then return end
 		render.SetMaterial(P.stretchyMat)
 		for _, m in ipairs(P.stretchyMeshes) do m:Draw() end
@@ -215,17 +238,21 @@ end
 function P.HideStretchy()
 	local m = Material(STRETCHY)
 	if m:IsError() or not P.stretchyMeshes then return end
-	local f = m:GetInt("$flags")
+	local f = m:GetInt("$flags") or 0 -- (nil until something draws it, after a load of all materials)
 	-- (a material still cached from an earlier visit keeps the flag; it is ours)
 	if P.stretchyFlags == nil then P.stretchyFlags = bit.band(f, bit.bnot(MATERIAL_VAR_NO_DRAW)) end
 	if bit.band(f, MATERIAL_VAR_NO_DRAW) == 0 then m:SetInt("$flags", bit.bor(f, MATERIAL_VAR_NO_DRAW)) end
 end
 
 function P.DestroyStretchy(unloading)
-	hook.Remove("PreDrawTranslucentRenderables", "PoolRTX_Stretchy")
+	removeDraw("PoolRTX_Stretchy")
 	for _, m in ipairs(P.stretchyMeshes or {}) do m:Destroy() end
 	P.stretchyMeshes = nil
-	if P.stretchyFlags ~= nil and not unloading then Material(STRETCHY):SetInt("$flags", P.stretchyFlags) end
+	if P.stretchyFlags ~= nil and not unloading then
+		-- (our own bit only: a change of renderer loads the material anew, with other shaders' flags)
+		local m = Material(STRETCHY)
+		m:SetInt("$flags", bit.band(m:GetInt("$flags") or 0, bit.bnot(MATERIAL_VAR_NO_DRAW)))
+	end
 	P.stretchyFlags = nil
 end
 
@@ -280,7 +307,7 @@ function P.BuildCaustics()
 			P.caustics[#P.caustics + 1] = { mat = mat, mesh = m, n = last - first + 1 }
 		end
 	end
-	hook.Add("PreDrawTranslucentRenderables", "PoolRTX_Caustics", function(depth, sky)
+	addDraw("PoolRTX_Caustics", function(depth, sky)
 		if sky or depth then return end
 		for _, c in ipairs(P.caustics) do
 			render.SetMaterial(c.mat)
@@ -291,7 +318,7 @@ function P.BuildCaustics()
 end
 
 function P.DestroyCaustics()
-	hook.Remove("PreDrawTranslucentRenderables", "PoolRTX_Caustics")
+	removeDraw("PoolRTX_Caustics")
 	for _, c in ipairs(P.caustics or {}) do c.mesh:Destroy() end
 	P.caustics = nil
 end
@@ -299,6 +326,7 @@ end
 -- Caustics come from a rippled surface: none while the water is calm (the map's
 -- default), back when the RTX Water addon's waves are turned on.
 function P.UpdateCaustics()
+	if not P.traced then return end -- asked again when the path tracer is back
 	local wavy = RTXWater and RTXWater.GetState and not RTXWater.IsCalm()
 	if wavy and not P.caustics then
 		P.BuildCaustics()
@@ -319,6 +347,7 @@ local HIDE_MODELS = {
 }
 
 local function hideIfFake(ent)
+	if not P.traced then return end -- (a prop that came a tick before the renderer changed)
 	if IsValid(ent) and HIDE_MODELS[string.lower(ent:GetModel() or "")] and not ent.PoolRTXHidden then
 		ent:SetNoDraw(true)
 		ent.PoolRTXHidden = true
@@ -365,7 +394,7 @@ function P.FixWater()
 				end
 				if texName(m, "$normalmap") ~= WATER_TAG then m:SetTexture("$normalmap", WATER_TAG) end
 				if texName(m, "$basetexture") ~= WATER_TAG then m:SetTexture("$basetexture", WATER_TAG) end
-				local f = m:GetInt("$flags")
+				local f = m:GetInt("$flags") or 0
 				if bit.band(f, MATERIAL_VAR_TRANSLUCENT) == 0 then m:SetInt("$flags", bit.bor(f, MATERIAL_VAR_TRANSLUCENT)) end
 				n = n + 1
 			end
@@ -454,17 +483,68 @@ function P.RevertFixes(unloading)
 	end
 end
 
+---------------------------------------------------------------- Source rendering
+
+-- With the RTX path tracing box off, Source's own shaders draw the map
+-- (NativeLoaderRasterActive). They light its surfaces and props as its author made
+-- them, and what stands in for those under path tracing would only cover them. So the
+-- draws, the tag textures and the hidden light shafts go when Source comes. Every
+-- switch also loads all materials anew, so they are set again in the event that brings
+-- the path tracer back, not at the next maintenance seconds later. The meshes are kept
+-- for it. The settings and the lights stay with Remix: only the path tracer uses them.
+
+function P.ShowRemaster()
+	P.traced = true
+	for id, draw in pairs(P.draws) do hook.Add(DRAW_PASS, id, draw) end
+	P.ApplyFixes()
+	if P.stretchyMeshes then P.HideStretchy() else P.BuildStretchy() end
+	P.UpdateCaustics()
+	if not P.panelMesh then P.BuildPanels() end
+end
+
+function P.ShowMap()
+	P.traced = false
+	for id in pairs(P.draws) do hook.Remove(DRAW_PASS, id) end
+	P.RevertFixes()
+	local tiles = P.draws.PoolRTX_Stretchy
+	if not tiles then return end
+	-- The fixed-function shaders draw Source's first picture, which stands while its own are
+	-- loaded, and all of them where the engine guard cannot change the shaders. They ignore
+	-- $seamless_scale as Remix does, so the curved tiles keep their stand-in until the map's
+	-- material has been read anew for Source's own shaders, without the no-draw flag.
+	local own = Material(STRETCHY)
+	hook.Add(DRAW_PASS, "PoolRTX_Stretchy", function(depth, sky)
+		if bit.band(own:GetInt("$flags") or 0, MATERIAL_VAR_NO_DRAW) ~= 0 then
+			tiles(depth, sky)
+		else
+			hook.Remove(DRAW_PASS, "PoolRTX_Stretchy")
+		end
+	end)
+end
+
+hook.Add("NativeLoaderRendererChanged", "PoolRTX_Renderer", function(traced)
+	if not P.started then return end
+	if traced then P.ShowRemaster() else P.ShowMap() end
+end)
+
 ---------------------------------------------------------------- lifecycle
 
 function P.Start()
+	-- (a guest of a host with this add-on can have the host's copy running already: this one,
+	-- the guest's own, takes over)
+	if P.started then P.Shutdown() end
 	P.ApplySettings()
 	-- other RTX addons finish their map setup over the first minute; settle after them
 	timer.Create("PoolRTX_Settings", 20, 3, function() P.ApplySettings(true) end)
-	P.ApplyFixes()
-	P.BuildStretchy()
 	P.started = true
-	P.UpdateCaustics()
-	P.BuildPanels()
+	if not NativeLoaderRasterActive then
+		P.ShowRemaster()
+	else
+		-- The map starts in Source. The meshes are made when the path tracer comes; only the
+		-- curved tiles at once where Source has to keep the fixed-function shaders.
+		if not (nlengineguard and nlengineguard.SourceShadersV1) then P.BuildStretchy() end
+		P.ShowMap()
+	end
 	P.CreateLights()
 end
 
@@ -473,7 +553,7 @@ end
 -- every map change), so they are left as they are.
 function P.Shutdown(unloading)
 	timer.Remove("PoolRTX_Start")
-	P.started = false
+	P.started, P.traced = false, false
 	timer.Remove("PoolRTX_Settings")
 	P.DestroyLights()
 	P.DestroyPanels()

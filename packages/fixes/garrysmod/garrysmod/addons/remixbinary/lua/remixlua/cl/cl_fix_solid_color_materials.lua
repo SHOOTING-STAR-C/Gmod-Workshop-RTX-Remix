@@ -66,6 +66,20 @@ end
 
 local MAX_CHECKED_SIZE = 512 -- MAX_SOLID_COLOR_CHECK_SIZE of the module's vtf_parser.h
 
+-- What the C++ check said of each texture: its colour and size, or false for one that is not of a single colour. The check
+-- reads and unpacks the whole file, and all of the map's materials come here again after every change of renderer.
+local checked = {}
+local function CheckSolidColor(texture)
+    local known = checked[texture]
+    if known == nil then
+        local isSolid, r, g, b, a, width, height = HashCollisionFixer.CheckSolidColor(texture, debug_mode:GetBool())
+        known = isSolid and { r, g, b, a, width, height } or false
+        checked[texture] = known
+    end
+    if not known then return false end
+    return true, unpack(known, 1, 6)
+end
+
 -- Generate a simple hash from a string (for creating unique patterns)
 local function SimpleHash(str)
     local hash = 5381
@@ -199,7 +213,7 @@ function RTXFixSolidColor.ProcessMaterial(matName)
 
     -- Use C++ to check if this is a solid-color texture
     -- Returns: isSolid, r, g, b, a, width, height
-    local isSolid, r, g, b, a, width, height = HashCollisionFixer.CheckSolidColor(baseTexture, debug_mode:GetBool())
+    local isSolid, r, g, b, a, width, height = CheckSolidColor(baseTexture)
     
     if not isSolid then
         State.processedMaterials[matName] = false
@@ -301,8 +315,9 @@ function RTXFixSolidColor.GetStats()
     return stats
 end
 
--- Clear cache (useful on map change)
-function RTXFixSolidColor.ClearCache()
+-- Clear cache (useful on map change). sameFiles: only the materials are new, as after a change of renderer.
+function RTXFixSolidColor.ClearCache(sameFiles)
+    if not sameFiles then checked = {} end
     State.processedMaterials = {}
     State.materialToTexture = {}
     State.fixedCount = 0

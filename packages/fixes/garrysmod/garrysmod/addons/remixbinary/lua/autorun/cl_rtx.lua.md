@@ -48,6 +48,15 @@ only the pcall of the global and its two outcomes.
 
 The client looks for `garrysmod/bin/win64/lua_shared.dll` through `BASE_PATH`. If present it tries RTXFixesBinaryMain first. Otherwise it tries RTXFixesBinary first. The native engine-line mismatch permits one retry in either direction. If both opens report a mismatch, the client prints the names in the order attempted and raises the second error. Any other error propagates immediately. Multiplayer with neither binary keeps the existing skip message. A successful open publishes RTXFixesLoadNative for the Water and debug adapters. They use the same layout hint and error handling. A fresh or refused fixes open clears the helper. The verified multiplayer initializer sees the normal-load marker only after the selected fixes client opens.
 
+`rtx_custom_render` ("Performance Mode") hides the engine's static props, displacements and grass, which the package's own
+renderers draw instead. Those renderers rest while Source draws ([render_core.lua](../remixlua/cl/customrender/render_core.lua.md)),
+so with the setting on the three are shown on the way to Source, before the first picture of a map that starts there, and
+hidden again on the way back. A change of the setting in Source takes effect on the return.
+
+A map's grass (`cl_detaildist`) reaches 2048 units while tracing, as it did before the game ran at its full DirectX level, or
+less where the map says so. At that level the game sets 3072 at every map start, 2.25 times the grass to trace. The script
+lowers it a moment later, gives Source the game's own distance and leaves one alone that the player has typed in.
+
 Native loader (ADR 0457): right after the binary module and the map interface are there, the file opens `maps/<map>.bsp`
 through `file.Open` and hands its size and a reader to the module's `RTX_FindSkyboxRoom`. The module finds the sealed room
 of the map's 3D skybox and leaves it out of the whole-map drawing (`rtx_patch_hide_skybox_room`, on). This happens in the

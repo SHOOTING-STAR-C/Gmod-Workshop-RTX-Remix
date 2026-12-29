@@ -15,5 +15,11 @@ portal's material and normal culling under the portal's transform scaled by its 
 gave), the flat face flattened with reversed culling and the same material, the stencilled inside and the other side's
 texture for a linked portal, nothing for a claimed portal or a halo pass, and one kept mesh per number of sides.
 
+While Source draws the map (`NativeLoaderRasterActive`), the picture of the other side must not be a draw in screen
+coordinates: the renderer would take it for the start of the HUD and finish the scene there. The harness checks for two
+views that it is one `render.DrawQuad` through the stencil with the material of `render.DrawTextureToScreenRect`, and
+projects its corners with Source's projection and Direct3D 9's viewport: they lie on the corners of that rectangle, half a
+pixel to the left and up, to a ten-thousandth of a pixel. Into a render target, and with RTX, it stays the rectangle.
+
 Prints `PASS: portals draw their mesh directly`; exit 1 with `FAIL: <reason>` on stderr otherwise. No game or user
 files are accessed.

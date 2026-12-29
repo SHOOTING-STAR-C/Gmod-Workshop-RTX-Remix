@@ -204,6 +204,8 @@ end)
 -- Snell's window and mirrors everything past the critical angle. rtx_water_underwater_camera 0 leaves the camera
 -- in air (the view before native core 5, kept for comparison: the sky seen from below is black).
 -- While RTX Water rests (cl_ripples.lua) and the core has nothing left to hand over, it is not called at all.
+-- In Source only the first view that goes to the screen comes here, not the cameras of the map's water that draw into
+-- targets of their own before it: the eye of its mirror lies below the surface (cl_core.lua's drawInSource).
 function N.Frame()
 	if not N.ok then return end
 	local frame = FrameNumber()

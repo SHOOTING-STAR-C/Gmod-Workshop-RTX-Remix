@@ -46,6 +46,24 @@ end
 -- So the size is in source units (remember we are using sine/cosine)
 local size_mult = Vector(math.sqrt(2), math.sqrt(2), 1)
 
+-- Native loader: the same picture on the same pixels as render.DrawTextureToScreenRect(texture, 0, 0, ScrW(), ScrH()), but
+-- drawn in the 3D view, far behind everything (the material tests no depth). While Source draws the map, the renderer
+-- takes the first thing in screen coordinates for the HUD and finishes the scene there: whatever is drawn after the portal
+-- would have no anti-aliasing and, at a reduced resolution, only a coarse depth to be hidden by.
+local pictureMat = Material("pp/motionblur") -- the material of render.DrawTextureToScreenRect
+local function DrawPictureInView(texture)
+	local view = render.GetViewSetup()
+	local distance = view.zfar / 2
+	local width = distance * math.tan(math.rad(view.fov / 2))
+	local right, up = view.angles:Right() * width, view.angles:Up() * (width / view.aspect)
+	-- Half a pixel to the left and up, as the rectangle is: so each texel lies on its pixel.
+	local centre = view.origin + view.angles:Forward() * distance - right / view.width + up / view.height
+	pictureMat:SetFloat("$alpha", 1)
+	pictureMat:SetTexture("$basetexture", texture)
+	render.SetMaterial(pictureMat)
+	render.DrawQuad(centre - right + up, centre + right + up, centre + right - up, centre - right - up, color_white)
+end
+
 function ENT:DrawStenciled(texture, flip)
 	local portalSize = self:GetSize()
 	portalSize:Mul(size_mult)
@@ -88,6 +106,8 @@ function ENT:DrawStenciled(texture, flip)
 
 		if flip then
 			render.DrawTextureToScreenRect(texture, ScrW(), 0, -ScrW(), ScrH())
+		elseif NativeLoaderRasterActive == true and !render.GetRenderTarget() then
+			DrawPictureInView(texture)
 		else
 			render.DrawTextureToScreenRect(texture, 0, 0, ScrW(), ScrH())
 		end

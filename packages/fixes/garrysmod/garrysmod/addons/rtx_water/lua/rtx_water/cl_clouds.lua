@@ -57,6 +57,27 @@ local function grav() return gravity and gravity:GetFloat() or 600 end
 
 local V, N = Vector(), Vector()
 
+-- No light of the map's falls on these cards in Source, nor on the mist: they are as bright as the place where they are thrown
+-- was then, as the engine's own splashes are. One question to the engine for all of one hit.
+local DAY = 0.5            -- the light, a mean of all directions, from which they are as white as made (the lake of gm_construct has 0.7)
+local DIM = 0.14           -- what is left of them in the dark
+local WHITE = Vector(1, 1, 1)
+local unlit = GetConVar("mat_fullbright") -- (1 also on a map that was built without light)
+local asked, light = { x = 1e9, y = 0, z = 0, t = 0 }, nil
+local function shade(l) return max(min(l / DAY, 1) ^ (1 / 2.2), DIM) end -- (it answers in linear light)
+function W.LightAt(x, y, z)
+	local now = CurTime()
+	if max(math.abs(x - asked.x), math.abs(y - asked.y), math.abs(z - asked.z)) < 64 and now - asked.t < 0.5 and now >= asked.t then return light end
+	asked.x, asked.y, asked.z, asked.t = x, y, z, now
+	light = WHITE
+	if not (unlit and unlit:GetInt() == 1) then
+		V:SetUnpacked(x, y, z + 8)
+		local l = render.GetLightColor(V)
+		light = Vector(shade(l.x), shade(l.y), shade(l.z))
+	end
+	return light
+end
+
 -- The same dice for each stage of a cloud: its cards stay the same ones. (Two fixed functions with their state in
 -- a table: made anew for each mesh they would have LuaJIT compile the builder again each time, ADR 0521.)
 local DICE = { x = 1, spare = false }
@@ -249,6 +270,7 @@ function C.Throw(kind, plane, x, y, z, nx, ny, speed, wide, dx, dy, dz, delay, s
 	c.early = 0.94 + 0.12 * random() -- not all change their pictures in one frame
 	c.grade = air and 2 or (size < 0.62 and 1 or (size > 1.7 and 3 or 2))
 	c.u = nil
+	c.light = W.source and W.LightAt(x, y, c.z) or nil
 	if air then c.deep, c.z, c.life = speed, z, max((plane.z - speed * 0.6 - z) / 34, 0.05) end
 	clouds[#clouds + 1] = c
 end
@@ -259,6 +281,14 @@ local function gone(i)
 	C.pool[#C.pool + 1] = clouds[i]
 	clouds[i] = clouds[#clouds]
 	clouds[#clouds] = nil
+end
+
+-- The spray thrown within `reach` of (x, y) after `since` is taken back.
+function C.Back(x, y, reach, since)
+	for i = #clouds, 1, -1 do
+		local c = clouds[i]
+		if c.kind ~= BREATH and c.t0 > since and (c.x - x) ^ 2 + (c.y - y) ^ 2 < reach * reach then gone(i) end
+	end
 end
 
 function C.Think(now)
@@ -286,21 +316,27 @@ end
 
 local M = Matrix()
 
-function C.Draw()
+-- inWater: a camera of Source's water shows only what is in it (true: the bubbles) or over it (false: the spray); nil: all.
+function C.Draw(inWater)
 	if #clouds == 0 then return end
 	local eye = EyePos()
 	local ex, ey, ez = eye.x, eye.y, eye.z
-	local inAir
+	local source, inAir, mat, lit = W.source, nil, nil, nil
 	for i = 1, #clouds do
 		local c = clouds[i]
-		if c.u then
+		local air = c.kind == BREATH
+		if c.u and (inWater == nil or inWater == air) then
 			local x, y, z = c.x + c.dx * c.s, c.y + c.dy * c.s, c.z - c.fallen
 			if (x - ex) ^ 2 + (y - ey) ^ 2 + (c.z - ez) ^ 2 > CLOSE * CLOSE then
-				local air = c.kind == BREATH
 				if air ~= inAir then
-					inAir = air
-					if W.source then render.SetMaterial(air and C.sourceAir or C.sourceSpray)
-					else render.SetMaterial(air and C.airMat or C.mat) end
+					inAir, lit = air, nil
+					if source then mat = air and C.sourceAir or C.sourceSpray
+					else mat = air and C.airMat or C.mat end
+					render.SetMaterial(mat)
+				end
+				if source and lit ~= (c.light or WHITE) then
+					lit = c.light or WHITE
+					mat:SetVector("$color", lit)
 				end
 				local stage = air and 1 or stageOf(c.u * c.early)
 				local D, w, f = c.D, c.D * c.wide, c.D * c.flip

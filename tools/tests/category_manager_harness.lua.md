@@ -12,6 +12,7 @@ checks
   become decals; the C++ world list has each material once; an unreadable material is counted and skipped; each VMT
   is read once a scan;
 - Scan Now again gives the same categories and no second queue entry;
+- a scan rests while Source draws and goes on after the return to path tracing, with the same categories;
 - World Geometry off empties the C++ world list and marks no map geometry while Overlay Decals still marks the
   overlay; with both off nothing is marked; World Geometry on scans again;
 - the queue merges a material's requests into one entry, and a frame checks at most 64 entries.

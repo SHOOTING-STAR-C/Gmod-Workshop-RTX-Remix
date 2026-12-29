@@ -53,10 +53,11 @@ local function texture(name)
     return { Download = noop, Width = function() return 512 end, Height = function() return 256 end,
         GetName = function() return name end }
 end
+local writes = dofile((arg[0]:match("^(.*[/\\])") or "") .. "material_writes_double.lua")
+local setTexture = writes.setter("SetTexture", function(self, _, tex) self.tex = tex end)
 local function material(name, shader)
-    local m = { name = name }
+    local m = { name = name, SetTexture = setTexture }
     function m:GetTexture() return texture(name .. "_tex") end
-    function m:SetTexture(_, tex) self.tex = tex end
     function m:GetName() return name end
     function m:GetShader() return shader or "VertexLitGeneric" end
     function m:GetKeyValues() return { ["$basetexture"] = name } end
@@ -168,5 +169,23 @@ if scenario == "draw" then
     phase = "draw"
     copyModel.RenderOverride(copyModel)
     check(calls.captures == 6, "the next draw after a weapon change did not make the new textures")
+    -- A change of renderer makes every material anew, without what Lua set. Source gets nothing of it, and before the first
+    -- traced frame each copy, also one of a gun held before, has its own texture again, with no picture made anew.
+    local own, count = {}, 0
+    for name, m in pairs(created) do
+        if name:find("^pseudoweaponmaterial%d") then own[m], count = m.tex:GetName(), count + 1 end
+    end
+    check(count == 6, "the copies of three guns, not " .. count)
+    local function newShaders(traced)
+        for _, m in pairs(created) do m.tex = nil end
+        NativeLoaderRenderGuard.ReplayMaterials(traced)
+    end
+    newShaders(false)
+    for m in pairs(own) do check(m.tex == nil, "Source has the copy's texture") end
+    newShaders(true)
+    for m, name in pairs(own) do
+        check(m.tex and m.tex:GetName() == name and name:find("^data/pseudoweapontexture"), "a copy without its texture after the return")
+    end
+    check(calls.captures == 6, "the return made the textures again")
 end
 print("PASS " .. scenario)

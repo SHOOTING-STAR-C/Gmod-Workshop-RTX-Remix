@@ -27,6 +27,8 @@ if not RTXPatcher then return end
 -- 2. The customization view: MW Base draws its customization highlights in 2D inside the view model pass, which ends
 --    path tracing before the gun; while customizing, the view model is drawn as in play
 --    (rtx_patcher_mwbase_customization).
+-- While Source draws the game (NativeLoaderRasterActive), MW Base draws everything itself: it has its stencil, and the
+-- window's render target stays empty without a path tracer.
 local Patcher = RTXPatcher
 
 local function createClientConVar(name, default, help)
@@ -59,9 +61,12 @@ MWBase.stats = MWBase.stats or { optics = 0, reticles = 0, windows = 0, drawn = 
 local stats = MWBase.stats
 
 local function sightsOn()
-    return cvEnabled:GetBool() and cvSights:GetBool()
+    return NativeLoaderRasterActive ~= true and cvEnabled:GetBool() and cvSights:GetBool()
 end
 MWBase.SightsOn = sightsOn
+local function customizationOn()
+    return NativeLoaderRasterActive ~= true and cvCustomization:GetBool()
+end
 
 local function frameNumber()
     return FrameNumber and FrameNumber() or 0
@@ -660,7 +665,7 @@ function MWBase.ApplyViewModelPatch(context)
         around = function(original, self, flags)
             -- Drawn again while this patch draws what waited after the view models: nothing (see drawingDeferred).
             if drawingDeferred then return end
-            if not cvCustomization:GetBool() or not IsValid(MW_CUSTOMIZEMENU) then
+            if not customizationOn() or not IsValid(MW_CUSTOMIZEMENU) then
                 return original(self, flags)
             end
 
@@ -692,7 +697,7 @@ function MWBase.ApplyViewModelPatch(context)
                     return
                 end
                 local weapon = type(self.GetOwner) == "function" and self:GetOwner() or nil
-                if cvCustomization:GetBool() and IsValid(MW_CUSTOMIZEMENU) and IsValid(weapon)
+                if customizationOn() and IsValid(MW_CUSTOMIZEMENU) and IsValid(weapon)
                     and type(weapon.HasFlag) == "function" and weapon:HasFlag("Customizing") then
                     self.LerpBlur = 0
                     return

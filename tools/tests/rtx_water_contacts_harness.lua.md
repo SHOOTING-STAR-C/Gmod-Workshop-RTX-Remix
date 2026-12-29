@@ -9,6 +9,9 @@ what the real one refuses (`Core()` as the module before version 6, `Core(6)` wi
 luajit tools/tests/rtx_water_contacts_harness.lua <the add-on's lua/rtx_water folder> <scenario> [v]
 ```
 
+`views` and the scenarios named `source_...` start RTX Water with the shipped `W.Start` and let its own draw hook run, with
+stand-ins for materials, meshes and render targets that record what is drawn in which view.
+
 Prints `PASS <scenario>` and exits 0, or the first thing that is wrong and exits 1; with `v` also what was measured.
 
 | Scenario | What must hold |
@@ -40,4 +43,12 @@ Prints `PASS <scenario>` and exits 0, or the first thing that is wrong and exits
 | `lens` | after the player's own head comes up some twenty small drops of the core fall through the view within a second, none nearer than half a metre, in first person only; none of a ripple over the eye; nothing of Lua's own is made for it |
 | `stand` | the plate under somebody who stands on the water: just under the surface, touched by that one alone, following, gone afterwards; the physics gun lifts her as she stands, and a hit that takes her takes the plate |
 | `menu` | every row of the settings page names a setting there is; the choice of how lively the water is; greyed rows |
+| `views` | Source draws: the shipped draw hook with the views of a frame in the engine's order. Whoever stands over the lake is not under water, though the mirror's eye is: no dull sound, no drops off the head at the switch back, the core told of the player's own eye once a frame. A real dive counts in both renderers, and its two views to the screen are one frame's work; a monitor's camera never counts, a picture that is drawn into a target as a whole does. What a frame costs is all of its views |
+| `source_hits` | one splash a hit in Source. The game's own is to be seen for every shot, at any distance, for heavy things and for players who dive, and there is none of RTX Water's beside it, whether the game's comes a tenth of a second before one sees the body there, with it or a few frames later. Corpses and light things have RTX Water's. A splash of the game's elsewhere, on another floor or a while ago counts for nothing. RTX has all of them from the core |
+| `source_white` | a hit in Source throws the white water of RTX, drawn from Lua with Source's pictures and only once the game's shaders are in; the core gets it as well. Spray and mist in the mirror and the view, bubbles and blood in the refraction and the view. RTX draws and keeps none of it |
+| `source_layout` | without a core: each renderer its own pictures and meshes, solid cards in RTX, blended ones in Source |
+| `source_light` | spray, mist and blood in Source as bright as their place, white by day and on a map without light, one question to the engine a hit, none in RTX |
+| `source_prints` | wet marks stay through both switches on the same mesh, not in the refraction, and dry in Source too |
+| `source_wakes` | the Lua solver in Source: a wake under corpses and blasts over the water, in the view alone, from above, not on the land, 32 at most, gone in two seconds; none where the game leaves its own (shots, things, players, blasts in the water) and none with the core; no surface of ours and nothing tessellated |
+| `source_cost` | what the core is asked for in Source: coarse meshes at the player's rate, Ultra as it is, fine ones from the switch's word that RTX comes back; wet things looked at five times a second. RTX as before |
 | `defaults` | who still holds the old first-run values gets the new ones once; what a player chose stays |

@@ -6,6 +6,8 @@ local cv = GetConVar("nativeloader_rtx")
 local passes, target = 0, 10
 local waiting, acknowledged, timerStart, readySince = false, false, SysTime()
 local done = false
+-- Real seconds for one direction. The material reload alone has taken up to 18 on a large install.
+local LIMIT = 60
 local function finish(ok, why)
     if done then return end
     done = true
@@ -44,7 +46,7 @@ hook.Add("NativeLoaderRendererChanged", tag, function(traced)
     end
 end)
 local function sample()
-    if SysTime() - timerStart > 25 then finish(false, "timed out waiting for a renderer") return end
+    if SysTime() - timerStart > LIMIT then finish(false, "timed out waiting for a renderer") return end
     local active, requested, w, h = guard.RasterV1()
     local programmable, observed = guard.SourceShadersV1()
     if waiting then
@@ -62,7 +64,8 @@ local function sample()
         return
     end
     if not (active and requested and programmable and observed and NativeLoaderSM3Active and w > 0 and h > 0) then return end
-    if not GetConVar("r_shadows"):GetBool() or (RTXWater and RTXWater.running) then return end
+    -- RTX Water runs on in Source, with the map's own water on screen (ADR 0630). Wait for that hand-over.
+    if not GetConVar("r_shadows"):GetBool() or (RTXWater and RTXWater.running and not RTXWater.source) then return end
     if Material("models/props_c17/oil_drum001a"):GetShader() ~= "VertexLitGeneric" or
         not Material("nature/water_canals_city"):GetShader():find("Water_DX9", 1, true) then
         finish(false, "wrong Source materials")

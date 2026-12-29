@@ -67,9 +67,17 @@ function M.Puff(x, y, z, vx, vy, vz, size, grow, alpha, life, base)
 	if p then M.pool[#M.pool] = nil else p = {} end
 	p.x, p.y, p.z, p.vx, p.vy, p.vz, p.size, p.grow, p.alpha, p.life = x, y, z, vx, vy, vz, size, grow, alpha, life
 	p.r, p.g, p.b, p.sink, p.base = 232, 236, 238, SINK, base
+	M.Light(p)
 	p.t0, p.turn, p.spin, p.cell = CurTime(), random() * TAU, (random() - 0.5) * 0.5, random(0, 3)
 	puffs[#puffs + 1] = p
 	return p
+end
+
+-- In Source it is as bright as the place where it is (cl_clouds.lua); the path tracer lights it by itself.
+function M.Light(p)
+	if not W.source then return end
+	local l = W.LightAt(p.x, p.y, p.z)
+	p.r, p.g, p.b = p.r * l.x, p.g * l.y, p.b * l.z
 end
 
 local function near(x, y, z)
@@ -79,7 +87,7 @@ end
 
 -- Parts of a body hit the water (h: cl_contacts.lua's C.hit, with its length, width and axis).
 function M.Hit(h)
-	if not M.enabled or h.speed < 150 or h.area < 60 or not near(h.x, h.y, h.plane.z) then return end
+	if not M.enabled or h.speed < 150 or h.area < 60 or not near(h.x, h.y, h.plane.z) or W.White.Theirs(h) then return end
 	local power, share = min((h.speed - 100) / 400, 1.3) * sqrt(min(M.strength, 3)), W.Share("mist")
 	local D = sqrt(h.area)
 	local n = share > 0 and math.floor(min(2 + D * 0.35, 11) * min(power, 1) * share + random()) or 0
@@ -94,7 +102,7 @@ function M.Hit(h)
 end
 
 function M.Shot(plane, x, y, power)
-	if not M.enabled or W.Share("mist") <= 0 or not near(x, y, plane.z) then return end
+	if not M.enabled or W.Share("mist") <= 0 or not near(x, y, plane.z) or W.White.Theirs() then return end
 	M.Puff(x, y, plane.z + 6, 0, 0, 170 * power, 7, 18, 40, 0.8, plane.z)
 end
 
@@ -110,10 +118,17 @@ end
 local V = Vector()
 local position, texcoord, color, advance = mesh.Position, mesh.TexCoord, mesh.Color, mesh.AdvanceVertex
 
-function M.Draw()
+-- Is one of them in the water (blood, cl_under.lua)? The mist keeps over it.
+local function sunk(puffs)
+	for i = 1, #puffs do if not puffs[i].base then return true end end
+	return false
+end
+
+-- inWater true: for a camera of Source's water that shows only what is in it.
+function M.Draw(inWater)
 	local puffs = M.puffs
 	local n = #puffs
-	if n == 0 or not M.mat then return end
+	if n == 0 or not M.mat or inWater and not sunk(puffs) then return end
 	local now = CurTime()
 	for i = n, 1, -1 do
 		local p = puffs[i]

@@ -1,7 +1,8 @@
 -- RTX Remix's minimum specification, and GMod's own warnings in an RTX start (ADR 0335).
--- * The RTX Remix tab lists the warnings left out of GMod's Problems window. A switchable SM3
---   start enables multicore rendering and keeps genuine shader and material warnings visible.
---   Older fixed-only starts retain the eight exclusions and their explanation.
+-- * GMod's Problems window (garrysmod/lua/menu/problems/problems.lua) warns about what an RTX start does on purpose: with
+--   RTX selected the game answers that it has no shaders and runs at DirectX level 80, and the session turns multicore
+--   rendering on. Those warnings are left out here, and the RTX Remix tab lists them. Specular reflections and bump
+--   mapping are on in an RTX session since the renderer can be switched: GMod's warnings about them are real.
 -- * The tab also compares this computer with RTX Remix's minimum specification (as README.md's requirements). Below it,
 --   the tab says the hardware is not supported and RTX Remix is expected to break, with a Dismiss button, and the
 --   warning counts on the main menu's warning sign until it is dismissed; the window then opens on this tab (the user's
@@ -54,7 +55,7 @@ local TEXT = {
     thisComputer = N"This computer: %s",
     minimum = N"Minimum: %s",
     hiddenTitle = N"GMod's warnings while RTX Remix is on",
-    hiddenWhy = N"The Problems tab leaves out GMod's warnings about pixel and vertex shaders, HDR lighting, the DirectX level, specular reflections, bump mapping and multicore rendering. RTX Remix sets these on purpose: it draws the game with path tracing instead of GMod's shaders. They do not matter, and their quick fixes would undo RTX Remix's settings.",
+    hiddenWhy = N"The Problems tab leaves out GMod's warnings about pixel and vertex shaders, HDR lighting, the DirectX level and multicore rendering. RTX Remix sets these on purpose: it draws the game with path tracing instead of GMod's shaders. They do not matter.",
     hiddenNow = N"Left out in this start:",
     hiddenNone = N"None in this start.",
     -- GMod's own words for the option and its values (Options > Video > Advanced...: GameUI_Texture_Detail and its
@@ -441,12 +442,10 @@ local function textureState()
     return state
 end
 
--- A legacy fixed-only start cannot provide the programmable hardware checks. On the
--- switchable device they are real warnings. Only the deliberate multicore setting remains.
-local HIDDEN = { "#problem.no_ps14", "#problem.no_hdr", "#problem.no_vs20", "#problem.no_ps20", "mat_dxlevel",
-                 "mat_specular", "mat_bumpmap", "gmod_mcore_test" }
-local switchable = nlengineguard and isfunction(nlengineguard.SourceShadersV1)
-if switchable then HIDDEN = { "gmod_mcore_test" } end
+-- What an RTX start does on purpose (problems.lua): the hardware checks run once at the menu's start and their ids are
+-- their texts; the configuration checks run every second, on the DirectX level the engine guard answers while RTX is
+-- selected and on the session's gmod_mcore_test 1. Others stay as GMod shows them.
+local HIDDEN = { "#problem.no_ps14", "#problem.no_hdr", "#problem.no_vs20", "#problem.no_ps20", "mat_dxlevel", "gmod_mcore_test" }
 local HIDE = {}
 for _, id in ipairs(HIDDEN) do HIDE[id] = true end
 local hidden = {}           -- id -> the problem GMod raised, as it raised it, while it holds
@@ -720,10 +719,8 @@ local function layout(wide, shown, places)
         end
     end)
     group(L(TEXT.hiddenTitle), function()
-        if not switchable then
-            paragraph(L(TEXT.hiddenWhy), "NativeLoaderSpecText", COLORS.dim, pad, inner)
-            y = y + px(8)
-        end
+        paragraph(L(TEXT.hiddenWhy), "NativeLoaderSpecText", COLORS.dim, pad, inner)
+        y = y + px(8)
         local texts = shown.hidden
         paragraph(L(#texts > 0 and TEXT.hiddenNow or TEXT.hiddenNone), "NativeLoaderSpecHeading", COLORS.text, pad, inner)
         for _, text in ipairs(texts) do

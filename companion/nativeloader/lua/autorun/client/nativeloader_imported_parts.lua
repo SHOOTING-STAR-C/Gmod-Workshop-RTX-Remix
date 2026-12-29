@@ -24,13 +24,14 @@ local MANIFEST_MAX = 8 * 1024 * 1024        -- an asset manifest read for its te
 local ROWS_PER_FRAME = 32                   -- texture rows sampled per frame
 local HAIR_PER_FRAME = 4                    -- hair parts looked at per frame
 local CHECK = 2                             -- seconds between checks of one hair part
+local RETURN = 1                            -- seconds after a return to RTX in which none has to wait for its turn
 local SWEEP = 1                             -- seconds between looks for characters on the map
 
 local records = {}       -- asset id -> {id, info, total, hidden, found, hair, wantsSource, sourceWhy}
 local measures = {}      -- texture name -> {shares | why, job, file}
 local queue = {}         -- texture names waiting to be measured
 local hairList, hairCursor = {}, 1
-local remixOn, nextSweep, live = false, 0, {}
+local remixOn, nextSweep, live, returning = false, 0, {}, 0 -- (returning: until when none has to wait)
 
 local function assetID(id)
     return type(id) == "string" and #id == 64 and id:match("^%x+$") and id or nil
@@ -115,7 +116,8 @@ local function hairStep(record, state, now)
     state.at = now + CHECK
     if not (solidHair:GetBool() and remixOn) then
         if state.applied then restoreHair(state) end
-        return
+        -- While Source draws, the textures are measured all the same: the return finds them ready.
+        if not (solidHair:GetBool() and NativeLoaderRasterActive) then return end
     end
     if not state.public then
         if not file.Exists("materials/" .. state.path .. ".vmt", "GAME") then return end
@@ -143,10 +145,15 @@ local function hairStep(record, state, now)
         if state.applied then restoreHair(state) end
         return
     end
+    if not remixOn then return end
     clearFlag(state, "public", state.public, ALPHATEST)
     -- The soft copy is made at the part's first draw; it is looked for until it exists.
     local soft = softMaterial(record.id, state.index)
-    if soft then clearFlag(state, "soft", soft, TRANSLUCENT) end
+    if soft then
+        clearFlag(state, "soft", soft, TRANSLUCENT)
+    elseif now < returning and (tonumber(record.info.materials[state.index].softTriangles) or 0) > 0 then
+        state.at = now
+    end
     state.applied = true
 end
 local function measureStep()
@@ -245,7 +252,7 @@ hook.Add("Think", "nativeloader_imported_parts", function()
         end
     end
     measureStep()
-    for _ = 1, math.min(HAIR_PER_FRAME, #hairList) do
+    for _ = 1, now < returning and #hairList or math.min(HAIR_PER_FRAME, #hairList) do
         if hairCursor > #hairList then hairCursor = 1 end
         local state = hairList[hairCursor]
         hairCursor = hairCursor + 1
@@ -253,12 +260,18 @@ hook.Add("Think", "nativeloader_imported_parts", function()
     end
 end)
 
+-- In Source the hair is as its files say, so the flags go back at the start of a visit. After it the materials have been
+-- made anew, and a frame is traced a fifth of a second from now: look at all of them at once, not each in its turn. The
+-- hotloader gives the soft copies their names again when it next draws the characters, a frame later.
 hook.Add("NativeLoaderRendererChanged", "nativeloader_imported_parts", function(traced)
     nextSweep = 0
-    if not traced then
-        remixOn = false
-        for _, state in ipairs(hairList) do restoreHair(state) end
+    if traced then
+        returning = RealTime() + RETURN
+        for _, state in ipairs(hairList) do state.at = 0 end
+        return
     end
+    remixOn = false
+    for _, state in ipairs(hairList) do restoreHair(state) end
 end)
 hook.Add("ShutDown", "nativeloader_imported_parts", function()
     for _, state in ipairs(hairList) do restoreHair(state) end

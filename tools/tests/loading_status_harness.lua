@@ -328,6 +328,34 @@ elseif scenario == "capped" then
     near(clock, 100 + 10 + 120, 1.5, "the wait ends at its time limit")
     assert(saved[1]:find("\tfc\t", 1, true), "a capped first load: " .. saved[1])
     assert(logs[1]:find("without the game running steadily", 1, true), logs[1])
+elseif scenario == "source" or scenario == "source-never" then
+    -- The home page chose Source for this map: its materials come 2.75 s into the map, with a freeze.
+    local source = false
+    bit = package.loaded.bit or package.preload.bit("bit")
+    guardModule.RasterReadV1 = function() return 1 + 32 + 64 + 2 ^ 40 end
+    guardModule.SourceShadersV1 = function() return source, false end
+    run()
+    inLoading = true
+    think()
+    GameDetails("Garry's Mod", "127.0.0.1", "gm_construct", 1)
+    clock = clock + 10
+    inLoading = false
+    think()
+    frames(2.75)
+    assert(not has("end"), "the dark first seconds of a map that starts in Source")
+    if scenario == "source" then
+        source = true
+        freeze(2.5)
+        frames(1.9)
+        assert(not has("end"), "two steady seconds are needed after the materials as well")
+        frames(0.2)
+        assert(has("end"), table.concat(calls, " | "))
+    else
+        frames(19)
+        assert(not has("end"))
+        frames(0.5)
+        assert(has("end"), "a map whose materials never come keeps the loading screen")
+    end
 elseif scenario == "slow-frames" then
     -- A game that runs steadily but slowly (two frames a second) is playing: the freeze limit follows its frames.
     run()

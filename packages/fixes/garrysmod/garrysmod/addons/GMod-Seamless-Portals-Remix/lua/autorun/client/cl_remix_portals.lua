@@ -265,6 +265,10 @@ function SeamlessPortals.SubmitRemixPortals(eyePos, eyeAng)
 	local frame = FrameNumber()
 	if submittedFrame == frame then return false end
 	submittedFrame = frame
+	-- Native loader: while Source draws the map (the RTX package can change the renderer in a running game), Remix shows
+	-- nothing. The portals are left to the render-target path. What Remix has of them waits for the return, and the first
+	-- call after it brings that up to date, before a frame is traced.
+	if NativeLoaderRasterActive == true then return false end
     local capabilities, unavailableReason = getCapabilities()
     if !capabilities then
         deactivateAllPairs()

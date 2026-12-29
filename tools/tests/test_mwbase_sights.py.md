@@ -5,7 +5,8 @@ patch as the package ships it (`packages/fixes/garrysmod/garrysmod/addons/remixb
 `MWBaseSightsTests` runs [`mwbase_sights_harness.lua`](mwbase_sights_harness.lua.md) under LuaJIT, one scenario per test
 (skipped without LuaJIT), with the fixes' own patcher (`patcher/sh_core.lua`, `patcher/cl_intercepts.lua`): the fault itself
 with the sights switch off (an aimed optic's scope, hide model and reticle quad all reach the path tracer, no window,
-nothing is drawn after the image); an aimed optic (the scope traced, a window of the hide model's triangles traced just in
+nothing is drawn after the image); MW Base's own drawing while Source draws the game, and the patch's after the return;
+an aimed optic (the scope traced, a window of the hide model's triangles traced just in
 front of it with its place on the screen as texture coordinates, its camera as one empty triangle in the raytraced render
 target with the view's angles and height-wide field of view, the target's hash given to the runtime once, no hide model
 or reticle for the path tracer, one screen read after the view models, then the scope's bones built again and the hide

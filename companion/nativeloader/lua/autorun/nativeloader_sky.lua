@@ -1149,12 +1149,17 @@ end
 local lastTick
 hook.Add("NativeLoaderRendererChanged", "nativeloader_sky", function(traced)
     lastTick = nil
-    if traced then
-        refresh()
-    else
+    if not traced then
         muteMapSun(false)
         syncSkyname()
+        return
     end
+    applyAll()
+    syncSkyname()
+    -- The switch has just asked the console for the traced view's visibility and 3D skybox, and the console follows with
+    -- the next frame. Until then the engine still answers with Source's, which must not be taken for the session's.
+    -- The first traced frame comes later than this.
+    timer.Simple(0.1, syncEngine)
 end)
 timer.Create("nativeloader_sky", interval(), 0, function()
     if NativeLoaderRasterActive == true then return end

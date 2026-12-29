@@ -1,0 +1,3230 @@
+diff --git a/source/HardwareSkinningHooks.cpp b/source/HardwareSkinningHooks.cpp
+index 9c0c0591a5d2b9b5d4af30dd1c6b8a2fed3e15cb..cd52e2c1f35b784cee9b3c665cb5fc6975851195 100644
+--- a/source/HardwareSkinningHooks.cpp
++++ b/source/HardwareSkinningHooks.cpp
+@@ -18,6 +18,7 @@
+ #include "globalconvars.h"
+ #include "memory_patcher.h"
+ #include <tier0/dbg.h>
++#include <materialsystem/imaterialsystemhardwareconfig.h>
+ #include <d3d9.h>
+ #include <cmath>
+ 
+@@ -294,21 +295,31 @@ static bool ResolveModelToWorld()
+ // D3D9 device for setting bone transforms
+ static IDirect3DDevice9* g_pD3DDevice = nullptr;
+ 
+-// The eye shaders' camera-space TexGen request (RTX_SetEyeTexGenState), asserted again at the draw it is for:
+-// Source's shader API commits its cached texture stage state in between (eye_texgen_state.h). The request and its
++// The eye shaders' camera-space TexGen request (RTX_SetEyeTexGenState), carried out at the draw it is for:
++// Source's shader API sends its own texture stage state in between (eye_texgen_state.h). The request and its
+ // draw run on one thread (the material system's render thread with queued rendering), so each thread keeps its own.
+ static thread_local EyeTexGen::Request g_eyeTexGenRequest;
+ 
+ static_assert(EyeTexGen::kTexCoordIndex == D3DTSS_TEXCOORDINDEX, "D3DTSS_TEXCOORDINDEX");
+ static_assert(EyeTexGen::kTextureTransformFlags == D3DTSS_TEXTURETRANSFORMFLAGS, "D3DTSS_TEXTURETRANSFORMFLAGS");
+ static_assert(EyeTexGen::kCameraSpacePosition == D3DTSS_TCI_CAMERASPACEPOSITION, "D3DTSS_TCI_CAMERASPACEPOSITION");
+-static_assert(EyeTexGen::kCount2 == D3DTTFF_COUNT2, "D3DTTFF_COUNT2");
++static_assert(EyeTexGen::kCount2 == D3DTTFF_COUNT2 && EyeTexGen::kDisable == D3DTTFF_DISABLE, "D3DTTFF");
+ static_assert(EyeTexGen::kAddressU == D3DSAMP_ADDRESSU && EyeTexGen::kAddressV == D3DSAMP_ADDRESSV, "D3DSAMP_ADDRESS");
+-static_assert(EyeTexGen::kClamp == D3DTADDRESS_CLAMP, "D3DTADDRESS_CLAMP");
++static_assert(EyeTexGen::kClamp == D3DTADDRESS_CLAMP && EyeTexGen::kWrap == D3DTADDRESS_WRAP, "D3DTADDRESS");
+ 
+-// The device as EyeTexGen::Request::ApplyBeforeDraw writes it.
++// The device as EyeTexGen::Request reads and writes it.
+ struct EyeTexGenDevice {
+     IDirect3DDevice9* device;
++    unsigned long GetTextureStageState(unsigned long stage, unsigned long type) {
++        DWORD value = 0;
++        device->GetTextureStageState(stage, static_cast<D3DTEXTURESTAGESTATETYPE>(type), &value);
++        return value;
++    }
++    unsigned long GetSamplerState(unsigned long stage, unsigned long type) {
++        DWORD value = D3DTADDRESS_WRAP;
++        device->GetSamplerState(stage, static_cast<D3DSAMPLERSTATETYPE>(type), &value);
++        return value;
++    }
+     void SetTextureStageState(unsigned long stage, unsigned long type, unsigned long value) {
+         device->SetTextureStageState(stage, static_cast<D3DTEXTURESTAGESTATETYPE>(type), value);
+     }
+@@ -420,6 +431,23 @@ static PerStripDrawState g_PerStripState = {};
+ // promoted from ordinary Source DX9 flex groups.
+ static thread_local studiomeshgroup_t* g_pCurrentDynamicFlexGroup = nullptr;
+ 
++// The engine guard answers by the shaders that are selected (engine_guard/material_mode.cpp).
++bool HardwareSkinning_DrawnByPrograms() {
++    static IMaterialSystemHardwareConfig* const config = []() -> IMaterialSystemHardwareConfig* {
++        const HMODULE api = GetModuleHandleW(L"shaderapidx9.dll");
++        const auto factory = api
++            ? reinterpret_cast<CreateInterfaceFn>(GetProcAddress(api, CREATEINTERFACE_PROCNAME)) : nullptr;
++        return factory ? static_cast<IMaterialSystemHardwareConfig*>(
++            factory("MaterialSystemHardwareConfig012", nullptr)) : nullptr;
++    }();
++    return config && config->SupportsVertexAndPixelShaders();
++}
++
++static bool HardwareSkinningForced() {
++    return GlobalConvars::r_forcehwskin && GlobalConvars::r_forcehwskin->GetBool() &&
++        !HardwareSkinning_DrawnByPrograms();
++}
++
+ // Automatic safety applies to this exact draw only, even when the user leaves
+ // r_forcehwskin disabled. Nested/ordinary groups must not inherit that choice.
+ static thread_local studiomeshgroup_t* g_automaticLargeMeshGroup = nullptr;
+@@ -1112,6 +1140,11 @@ static HRESULT DrawAutomaticLargeMeshDIP(
+     IDirect3DDevice9* device, D3DPRIMITIVETYPE type, INT baseVertex,
+     UINT minVertex, UINT vertices, UINT startIndex, UINT primitives)
+ {
++    // Fixed-function skinning wants plain bone indices. A vertex program multiplies what D3DCOLOR gives it by 255: with
++    // plain ones it reads bones far behind the last. Such a draw keeps the engine's declaration.
++    if (OversizedSkinning::ProgramBound<IDirect3DVertexShader9>(*device))
++        return g_OriginalDIP(device, type, baseVertex, minVertex, vertices, startIndex, primitives);
++
+     IDirect3DVertexDeclaration9* originalDeclaration = nullptr;
+     IDirect3DVertexDeclaration9* convertedDeclaration = nullptr;
+     bool declarationChanged = false;
+@@ -1170,6 +1203,20 @@ static HRESULT DrawAutomaticLargeMeshDIP(
+     return result;
+ }
+ 
++// An eye shader asked for camera-space TexGen on the iris stage for this draw, so that Remix gets the eye. The device has
++// it for this draw alone (eye_texgen_state.h). The hook runs again for the rest of its work, with nothing pending.
++// Kept out of the hook, which every draw of the game goes through.
++static __declspec(noinline) HRESULT DrawEyeDIP(
++    IDirect3DDevice9* device, D3DPRIMITIVETYPE type, INT baseVertex,
++    UINT minVertex, UINT vertices, UINT startIndex, UINT primitives)
++{
++    EyeTexGenDevice eyeDevice{device};
++    g_eyeTexGenRequest.ApplyBeforeDraw(eyeDevice);
++    const HRESULT result = Hook_DrawIndexedPrimitive(device, type, baseVertex, minVertex, vertices, startIndex, primitives);
++    g_eyeTexGenRequest.TakeBackAfterDraw(eyeDevice);
++    return result;
++}
++
+ // ============================================================================
+ // DrawIndexedPrimitive (DIP) Vtable Hook
+ //
+@@ -1196,11 +1243,9 @@ static HRESULT STDMETHODCALLTYPE Hook_DrawIndexedPrimitive(
+     UINT StartIndex,
+     UINT PrimitiveCount)
+ {
+-    // An eye shader asked for camera-space TexGen on the iris stage for this draw; the shader API's commit since
+-    // may have replaced it (the first eye after other draws, every frame). Put it back, so Remix gets the eye.
+     if (g_eyeTexGenRequest.Pending()) {
+-        EyeTexGenDevice eyeDevice{pDevice};
+-        g_eyeTexGenRequest.ApplyBeforeDraw(eyeDevice);
++        return DrawEyeDIP(pDevice, PrimitiveType, BaseVertexIndex,
++                          MinVertexIndex, NumVertices, StartIndex, PrimitiveCount);
+     }
+ 
+     // Fast path: if we're not in a skinned draw, pass through immediately.
+@@ -1340,55 +1385,30 @@ static HRESULT STDMETHODCALLTYPE Hook_DrawIndexedPrimitive(
+ 
+ 
+ // ============================================================================
+-// Exported helper: called from the Eyes_dx9 shader (stdshader_dx6.dll) to
+-// set/reset D3D9 texture-generation state for the combined sclera/iris pass.
++// Exported helper: called from the Eyes_dx9 shader (stdshader_dx6.dll) to ask
++// for D3D9 texture generation for the combined sclera/iris pass, and to end
++// the request after its draw.
+ //
+ // GMod's shaderapidx9.dll is compiled without FIXED_FUNCTION_PIPELINE, so
+ // IShaderShadow::EnableTexGen / TexGen are no-ops and D3DTSS_TEXCOORDINDEX
+-// is never set to D3DTSS_TCI_CAMERASPACEPOSITION.  We bridge the gap here
+-// by writing the state directly on the device from the shader's DYNAMIC_STATE
+-// block, which is the correct point in the frame to touch per-pass D3D state.
++// is never set to D3DTSS_TCI_CAMERASPACEPOSITION. The draw hook bridges the
++// gap: it writes the state on the device for the eye's draw, and takes it back.
+ // ============================================================================
+ extern "C" __declspec(dllexport) void RTX_SetEyeTexGenState(int enable)
+ {
+-    // Kept for the draw hook, which writes it again just before the eye's draw (eye_texgen_state.h).
+     g_eyeTexGenRequest.Set(enable != 0);
+-    if (!g_pD3DDevice) return;
+-
+-    // Stage 0 is the sclera and must retain the model's regular UV0 stream.
+-    // Stage 1 is the projected iris. The previous implementation forced both
+-    // stages through camera-space TexGen, which produced the same clipped iris
+-    // boundary in raster mode regardless of the skinning path.
+-    g_pD3DDevice->SetTextureStageState(
+-        0, D3DTSS_TEXCOORDINDEX, 0);
+-    g_pD3DDevice->SetTextureStageState(
+-        0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+-    g_pD3DDevice->SetSamplerState(
+-        0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+-    g_pD3DDevice->SetSamplerState(
+-        0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+-
+-    if (enable) {
+-        g_pD3DDevice->SetTextureStageState(
+-            1, D3DTSS_TEXCOORDINDEX,
+-            D3DTSS_TCI_CAMERASPACEPOSITION);
+-        g_pD3DDevice->SetTextureStageState(
+-            1, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2);
+-        // CLAMP prevents the projected iris from tiling outside [0,1].
+-        g_pD3DDevice->SetSamplerState(
+-            1, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+-        g_pD3DDevice->SetSamplerState(
+-            1, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+-    } else {
+-        g_pD3DDevice->SetTextureStageState(
+-            1, D3DTSS_TEXCOORDINDEX, 1);
+-        g_pD3DDevice->SetTextureStageState(
+-            1, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+-        g_pD3DDevice->SetSamplerState(
+-            1, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+-        g_pD3DDevice->SetSamplerState(
+-            1, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
++}
++
++// The net under the eye shaders, for one that did not come to its end (an early return, an exception in its draw): the
++// request ends here, and what such a draw left on the device goes. Without a request it does nothing.
++static void EndEyeTexGen()
++{
++    if (!g_eyeTexGenRequest.Standing()) return;
++    if (g_pD3DDevice) {
++        EyeTexGenDevice eyeDevice{g_pD3DDevice};
++        g_eyeTexGenRequest.TakeBackAfterDraw(eyeDevice);
+     }
++    g_eyeTexGenRequest.Set(false);
+ }
+ 
+ // ============================================================================
+@@ -1497,7 +1517,7 @@ Define_method_Hook(int, R_StudioDrawEyeball, void*,
+     }
+ 
+     bool forceEyeHW = GlobalConvars::r_eyes_hwskin && GlobalConvars::r_eyes_hwskin->GetBool();
+-    bool forcehwskin = GlobalConvars::r_forcehwskin && GlobalConvars::r_forcehwskin->GetBool();
++    bool forcehwskin = HardwareSkinningForced();
+     bool shouldForce = forceEyeHW && forcehwskin && g_bInRenderFinal;
+ 
+     if (eyeCallCount <= 10 || (eyeCallCount % 2000) == 0) {
+@@ -1529,7 +1549,7 @@ Define_method_Hook(int, R_StudioDrawEyeball, void*,
+         }
+         // Safety net: ensure TexGen is OFF even on exception, so subsequent
+         // draws (head, body, other models) don't get corrupted texcoords.
+-        RTX_SetEyeTexGenState(0);
++        EndEyeTexGen();
+         return 0;
+     }
+     g_forcedEyeDrawDepth = previousForcedEyeDrawDepth;
+@@ -1537,7 +1557,7 @@ Define_method_Hook(int, R_StudioDrawEyeball, void*,
+     // Safety net: the eye shader *should* reset TexGen after each pass, but
+     // if anything goes wrong (early return, exception in shader code, state
+     // cache mismatch), force it off here after every DrawEyeball call.
+-    RTX_SetEyeTexGenState(0);
++    EndEyeTexGen();
+ 
+     if (eyeCallCount <= 10 || (eyeCallCount % 2000) == 0) {
+         HWSKIN_DBG("[HWSkin] R_StudioDrawEyeball #%d: returned %d triangles (lighting: %d->%d)\n",
+@@ -2453,7 +2473,7 @@ Define_method_Hook(void*, R_StudioCreateSingleMesh, void*,
+     
+     // NOTE: CreateSingleMesh is only called when models are FIRST loaded.
+     // Each sub-patch has its own convar (gated behind r_forcehwskin master switch).
+-    bool forcehwskin = GlobalConvars::r_forcehwskin && GlobalConvars::r_forcehwskin->GetBool();
++    bool forcehwskin = HardwareSkinningForced();
+     bool wantFlag   = forcehwskin && GlobalConvars::r_hwskin_force_flag && GlobalConvars::r_hwskin_force_flag->GetBool();
+     bool wantUBYTE4 = forcehwskin && GlobalConvars::r_hwskin_ubyte4 && GlobalConvars::r_hwskin_ubyte4->GetBool();
+     bool useSoftwareVtx = forcehwskin && GlobalConvars::r_hwskin_vtx_hw &&
+@@ -3035,9 +3055,12 @@ static bool UserForcedScopeHasSkinnedPose(void* studioRender) {
+ 
+ static int* DrawAutomaticLargeHardwareMesh(
+     void* studioRender, void* renderContext, void* mesh, studiomeshgroup_t* group,
+-    float blend, IMaterial* material, int lod, HWSkinDrawDynamicMeshFn original)
++    int lighting, float blend, IMaterial* material, int lod, HWSkinDrawDynamicMeshFn original)
+ {
+-    if (!g_bInRenderFinal || !g_pD3DDevice || !g_OriginalDIP || !renderContext || !material) {
++    // For programs the scope only keeps the software path shut: mat_softwareskin can still be on in the frames around a
++    // change of the renderer, and the static draw takes that path without the dynamic one's vertex limit.
++    const bool programs = HardwareSkinning_DrawnByPrograms();
++    if ((!programs && (!g_bInRenderFinal || !g_pD3DDevice || !g_OriginalDIP)) || !renderContext || !material) {
+         ReportUnsafeAutomaticLargeMesh("missing render context, device or bone-draw hook");
+         return nullptr;
+     }
+@@ -3067,8 +3090,9 @@ static int* DrawAutomaticLargeHardwareMesh(
+                 ReportUnsafeAutomaticLargeMesh("unsupported static renderer fallback mode");
+                 __leave;
+             }
+-            if (!config || !GetAutomaticLargeMeshPaletteCount(header, poses, group, paletteCount) ||
+-                !palette.Capture(access, paletteCount)) {
++            if (!config || (!programs &&
++                (!GetAutomaticLargeMeshPaletteCount(header, poses, group, paletteCount) ||
++                 !palette.Capture(access, paletteCount)))) {
+                 ReportUnsafeAutomaticLargeMesh("unavailable model, palette, strip data or D3D snapshot");
+                 __leave;
+             }
+@@ -3093,7 +3117,7 @@ static int* DrawAutomaticLargeHardwareMesh(
+             }
+             // Known non-flex HW data goes directly through the original HW
+             // branch; its inner hook uploads bones even if r_forcehwskin is 0.
+-            result = original(studioRender, renderContext, mesh, group, 0, blend, material, lod);
++            result = original(studioRender, renderContext, mesh, group, programs ? lighting : 0, blend, material, lod);
+         }
+         __finally {
+             g_automaticLargeMeshGroup = previousAutomaticGroup;
+@@ -3145,9 +3169,7 @@ int* HardwareSkinning_DrawDynamicMesh(
+         return nullptr;
+     }
+ 
+-    const bool forcehwskin =
+-        GlobalConvars::r_forcehwskin &&
+-        GlobalConvars::r_forcehwskin->GetBool();
++    const bool forcehwskin = HardwareSkinningForced();
+     const bool forceFlexHardware =
+         forcehwskin && g_bInRenderFinal && pGroup &&
+         (pGroup->m_Flags & MESHGROUP_IS_FLEXED);
+@@ -3165,7 +3187,7 @@ int* HardwareSkinning_DrawDynamicMesh(
+     }
+     if (automaticLargeMesh) {
+         return DrawAutomaticLargeHardwareMesh(
+-            _this, pRenderContext, pMesh, pGroup, r_blend, pMaterial, lod, original);
++            _this, pRenderContext, pMesh, pGroup, lighting, r_blend, pMaterial, lod, original);
+     }
+ 
+     if (!forceFlexHardware) {
+@@ -3348,8 +3370,7 @@ Define_method_Hook(__int64, R_StudioDrawGroupHWSkin, void*,
+     // borrowed-state scope. A dynamic->static call already carries this marker.
+     bool needsAutomaticScope = false;
+     __try {
+-        const bool userForcedEligible = GlobalConvars::r_forcehwskin &&
+-            GlobalConvars::r_forcehwskin->GetBool() && !HardwareSkinning_IsForcedEyeDraw() &&
++        const bool userForcedEligible = HardwareSkinningForced() && !HardwareSkinning_IsForcedEyeDraw() &&
+             UserForcedScopeHasSkinnedPose(_this);
+         needsAutomaticScope = pGroup && bodyPartInfo &&
+             OversizedSkinning::NeedsHardwareScope(
+@@ -3368,7 +3389,7 @@ Define_method_Hook(__int64, R_StudioDrawGroupHWSkin, void*,
+             g_automaticStaticDrawContext = &context;
+             scopedResult = DrawAutomaticLargeHardwareMesh(
+                 _this, pRenderContext, reinterpret_cast<void*>(bodyPartInfo), pGroup,
+-                r_blend, reinterpret_cast<IMaterial*>(pMaterial), 0, ReenterAutomaticStaticDraw);
++                lighting, r_blend, reinterpret_cast<IMaterial*>(pMaterial), 0, ReenterAutomaticStaticDraw);
+         } __finally {
+             g_automaticStaticDrawContext = previous;
+         }
+@@ -3387,9 +3408,7 @@ Define_method_Hook(__int64, R_StudioDrawGroupHWSkin, void*,
+     // iris/glint passes and should reset it, but if the shader or DrawEyeball
+     // hook didn't run the reset (crash, early-out, engine state cache), this
+     // catches the leak before it corrupts head/body textures.
+-    if (g_pD3DDevice) {
+-        RTX_SetEyeTexGenState(0);
+-    }
++    EndEyeTexGen();
+ 
+     // This function is also Source's outer static-mesh submission routine.
+     // A stock vertex shader consumes its delta-flex stream, but our fixed-
+@@ -3492,8 +3511,9 @@ Define_method_Hook(__int64, R_StudioDrawGroupHWSkin, void*,
+     }
+     
+     // Check if bone export is enabled and we have a D3D device
+-    bool forcehwskin = GlobalConvars::r_forcehwskin && GlobalConvars::r_forcehwskin->GetBool();
+-    const bool automaticLargeMesh = g_automaticLargeMeshGroup == pGroup && pGroup != nullptr;
++    bool forcehwskin = HardwareSkinningForced();
++    const bool automaticLargeMesh = g_automaticLargeMeshGroup == pGroup && pGroup != nullptr &&
++        !HardwareSkinning_DrawnByPrograms();
+     bool shouldSetBones = g_bInRenderFinal && g_pD3DDevice && (forcehwskin || automaticLargeMesh);
+     bool forcedHwLighting = false; // Will be set to true for skinned meshes
+     
+diff --git a/source/HardwareSkinningHooks.h b/source/HardwareSkinningHooks.h
+index 56b660797c5816b07afbcf95834f793eb257ff22..727f17f8b2b5c8141f7bee0dc6fb85ea577199de 100644
+--- a/source/HardwareSkinningHooks.h
++++ b/source/HardwareSkinningHooks.h
+@@ -49,6 +49,11 @@ void HardwareSkinning_SetDynamicMeshOriginal(
+ // dynamic flex builder while retaining GPU bone weights.
+ bool HardwareSkinning_IsForcedEyeDraw();
+ 
++// Whether the game draws with vertex programs now, as Source's own shaders do and path tracing never does. Programs take
++// bones, bone indices and lighting from the engine, so its draws, meshes and model files are right for them as they are.
++// Asked only where one of ours would differ from the engine's.
++bool HardwareSkinning_DrawnByPrograms();
++
+ class HardwareSkinningHooks {
+ public:
+     static HardwareSkinningHooks& Instance() {
+diff --git a/source/cache_walks.h b/source/cache_walks.h
+index f16aec321b2c7a4f1b249741f0ef44645bc2c150..abf34c3cb40a47681c6bb81fe4aa824f17e39792 100644
+--- a/source/cache_walks.h
++++ b/source/cache_walks.h
+@@ -18,6 +18,7 @@ public:
+     };
+ 
+     void Begin() { ++m_running; }
++    bool Running() const { return m_running != 0; }
+ 
+     // Ends a walk. True when it was the outermost one and something waits: Take it and do it.
+     bool End() { return --m_running == 0 && (m_waiting.clear || !m_waiting.materials.empty()); }
+diff --git a/source/d3d9_texture_tracker.cpp b/source/d3d9_texture_tracker.cpp
+index e15c5b00aaa3959117e1ec5f3c6af9f296e2b3d3..7d7fa4cb0670bae7b62053a31ad3945475b22864 100644
+--- a/source/d3d9_texture_tracker.cpp
++++ b/source/d3d9_texture_tracker.cpp
+@@ -529,6 +529,7 @@ D3D9TextureTracker::TextureSnapshot::~TextureSnapshot() {
+ 
+ D3D9TextureTracker::TextureSnapshot::TextureSnapshot(TextureSnapshot&& other) noexcept {
+     m_textures.swap(other.m_textures);
++    m_knownHashes.swap(other.m_knownHashes);
+ }
+ 
+ D3D9TextureTracker::TextureSnapshot&
+@@ -536,6 +537,7 @@ D3D9TextureTracker::TextureSnapshot::operator=(TextureSnapshot&& other) noexcept
+     if (this != &other) {
+         Reset();
+         m_textures.swap(other.m_textures);
++        m_knownHashes.swap(other.m_knownHashes);
+     }
+     return *this;
+ }
+@@ -623,46 +625,16 @@ void D3D9TextureTracker::Shutdown() {
+         std::lock_guard<std::recursive_mutex> lock(m_mutex);
+         
+         InvalidateBindDecisions();
+-        // Release all texture references before clearing
+-        for (auto& entry : m_textureCache) {
+-            for (auto* tex : entry.second) {
+-                if (tex) {
+-                    tex->Release();
+-                }
+-            }
+-        }
++        ReleaseTextures();
+         m_textureCache.clear();
+         m_materialHashLookup.Clear();
+-        ++m_textureCacheVersion;
+-        m_hashLookupAvailable = false;
+-        m_nextHashRefresh = {};
+-        m_textureSourceIdentities.clear();
+-        
+-        // Clear pending categorizations
+-        for (auto& pending : m_pendingCategories) {
+-            if (pending.texture) {
+-                pending.texture->Release();
+-            }
+-        }
+-        m_pendingCategories.clear();
+-
+-        for (auto& pending : m_pendingBSPHashes) {
+-            if (pending.texture) {
+-                pending.texture->Release();
+-            }
+-        }
+-        m_pendingBSPHashes.clear();
+-        m_pendingHashResolution.clear();
+-
+-        m_detailTextureCache.clear();
+         m_hashToMaterials.clear();
+         m_hashToCategoryFlags.clear();
+         m_bspWorldMaterials.clear();
+         m_intrinsicDecalMaterials.clear();
+         m_contestedDecalHashes.clear();
+         m_worldTextureNames.clear();
+-        
+-        InvalidateThreadMaterialStates();
++        m_held = m_changed = false;
+     }
+     
+     m_pDevice = nullptr;
+@@ -851,6 +823,7 @@ D3D9TextureTracker::GetTextureVariantsForMaterial(const char* materialName) {
+             }
+         }
+     }
++    snapshot.m_knownHashes = m_materialHashLookup.Known(lowerName);
+ 
+     return snapshot;
+ }
+@@ -1061,47 +1034,48 @@ void D3D9TextureTracker::ClearCache() {
+     if (m_walks.ClearWaits()) return;
+     
+     InvalidateBindDecisions();
+-    // Release all texture references before clearing
+-    for (auto& entry : m_textureCache) {
+-        for (auto* tex : entry.second) {
+-            if (tex) {
+-                tex->Release();
+-            }
+-        }
+-    }
++    ReleaseTextures();
+     m_textureCache.clear();
+     m_materialHashLookup.Clear();
+-    ++m_textureCacheVersion;
+-    m_hashLookupAvailable = false;
+-    m_nextHashRefresh = {};
+-    m_textureSourceIdentities.clear();
+-    m_detailTextureCache.clear();
+     m_hashToMaterials.clear();
+     m_bspWorldMaterials.clear();
+     m_intrinsicDecalMaterials.clear();
+     m_contestedDecalHashes.clear();
+-    InvalidateThreadMaterialStates();
+     
+-    // Also clear pending categorizations
+-    for (auto& pending : m_pendingCategories) {
+-        if (pending.texture) {
+-            pending.texture->Release();
+-        }
+-    }
+-    m_pendingCategories.clear();
++    Msg("[D3D9TextureTracker] Cache cleared\n");
++}
+ 
+-    for (auto& pending : m_pendingBSPHashes) {
+-        if (pending.texture) {
+-            pending.texture->Release();
+-        }
++void D3D9TextureTracker::ReleaseTextures() {
++    for (auto& entry : m_textureCache) {
++        for (auto* texture : entry.second) if (texture) texture->Release();
++        entry.second.clear();
+     }
++    for (auto& pending : m_pendingCategories) if (pending.texture) pending.texture->Release();
++    m_pendingCategories.clear();
++    for (auto& pending : m_pendingBSPHashes) if (pending.texture) pending.texture->Release();
+     m_pendingBSPHashes.clear();
++    m_pendingHashResolution.clear();  // these borrowed the cache's references
++    m_textureSourceIdentities.clear();
++    m_materialHashLookup.ForgetTextures();
++    m_detailTextureCache.clear();  // which stage the detail texture has is the shader's choice
++    ++m_textureCacheVersion;
++    m_hashLookupAvailable = false;
++    m_nextHashRefresh = {};
++    InvalidateThreadMaterialStates();
++}
+ 
+-    // Pending hash-resolution entries share their AddRef with m_textureCache
+-    // (already released above), so we just clear the list without extra Release.
+-    m_pendingHashResolution.clear();
+-    
+-    Msg("[D3D9TextureTracker] Cache cleared\n");
++bool D3D9TextureTracker::Hold() {
++    std::lock_guard<std::recursive_mutex> lock(m_mutex);
++    if (m_walks.Running()) return false;
++    m_held = m_changed = true;
++    InvalidateBindDecisions();
++    ReleaseTextures();
++    return true;
++}
++
++void D3D9TextureTracker::Resume() {
++    std::lock_guard<std::recursive_mutex> lock(m_mutex);
++    m_held = false;
+ }
+ 
+ bool D3D9TextureTracker::RefreshMaterialHashLookup() {
+@@ -1521,6 +1495,7 @@ void D3D9TextureTracker::ObserveTexture(DWORD Stage, IDirect3DBaseTexture9* pTex
+ 
+     if (!skipLockedBody) {
+         std::lock_guard<std::recursive_mutex> lock(tracker.m_mutex);
++        if (tracker.m_held) return;  // a draw from before the change, or the engine's own
+         const Walk walk(tracker);  // `textures` below refers into the cache while materials are read
+ 
+         // Always log if we have a current material to help debug
+@@ -1651,7 +1626,8 @@ void D3D9TextureTracker::ObserveTexture(DWORD Stage, IDirect3DBaseTexture9* pTex
+                         }
+                     }
+                     
+-                    auto& textures = tracker.m_textureCache[trackingName];
++                    const auto entry = tracker.m_textureCache.try_emplace(trackingName);
++                    auto& textures = entry.first->second;
+                     
+                     // Check if we've seen this texture before
+                     bool found = false;
+@@ -1710,8 +1686,12 @@ void D3D9TextureTracker::ObserveTexture(DWORD Stage, IDirect3DBaseTexture9* pTex
+                                 lowerMatName.begin(), lowerMatName.end(),
+                                 lowerMatName.begin(),
+                                 [](unsigned char c){ return std::tolower(c); });
+-                            isIntrinsicDecal =
+-                                MaterialPipeline::AutoCategorisation::IsIntrinsicDecalMaterial(
++                            // Asking reads the material's file twice, on the render thread. After a change of the
++                            // renderer every picture is new, and a material that has its place in the cache was asked
++                            // when it got it.
++                            isIntrinsicDecal = tracker.m_changed && !entry.second
++                                ? tracker.m_intrinsicDecalMaterials.count(lowerMatName) != 0
++                                : MaterialPipeline::AutoCategorisation::IsIntrinsicDecalMaterial(
+                                     drawState.Name(), drawState.material);
+                             if (isIntrinsicDecal) {
+                                 tracker.m_intrinsicDecalMaterials.insert(lowerMatName);
+@@ -2428,13 +2408,8 @@ int D3D9TextureTracker::RetryPendingHashResolution() {
+         std::string lowerMatName = pending.materialName;
+         std::transform(lowerMatName.begin(), lowerMatName.end(),
+             lowerMatName.begin(), [](unsigned char c){ return std::tolower(c); });
+-        const bool isIntrinsicDecal =
+-            m_intrinsicDecalMaterials.count(lowerMatName) != 0 ||
+-            MaterialPipeline::AutoCategorisation::IsIntrinsicDecalMaterial(
+-                pending.materialName, nullptr);
+-        if (isIntrinsicDecal) {
+-            m_intrinsicDecalMaterials.insert(lowerMatName);
+-        }
++        // Asked of the material and its file when the texture was observed, before it came to this list.
++        const bool isIntrinsicDecal = m_intrinsicDecalMaterials.count(lowerMatName) != 0;
+ 
+         uint32_t existingFlags = 0;
+         GetHashCategoryFlags(hash, &existingFlags);
+diff --git a/source/d3d9_texture_tracker.h b/source/d3d9_texture_tracker.h
+index d67a0b74b35deadeafa7a5da7145fd1b1351ee3e..6250a09569dd1432f941407c3db3b37af5456b99 100644
+--- a/source/d3d9_texture_tracker.h
++++ b/source/d3d9_texture_tracker.h
+@@ -44,11 +44,14 @@ public:
+         std::vector<IDirect3DTexture9*>::const_iterator begin() const { return m_textures.begin(); }
+         std::vector<IDirect3DTexture9*>::const_iterator end() const { return m_textures.end(); }
+         const std::vector<IDirect3DTexture9*>& Get() const { return m_textures; }
++        // Hashes the material had before the renderer changed, of textures it has not been drawn with since.
++        const std::vector<uint64_t>& KnownHashes() const { return m_knownHashes; }
+ 
+     private:
+         friend class D3D9TextureTracker;
+         void Reset();
+         std::vector<IDirect3DTexture9*> m_textures;
++        std::vector<uint64_t> m_knownHashes;
+     };
+ 
+     static D3D9TextureTracker& Instance();
+@@ -93,6 +96,13 @@ public:
+     // Clear the cache (useful for map changes)
+     void ClearCache();
+ 
++    // The renderer changes, and Source is about to make every material and texture again. Lets go of all D3D textures
++    // and of what is known by the address of one, and takes none until Resume. What is known by name or by hash stays:
++    // the materials of the map, their hashes and owners, categories, the world list, decals. A second call lets go
++    // again. False, and nothing done, while this thread is inside one of the walks over the cache.
++    bool Hold();
++    void Resume();
++
+     // Get cache statistics
+     size_t GetCacheSize() const;
+     
+@@ -276,6 +286,11 @@ private:
+ 
+     bool RefreshMaterialHashLookup();
+ 
++    // Releases the textures of the cache and of the lists of waiting ones, and forgets what is known by a texture's
++    // address. The cache keeps its names, without textures. Call it with m_mutex held, the bind decisions invalidated
++    // and no walk running.
++    void ReleaseTextures();
++
+     // Original function pointer
+     typedef HRESULT (STDMETHODCALLTYPE *SetTexture_t)(
+         IDirect3DDevice9* pDevice,
+@@ -300,6 +315,9 @@ private:
+     // Cache: material name -> set of D3D9 textures (materials can have multiple texture variants)
+     std::unordered_map<std::string, std::vector<IDirect3DTexture9*>> m_textureCache;
+ 
++    bool m_held = false;     // between Hold and Resume
++    bool m_changed = false;  // there was a Hold: a material can have its place in the cache and no texture
++
+     // The walks over the cache that may read materials, and so run Lua: ClearCache and InvalidateMaterialCache wait
+     // for their end. Walk is one, for as long as it lives, with m_mutex held.
+     CacheWalks m_walks;
+diff --git a/source/eye_texgen_state.h b/source/eye_texgen_state.h
+index 2688c4beb531f97bb9fa87737e34b3f132c61186..2c4068359cb91e11c702b611e1b0ab858cf1df71 100644
+--- a/source/eye_texgen_state.h
++++ b/source/eye_texgen_state.h
+@@ -4,10 +4,13 @@
+ //
+ // The fixed-function Eyes_dx9 and EyeRefract_ff shaders (stdshader_dx6.dll) call RTX_SetEyeTexGenState(1) at the end
+ // of their dynamic state, and the tagged iris transform reaches Remix only if stage 1 still has camera-space TexGen
+-// at the draw. Source's shader API commits its own cached texture stage state between that call and the draw, and the
+-// helper writes the device directly, behind that cache: when the cache differs from what the API wants (the first
+-// eye after other draws, every frame), the commit overwrites stage 1 and Remix sees that eye as a plain sclera. The
+-// draw hook therefore asserts the request once more just before the draw.
++// at the draw. In between Source's shader API sends what the eye's pass has different from the last one's: the
++// coordinates of a stage, and the address modes of a sampler that the last pass had off. So the draw hook puts an
++// eye's states on the device just before the draw.
++//
++// And it takes them back right after it (the renderer-change patch). The shader API never asks the device. It sends a
++// state only when that differs from what it sent last, so what is left behind its back stays: a sampler set to repeat
++// let the next iris repeat that should clamp, and after a change of the renderer every eye of Source's own shaders.
+ //
+ // Standard C++ only (no Source SDK, no Windows SDK), so tests/eye_texgen_state_test.cpp builds it alone.
+ 
+@@ -17,37 +20,77 @@ namespace EyeTexGen {
+ constexpr unsigned long kTexCoordIndex = 11;              // D3DTSS_TEXCOORDINDEX
+ constexpr unsigned long kTextureTransformFlags = 24;      // D3DTSS_TEXTURETRANSFORMFLAGS
+ constexpr unsigned long kCameraSpacePosition = 0x20000;   // D3DTSS_TCI_CAMERASPACEPOSITION
++constexpr unsigned long kDisable = 0;                     // D3DTTFF_DISABLE
+ constexpr unsigned long kCount2 = 2;                      // D3DTTFF_COUNT2
+ constexpr unsigned long kAddressU = 1;                    // D3DSAMP_ADDRESSU
+ constexpr unsigned long kAddressV = 2;                    // D3DSAMP_ADDRESSV
++constexpr unsigned long kWrap = 1;                        // D3DTADDRESS_WRAP
+ constexpr unsigned long kClamp = 3;                       // D3DTADDRESS_CLAMP
+ 
+-// Stage 1 holds the projected iris; stage 0 keeps the sclera on the model's UV0.
+-constexpr unsigned long kIrisStage = 1;
++// What an eye is drawn with. Stage 0 is the sclera on the model's own UV0. Stage 1 is the projected iris, which must
++// not tile outside [0,1].
++struct State {
++    bool sampler;  // a sampler's state; otherwise a texture stage's
++    unsigned long stage, type, value;
++};
++constexpr State kEye[] = {
++    {false, 0, kTexCoordIndex, 0},
++    {false, 0, kTextureTransformFlags, kDisable},
++    {true, 0, kAddressU, kWrap},
++    {true, 0, kAddressV, kWrap},
++    {false, 1, kTexCoordIndex, kCameraSpacePosition},
++    {false, 1, kTextureTransformFlags, kCount2},
++    {true, 1, kAddressU, kClamp},
++    {true, 1, kAddressV, kClamp},
++};
++constexpr int kStates = sizeof(kEye) / sizeof(kEye[0]);
+ 
+ class Request {
+ public:
+     // RTX_SetEyeTexGenState(enable): on until the shader, or a hook's safety net, turns it off.
+-    void Set(bool enable) { m_pending = enable; }
+-    bool Pending() const { return m_pending; }
++    void Set(bool enable) { m_standing = enable; }
++    bool Standing() const { return m_standing; }
++    // The next draw is an eye's, and its states are not on the device yet.
++    bool Pending() const { return m_standing && !m_applied; }
+ 
+-    // Just before a draw: while an eye shader's request stands, write the iris stage's TexGen state again (the same
+-    // values RTX_SetEyeTexGenState(1) writes). Device is anything with SetTextureStageState(stage, type, value) and
+-    // SetSamplerState(stage, type, value). Returns whether it wrote.
++    // Just before a draw: while an eye shader's request stands, remember what the device has and set an eye's states.
++    // Device is anything with GetTextureStageState(stage, type), SetTextureStageState(stage, type, value) and the same
++    // for SamplerState. Returns whether it did.
+     template <class Device>
+-    bool ApplyBeforeDraw(Device& device) const {
+-        if (!m_pending) {
++    bool ApplyBeforeDraw(Device& device) {
++        if (!Pending()) {
+             return false;
+         }
+-        device.SetTextureStageState(kIrisStage, kTexCoordIndex, kCameraSpacePosition);
+-        device.SetTextureStageState(kIrisStage, kTextureTransformFlags, kCount2);
+-        device.SetSamplerState(kIrisStage, kAddressU, kClamp);
+-        device.SetSamplerState(kIrisStage, kAddressV, kClamp);
++        for (int i = 0; i < kStates; ++i) {
++            const State& eye = kEye[i];
++            m_engine[i] = eye.sampler ? device.GetSamplerState(eye.stage, eye.type)
++                                      : device.GetTextureStageState(eye.stage, eye.type);
++            if (m_engine[i] != eye.value) Write(device, eye, eye.value);
++        }
++        m_applied = true;
+         return true;
+     }
+ 
++    // Right after it: the device is as the shader API left it. The safety net asks too, for a draw that an exception ended.
++    template <class Device>
++    void TakeBackAfterDraw(Device& device) {
++        if (!m_applied) return;
++        m_applied = false;
++        for (int i = 0; i < kStates; ++i) {
++            if (m_engine[i] != kEye[i].value) Write(device, kEye[i], m_engine[i]);
++        }
++    }
++
+ private:
+-    bool m_pending = false;
++    template <class Device>
++    static void Write(Device& device, const State& state, unsigned long value) {
++        if (state.sampler) device.SetSamplerState(state.stage, state.type, value);
++        else device.SetTextureStageState(state.stage, state.type, value);
++    }
++
++    bool m_standing = false;
++    bool m_applied = false;
++    unsigned long m_engine[kStates] = {};
+ };
+ 
+ }  // namespace EyeTexGen
+diff --git a/source/material_hash_lookup.h b/source/material_hash_lookup.h
+index eddbcb46d072a7350ca480c43e8968797d96af9f..f80efc1b3dbcf0263720d3029ebc780ff2d0b532 100644
+--- a/source/material_hash_lookup.h
++++ b/source/material_hash_lookup.h
+@@ -16,7 +16,9 @@ public:
+         if (previous == hash) return;
+         if (previous) RemoveOwner(previous, name);
+         previous = hash;
+-        if (hash && ++m_owners[hash][name] == 1) ++m_revision;
++        if (!hash) return;
++        if (++m_owners[hash][name] == 1) ++m_revision;
++        SeenAgain(name, hash);
+     }
+ 
+     uint64_t HashFor(const std::string& name, uintptr_t texture) const {
+@@ -32,10 +34,38 @@ public:
+         for (const auto& variant : material->second)
+             if (variant.second) RemoveOwner(variant.second, name);
+         m_variants.erase(material);
++        for (const auto hash : Known(name)) RemoveOwner(hash, name);
++        m_known.erase(name);
++    }
++
++    // The renderer changes and Source makes its textures again: the identities end here, for an address can come back
++    // with another texture. The hashes a material was seen with stay, each once, until a texture shows them again.
++    void ForgetTextures() {
++        for (auto& material : m_variants) {
++            for (const auto& variant : material.second) {
++                const auto hash = variant.second;
++                if (!hash) continue;
++                auto& known = m_known[material.first];
++                if (std::find(known.begin(), known.end(), hash) == known.end()) {
++                    known.push_back(hash);
++                    ++m_owners[hash][material.first];
++                }
++                RemoveOwner(hash, material.first);
++            }
++            material.second.clear();
++        }
++    }
++
++    // The hashes of a material that no texture has shown again yet.
++    std::vector<uint64_t> Known(const std::string& name) const {
++        if (m_known.empty()) return {};
++        const auto material = m_known.find(name);
++        return material == m_known.end() ? std::vector<uint64_t>() : material->second;
+     }
+ 
+     void Clear() {
+         m_variants.clear();
++        m_known.clear();
+         m_owners.clear();
+         ++m_revision; // Map/cache resets also invalidate callers holding an empty view.
+     }
+@@ -60,6 +90,18 @@ public:
+     }
+ 
+ private:
++    // What was only known (ForgetTextures) has a texture again, with a share of its own.
++    void SeenAgain(const std::string& name, uint64_t hash) {
++        const auto material = m_known.find(name);
++        if (material == m_known.end()) return;
++        auto& hashes = material->second;
++        const auto known = std::find(hashes.begin(), hashes.end(), hash);
++        if (known == hashes.end()) return;
++        hashes.erase(known);
++        if (hashes.empty()) m_known.erase(material);
++        RemoveOwner(hash, name);
++    }
++
+     void RemoveOwner(uint64_t hash, const std::string& name) {
+         auto owners = m_owners.find(hash);
+         auto owner = owners->second.find(name);
+@@ -72,5 +114,6 @@ private:
+ 
+     uint64_t m_revision = 1;
+     std::unordered_map<std::string, std::unordered_map<uintptr_t, uint64_t>> m_variants;
++    std::unordered_map<std::string, std::vector<uint64_t>> m_known;  // empty as long as the renderer does not change
+     std::unordered_map<uint64_t, std::unordered_map<std::string, size_t>> m_owners;
+ };
+diff --git a/source/material_pipeline/auto_categorisation/auto_categorisation.cpp b/source/material_pipeline/auto_categorisation/auto_categorisation.cpp
+index 12e8442e1b6dbaec4a4c720fa571d7d81f466270..e380deece2eedb4f271af10807c2471873c20da1 100644
+--- a/source/material_pipeline/auto_categorisation/auto_categorisation.cpp
++++ b/source/material_pipeline/auto_categorisation/auto_categorisation.cpp
+@@ -519,13 +519,7 @@ void Initialize(remix::Interface* remix) {
+ void Shutdown() {
+     std::lock_guard<std::recursive_mutex> lock(s_mutex);
+     
+-    // Release texture references
+-    for (auto& pending : s_pendingCategories) {
+-        if (pending.texture) {
+-            pending.texture->Release();
+-        }
+-    }
+-    s_pendingCategories.clear();
++    ReleaseTextures();
+     s_hashToCategoryFlags.clear();
+     s_materialToCategoryFlags.clear();
+     s_worldTextureNames.clear();
+@@ -540,16 +534,17 @@ void Shutdown() {
+ void ClearMapState() {
+     std::lock_guard<std::recursive_mutex> lock(s_mutex);
+ 
+-    for (auto& pending : s_pendingCategories) {
+-        if (pending.texture) {
+-            pending.texture->Release();
+-        }
+-    }
+-    s_pendingCategories.clear();
++    ReleaseTextures();
+     s_materialToCategoryFlags.clear();
+     s_worldTextureNames.clear();
+     s_forceAlbedoEmissiveMaterials.clear();
+     ClearForceAlbedoHashesCpp();
++}
++
++void ReleaseTextures() {
++    std::lock_guard<std::recursive_mutex> lock(s_mutex);
++    for (auto& pending : s_pendingCategories) if (pending.texture) pending.texture->Release();
++    s_pendingCategories.clear();
+     s_stats.pendingCategories = 0;
+ }
+ 
+diff --git a/source/material_pipeline/auto_categorisation/auto_categorisation.h b/source/material_pipeline/auto_categorisation/auto_categorisation.h
+index effcf44b0a9ab46e3daa6643da151fc3f8510177..4500f622d87154531707f08bc61e9f90287ca02a 100644
+--- a/source/material_pipeline/auto_categorisation/auto_categorisation.h
++++ b/source/material_pipeline/auto_categorisation/auto_categorisation.h
+@@ -98,6 +98,9 @@ void Shutdown();
+ // boundary while retaining applied hash flags for collision reconciliation.
+ void ClearMapState();
+ 
++// Let go of the textures whose categories wait for a hash. They are found again when they are drawn.
++void ReleaseTextures();
++
+ // Configure the system
+ void SetConfig(const Config& config);
+ const Config& GetConfig();
+diff --git a/source/material_pipeline/material_pipeline.cpp b/source/material_pipeline/material_pipeline.cpp
+index d2aedb8154264cfcec4a5ab88059df97cf4777cf..8a96a02671239afc78690125cd3c9b15a5714d46 100644
+--- a/source/material_pipeline/material_pipeline.cpp
++++ b/source/material_pipeline/material_pipeline.cpp
+@@ -31,6 +31,7 @@
+ #include <materialsystem/imaterialsystem.h>
+ #include <materialsystem/imaterial.h>
+ #include <materialsystem/imaterialvar.h>
++#include <chrono>
+ #include <cstdio>
+ #include <cstdlib>
+ 
+@@ -216,6 +217,7 @@ bool Pipeline::InitializeInternal(IDirect3DDevice9Ex* device, remix::Interface*
+     ApplyConfig();
+     
+     m_initialized = true;
++    m_held = false;
+     
+     // Start background worker thread for Stages 1-3 processing
+     StartWorkerThread();
+@@ -238,15 +240,7 @@ void Pipeline::ShutdownInternal() {
+     StopWorkerThread();
+     
+     // Clear pending materials queue
+-    {
+-        std::lock_guard<std::mutex> pendingLock(m_pendingMutex);
+-        for (auto& pending : m_pendingMaterials) {
+-            if (pending.texture) {
+-                pending.texture->Release();
+-            }
+-        }
+-        m_pendingMaterials.clear();
+-    }
++    ReleaseQueues();
+     
+     // Shutdown components in reverse order of initialization
+     ToPBR::TextureProcessor::Instance().Shutdown();
+@@ -584,7 +578,11 @@ void Pipeline::StartWorkerThread() {
+ void Pipeline::StopWorkerThread() {
+     if (!m_workerRunning.load()) return;
+     
+-    m_shutdownRequested.store(true);
++    {
++        // With the lock: a worker about to wait would miss the call otherwise.
++        std::lock_guard<std::mutex> lock(m_workerMutex);
++        m_shutdownRequested.store(true);
++    }
+     m_workerCondition.notify_all();
+     
+     if (m_workerThread.joinable()) {
+@@ -593,17 +591,6 @@ void Pipeline::StopWorkerThread() {
+     
+     m_workerRunning.store(false);
+     
+-    // Clear the worker queue
+-    {
+-        std::lock_guard<std::mutex> lock(m_workerMutex);
+-        while (!m_workerQueue.empty()) {
+-            if (m_workerQueue.front().texture) {
+-                m_workerQueue.front().texture->Release();
+-            }
+-            m_workerQueue.pop();
+-        }
+-    }
+-    
+     Msg("[MaterialPipeline] Background worker thread stopped\n");
+ }
+ 
+@@ -617,7 +604,7 @@ void Pipeline::WorkerThreadFunc() {
+         {
+             std::unique_lock<std::mutex> lock(m_workerMutex);
+             m_workerCondition.wait(lock, [this]() {
+-                return !m_workerQueue.empty() || m_shutdownRequested.load();
++                return (!m_workerQueue.empty() && !m_held) || m_shutdownRequested.load();
+             });
+             
+             if (m_shutdownRequested.load()) break;
+@@ -625,6 +612,7 @@ void Pipeline::WorkerThreadFunc() {
+             
+             pending = std::move(m_workerQueue.front());
+             m_workerQueue.pop();
++            m_itemInHand = true;
+         }
+         
+         // Process this exact observation through Stages 1-3.
+@@ -642,11 +630,57 @@ void Pipeline::WorkerThreadFunc() {
+             pending.texture->Release();
+             pending.texture = nullptr;
+         }
++        {
++            std::lock_guard<std::mutex> lock(m_workerMutex);
++            m_itemInHand = false;
++        }
++        m_itemDone.notify_all();
+     }
+     
+     Msg("[MaterialPipeline] Worker thread exiting\n");
+ }
+ 
++// The wait ends by itself: the material in hand needs files and the locks of this module and of the runtime, and no
++// thread keeps one of those while it waits for this one. The engine's material lock is free between two frames, and the
++// worker asks only materials that need no setting up (RenderThreadVars::FindMaterial). The limit is for a disk that hangs.
++bool Pipeline::Hold() {
++    if (!m_initialized) return true;  // no worker, no textures
++
++    bool idle = false;
++    {
++        std::unique_lock<std::mutex> lock(m_workerMutex);
++        m_held = true;
++        idle = m_itemDone.wait_for(lock, std::chrono::seconds(10), [this] { return !m_itemInHand; });
++    }
++    // The tracker comes before the queues: its hooks fill them.
++    if (!idle || !D3D9TextureTracker::Instance().Hold()) {
++        Resume();
++        return false;
++    }
++    ReleaseQueues();
++    AutoCategorisation::ReleaseTextures();
++    return true;
++}
++
++void Pipeline::Resume() {
++    D3D9TextureTracker::Instance().Resume();
++    {
++        std::lock_guard<std::mutex> lock(m_workerMutex);
++        m_held = false;
++    }
++    m_workerCondition.notify_all();
++}
++
++void Pipeline::ReleaseQueues() {
++    std::lock_guard<std::mutex> pendingLock(m_pendingMutex);
++    for (auto& pending : m_pendingMaterials) if (pending.texture) pending.texture->Release();
++    m_pendingMaterials.clear();
++
++    std::lock_guard<std::mutex> workerLock(m_workerMutex);
++    for (; !m_workerQueue.empty(); m_workerQueue.pop())
++        if (m_workerQueue.front().texture) m_workerQueue.front().texture->Release();
++}
++
+ void Pipeline::ProcessMaterialOnWorker(const PendingMaterial& pending) {
+     extern IMaterialSystem* materials;
+     
+@@ -731,7 +765,8 @@ uint64_t Pipeline::GetTextureHash(const std::string& materialName) const {
+     auto textures =
+         D3D9TextureTracker::Instance().GetTextureVariantsForMaterial(
+             materialName.c_str());
+-    if (textures.empty()) return 0;
++    // Not drawn since the renderer changed: the hash from before.
++    if (textures.empty()) return textures.KnownHashes().empty() ? 0 : textures.KnownHashes().front();
+     
+     if (m_remix) {
+         auto result = m_remix->dxvk_GetTextureHash(textures[0]);
+@@ -763,23 +798,7 @@ void Pipeline::ClearMapState() {
+     ToPBR::TextureProcessor::Instance().CancelPendingWork();
+ 
+     // Clear both hand-off queues and release their exact-texture references.
+-    {
+-        std::lock_guard<std::mutex> pendingLock(m_pendingMutex);
+-        for (auto& pending : m_pendingMaterials) {
+-            if (pending.texture) {
+-                pending.texture->Release();
+-            }
+-        }
+-        m_pendingMaterials.clear();
+-
+-        std::lock_guard<std::mutex> workerLock(m_workerMutex);
+-        while (!m_workerQueue.empty()) {
+-            if (m_workerQueue.front().texture) {
+-                m_workerQueue.front().texture->Release();
+-            }
+-            m_workerQueue.pop();
+-        }
+-    }
++    ReleaseQueues();
+     
+     AutoCategorisation::ClearMapState();
+     D3D9TextureTracker::Instance().ClearCache();
+@@ -1406,4 +1425,21 @@ LUA_FUNCTION(Pipeline_FindTextures) {
+     return 1;
+ }
+ 
++// For the native loader's engine guard, on the game's main thread and between two frames, around the engine's reload of
++// every material (IMaterialSystem::ReloadMaterials) when the renderer changes. The worker reads the engine's materials,
++// and the engine's own lock keeps nobody out while its render thread is off, as it is for that reload.
++//   1  waits for the material in hand, keeps the worker from the next one and lets go of every texture that this module
++//      holds. Answers 1: the materials may be made again. Allowed again while held, and before the queued draws have run.
++//   0  lets the worker go on and the hooks take textures again. Answers 0, held or not.
++// Any other value changes nothing and answers -1. So does a 1 that could not hold now, and nothing is held then: leave
++// the materials alone and ask again in a later frame.
++// The game frees this module with every client Lua state: look the export up for each reload, never keep its address.
++extern "C" __declspec(dllexport) int nl_rtx_fixes_material_hold_v1(int hold) {
++    if (hold != 0 && hold != 1) return -1;
++    auto& pipeline = MaterialPipeline::Pipeline::Instance();
++    if (hold && pipeline.Hold()) return 1;
++    if (!hold) pipeline.Resume();
++    return hold ? -1 : 0;
++}
++
+ #endif // _WIN64
+diff --git a/source/material_pipeline/material_pipeline.h b/source/material_pipeline/material_pipeline.h
+index 849b409e8abbded688e5d8b0d764d0d22e9e422f..4fcbfdb5bf2eed51a056478a95c6e075e2c1dbb6 100644
+--- a/source/material_pipeline/material_pipeline.h
++++ b/source/material_pipeline/material_pipeline.h
+@@ -235,6 +235,12 @@ public:
+     // Clear all tracking and ToPBR processing caches.
+     void ClearCache();
+     
++    // The renderer changes, and the native loader's engine guard has Source make every material again
++    // (nl_rtx_fixes_material_hold_v1). Hold waits until the worker is done with the material in hand, keeps it from
++    // taking another one and lets go of all textures. Resume ends that. False: nothing is held, the worker is not done.
++    bool Hold();
++    void Resume();
++    
+     // =====================================================================
+     // World Textures (BSP-based materials)
+     // =====================================================================
+@@ -388,11 +394,17 @@ private:
+     std::queue<PendingMaterial> m_workerQueue;
+     mutable std::mutex m_workerMutex;
+     std::condition_variable m_workerCondition;
++    bool m_held = false;        // between Hold and Resume; with m_workerMutex, like the next one
++    bool m_itemInHand = false;  // the worker has taken a material and is not done with it
++    std::condition_variable m_itemDone;
+     
+     void StartWorkerThread();
+     void StopWorkerThread();
+     void WorkerThreadFunc();
+     
++    // Empty both queues and release the textures they own.
++    void ReleaseQueues();
++    
+     // Process a single material through Stages 1-3 on the worker thread
+     void ProcessMaterialOnWorker(const PendingMaterial& pending);
+ };
+diff --git a/source/material_pipeline/to_pbr/to_pbr.cpp b/source/material_pipeline/to_pbr/to_pbr.cpp
+index 5ccb3ec5c6c1d9f19643c983763b117fafbe3ebb..cf464c11e11135004dabdca613a899fc5652fc8a 100644
+--- a/source/material_pipeline/to_pbr/to_pbr.cpp
++++ b/source/material_pipeline/to_pbr/to_pbr.cpp
+@@ -4316,6 +4316,10 @@ static std::vector<uint64_t> CollectMaterialFrameHashes(const std::string& mater
+             }
+         }
+     }
++    // Frames it has not been drawn with since the renderer changed.
++    for (const uint64_t hash : variants.KnownHashes()) {
++        if (std::find(hashes.begin(), hashes.end(), hash) == hashes.end()) hashes.push_back(hash);
++    }
+     return hashes;
+ }
+ 
+diff --git a/source/modelload_fixes.cpp b/source/modelload_fixes.cpp
+index 6350b5660e7c9cb1d7f4943c70fd1079dfa47e51..321eaf883e1565351009f42bded8f5bf876739c2 100644
+--- a/source/modelload_fixes.cpp
++++ b/source/modelload_fixes.cpp
+@@ -94,6 +94,7 @@
+ //}
+ #include "GarrysMod/Lua/Interface.h"
+ #include "modelload_fixes.h"
++#include "HardwareSkinningHooks.h"
+ #include "engine_line.h"
+ #ifdef _WIN64
+ #include "live_vtable.h"
+@@ -215,10 +216,13 @@ namespace {
+     IFileSystemGetSearchPathFn g_pFileSystemGetSearchPath = nullptr;
+ #endif
+ 
+-    bool ShouldKeepLegacyHardwareVtx()
++    // Source's own shaders get the hardware file, as in the unmodified game, and skin from it on the graphics card.
++    // The engine reads the files again when the renderer changes.
++    bool ShouldKeepLegacyHardwareVtx(int boneCount = 2)
+     {
+-        return GlobalConvars::r_forcehwskin && GlobalConvars::r_forcehwskin->GetBool() &&
+-            GlobalConvars::r_hwskin_vtx_hw && GlobalConvars::r_hwskin_vtx_hw->GetBool();
++        return HardwareSkinning_DrawnByPrograms() ||
++            (boneCount > 1 && GlobalConvars::r_forcehwskin && GlobalConvars::r_forcehwskin->GetBool() &&
++             GlobalConvars::r_hwskin_vtx_hw && GlobalConvars::r_hwskin_vtx_hw->GetBool());
+     }
+ 
+     bool HasHardwareVtxExtension(const char* filename)
+@@ -359,7 +363,7 @@ Define_method_Hook(FileHandle_t, IFileSystem_OpenEx, void*, const char* pFileNam
+                         vtxLogCount++;
+                     }
+                     
+-                    if (boneCount > 1 && ShouldKeepLegacyHardwareVtx()) {
++                    if (ShouldKeepLegacyHardwareVtx(boneCount)) {
+                         // Compatibility escape hatch: retain Source's DX9-optimized
+                         // topology. This does not match the SW VTX ordering used by
+                         // Half-Life 2 RTX replacement captures.
+diff --git a/source/oversized_skinning_policy.h b/source/oversized_skinning_policy.h
+index 5ad683f3bf70de0764f2dcd3a9ea30430c0ce18a..22bf4d3f3ab858618158577591f70c453a6173b8 100644
+--- a/source/oversized_skinning_policy.h
++++ b/source/oversized_skinning_policy.h
+@@ -30,6 +30,15 @@ constexpr bool HasUnsafeStaticFallback(unsigned char config38, bool oversized) {
+     return oversized && (config38 & 0x08) != 0;
+ }
+ 
++// Whether a vertex program is bound for the next draw. Device is IDirect3DDevice9, Program its vertex shader.
++template<class Program, class Device>
++bool ProgramBound(Device& device) {
++    Program* program = nullptr;
++    if (device.GetVertexShader(&program) < 0 || !program) return false;
++    program->Release();
++    return true;
++}
++
+ constexpr bool UserForcedUploadSelected(int bones, int mode) {
+     return bones > 1 && bones <= 512 && (mode == 1 || mode == bones);
+ }
+diff --git a/source/prop_fixes.cpp b/source/prop_fixes.cpp
+index f19fe8386747cff702414a75df145dfa138de30e..884084695954b487552bec830d352d292c85091b 100644
+--- a/source/prop_fixes.cpp
++++ b/source/prop_fixes.cpp
+@@ -299,8 +299,8 @@ Define_method_Hook(int*, R_StudioDrawDynamicMesh, void*, IMatRenderContext* pRen
+ 	}
+ 	
+ #ifdef _WIN64
+-	// Also check convar override
+-	if (GlobalConvars::r_forcehwlight && GlobalConvars::r_forcehwlight->GetBool()) {
++	// Also check convar override. Source's own lighting stays as it is, here as above.
++	if (GlobalConvars::r_forcehwlight && GlobalConvars::r_forcehwlight->GetBool() && !SourceLightingActive()) {
+ 			actualLighting = 0; // LIGHTING_HARDWARE
+ 	}
+ #endif
+diff --git a/source/remixapi/material_lua_bindings.cpp b/source/remixapi/material_lua_bindings.cpp
+index ef4bd9defc5ee595aa719fab500bbab87f3b8beb..5e28637c2c8d2393c3a5e7dec4f87d1cb659c096 100644
+--- a/source/remixapi/material_lua_bindings.cpp
++++ b/source/remixapi/material_lua_bindings.cpp
+@@ -604,7 +604,7 @@ LUA_FUNCTION(RemixMaterial_GetTextureHash) {
+     auto variants =
+         D3D9TextureTracker::Instance().GetTextureVariantsForMaterial(materialName);
+     
+-    if (variants.empty()) {
++    if (variants.empty() && variants.KnownHashes().empty()) {
+         // Quiet warning to avoid spam
+         // Warning("[RemixMaterial] GetTextureHash: Material '%s' not found in texture cache\n", materialName);
+         LUA->PushNumber(0);
+@@ -636,6 +636,8 @@ LUA_FUNCTION(RemixMaterial_GetTextureHash) {
+             if (firstValidHash != 0) break;
+         }
+     }
++    // Not drawn since the renderer changed: the hash from before.
++    if (firstValidHash == 0 && !variants.KnownHashes().empty()) firstValidHash = variants.KnownHashes().front();
+     
+     if (firstValidHash == 0) {
+         if (MaterialDebugEnabled()) Msg("[RemixMaterial] GetTextureHash: Hash not ready for '%s'\n", materialName);
+@@ -675,34 +677,32 @@ LUA_FUNCTION(RemixMaterial_GetAllTextureHashes) {
+     auto variants =
+         D3D9TextureTracker::Instance().GetTextureVariantsForMaterial(materialName);
+     
+-    if (variants.empty()) {
+-        LUA->CreateTable(); // Return empty table
+-        return 1;
+-    }
+-    
+     // Create result table
+     LUA->CreateTable();
+     int idx = 1;
+     
++    auto* lua = LUA;
++    const auto add = [&idx, lua](uint64_t hash) {
++        if (hash != 0) {
++            char hashStr[32];
++            sprintf_s(hashStr, "0x%llX", hash);
++
++            lua->PushNumber(idx);
++            lua->PushString(hashStr);
++            lua->SetTable(-3);
++            idx++;
++        }
++    };
+     for (size_t i = 0; i < variants.size(); ++i) {
+         IDirect3DTexture9* d3dTexture = variants[i];
+         
+         if (!d3dTexture) continue;
+         
+         auto result = g_remix->dxvk_GetTextureHash(d3dTexture);
+-        if (result) {
+-            uint64_t hash = result.value();
+-            if (hash != 0) {
+-                char hashStr[32];
+-                sprintf_s(hashStr, "0x%llX", hash);
+-
+-                LUA->PushNumber(idx);
+-                LUA->PushString(hashStr);
+-                LUA->SetTable(-3);
+-                idx++;
+-            }
+-        }
++        if (result) add(result.value());
+     }
++    // Those from before the renderer changed that it has not been drawn with since.
++    for (const uint64_t hash : variants.KnownHashes()) add(hash);
+     
+     return 1;
+ }
+diff --git a/source/render_thread_vars.h b/source/render_thread_vars.h
+index e5de655941104aaf5b6d52f6447533e36edcfb9b..76b01e54911b5e654eee879fc81ef98a940bc0e0 100644
+--- a/source/render_thread_vars.h
++++ b/source/render_thread_vars.h
+@@ -252,15 +252,28 @@ auto FindVar(Material* material, const char* name, bool* found) -> decltype(mate
+     return variable;
+ }
+ 
++// Whether the engine can say this material's shader without setting anything up. A part of a material page answers
++// IsPrecached for itself, but GetShaderName asks its page.
++template<class Material>
++bool IsSetUp(Material* material) {
++    if (!material->IsPrecached()) return false;
++    auto* page = material->InMaterialPage() ? material->GetMaterialPage() : nullptr;
++    return !page || page->IsPrecached();
++}
++
+ // A material by name: FindMaterial(name, group, false) on the main thread. Elsewhere only one the material system
+ // already has: FindMaterial loads a missing material, and loading parses and names its variables (the symbol
+ // search) on the calling thread. Null for one not loaded, where FindMaterial answered the error material.
++// Null as well for one that is not set up: asked for its shader's name, the engine would set it up on the calling
++// thread, beside its own reload of all materials (the renderer-change patch).
+ template<class MaterialSystem>
+ auto FindMaterial(MaterialSystem* system, const char* name, const char* group)
+     -> decltype(system->FindMaterial(name, group, false)) {
+     if (!system || !name) return nullptr;
+-    if (!OnMainThread() && !system->IsMaterialLoaded(name)) return nullptr;
+-    return system->FindMaterial(name, group, false);
++    if (OnMainThread()) return system->FindMaterial(name, group, false);
++    if (!system->IsMaterialLoaded(name)) return nullptr;
++    auto* material = system->FindMaterial(name, group, false);
++    return material && IsSetUp(material) ? material : nullptr;
+ }
+ 
+ } // namespace RenderThreadVars
+diff --git a/tests/eye_texgen_state_test.cpp b/tests/eye_texgen_state_test.cpp
+index e29f9be7b7f53f9a3057e0e6c6d5ac48ab73725a..a751fa890c9ed005970fd90893a6a9c13a2dfba8 100644
+--- a/tests/eye_texgen_state_test.cpp
++++ b/tests/eye_texgen_state_test.cpp
+@@ -1,5 +1,6 @@
+-// Regression for eye_texgen_state.h (patch 13, eye-texgen): the eye shaders' TexGen request is written again just
+-// before the eye's draw, after Source's shader API overwrote stage 1, and never touches a draw after the request ends.
++// Regression for eye_texgen_state.h (patch 13, eye-texgen; the renderer-change patch): the eye shaders' TexGen request is
++// on the device for the eye's draw, after Source's shader API has overwritten stage 1, and nothing of it is left after
++// that draw. A draw without a request is never touched.
+ // Builds alone: cl /EHsc /std:c++17 /W4 /WX /UNDEBUG /DWIN32_LEAN_AND_MEAN /DNOMINMAX eye_texgen_state_test.cpp
+ #include <windows.h>
+ #include <d3d9.h>
+@@ -8,16 +9,17 @@
+ #include <cstdlib>
+ #include <map>
+ #include <utility>
+-#include <vector>
+ 
+ #include "../source/eye_texgen_state.h"
+ 
+ static_assert(EyeTexGen::kTexCoordIndex == D3DTSS_TEXCOORDINDEX, "D3DTSS_TEXCOORDINDEX");
+ static_assert(EyeTexGen::kTextureTransformFlags == D3DTSS_TEXTURETRANSFORMFLAGS, "D3DTSS_TEXTURETRANSFORMFLAGS");
+ static_assert(EyeTexGen::kCameraSpacePosition == D3DTSS_TCI_CAMERASPACEPOSITION, "D3DTSS_TCI_CAMERASPACEPOSITION");
++static_assert(EyeTexGen::kDisable == D3DTTFF_DISABLE, "D3DTTFF_DISABLE");
+ static_assert(EyeTexGen::kCount2 == D3DTTFF_COUNT2, "D3DTTFF_COUNT2");
+ static_assert(EyeTexGen::kAddressU == D3DSAMP_ADDRESSU, "D3DSAMP_ADDRESSU");
+ static_assert(EyeTexGen::kAddressV == D3DSAMP_ADDRESSV, "D3DSAMP_ADDRESSV");
++static_assert(EyeTexGen::kWrap == D3DTADDRESS_WRAP, "D3DTADDRESS_WRAP");
+ static_assert(EyeTexGen::kClamp == D3DTADDRESS_CLAMP, "D3DTADDRESS_CLAMP");
+ 
+ namespace {
+@@ -32,107 +34,96 @@ void Check(bool condition, const char* what) {
+     }
+ }
+ 
+-// A device that keeps the stage and sampler states it is given and counts the writes.
+-struct FakeDevice {
+-    std::map<std::pair<unsigned long, unsigned long>, unsigned long> stages;
+-    std::map<std::pair<unsigned long, unsigned long>, unsigned long> samplers;
+-    int writes = 0;
++using States = std::map<std::pair<unsigned long, unsigned long>, unsigned long>;
+ 
++// A device that keeps the stage and sampler states it is given and counts what it is asked and told.
++struct FakeDevice {
++    States stages = {{{0, D3DTSS_TEXCOORDINDEX}, 0}, {{0, D3DTSS_TEXTURETRANSFORMFLAGS}, D3DTTFF_DISABLE},
++                     {{1, D3DTSS_TEXCOORDINDEX}, 1}, {{1, D3DTSS_TEXTURETRANSFORMFLAGS}, D3DTTFF_DISABLE}};
++    States samplers = {{{0, D3DSAMP_ADDRESSU}, D3DTADDRESS_WRAP}, {{0, D3DSAMP_ADDRESSV}, D3DTADDRESS_WRAP},
++                       {{1, D3DSAMP_ADDRESSU}, D3DTADDRESS_WRAP}, {{1, D3DSAMP_ADDRESSV}, D3DTADDRESS_WRAP}};
++    int reads = 0, writes = 0;
++
++    unsigned long GetTextureStageState(unsigned long stage, unsigned long type) { ++reads; return stages.at({stage, type}); }
++    unsigned long GetSamplerState(unsigned long stage, unsigned long type) { ++reads; return samplers.at({stage, type}); }
+     void SetTextureStageState(unsigned long stage, unsigned long type, unsigned long value) {
+-        stages[{stage, type}] = value;
+         ++writes;
++        stages.at({stage, type}) = value;
+     }
+     void SetSamplerState(unsigned long stage, unsigned long type, unsigned long value) {
+-        samplers[{stage, type}] = value;
+         ++writes;
++        samplers.at({stage, type}) = value;
+     }
+-    unsigned long Stage(unsigned long stage, unsigned long type) const {
+-        auto it = stages.find({stage, type});
+-        return it == stages.end() ? 0xFFFFFFFFul : it->second;
+-    }
+-    unsigned long Sampler(unsigned long stage, unsigned long type) const {
+-        auto it = samplers.find({stage, type});
+-        return it == samplers.end() ? 0xFFFFFFFFul : it->second;
+-    }
+-    // What the iris stage holds at a draw is what Remix reads.
+-    bool IrisTexGen() const {
+-        return Stage(1, D3DTSS_TEXCOORDINDEX) == D3DTSS_TCI_CAMERASPACEPOSITION &&
+-               (Stage(1, D3DTSS_TEXTURETRANSFORMFLAGS) & 0x3) != D3DTTFF_DISABLE;
++
++    // What the stages hold at a draw is what Remix reads.
++    bool Eye() const {
++        return stages.at({1, D3DTSS_TEXCOORDINDEX}) == D3DTSS_TCI_CAMERASPACEPOSITION &&
++               stages.at({1, D3DTSS_TEXTURETRANSFORMFLAGS}) == D3DTTFF_COUNT2 &&
++               samplers.at({1, D3DSAMP_ADDRESSU}) == D3DTADDRESS_CLAMP &&
++               samplers.at({1, D3DSAMP_ADDRESSV}) == D3DTADDRESS_CLAMP &&
++               stages.at({0, D3DTSS_TEXCOORDINDEX}) == 0 &&
++               stages.at({0, D3DTSS_TEXTURETRANSFORMFLAGS}) == D3DTTFF_DISABLE &&
++               samplers.at({0, D3DSAMP_ADDRESSU}) == D3DTADDRESS_WRAP &&
++               samplers.at({0, D3DSAMP_ADDRESSV}) == D3DTADDRESS_WRAP;
+     }
+ };
+ 
+-// What RTX_SetEyeTexGenState writes on the device itself (unchanged by the patch).
+-void HelperWrites(FakeDevice& device, bool enable) {
+-    device.SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0);
+-    device.SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+-    device.SetTextureStageState(1, D3DTSS_TEXCOORDINDEX, enable ? D3DTSS_TCI_CAMERASPACEPOSITION : 1);
+-    device.SetTextureStageState(1, D3DTSS_TEXTURETRANSFORMFLAGS, enable ? D3DTTFF_COUNT2 : D3DTTFF_DISABLE);
+-}
+-
+-// Source's shader API committing its cached stage 1 state before the draw: the overwrite that lost the first eye.
+-void ShaderApiCommit(FakeDevice& device) {
+-    device.SetTextureStageState(1, D3DTSS_TEXCOORDINDEX, 1);
+-    device.SetTextureStageState(1, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT4);
+-}
+-
+ }  // namespace
+ 
+ int main() {
+-    // No request: a draw changes nothing.
++    // No request: a draw changes nothing, and asks nothing.
+     {
+         EyeTexGen::Request request;
+         FakeDevice device;
+-        Check(!request.Pending(), "a new request is off");
++        Check(!request.Pending() && !request.Standing(), "a new request is off");
+         Check(!request.ApplyBeforeDraw(device), "no write without a request");
+-        Check(device.writes == 0, "no device write without a request");
++        request.TakeBackAfterDraw(device);
++        Check(device.reads == 0 && device.writes == 0, "no device call without a request");
+     }
+ 
+-    // A request writes exactly the iris stage's four states, the values RTX_SetEyeTexGenState(1) writes.
+-    {
++    // Whatever Source's shader API has sent before the draw, each of the eight states in turn and all of them: the draw
++    // has an eye's, and after it the device has the API's again.
++    for (unsigned differs = 0; differs < 256; ++differs) {
+         EyeTexGen::Request request;
+         FakeDevice device;
+         request.Set(true);
+-        Check(request.Pending(), "the request stands");
+-        Check(request.ApplyBeforeDraw(device), "the request writes");
+-        Check(device.writes == 4, "four writes");
+-        Check(device.Stage(1, D3DTSS_TEXCOORDINDEX) == D3DTSS_TCI_CAMERASPACEPOSITION, "camera-space TexGen on stage 1");
+-        Check(device.Stage(1, D3DTSS_TEXTURETRANSFORMFLAGS) == D3DTTFF_COUNT2, "two transformed coordinates");
+-        Check(device.Sampler(1, D3DSAMP_ADDRESSU) == D3DTADDRESS_CLAMP, "clamped in U");
+-        Check(device.Sampler(1, D3DSAMP_ADDRESSV) == D3DTADDRESS_CLAMP, "clamped in V");
+-        Check(device.Stage(0, D3DTSS_TEXCOORDINDEX) == 0xFFFFFFFFul, "stage 0 (the sclera's UV0) untouched");
+-        Check(request.ApplyBeforeDraw(device) && device.writes == 8, "every draw while it stands");
++        int others = 0;
++        for (int i = 0; i < EyeTexGen::kStates; ++i) {
++            const auto& state = EyeTexGen::kEye[i];
++            const bool other = ((differs >> i) & 1) != 0;
++            others += other;
++            (state.sampler ? device.samplers : device.stages).at({state.stage, state.type}) = other ? 5 + i : state.value;
++        }
++        const States stages = device.stages, samplers = device.samplers;
++        for (int strip = 0; strip < 2; ++strip) {  // every draw while the request stands
++            device.reads = device.writes = 0;
++            Check(request.Pending() && request.ApplyBeforeDraw(device), "the request writes");
++            Check(device.Eye(), "an eye's states at the draw");
++            Check(!request.Pending() && !request.ApplyBeforeDraw(device), "a draw inside the draw is not the eye's");
++            request.TakeBackAfterDraw(device);
++            Check(device.stages == stages && device.samplers == samplers, "the shader API's states after the draw");
++            Check(device.reads == EyeTexGen::kStates && device.writes == 2 * others, "only what differs is written");
++            request.TakeBackAfterDraw(device);
++            Check(device.writes == 2 * others, "and once");
++        }
+         request.Set(false);
+-        Check(!request.ApplyBeforeDraw(device) && device.writes == 8, "nothing once it ends");
++        Check(!request.Pending() && !request.ApplyBeforeDraw(device) && device.reads == EyeTexGen::kStates,
++            "nothing once it ends");
+     }
+ 
+-    // The sequence that lost the first eye of a model every frame: the helper's write, the shader API's commit, the
+-    // draw. Without the draw-time write Remix sees no TexGen; with it, it does; the draw after the shader's own reset
+-    // is left alone.
++    // A draw that an exception ended: the safety net takes the states back and ends the request, and the next one works.
+     {
+-        FakeDevice before;
+-        HelperWrites(before, true);
+-        ShaderApiCommit(before);
+-        Check(!before.IrisTexGen(), "the commit removes the eye's TexGen (the fault)");
+-
+         EyeTexGen::Request request;
+         FakeDevice device;
++        const States stages = device.stages, samplers = device.samplers;
+         request.Set(true);
+-        HelperWrites(device, true);
+-        ShaderApiCommit(device);
+         request.ApplyBeforeDraw(device);
+-        Check(device.IrisTexGen(), "the first eye's draw has camera-space TexGen");
+-
+-        // The second eye: no commit in between (the cache already agreed); still fine.
+-        HelperWrites(device, true);
+-        request.ApplyBeforeDraw(device);
+-        Check(device.IrisTexGen(), "the second eye's draw has camera-space TexGen");
+-
+-        // The shader's RTX_SetEyeTexGenState(0) after its draw, then the next (non-eye) draw.
++        Check(request.Standing(), "the net sees the request");
++        request.TakeBackAfterDraw(device);
+         request.Set(false);
+-        HelperWrites(device, false);
+-        const int writes = device.writes;
+-        Check(!request.ApplyBeforeDraw(device), "no write for the next draw");
+-        Check(device.writes == writes && !device.IrisTexGen(), "the next draw keeps the reset state");
++        Check(device.stages == stages && device.samplers == samplers && !request.Standing(), "the net leaves nothing");
++        request.Set(true);
++        Check(request.Pending() && request.ApplyBeforeDraw(device) && device.Eye(), "the next eye has its states");
+     }
+ 
+     // Requests are per object: the module keeps one per thread, so another thread's draws never see this one.
+@@ -140,7 +131,7 @@ int main() {
+         EyeTexGen::Request renderThread, mainThread;
+         FakeDevice device;
+         renderThread.Set(true);
+-        Check(!mainThread.ApplyBeforeDraw(device) && device.writes == 0, "another request is unaffected");
++        Check(!mainThread.ApplyBeforeDraw(device) && device.reads == 0, "another request is unaffected");
+     }
+ 
+     std::printf("PASS eye texgen: %d checks\n", g_checks);
+diff --git a/tests/material_hash_lookup_test.cpp b/tests/material_hash_lookup_test.cpp
+index 086d49f922bf7593239d1b9034bc49854c52d944..e054d58bd8fed00c5d98cc4eaeb449b1c5d28cde 100644
+--- a/tests/material_hash_lookup_test.cpp
++++ b/tests/material_hash_lookup_test.cpp
+@@ -39,10 +39,47 @@ int main() {
+     Check(index.Find(17).empty() && index.Find(19).size() == 1,
+         "pointer reuse after map reset cannot resurrect prior names");
+ 
++    // The renderer changes: the textures go, what was known of them by hash stays.
++    using Hashes = std::vector<uint64_t>;
++    index.Clear();
++    index.Observe("wall", 1, 21);
++    index.Observe("wall", 2, 21);
++    index.Observe("wall", 3, 22);
++    index.Observe("sign", 1, 21);
++    index.Observe("late", 4, 0);
++    Check(index.Known("wall").empty() && index.Known("sign").empty(), "nothing is known before a change");
++    const auto beforeChange = index.Revision();
++    index.ForgetTextures();
++    Check(index.Revision() == beforeChange && index.Find(21) == std::vector<std::string>({"sign", "wall"}) &&
++          index.Find(22) == std::vector<std::string>({"wall"}) && index.HashCount() == 2, "the owners outlive the textures");
++    Check(index.VariantCount() == 0 && index.HashFor("wall", 1) == 0 && index.MaterialCount() == 3, "the identities do not");
++    Check(index.Known("wall").size() == 2 && index.Known("sign") == Hashes({21}) && index.Known("late").empty() &&
++          index.Known("missing").empty(), "each hash is known once");
++    // The address of the old wall now holds the sign's picture, and the other way round.
++    index.Observe("wall", 1, 22);
++    Check(index.Known("wall") == Hashes({21}), "a known picture at another address");
++    index.Observe("wall", 5, 22);
++    Check(index.Known("wall") == Hashes({21}) && index.VariantCount() == 2, "and once more: a second variant");
++    index.Observe("sign", 3, 23);
++    Check(index.Known("sign") == Hashes({21}), "a picture it never had");
++    Check(index.Revision() != beforeChange, "which is news for whoever caches the owners");
++    const auto known = index.Revision();
++    index.Observe("sign", 6, 21);
++    index.Observe("wall", 7, 21);
++    Check(index.Known("wall").empty() && index.Known("sign").empty() && index.Revision() == known,
++        "everything is there again, and nothing changed");
++    index.ForgetTextures();
++    index.RemoveMaterial("wall");
++    Check(index.Find(22).empty() && index.Find(21) == std::vector<std::string>({"sign"}) && index.Known("wall").empty(),
++        "invalidation takes what is only known as well");
++    index.Clear();
++    Check(index.Find(21).empty() && index.Known("sign").empty() && index.HashCount() == 0, "and so does a map reset");
++
+     // Differential oracle scans a separate material->variant model. This covers
+     // shared pointers, animation overlap, in-place hash changes and cache resets
+     // against the old lookup semantics, without using the index's implementation.
+     std::map<std::pair<std::string, uintptr_t>, uint64_t> observed;
++    std::set<std::pair<std::string, uint64_t>> kept;  // from before a change of the renderer
+     index.Clear();
+     std::mt19937 random(0xA57A);
+     for (int step = 0; step < 6000; ++step) {
+@@ -51,20 +88,38 @@ int main() {
+         const uint64_t hash = random() % 31;
+         const auto action = random() % 100;
+         if (action == 0) {
+-            index.Clear(); observed.clear();
++            index.Clear(); observed.clear(); kept.clear();
+         } else if (action < 14) {
+             index.RemoveMaterial(name);
+             for (auto it = observed.begin(); it != observed.end();) {
+                 if (it->first.first == name) it = observed.erase(it); else ++it;
+             }
++            for (auto it = kept.begin(); it != kept.end();) {
++                if (it->first == name) it = kept.erase(it); else ++it;
++            }
++        } else if (action < 18) {
++            const auto revision = index.Revision();
++            index.ForgetTextures();
++            for (const auto& item : observed) if (item.second) kept.insert({item.first.first, item.second});
++            observed.clear();
++            Check(index.Revision() == revision && index.VariantCount() == 0, "a change of the renderer changes no owner");
+         } else {
++            auto& previous = observed[{name, texture}];
+             index.Observe(name, texture, hash);
+-            observed[{name, texture}] = hash;
++            if (previous != hash) kept.erase({name, hash});
++            previous = hash;
+         }
++        std::set<uint64_t> left;
++        for (const auto& item : kept) if (item.first == name) left.insert(item.second);
++        const auto listed = index.Known(name);
++        Check(listed.size() == left.size() && std::set<uint64_t>(listed.begin(), listed.end()) == left,
++            "what no texture has shown again yet");
+         for (uint64_t query = 1; query < 31; ++query) {
+             std::set<std::string> expected;
+             for (const auto& item : observed)
+                 if (item.second == query) expected.insert(item.first.first);
++            for (const auto& item : kept)
++                if (item.second == query) expected.insert(item.first);
+             const auto actual = index.Find(query);
+             Check(actual == std::vector<std::string>(expected.begin(), expected.end()),
+                 "indexed lookup matches full-scan oracle after mutation");
+diff --git a/tests/render_thread_vars_test.cpp b/tests/render_thread_vars_test.cpp
+index a620b3852fee0927dc9ad38f6962d9d0838087c2..3958f355be3506809a767f726b827a4b0d82701a 100644
+--- a/tests/render_thread_vars_test.cpp
++++ b/tests/render_thread_vars_test.cpp
+@@ -26,10 +26,13 @@ struct Material {
+     std::vector<Var*> params;
+     bool nullParams = false;
+     bool precached = true;
++    Material* page = nullptr;  // for a part of a material page
+     std::atomic<int> tableCalls{0};
+     Var dummy{"$dummyvar", 999};
+ 
+     bool IsPrecached() const { return precached; }
++    bool InMaterialPage() const { return page != nullptr; }
++    Material* GetMaterialPage() const { return page; }
+     int ShaderParamCount() const { return static_cast<int>(params.size()); }
+     Var** GetShaderParams() { return nullParams ? nullptr : params.data(); }
+     Var* FindVar(const char* name, bool* found, bool) {
+@@ -437,6 +440,17 @@ int main() {
+         assert(RenderThreadVars::FindMaterial(static_cast<MaterialSystem*>(nullptr), "x", "Other") == nullptr);
+     });
+     assert(system.loads == 1 && system.finds == 3);
++    // And only one that is set up, a part of a material page with its page: nothing asked of the answer sets anything up.
++    Material page;
++    for (const bool part : {false, true}) for (const bool own : {false, true}) for (const bool whole : {false, true}) {
++        system.found.page = part ? &page : nullptr;
++        system.found.precached = own;
++        page.precached = whole;
++        Material* const wanted = own && (whole || !part) ? &system.found : nullptr;
++        assert(RenderThreadVars::FindMaterial(&system, "concrete/floor", "Other") == &system.found);
++        OffMainThread([&] { assert(RenderThreadVars::FindMaterial(&system, "concrete/floor", "Other") == wanted); });
++    }
++    assert(system.loads == 1);
+ 
+     // Each thread learns its own symbols: two threads at once, many lookups, no table call.
+     std::atomic<int> hits{0};
+diff --git a/tests/renderer_change/engine.h b/tests/renderer_change/engine.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..14a824e1ada079cde26de0b04ae5b28aa43f6ef3
+--- /dev/null
++++ b/tests/renderer_change/engine.h
+@@ -0,0 +1,182 @@
++// The engine as the texture tracker, the material pipeline and its categoriser see it, for tests that run their own
++// sources without the game. Only what those three call is here; renderer_change_test.cpp plays the engine.
++// tools/tests/test_renderer_change.py makes the SDK's header names (materialsystem/imaterial.h, ...) lead here.
++#pragma once
++
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++#include <d3d9.h>
++
++#include <cstdarg>
++#include <cstdint>
++#include <string>
++#include <vector>
++
++// The game's file system, and nothing else, is found by its module's name.
++HMODULE TestModule(const char* name);
++FARPROC TestExport(HMODULE module, const char* name);
++#undef GetModuleHandle
++#define GetModuleHandle TestModule
++#define GetModuleHandleA TestModule
++#define GetProcAddress TestExport
++
++#define TEXTURE_GROUP_VGUI "VGUI textures"
++#define TEXTURE_GROUP_OTHER "Other textures"
++
++enum MaterialVarFlags_t {
++    MATERIAL_VAR_NO_DEBUG_OVERRIDE = 1 << 1,
++    MATERIAL_VAR_VERTEXCOLOR = 1 << 4,
++    MATERIAL_VAR_VERTEXALPHA = 1 << 5,
++    MATERIAL_VAR_ADDITIVE = 1 << 7,
++    MATERIAL_VAR_TRANSLUCENT = 1 << 21,
++    MATERIAL_VAR_DECAL = 1 << 6,
++};
++
++class ITexture {
++public:
++    virtual const char* GetName() const = 0;
++    virtual bool IsError() const = 0;
++    virtual int GetActualWidth() const = 0;
++    virtual int GetActualHeight() const = 0;
++    virtual void IncrementReferenceCount() = 0;
++    virtual void DecrementReferenceCount() = 0;
++};
++
++class IMaterialVar {
++public:
++    virtual ITexture* GetTextureValue() = 0;
++    virtual const char* GetName() const = 0;
++    virtual unsigned short GetNameAsSymbol() const = 0;
++    virtual const char* GetStringValue() const = 0;
++    virtual int GetIntValue() const = 0;
++    virtual const float* GetVecValue() const = 0;
++};
++
++class IMaterial {
++public:
++    virtual const char* GetName() const = 0;
++    virtual const char* GetTextureGroupName() const = 0;
++    virtual bool InMaterialPage() = 0;
++    virtual IMaterial* GetMaterialPage() = 0;
++    virtual IMaterialVar* FindVar(const char* name, bool* found, bool complain = true) = 0;
++    virtual void IncrementReferenceCount() = 0;
++    virtual void DecrementReferenceCount() = 0;
++    virtual int ShaderParamCount() const = 0;
++    virtual IMaterialVar** GetShaderParams() = 0;
++    virtual bool IsErrorMaterial() const = 0;
++    virtual const char* GetShaderName() const = 0;
++    virtual bool IsPrecached() const = 0;
++    virtual bool GetMaterialVarFlag(MaterialVarFlags_t flag) const = 0;
++};
++
++class IMatRenderContext {
++public:
++    virtual void Slot0() {}
++    virtual void Slot1() {}
++    virtual void Slot2() {}
++    virtual void Slot3() {}
++    virtual void Slot4() {}
++    virtual void Slot5() {}
++    virtual void Slot6() {}
++    virtual void Bind(IMaterial* material, void* proxy) = 0;  // the slot the tracker takes over
++    virtual IMaterial* GetCurrentMaterial() = 0;
++};
++
++class IShader {
++public:
++    virtual const char* GetName() const = 0;
++    virtual int GetNumParams() const = 0;
++    virtual const char* GetParamName(int parameter) const = 0;
++};
++
++class IMaterialSystem {
++public:
++    virtual int GetShaders(int first, int most, IShader** list) const = 0;
++    virtual IMatRenderContext* GetRenderContext() = 0;
++    virtual IMaterial* FindMaterial(const char* name, const char* group, bool complain) = 0;
++    virtual bool IsMaterialLoaded(const char* name) = 0;
++};
++
++// The console, as far as bind_console_controls.h goes. The test registers nothing.
++constexpr int FCVAR_NONE = 0, FCVAR_ARCHIVE = 0x80;
++class CCommand {};
++class ConCommandBase {
++public:
++    virtual ~ConCommandBase() = default;
++    const char* GetName() const { return ""; }
++    bool IsFlagSet(int) const { return false; }
++    void RemoveFlags(int) {}
++};
++class IConVar {
++public:
++    virtual const char* GetName() const = 0;
++};
++class ConVar : public ConCommandBase {
++public:
++    bool GetBool() const { return false; }
++};
++class ConCommand : public ConCommandBase {
++public:
++    ConCommand(const char*, void (*)(const CCommand&), const char*) {}
++};
++class ICvar {
++public:
++    using Changed = void (*)(IConVar*, const char*, float);
++    void InstallGlobalChangeCallback(Changed) {}
++    void RemoveGlobalChangeCallback(Changed) {}
++    ConVar* FindVar(const char*) { return nullptr; }
++    ConCommandBase* FindCommandBase(const char*) { return nullptr; }
++    ConCommand* FindCommand(const char*) { return nullptr; }
++    void RegisterConCommand(ConCommandBase*) {}
++    void UnregisterConCommand(ConCommandBase*) {}
++};
++namespace GarrysMod { namespace Lua {
++class ILuaConVars {
++public:
++    ConVar* CreateConVar(const char*, const char*, const char*, int) { return nullptr; }
++};
++}}
++#define GMOD_LUACONVARS_INTERFACE "LUACONVARS001"
++namespace SourceSDK {
++class FactoryLoader {
++public:
++    explicit FactoryLoader(const char*) {}
++    template<class T> T* GetInterface(const char*) { return nullptr; }
++};
++}
++
++using FileHandle_t = void*;
++class IFileSystem {
++public:
++    virtual FileHandle_t Open(const char* name, const char* options, const char* path) = 0;
++    virtual int Size(FileHandle_t file) = 0;
++    virtual int Read(void* to, int size, FileHandle_t file) = 0;
++    virtual void Close(FileHandle_t file) = 0;
++};
++
++void Msg(const char* format, ...);
++void Warning(const char* format, ...);
++
++namespace remix {
++template<class T> class Result {
++public:
++    Result(T answer) : held(answer), good(true) {}
++    explicit operator bool() const { return good; }
++    T value() const { return held; }
++
++private:
++    T held;
++    bool good;
++};
++class Interface {
++public:
++    Result<std::uint64_t> dxvk_GetTextureHash(IDirect3DTexture9* texture);
++    void AddTextureHash(const char* list, const char* hash);
++    void RemoveTextureHash(const char* list, const char* hash);
++};
++}
+diff --git a/tests/renderer_change/module.h b/tests/renderer_change/module.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..b8a925e488e09be4b5f978c4df16fa5e23a41a2d
+--- /dev/null
++++ b/tests/renderer_change/module.h
+@@ -0,0 +1,60 @@
++// The parts of the module beside the pipeline that these tests do not run: what the pipeline calls of them, and no more.
++// tools/tests/test_renderer_change.py makes their header names lead here (to_pbr/to_pbr.h, shader_fixes/shader_fixes.h,
++// hash_collision_fixer/hash_collision_fixer.h, remixapi/material_lua_bindings.h).
++#pragma once
++#include "renderer_change/engine.h"
++
++#include <GarrysMod/Lua/Interface.h>
++
++bool AddForceAlbedoHashCpp(std::uint64_t hash);
++bool RemoveForceAlbedoHashCpp(std::uint64_t hash);
++void ClearForceAlbedoHashesCpp();
++
++namespace MaterialPipeline {
++namespace ShaderFixes {
++struct FixResult { bool applied = false; std::string description; };
++inline void Initialize() {}
++inline void Shutdown() {}
++inline void RegisterLuaBindings(GarrysMod::Lua::ILuaBase*) {}
++// The worker's first stage. The real one asks the material for its shader's name too.
++bool NeedsFix(const std::string& name, IMaterial* material);
++inline FixResult ApplyFix(const std::string&, IMaterial*) { return {}; }
++}
++namespace HashCollisionFixer {
++inline void Initialize() {}
++inline void Shutdown() {}
++inline void RegisterLuaBindings(GarrysMod::Lua::ILuaBase*) {}
++inline bool CheckMaterial(IFileSystem*, const std::string&, const std::string&, bool) { return false; }
++}
++namespace ToPBR {
++inline void InitializeToPBRLuaBindings(GarrysMod::Lua::ILuaBase*) {}
++class TextureProcessor {
++public:
++    struct Stats {
++        int materialsProcessed = 0, texturesUploaded = 0, materialsWithNormals = 0, materialsWithRoughness = 0, failedConversions = 0;
++    };
++    static TextureProcessor& Instance() { static TextureProcessor one; return one; }
++    bool Initialize(remix::Interface*) { return true; }
++    void Shutdown() {}
++    int QueueMaterialsForProcessing();  // the worker's last stage
++    void OnNewMaterialDetected(const std::string&, std::uint64_t) {}
++    void WriteUSDAIfNeeded() {}
++    void AppendToUSDAAsync() {}
++    void CancelPendingWork() {}
++    void ClearCache() {}
++    bool ProcessSingleMaterial(const std::string&) { return true; }
++    int ProcessTrackedMaterialsBatch(int) { return 0; }
++    bool IsMaterialProcessed(const std::string&) const { return false; }
++    bool IsProcessingInBackground() const { return false; }
++    std::size_t GetQueuedMaterialCount() const { return 0; }
++    Stats GetStats() const { return {}; }
++    void SetAutoProcessing(bool) {}
++    void SetDebugOutput(bool) {}
++    void SetMetallicGeneration(bool) {}
++    void SetAutoDiscover(bool) {}
++    void SetParseCommentedProperties(bool) {}
++    void SetOutputDirectory(const std::string&) {}
++};
++}
++}
++namespace HashCollisionFixer = MaterialPipeline::HashCollisionFixer;
+diff --git a/tests/renderer_change_test.cpp b/tests/renderer_change_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..24b5729cc16e2b15a8da3297a84cc603b9a6a303
+--- /dev/null
++++ b/tests/renderer_change_test.cpp
+@@ -0,0 +1,906 @@
++// A change of the renderer, played against the module's own texture tracker, material pipeline (its worker thread
++// included) and categoriser. Their sources are compiled as they are; the engine and the renderer are made up here
++// (renderer_change/engine.h). The engine guard's part is Change(): hold, run the queued draws, reload, let go.
++//
++//   renderer_change_test <scene> [--render] [--seed n]
++//
++//   values   what nl_rtx_fixes_material_hold_v1 answers, before the module starts, while it runs and after its end
++//   changes  24 changes with every texture made anew, at the old addresses in another order
++//   kept     24 changes over which the engine keeps its textures
++//   mixed    24 changes with some of the textures made anew
++//   late     a change while the renderer has not said a hash yet, so that every list of waiting textures is in use
++//   race     changes under a worker with work to do; --without-hold leaves the hold out and has to fail
++//   wait     the hold waits for the material in hand, and the next one waits for its end
++//   limit    a material in hand that is never finished
++//   unload   a hold that nobody ends, and the module's end
++//   storm    everything at once: draws on the render thread, changes, map resets, single materials forgotten
++//
++// --render draws on a thread of its own, as the material system's queued rendering does.
++#define _CRT_SECURE_NO_WARNINGS
++#include "renderer_change/engine.h"
++
++#include "d3d9_texture_tracker.h"
++#include "render_thread_vars.h"
++#include "renderer_change/module.h"
++#include "material_pipeline/material_pipeline.h"
++#include "material_pipeline/auto_categorisation/auto_categorisation.h"
++
++#include <algorithm>
++#include <atomic>
++#include <chrono>
++#include <condition_variable>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <deque>
++#include <functional>
++#include <map>
++#include <memory>
++#include <mutex>
++#include <set>
++#include <string>
++#include <thread>
++#include <vector>
++
++extern "C" int nl_rtx_fixes_material_hold_v1(int hold);
++
++IMaterialSystem* materials = nullptr;
++remix::Interface* g_remix = nullptr;
++IDirect3DDevice9Ex* g_d3dDevice = nullptr;
++
++namespace {
++using namespace std::chrono_literals;
++using Clock = std::chrono::steady_clock;
++
++[[noreturn]] void Fail(const std::string& what) {
++    std::printf("FAIL %s\n", what.c_str());
++    std::fflush(stdout);
++    std::_Exit(1);
++}
++void Check(bool good, const std::string& what) { if (!good) Fail(what); }
++// What another thread still has to do may take its time.
++void Eventually(const std::function<bool()>& good, const std::string& what) {
++    for (const auto end = Clock::now() + 20s; !good(); std::this_thread::sleep_for(200us))
++        if (Clock::now() > end) Fail(what);
++}
++
++struct Random {
++    std::uint64_t state;
++    int Below(int limit) {
++        state = state * 6364136223846793005ull + 1442695040888963407ull;
++        return static_cast<int>((state >> 33) % static_cast<std::uint32_t>(limit));
++    }
++    bool Chance(int percent) { return Below(100) < percent; }
++    template<class T> void Shuffle(std::vector<T>& list) {
++        for (std::size_t i = list.size(); i > 1; --i) std::swap(list[i - 1], list[static_cast<std::size_t>(Below(static_cast<int>(i)))]);
++    }
++};
++Random g_random{1};
++
++// ---- the engine: one lock around every question, except that its reload takes none
++
++std::recursive_mutex g_engine;
++std::thread::id g_main;
++std::atomic<bool> g_reloading{false};
++std::atomic<int> g_askedInReload{0};   // questions to a material from another thread during the reload: the crash
++std::atomic<int> g_setUpElsewhere{0};  // materials set up on a thread that is neither the main nor the render thread
++std::atomic<int> g_readInDraws{0};     // files read while a frame is drawn
++thread_local bool t_renders = false, t_draws = false;
++
++std::unique_lock<std::recursive_mutex> Ask() {
++    if (g_reloading.load() && std::this_thread::get_id() != g_main) ++g_askedInReload;
++    return std::unique_lock<std::recursive_mutex>(g_engine);
++}
++
++std::atomic<int> g_d3dAlive{0};
++struct D3DTexture final : IDirect3DTexture9 {
++    int width, height;
++    std::uint64_t contents;
++    std::atomic<int> references{1};
++    std::atomic<int> late;  // how often the renderer still answers 0
++    D3DTexture(int w, int h, std::uint64_t picture, int answers) : width(w), height(h), contents(picture), late(answers) { ++g_d3dAlive; }
++    // Memory as the engine's pools hand it out: what was freed last comes back first.
++    static void* operator new(std::size_t size) {
++        std::lock_guard<std::recursive_mutex> lock(g_engine);
++        if (free_.empty()) return ::operator new(size);
++        void* block = free_.back();
++        free_.pop_back();
++        return block;
++    }
++    static void operator delete(void* block) {
++        std::lock_guard<std::recursive_mutex> lock(g_engine);
++        free_.push_back(block);
++    }
++    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID, void**) override { return E_NOTIMPL; }
++    ULONG STDMETHODCALLTYPE AddRef() override {
++        if (references.fetch_add(1) <= 0) Fail("a texture that is gone was taken");
++        return 1;
++    }
++    ULONG STDMETHODCALLTYPE Release() override {
++        const int left = references.fetch_sub(1) - 1;
++        if (left < 0) Fail("a texture was released once too often");
++        if (left == 0) { --g_d3dAlive; delete this; }
++        return static_cast<ULONG>(left);
++    }
++    HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9**) override { return E_NOTIMPL; }
++    HRESULT STDMETHODCALLTYPE SetPrivateData(REFGUID, const void*, DWORD, DWORD) override { return E_NOTIMPL; }
++    HRESULT STDMETHODCALLTYPE GetPrivateData(REFGUID, void*, DWORD*) override { return E_NOTIMPL; }
++    HRESULT STDMETHODCALLTYPE FreePrivateData(REFGUID) override { return E_NOTIMPL; }
++    DWORD STDMETHODCALLTYPE SetPriority(DWORD) override { return 0; }
++    DWORD STDMETHODCALLTYPE GetPriority() override { return 0; }
++    void STDMETHODCALLTYPE PreLoad() override {}
++    D3DRESOURCETYPE STDMETHODCALLTYPE GetType() override { return D3DRTYPE_TEXTURE; }
++    DWORD STDMETHODCALLTYPE SetLOD(DWORD) override { return 0; }
++    DWORD STDMETHODCALLTYPE GetLOD() override { return 0; }
++    DWORD STDMETHODCALLTYPE GetLevelCount() override { return 1; }
++    HRESULT STDMETHODCALLTYPE SetAutoGenFilterType(D3DTEXTUREFILTERTYPE) override { return D3D_OK; }
++    D3DTEXTUREFILTERTYPE STDMETHODCALLTYPE GetAutoGenFilterType() override { return D3DTEXF_NONE; }
++    void STDMETHODCALLTYPE GenerateMipSubLevels() override {}
++    HRESULT STDMETHODCALLTYPE GetLevelDesc(UINT, D3DSURFACE_DESC* description) override {
++        *description = {};
++        description->Width = static_cast<UINT>(width);
++        description->Height = static_cast<UINT>(height);
++        return D3D_OK;
++    }
++    HRESULT STDMETHODCALLTYPE GetSurfaceLevel(UINT, IDirect3DSurface9**) override { return E_NOTIMPL; }
++    HRESULT STDMETHODCALLTYPE LockRect(UINT, D3DLOCKED_RECT*, const RECT*, DWORD) override { return E_NOTIMPL; }
++    HRESULT STDMETHODCALLTYPE UnlockRect(UINT) override { return E_NOTIMPL; }
++    HRESULT STDMETHODCALLTYPE AddDirtyRect(const RECT*) override { return E_NOTIMPL; }
++
++private:
++    static inline std::vector<void*> free_;
++};
++
++struct Texture final : ITexture {
++    std::string name;
++    int width, height;
++    bool prompt = false;  // the renderer knows its hash at once
++    std::atomic<int> references{0};
++    std::vector<D3DTexture*> frames;
++    std::vector<std::uint64_t> pictures;
++    std::atomic<std::size_t> frame{0};
++    Texture(std::string called, int w, int h) : name(std::move(called)), width(w), height(h) {}
++    const char* GetName() const override { return name.c_str(); }
++    bool IsError() const override { return false; }
++    int GetActualWidth() const override { return width; }
++    int GetActualHeight() const override { return height; }
++    void IncrementReferenceCount() override { ++references; }
++    void DecrementReferenceCount() override { if (--references < 0) Fail("an engine texture was let go once too often"); }
++    void Make(int late) { if (prompt) late = 0; for (const auto picture : pictures) frames.push_back(new D3DTexture(width, height, picture, late)); }
++    void Drop() {
++        for (auto* one : frames) one->Release();
++        frames.clear();
++    }
++};
++Texture* g_errorTexture = nullptr;
++
++const std::vector<std::string> g_parameters = {"$flags", "$basetexture", "$basetexture2", "$envmap", "$detail", "$bumpmap",
++                                               "$vertexcolor", "$selfillum", "$emissive"};
++struct Variable final : IMaterialVar {
++    unsigned short symbol;
++    Texture* texture;
++    float vector[4] = {};
++    Variable(unsigned short name, Texture* value) : symbol(name), texture(value) {}
++    ITexture* GetTextureValue() override { const auto lock = Ask(); return texture ? texture : g_errorTexture; }
++    const char* GetName() const override { return g_parameters[symbol].c_str(); }
++    unsigned short GetNameAsSymbol() const override { return symbol; }
++    const char* GetStringValue() const override { const auto lock = Ask(); return texture ? texture->GetName() : ""; }
++    int GetIntValue() const override { return 0; }
++    const float* GetVecValue() const override { return vector; }
++};
++
++struct Shader final : IShader {
++    std::string name;
++    explicit Shader(const char* called) : name(called) {}
++    const char* GetName() const override { return name.c_str(); }
++    int GetNumParams() const override { return static_cast<int>(g_parameters.size()); }
++    const char* GetParamName(int parameter) const override { return g_parameters[static_cast<std::size_t>(parameter)].c_str(); }
++};
++std::deque<Shader> g_shaders;
++Shader* ShaderOf(const char* name) {
++    for (auto& shader : g_shaders) if (shader.name == name) return &shader;
++    g_shaders.emplace_back(name);
++    return &g_shaders.back();
++}
++
++std::function<void()> g_atShaderName;  // Lua, called while the engine sets a material up
++
++struct Material final : IMaterial {
++    std::string name;
++    Shader* shader;
++    Material* page = nullptr;  // for a part of a material page
++    Texture *base = nullptr, *base2 = nullptr, *detail = nullptr;
++    int flags = 0;
++    std::atomic<int> references{0};
++    std::atomic<bool> precached{false};
++    std::vector<IMaterialVar*> list;
++    Material(std::string called, const char* shaderName) : name(std::move(called)), shader(ShaderOf(shaderName)) {}
++    ~Material() { Uncache(); }
++
++    void Precache() {
++        std::lock_guard<std::recursive_mutex> lock(g_engine);
++        if (precached) return;
++        for (unsigned short i = 0; i < g_parameters.size(); ++i)
++            list.push_back(new Variable(i, i == 1 ? base : i == 2 ? base2 : i == 4 ? detail : nullptr));
++        precached = true;
++    }
++    void Uncache() {
++        std::lock_guard<std::recursive_mutex> lock(g_engine);
++        precached = false;
++        for (auto* variable : list) delete static_cast<Variable*>(variable);
++        list.clear();
++    }
++    void SetUp() {
++        if (precached) return;
++        if (std::this_thread::get_id() != g_main && !t_renders) ++g_setUpElsewhere;
++        Precache();
++    }
++    const char* GetName() const override { return name.c_str(); }
++    const char* GetTextureGroupName() const override { return "Model textures"; }
++    bool InMaterialPage() override { return page != nullptr; }
++    IMaterial* GetMaterialPage() override { return page; }
++    IMaterialVar* FindVar(const char* wanted, bool* found, bool) override {
++        const auto lock = Ask();
++        SetUp();
++        for (auto* variable : list) if (std::strcmp(variable->GetName(), wanted) == 0) { if (found) *found = true; return variable; }
++        if (found) *found = false;
++        return list[0];
++    }
++    void IncrementReferenceCount() override { ++references; }
++    void DecrementReferenceCount() override { if (--references < 0) Fail("a material was let go once too often"); }
++    int ShaderParamCount() const override { const auto lock = Ask(); return static_cast<int>(list.size()); }
++    IMaterialVar** GetShaderParams() override { const auto lock = Ask(); return list.empty() ? nullptr : list.data(); }
++    bool IsErrorMaterial() const override { return false; }
++    // The one question here that sets a material up. A part of a page passes it on to the page.
++    const char* GetShaderName() const override {
++        if (page) return page->GetShaderName();
++        if (g_atShaderName && std::this_thread::get_id() == g_main) g_atShaderName();
++        const auto lock = Ask();
++        const_cast<Material*>(this)->SetUp();
++        return shader->name.c_str();
++    }
++    bool IsPrecached() const override { const auto lock = Ask(); return precached; }
++    bool GetMaterialVarFlag(MaterialVarFlags_t flag) const override { const auto lock = Ask(); return precached && (flags & flag) != 0; }
++};
++
++struct Context final : IMatRenderContext {
++    Material* current = nullptr;
++    void Bind(IMaterial* material, void*) override {
++        current = static_cast<Material*>(material);
++        if (current) current->Precache();
++    }
++    IMaterial* GetCurrentMaterial() override { return current; }
++} g_context;
++
++struct Files final : IFileSystem {
++    std::map<std::string, std::string> text;
++    struct Open_ { const std::string* text; };
++    FileHandle_t Open(const char* name, const char*, const char*) override {
++        std::lock_guard<std::recursive_mutex> lock(g_engine);
++        g_readInDraws += t_draws;
++        const auto at = text.find(name);
++        return at == text.end() ? nullptr : new Open_{&at->second};
++    }
++    int Size(FileHandle_t file) override { return static_cast<int>(static_cast<Open_*>(file)->text->size()); }
++    int Read(void* to, int size, FileHandle_t file) override {
++        std::memcpy(to, static_cast<Open_*>(file)->text->data(), static_cast<std::size_t>(size));
++        return size;
++    }
++    void Close(FileHandle_t file) override { delete static_cast<Open_*>(file); }
++} g_files;
++
++struct System final : IMaterialSystem {
++    std::map<std::string, Material*> all;
++    IMatRenderContext* GetRenderContext() override { return &g_context; }
++    int GetShaders(int first, int most, IShader** list) const override {
++        int found = 0;
++        for (auto& shader : g_shaders) if (first-- <= 0 && found < most) list[found++] = &shader;
++        return found;
++    }
++    IMaterial* FindMaterial(const char* name, const char*, bool) override {
++        const auto lock = Ask();
++        const auto at = all.find(name);
++        return at == all.end() ? nullptr : at->second;
++    }
++    bool IsMaterialLoaded(const char* name) override { const auto lock = Ask(); return all.count(name) != 0; }
++} g_system;
++
++struct Device { void** table; };
++void* g_deviceTable[134] = {};
++Device g_device{g_deviceTable};
++HRESULT STDMETHODCALLTYPE DeviceSetTexture(IDirect3DDevice9*, DWORD, IDirect3DBaseTexture9*) { return D3D_OK; }
++
++__declspec(noinline) void Bind(IMatRenderContext* context, Material* material) { context->Bind(material, nullptr); }
++__declspec(noinline) void Set(DWORD stage, D3DTexture* texture) {
++    using Call = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, DWORD, IDirect3DBaseTexture9*);
++    reinterpret_cast<Call>(g_deviceTable[65])(reinterpret_cast<IDirect3DDevice9*>(&g_device), stage, texture);
++}
++
++// ---- the renderer's API, and the parts of the module that are stand-ins
++
++std::mutex g_listLock;
++std::map<std::string, std::set<std::string>> g_lists;
++
++// The worker's work on one material: from its first stage to its last. The gate keeps it in the first one.
++std::atomic<int> g_started{0}, g_finished{0};
++std::mutex g_gateLock;
++std::condition_variable g_gateMoved;
++bool g_gateShut = false;
++std::atomic<int> g_workFor{0};  // microseconds a material takes
++void Gate(bool shut) {
++    { std::lock_guard<std::mutex> lock(g_gateLock); g_gateShut = shut; }
++    g_gateMoved.notify_all();
++}
++
++} // namespace
++
++HMODULE TestModule(const char* name) { return std::strcmp(name, "filesystem_stdio.dll") ? nullptr : reinterpret_cast<HMODULE>(&g_files); }
++static void* TestInterface(const char*, int*) { return &g_files; }
++FARPROC TestExport(HMODULE, const char*) { return reinterpret_cast<FARPROC>(&TestInterface); }
++void Msg(const char*, ...) {}
++void Warning(const char* format, ...) {
++    if (!std::strstr(format, "exception")) return;
++    std::printf("the module warns: %s", format);
++}
++
++remix::Result<std::uint64_t> remix::Interface::dxvk_GetTextureHash(IDirect3DTexture9* texture) {
++    auto* real = static_cast<D3DTexture*>(texture);
++    if (real->references.load() <= 0) Fail("the renderer was asked about a texture that is gone");
++    if (real->late.load() > 0) { --real->late; return std::uint64_t{0}; }
++    return real->contents;
++}
++void remix::Interface::AddTextureHash(const char* list, const char* hash) {
++    std::lock_guard<std::mutex> lock(g_listLock);
++    g_lists[list].insert(hash);
++}
++void remix::Interface::RemoveTextureHash(const char* list, const char* hash) {
++    std::lock_guard<std::mutex> lock(g_listLock);
++    g_lists[list].erase(hash);
++}
++bool AddForceAlbedoHashCpp(std::uint64_t) { return true; }
++bool RemoveForceAlbedoHashCpp(std::uint64_t) { return true; }
++void ClearForceAlbedoHashesCpp() {}
++
++bool MaterialPipeline::ShaderFixes::NeedsFix(const std::string&, IMaterial* material) {
++    ++g_started;
++    {
++        std::unique_lock<std::mutex> lock(g_gateLock);
++        g_gateMoved.wait(lock, [] { return !g_gateShut; });
++    }
++    if (const int us = g_workFor.load()) std::this_thread::sleep_for(std::chrono::microseconds(us));
++    return material && !material->GetShaderName();
++}
++int MaterialPipeline::ToPBR::TextureProcessor::QueueMaterialsForProcessing() { ++g_finished; return 0; }
++
++namespace {
++using MaterialPipeline::Pipeline;
++namespace AutoCategorisation = MaterialPipeline::AutoCategorisation;
++
++D3D9TextureTracker& Tracker() { return D3D9TextureTracker::Instance(); }
++
++// Draws on the thread that renders. Without --render that is the main thread, and a posted frame is drawn at Finish.
++class Renderer {
++public:
++    explicit Renderer(bool own) {
++        if (!own) return;
++        thread_ = std::thread([this] {
++            t_renders = true;
++            for (std::unique_lock<std::mutex> lock(lock_);;) {
++                moved_.wait(lock, [this] { return end_ || !frames_.empty(); });
++                if (frames_.empty()) return;
++                auto frame = std::move(frames_.front());
++                lock.unlock();
++                Draw(frame);
++                lock.lock();
++                frames_.pop_front();
++                moved_.notify_all();
++            }
++        });
++    }
++    ~Renderer() {
++        if (!thread_.joinable()) return;
++        { std::lock_guard<std::mutex> lock(lock_); end_ = true; }
++        moved_.notify_all();
++        thread_.join();
++    }
++    void Post(std::function<void()> frame) {
++        { std::lock_guard<std::mutex> lock(lock_); frames_.push_back(std::move(frame)); }
++        moved_.notify_all();
++    }
++    void Finish() {
++        if (!thread_.joinable()) {
++            for (; !frames_.empty(); frames_.pop_front()) Draw(frames_.front());
++            return;
++        }
++        std::unique_lock<std::mutex> lock(lock_);
++        moved_.wait(lock, [this] { return frames_.empty(); });
++    }
++
++private:
++    static void Draw(const std::function<void()>& frame) {
++        t_draws = true;
++        frame();
++        t_draws = false;
++    }
++    std::thread thread_;
++    std::mutex lock_;
++    std::condition_variable moved_;
++    std::deque<std::function<void()>> frames_;
++    bool end_ = false;
++};
++
++// What the module knows by name and by hash. A change of the renderer must leave it as it was.
++struct Knowledge {
++    std::map<std::string, std::set<std::uint64_t>> hashes;      // of each material the tracker has
++    std::map<std::uint64_t, std::vector<std::string>> owners;   // RemixMaterial.FindMaterialByHash
++    std::map<std::uint64_t, std::uint32_t> categories;
++    std::map<std::string, std::set<std::string>> lists;         // the renderer's texture lists
++    std::uint64_t revision = 0;                                 // of the owners: Lua looks again when it moves
++    std::string Difference(const Knowledge& other) const {
++        const auto count = [](const auto& map) { std::size_t all = 0; for (const auto& entry : map) all += entry.second.size(); return std::to_string(all); };
++        if (hashes != other.hashes) return "materials' hashes, " + count(hashes) + " and " + count(other.hashes);
++        if (owners != other.owners) return "hashes' owners, " + count(owners) + " and " + count(other.owners);
++        if (categories != other.categories) return "categories";
++        if (lists != other.lists) return "the renderer's lists, " + count(lists) + " and " + count(other.lists);
++        if (revision != other.revision) return "the owners' revision";
++        return "";
++    }
++};
++
++struct World {
++    std::vector<std::unique_ptr<Material>> all;
++    std::vector<std::unique_ptr<Texture>> textures;
++    Texture* lightmap = nullptr;
++    Renderer renderer;
++    remix::Interface remix;
++    std::uint64_t pictures = 0x1000;
++    int engineHolds = 0;
++    const bool late;  // whether the renderer lets the tracker wait for some of the hashes
++
++    int Late() { return late && g_random.Chance(25) ? 1 + g_random.Below(3) : 0; }
++
++    Texture* NewTexture(const std::string& name, int frames = 1) {
++        const int side = 32 << g_random.Below(4);
++        textures.push_back(std::make_unique<Texture>(name, side, 32 << g_random.Below(4)));
++        auto* made = textures.back().get();
++        for (int i = 0; i < frames; ++i) made->pictures.push_back(pictures++);
++        made->Make(Late());
++        engineHolds += frames;
++        return made;
++    }
++    static void Prompt(Texture* texture, bool always) {
++        texture->prompt = always;
++        texture->Drop();
++        texture->Make(0);
++    }
++    Material* NewMaterial(const std::string& name, const char* shader, const char* more = "", int frames = 1) {
++        all.push_back(std::make_unique<Material>(name, shader));
++        auto* made = all.back().get();
++        made->base = NewTexture(name + "_color", frames);
++        g_files.text["materials/" + name + ".vmt"] =
++            std::string("\"") + shader + "\"\n{\n\t\"$basetexture\" \"" + name + "_color\"\n" + more + "}\n";
++        g_system.all[name] = made;
++        return made;
++    }
++
++    World(int size, bool render, bool lateHashes) : renderer(render), late(lateHashes) {
++        g_errorTexture = NewTexture("error");
++        lightmap = NewTexture("[lightmap0]");
++        std::vector<std::string> world;
++        for (int i = 0; i < size; ++i) {
++            const auto n = std::to_string(i);
++            NewMaterial("models/crate" + n, "VertexLitGeneric");
++            NewMaterial("models/coat" + n, "VertexLitGeneric")->detail = NewTexture("detail/noise" + n);
++            // The tracker keeps a second reference to a world texture whose hash is late, for as long as no category waits
++            // too. It looks for the late hash of a second base once a second, when Lua asks. One of each is enough.
++            auto* wall = NewMaterial("brick/wall" + n, "LightmappedGeneric")->base;
++            auto* grass = NewMaterial("nature/blend" + n, "WorldVertexTransition")->base2 = NewTexture("nature/grass" + n);
++            if (i) Prompt(wall, true);
++            Prompt(grass, i != 0);
++            NewMaterial("decals/mark" + n, "LightmappedGeneric", "\t\"$decal\" \"1\"\n");
++            NewMaterial("effects/spark" + n, "UnlitGeneric", "\t\"$vertexcolor\" \"1\"\n")->flags = MATERIAL_VAR_VERTEXCOLOR;
++            NewMaterial("nature/lake" + n, "Water", "", 3);
++            NewMaterial("vgui/icon" + n, "UnlitGeneric");
++            world.push_back("brick/wall" + n);
++            // Two materials with one picture: a hash with two owners.
++            auto* twin = NewMaterial("models/twin" + n, "VertexLitGeneric");
++            engineHolds -= 1;
++            twin->base->Drop();
++            twin->base->pictures = all[static_cast<std::size_t>(g_random.Below(static_cast<int>(all.size() - 1)))]->base->pictures;
++            engineHolds += static_cast<int>(twin->base->pictures.size());
++            twin->base->Make(0);
++        }
++        materials = &g_system;
++        g_remix = &remix;
++        g_d3dDevice = reinterpret_cast<IDirect3DDevice9Ex*>(&g_device);
++        g_deviceTable[65] = reinterpret_cast<void*>(&DeviceSetTexture);
++        Start();
++        Pipeline::Instance().SetWorldTextures(world);
++        for (const auto& name : world) Tracker().RegisterBSPWorldMaterial(name);
++    }
++    void Start() { Check(Pipeline::Initialize(&remix, nullptr), "the pipeline did not start"); }
++
++    void Draw(Material* material) {
++        Bind(&g_context, material);
++        auto* base = material->base;
++        Set(0, base->frames[base->frame]);
++        base->frame = (base->frame + 1) % base->frames.size();
++        if (material->base2) Set(1, material->base2->frames[0]);
++        else if (material->detail) Set(1, material->detail->frames[0]);
++        else Set(1, lightmap->frames[0]);
++    }
++    // One frame, on the thread that renders. `part`: how many of a hundred materials are in view.
++    void Frame(int part = 100, int times = 4) {
++        std::vector<Material*> view;
++        for (auto& material : all) if (g_random.Chance(part)) view.push_back(material.get());
++        g_random.Shuffle(view);
++        renderer.Post([this, view, times] { for (int again = 0; again < times; ++again) for (auto* material : view) Draw(material); });
++    }
++    void Think() { Pipeline::Instance().ProcessPendingMaterials(); }  // the fixes' own hook of that name
++    // Until nothing waits any more: no hash, no category, no material on its way to the worker or in its hand.
++    void Settle() {
++        renderer.Finish();
++        Eventually([this] {
++            renderer.Post([this] { for (int i = 0; i < 100; ++i) Set(5, nullptr); });  // the hook retries every hundredth call
++            renderer.Finish();
++            Think();
++            return Tracker().GetPendingHashResolutionCount() == 0 && Tracker().GetPendingCount() == 0 &&
++                   AutoCategorisation::GetPendingCount() == 0 && Pipeline::Instance().GetQueueSize() == 0 && g_started == g_finished;
++        }, "the module does not come to rest");
++    }
++
++    // The engine's ReloadMaterials: every material taken apart and set up again, without a lock.
++    void Reload(int anew, bool hold, int answers) {
++        g_reloading = true;
++        for (auto& material : all) material->Uncache();
++        std::this_thread::sleep_for(5ms);
++        std::vector<Texture*> made;
++        for (auto& texture : textures) if (g_random.Chance(anew)) made.push_back(texture.get());
++        for (auto* texture : made) texture->Drop();
++        if (hold && anew == 100) Check(g_d3dAlive == 0, "textures from before the change are still held: " + std::to_string(g_d3dAlive));
++        g_random.Shuffle(made);
++        for (auto* texture : made) { texture->Make(answers ? answers : Late()); texture->frame = 0; }
++        std::this_thread::sleep_for(5ms);
++        for (auto& material : all) material->Precache();
++        g_reloading = false;
++        if (hold) Check(g_d3dAlive == engineHolds, "textures are alive that the engine does not have");
++    }
++    // What the engine guard does. A frame may still be on its way when it asks for the hold.
++    void Change(int anew, bool hold = true, int answers = 0) {
++        if (hold) Check(nl_rtx_fixes_material_hold_v1(1) == 1, "no hold");
++        renderer.Finish();
++        if (hold) Check(ModuleHolds() == 0, "textures were taken after the hold");
++        Reload(anew, hold, answers);
++        if (hold) Check(nl_rtx_fixes_material_hold_v1(0) == 0, "the hold does not end");
++    }
++
++    int ModuleHolds() const {
++        int held = 0;
++        for (auto& texture : textures) for (auto* one : texture->frames) held += one->references - 1;
++        return held;
++    }
++    Knowledge Know() const {
++        Knowledge known;
++        for (const auto& name : Tracker().GetCachedMaterials()) {
++            auto& hashes = known.hashes[name];
++            const auto variants = Tracker().GetTextureVariantsForMaterial(name.c_str());
++            for (auto* texture : variants) if (static_cast<D3DTexture*>(texture)->late == 0) hashes.insert(static_cast<D3DTexture*>(texture)->contents);
++            for (const auto hash : variants.KnownHashes()) hashes.insert(hash);
++        }
++        for (std::uint64_t hash = 0x1000; hash < pictures; ++hash) {
++            std::vector<std::string> names;
++            Check(Tracker().FindMaterialsByHash(hash, names, known.revision), "the owners of a hash are not available");
++            if (!names.empty()) known.owners[hash] = names;
++            std::uint32_t mine = 0, theirs = 0;
++            Tracker().GetHashCategoryFlags(hash, &mine);
++            AutoCategorisation::GetHashCategoryFlags(hash, &theirs);
++            if (mine | theirs) known.categories[hash] = mine | theirs;
++        }
++        std::lock_guard<std::mutex> lock(g_listLock);
++        known.lists = g_lists;
++        return known;
++    }
++    // Every texture that was drawn is held once for each of its materials (twins have textures of their own), the
++    // interface's and the lightmap never, a detail texture not at all.
++    int SceneHolds() const {
++        int expected = 0;
++        for (auto& material : all) if (material->name.compare(0, 5, "vgui/")) {
++            expected += static_cast<int>(material->base->frames.size());
++            if (material->base2) expected += 1;
++        }
++        return expected;
++    }
++    // Whether Remix lays this material's picture on what is under it. A decal has to be known as one for that.
++    static bool IsDecal(const Material* material) {
++        char hash[32];
++        std::snprintf(hash, sizeof(hash), "0x%llX", static_cast<unsigned long long>(material->base->pictures[0]));
++        std::lock_guard<std::mutex> lock(g_listLock);
++        return g_lists["rtx.decalTextures"].count(hash) != 0;
++    }
++    static std::size_t Kept(const std::string& name) { return Tracker().GetTextureVariantsForMaterial(name.c_str()).KnownHashes().size(); }
++    std::string Wrong() const {
++        for (auto& texture : textures) for (auto* one : texture->frames) {
++            const bool scene = texture->name.find("_color") != std::string::npos || texture->name.compare(0, 12, "nature/grass") == 0;
++            const int held = one->references - 1, wanted = scene && texture->name.compare(0, 5, "vgui/") ? 1 : 0;
++            if (held != wanted && !(late && held == 2 && texture->name == "brick/wall0_color"))
++                return texture->name + " is held " + std::to_string(held) + " times, not " + std::to_string(wanted);
++        }
++        for (const auto& name : Tracker().GetCachedMaterials())
++            if ((!late || name != "nature/blend0_stage1") && Kept(name)) return "a hash of " + name + " is kept beside its texture";
++        return Tracker().GetMaterialHashStats().variants == static_cast<std::size_t>(SceneHolds()) ? "" : "the owners' index knows other textures";
++    }
++    // Draws everything and lets it come to rest: then each texture is held once, and what was kept for the materials is
++    // with their textures.
++    void DrawAll(const std::string& when) {
++        Frame();
++        Settle();
++        std::string wrong;
++        for (const auto end = Clock::now() + 20s; !(wrong = Wrong()).empty(); std::this_thread::sleep_for(200us))
++            if (Clock::now() > end) Fail(when + ": " + wrong);
++    }
++    void Stop() {
++        renderer.Finish();
++        Pipeline::Shutdown();
++        Check(ModuleHolds() == 0, "textures are held after the module's end");
++        for (auto& material : all) Check(material->references == 0, "a material is held after the module's end");
++        for (auto& texture : textures) Check(texture->references == 0, "an engine texture is held after the module's end");
++    }
++    ~World() {
++        for (auto& texture : textures) texture->Drop();
++        Check(g_d3dAlive == 0, "a texture outlived everything");
++    }
++};
++
++void Same(const Knowledge& before, const Knowledge& now, const std::string& when) {
++    const auto difference = before.Difference(now);
++    if (!difference.empty()) Fail(when + ": not the same: " + difference);
++}
++
++void Changes(bool render, int anew) {
++    World world(12, render, true);
++    world.DrawAll("before the first change");
++    const auto before = world.Know();
++    // The interface's materials are not tracked; the blends' second bases have a name of their own.
++    Check(before.hashes.size() == world.all.size() && !before.categories.empty() && before.lists.size() >= 3,
++        "the world is too poor to show a loss");
++    int decals = 0;
++    for (const auto& material : world.all) if (material->name.compare(0, 7, "decals/") == 0) decals += World::IsDecal(material.get());
++    Check(decals > 0, "no decal is known as one");  // some share their picture with a model, and are none for that
++    for (int change = 1; change <= 24; ++change) {
++        const std::string when = "change " + std::to_string(change);
++        world.Frame(60);  // still queued, or being drawn, when the change begins
++        world.Change(anew, true, change % 2);  // every other time as Remix does it: it knows a picture once it was drawn
++        Same(before, world.Know(), when + ", nothing drawn yet");
++        for (const auto& known : before.hashes)
++            Check(known.second.count(Pipeline::Instance().GetTextureHash(known.first)) != 0, when + ": MaterialPipeline.GetTextureHash has lost " + known.first);
++        g_readInDraws = 0;
++        if (change % 3) {
++            world.Frame(40);
++            world.Think();
++        } else {
++            world.DrawAll(when);
++        }
++        world.Settle();
++        Same(before, world.Know(), when + ", drawn again");
++        Check(!g_readInDraws, when + ": draws read files of materials that the tracker knew, " + std::to_string(g_readInDraws));
++    }
++    Eventually([] { std::uint64_t revision = 0; Tracker().GetMaterialHashRevision(revision); return !World::Kept("nature/blend0_stage1"); },
++        "the late hash of a second base is not found");
++    Same(before, world.Know(), "in the end");
++    const auto* fresh = world.NewMaterial("decals/late_mark", "LightmappedGeneric", "\t\"$decal\" \"1\"\n");
++    world.DrawAll("with a decal that was never drawn before");
++    Check(World::IsDecal(fresh), "a decal first drawn after a change is none");
++    world.Stop();
++}
++
++void Late(bool render) {
++    World world(4, render, true);
++    world.DrawAll("before the change");
++    const auto before = world.Know();
++    world.Change(100, true, 1 << 30);
++    world.Frame();
++    world.renderer.Finish();
++    const auto waiting = [] { return std::vector<std::size_t>{Tracker().GetPendingHashResolutionCount(), Tracker().GetPendingCount(), AutoCategorisation::GetPendingCount()}; };
++    for (const auto count : waiting()) Check(count > 0, "a list of waiting textures is empty");
++    Check(nl_rtx_fixes_material_hold_v1(1) == 1 && world.ModuleHolds() == 0, "waiting textures are held");
++    Check(waiting() == std::vector<std::size_t>(3), "a list still waits for textures that were let go");
++    Same(before, world.Know(), "with nothing but waiting textures");
++    Check(nl_rtx_fixes_material_hold_v1(0) == 0, "the hold does not end");
++    world.Change(100);
++    world.DrawAll("after the renderer has caught up");
++    Same(before, world.Know(), "after the renderer has caught up");
++    world.Stop();
++}
++
++void Race(bool render, bool hold) {
++    World world(12, render, false);
++    g_workFor = 100;
++    int busy = 0;
++    for (int change = 0; change < 12; ++change) {
++        world.Frame();
++        world.renderer.Finish();
++        world.Think();
++        busy += Pipeline::Instance().GetQueueSize() > 0;
++        world.Change(100, hold);
++        if (!hold) world.Settle();
++    }
++    Check(busy >= 3, "the worker had nothing to do");
++    const int finished = g_finished;
++    if (hold) world.DrawAll("after the last change");
++    Check(!hold || g_finished > finished, "the worker did not go on");
++    if (g_askedInReload) Fail("a worker's questions during the reload: " + std::to_string(g_askedInReload));
++    Check(g_setUpElsewhere == 0, "the worker set a material up");
++    world.Stop();
++}
++
++void Wait(bool render) {
++    World world(3, render, false);
++    Gate(true);
++    world.Frame();
++    world.renderer.Finish();
++    world.Think();
++    Eventually([] { return g_started == 1; }, "the worker does not start");
++    std::atomic<bool> opened{false};
++    std::thread later([&] { std::this_thread::sleep_for(150ms); opened = true; Gate(false); });
++    Check(nl_rtx_fixes_material_hold_v1(1) == 1, "no hold");
++    Check(opened && g_finished == 1 && g_started == 1, "the hold did not wait for the material in hand, or let the next one in");
++    later.join();
++    Check(world.ModuleHolds() == 0, "textures are held");
++    // One that arrives all the same waits for the end of the hold. The engine has taken it apart since, and the page of
++    // another, which is set up itself: nobody but the engine may set them up again.
++    auto* crate = world.all[0].get();
++    Material page("decals/page", "LightmappedGeneric"), part("decals/page_part", "LightmappedGeneric");
++    page.base = crate->base;
++    part.page = &page;
++    part.Precache();
++    g_system.all[part.name] = &part;
++    crate->Uncache();
++    for (auto* material : {crate, &part})
++        Pipeline::OnNewMaterialDetected(material->name, crate->base->pictures[0], crate->base->frames[0]);
++    world.Think();
++    std::this_thread::sleep_for(100ms);
++    Check(g_started == 1 && Pipeline::Instance().GetQueueSize() == 2, "the worker took a material during the hold");
++    Check(nl_rtx_fixes_material_hold_v1(0) == 0, "the hold does not end");
++    Eventually([] { return g_finished == 3; }, "the worker does not go on");
++    Check(g_setUpElsewhere == 0 && !crate->precached && !page.precached, "the worker set a material up");
++    world.Stop();
++}
++
++void Limit(bool render) {
++    World world(3, render, false);
++    Gate(true);
++    world.Frame();
++    world.renderer.Finish();
++    world.Think();
++    Eventually([] { return g_started == 1; }, "the worker does not start");
++    const auto held = world.ModuleHolds();
++    const auto start = Clock::now();
++    Check(nl_rtx_fixes_material_hold_v1(1) == -1, "a hold over a material that is never finished");
++    const auto waited = Clock::now() - start;
++    Check(waited > 5s && waited < 40s, "the limit is not what it was");
++    Check(held > 0 && world.ModuleHolds() == held, "a hold that failed let textures go");
++    Gate(false);
++    world.DrawAll("after a hold that failed");
++    world.Change(100);
++    world.Stop();
++}
++
++void Values(bool render) {
++    const auto odd = [](const char* when) {
++        for (const int value : {2, -1, 100, -2147483647 - 1})
++            Check(nl_rtx_fixes_material_hold_v1(value) == -1, std::string("an answer to a value without a meaning, ") + when);
++    };
++    const auto idle = [&](const char* when) {
++        odd(when);
++        Check(nl_rtx_fixes_material_hold_v1(1) == 1 && nl_rtx_fixes_material_hold_v1(1) == 1 &&
++              nl_rtx_fixes_material_hold_v1(0) == 0 && nl_rtx_fixes_material_hold_v1(0) == 0, std::string("the answers ") + when);
++    };
++    idle("before the module starts");
++    World world(3, render, false);
++    world.DrawAll("before the first hold");
++    const int all = world.SceneHolds();
++    odd("while it runs");
++    Check(all > 0 && world.ModuleHolds() == all, "a value without a meaning let textures go");
++    Check(nl_rtx_fixes_material_hold_v1(0) == 0 && world.ModuleHolds() == all, "an end without a hold let textures go");
++
++    Check(nl_rtx_fixes_material_hold_v1(1) == 1 && world.ModuleHolds() == 0, "the hold lets the textures go");
++    odd("during a hold");
++    world.Frame();
++    world.renderer.Finish();
++    Check(world.ModuleHolds() == 0, "a draw during the hold gave the tracker a texture");
++    Check(nl_rtx_fixes_material_hold_v1(1) == 1, "a second hold");
++    // Holds are not counted: one end ends them.
++    Check(nl_rtx_fixes_material_hold_v1(0) == 0, "the hold does not end");
++    world.DrawAll("after the hold");
++
++    // From inside one of the tracker's own walks over its cache: Lua that runs while a material is set up.
++    int answer = 0;
++    g_atShaderName = [&] { if (!answer) answer = nl_rtx_fixes_material_hold_v1(1); };
++    Tracker().RescanAllMaterials();
++    g_atShaderName = nullptr;
++    Check(answer == -1 && world.ModuleHolds() == all, "a hold took the textures from under a walk");
++    const int finished = g_finished;
++    auto* crate = world.all[0].get();
++    Pipeline::OnNewMaterialDetected(crate->name, crate->base->pictures[0], crate->base->frames[0]);
++    world.Think();
++    Eventually([&] { return g_finished == finished + 1; }, "a hold that failed kept the worker");
++    Tracker().InvalidateMaterialCache(crate->name.c_str());
++    world.DrawAll("after a hold that failed");
++    world.Stop();
++    idle("after the module's end");
++}
++
++void Unload(bool render) {
++    World world(3, render, false);
++    world.DrawAll("before the hold");
++    Check(nl_rtx_fixes_material_hold_v1(1) == 1, "no hold");
++    auto* crate = world.all[0].get();
++    for (int i = 0; i < 5; ++i) Pipeline::OnNewMaterialDetected(crate->name, crate->base->pictures[0], crate->base->frames[0]);
++    world.Think();
++    const auto start = Clock::now();
++    world.Stop();
++    Check(Clock::now() - start < 5s, "a hold that nobody ended kept the module from its end");
++    // The next client Lua state starts the module anew. Nothing is held in it.
++    world.Start();
++    const int finished = g_finished;
++    world.DrawAll("after a new start");
++    Check(g_finished > finished, "the module starts with a hold");
++    // A map's end stops the worker and starts it again. A worker on its way to its queue must not miss the call.
++    for (int i = 0; i < 300; ++i) Pipeline::Instance().ClearMapState();
++    world.Stop();
++}
++
++void Storm(bool render) {
++    World world(8, render, true);
++    g_workFor = 20;
++    const auto end = Clock::now() + 3s;
++    int changes = 0;
++    while (Clock::now() < end || changes < 20) {
++        if (g_random.Chance(60)) world.Frame(g_random.Below(100), 1 + g_random.Below(3));
++        if (g_random.Chance(50)) world.Think();
++        auto* material = world.all[static_cast<std::size_t>(g_random.Below(static_cast<int>(world.all.size())))].get();
++        switch (g_random.Below(12)) {
++        case 0: case 1: case 2: world.Change(g_random.Chance(50) ? 100 : g_random.Below(100)); ++changes; break;
++        case 3: Pipeline::Instance().ClearMapState(); break;
++        case 4: case 5: Tracker().InvalidateMaterialCache(material->name.c_str()); break;
++        case 6: Tracker().RescanAllMaterials(); break;
++        case 7: Tracker().RecheckWorldTextures(); break;
++        case 8: world.renderer.Finish(); break;
++        case 9: world.renderer.Finish(); (void)world.Know(); break;
++        default: break;
++        }
++    }
++    world.Settle();
++    Check(g_askedInReload == 0 && g_setUpElsewhere == 0, "the worker met the engine's reload");
++    world.Stop();
++}
++
++} // namespace
++
++int main(int count, char** arguments) {
++    std::string scene;
++    bool render = false, hold = true;
++    for (int i = 1; i < count; ++i) {
++        const std::string argument = arguments[i];
++        if (argument == "--render") render = true;
++        else if (argument == "--without-hold") hold = false;
++        else if (argument == "--seed" && i + 1 < count) g_random.state = std::strtoull(arguments[++i], nullptr, 10) * 7919 + 17;
++        else if (scene.empty()) scene = argument;
++        else Fail("unknown argument " + argument);
++    }
++    g_main = std::this_thread::get_id();
++    RenderThreadVars::RecordMainThread();
++    if (scene == "values") Values(render);
++    else if (scene == "changes") Changes(render, 100);
++    else if (scene == "kept") Changes(render, 0);
++    else if (scene == "mixed") Changes(render, 50);
++    else if (scene == "late") Late(render);
++    else if (scene == "race") Race(render, hold);
++    else if (scene == "wait") Wait(render);
++    else if (scene == "limit") Limit(render);
++    else if (scene == "unload") Unload(render);
++    else if (scene == "storm") Storm(render);
++    else Fail("unknown scene " + scene);
++    std::printf("PASS %s, drawn on the %s thread\n", scene.c_str(), render ? "render" : "main");
++    return 0;
++}
+diff --git a/tests/source_draws_test.cpp b/tests/source_draws_test.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..856f1b937015f95ad4cb3066348ae15a0295340d
+--- /dev/null
++++ b/tests/source_draws_test.cpp
+@@ -0,0 +1,426 @@
++// What the skinning hooks do to a draw of Source's own shaders: nothing. And that path tracing gets what it got.
++//
++// hooks.inl holds the functions as they stand in source/HardwareSkinningHooks.cpp and source/modelload_fixes.cpp
++// (tools/tests/test_renderer_change.py cuts them out). Around them are a device that keeps its state and counts what it is
++// asked and told, the engine's account of that state, and as much of studiorender as the functions touch.
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++#include <d3d9.h>
++
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <map>
++#include <utility>
++
++#include "../source/eye_texgen_state.h"
++#include "../source/oversized_skinning_policy.h"
++
++static void Check(bool good, const char* what) {
++    if (good) return;
++    std::printf("FAIL %s\n", what);
++    std::exit(1);
++}
++
++struct FakeShader {
++    int references = 1;
++    ULONG AddRef() { return static_cast<ULONG>(++references); }
++    ULONG Release() { return static_cast<ULONG>(--references); }
++};
++struct FakeDeclaration {
++    D3DVERTEXELEMENT9 elements[4];
++    int references = 1;
++    ULONG AddRef() { return static_cast<ULONG>(++references); }
++    ULONG Release() { return static_cast<ULONG>(--references); }
++    HRESULT GetDeclaration(D3DVERTEXELEMENT9* to, UINT* count) { std::memcpy(to, elements, sizeof(elements)); *count = 4; return D3D_OK; }
++    BYTE Indices() const { return elements[2].Type; }
++};
++struct FakeDevice {
++    std::map<std::pair<DWORD, DWORD>, DWORD> stages, samplers;
++    std::map<DWORD, DWORD> renderStates;
++    std::map<DWORD, D3DMATRIX> transforms;
++    FakeShader* program = nullptr;
++    FakeDeclaration* declaration = nullptr;
++    FakeDeclaration made{};
++    int created = 0, told = 0;  // how often its state was changed
++    int asked = 0;              // how often it was asked for a stage's or a sampler's
++
++    HRESULT SetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE type, DWORD value) { ++told; stages[{stage, type}] = value; return D3D_OK; }
++    HRESULT SetSamplerState(DWORD sampler, D3DSAMPLERSTATETYPE type, DWORD value) { ++told; samplers[{sampler, type}] = value; return D3D_OK; }
++    HRESULT GetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE type, DWORD* to) { ++asked; *to = stages[{stage, type}]; return D3D_OK; }
++    HRESULT GetSamplerState(DWORD sampler, D3DSAMPLERSTATETYPE type, DWORD* to) { ++asked; *to = samplers[{sampler, type}]; return D3D_OK; }
++    HRESULT GetVertexShader(FakeShader** to) { *to = program; if (program) program->AddRef(); return D3D_OK; }
++    HRESULT GetVertexDeclaration(FakeDeclaration** to) { *to = declaration; declaration->AddRef(); return D3D_OK; }
++    HRESULT SetVertexDeclaration(FakeDeclaration* to) { ++told; declaration = to; return D3D_OK; }
++    HRESULT CreateVertexDeclaration(const D3DVERTEXELEMENT9* elements, FakeDeclaration** to) {
++        ++created;
++        std::memcpy(made.elements, elements, sizeof(made.elements));
++        *to = &made;
++        return D3D_OK;
++    }
++    HRESULT GetRenderState(D3DRENDERSTATETYPE state, DWORD* to) { *to = renderStates[state]; return D3D_OK; }
++    HRESULT SetRenderState(D3DRENDERSTATETYPE state, DWORD value) { ++told; renderStates[state] = value; return D3D_OK; }
++    HRESULT GetTransform(D3DTRANSFORMSTATETYPE state, D3DMATRIX* to) { *to = transforms[state]; return D3D_OK; }
++    HRESULT SetTransform(D3DTRANSFORMSTATETYPE state, const D3DMATRIX* from) { ++told; transforms[state] = *from; return D3D_OK; }
++};
++
++// studiorender, as far as the functions go.
++struct studiohdr_t { int numbones; };
++struct matrix3x4_t { float rows[3][4]; };
++namespace OptimizedModel {
++struct BoneStateChangeHeader_t { int hardwareID, newBoneID; };
++struct StripHeader_t {
++    int numBoneStateChanges;
++    BoneStateChangeHeader_t* changes;
++    BoneStateChangeHeader_t* pBoneStateChange(int index) { return changes + index; }
++};
++}
++struct studiomeshgroup_t { unsigned int m_Flags; int* m_pUniqueTris; int m_NumVertices; OptimizedModel::StripHeader_t* m_pStripData; };
++constexpr int MATERIAL_VAR_NEEDS_SOFTWARE_SKINNING = 1;
++struct IMaterial {
++    bool software;
++    bool NeedsSoftwareSkinning() const { return software; }
++    void SetMaterialVarFlag(int, bool on) { software = on; }
++};
++namespace EngineLine { constexpr int StudioHdrOffset = 0x108, PoseToWorldOffset = 0xE8; }
++using HWSkinDrawDynamicMeshFn = int* (*)(void*, void*, void*, studiomeshgroup_t*, int, float, IMaterial*, int);
++struct BoneData { int bone_count; bool active; };
++#define MAX_D3D9_BONES 256
++#define HWSKIN_DBG(...) ((void)0)
++
++struct FakeSwitch { bool on; bool GetBool() const { return on; } };
++namespace GlobalConvars { static FakeSwitch *r_forcehwskin = nullptr, *r_hwskin_vtx_hw = nullptr; }
++
++static FakeDevice* g_pD3DDevice = nullptr;
++static thread_local EyeTexGen::Request g_eyeTexGenRequest;
++static HRESULT (*g_OriginalDIP)(FakeDevice*, D3DPRIMITIVETYPE, INT, UINT, UINT, UINT, UINT) = nullptr;
++static bool g_bInRenderFinal = true;
++static BoneData g_BONEDATA = {-1, false};
++static studiomeshgroup_t *g_automaticLargeMeshGroup = nullptr, *g_pCurrentDynamicFlexGroup = nullptr;
++static bool g_programs = false, g_certified = true;
++static const char* g_report = "";
++static bool HardwareSkinningDebugEnabled() { return false; }
++static bool HardwareSkinning_DrawnByPrograms() { return g_programs; }
++static void ReportUnsafeAutomaticLargeMesh(const char* reason) { g_report = reason; }
++static bool GetAutomaticLargeMeshPaletteCount(studiohdr_t* header, matrix3x4_t*, studiomeshgroup_t*, int& count) {
++    count = header->numbones;
++    return g_certified;
++}
++static void ComputeFinalBoneMatrix(int, studiohdr_t*, matrix3x4_t*, int, const matrix3x4_t&, bool, matrix3x4_t& result) { result = {}; }
++static void ConvertBoneToD3DMatrix(const matrix3x4_t&, D3DMATRIX& result) { result = {}; }
++
++#define IDirect3DDevice9 FakeDevice
++#define IDirect3DVertexDeclaration9 FakeDeclaration
++#define IDirect3DVertexShader9 FakeShader
++#include "hooks.inl"
++#undef IDirect3DDevice9
++#undef IDirect3DVertexDeclaration9
++#undef IDirect3DVertexShader9
++
++using Values = std::map<std::pair<DWORD, DWORD>, DWORD>;
++
++// Source's shader API as it treats the states an eye's draw needs (shaderapidx9.dll, the same in all three builds). It
++// sends a state only when that differs from what it sent last, its own account, and never asks the device. A sampler that
++// the last pass had off only takes note of its texture: the texture's modes are sent by the pass that turns the sampler
++// on, which is after the shader's dynamic state and just before the draw.
++struct ShaderApi {
++    FakeDevice& device;
++    Values stages, samplers;  // the account
++    bool on[2] = {true, true}, clamped[2] = {};
++
++    explicit ShaderApi(FakeDevice& to) : device(to) {
++        for (const DWORD stage : {0u, 1u}) {
++            Send(stages, device.stages, stage, D3DTSS_TEXCOORDINDEX, stage);
++            Send(stages, device.stages, stage, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
++            Modes(stage);
++        }
++    }
++    static void Send(Values& account, Values& to, DWORD stage, DWORD type, DWORD value) {
++        const auto known = account.find({stage, type});
++        if (known != account.end() && known->second == value) return;
++        account[{stage, type}] = to[{stage, type}] = value;
++    }
++    void Modes(DWORD sampler) {
++        for (const DWORD type : {D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV})
++            Send(samplers, device.samplers, sampler, type, clamped[sampler] ? D3DTADDRESS_CLAMP : D3DTADDRESS_WRAP);
++    }
++    // Before each material's shader: the transforms are off.
++    void Begin() { for (const DWORD stage : {0u, 1u}) Send(stages, device.stages, stage, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE); }
++    void Bind(DWORD sampler, bool clamps) {
++        clamped[sampler] = clamps;
++        if (on[sampler]) Modes(sampler);
++    }
++    void Transform(DWORD stage) { Send(stages, device.stages, stage, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2); }
++    // The shader's pass: what the material's snapshot has different from the last one's, then its draws.
++    void Pass(bool second, DWORD coordinates = 1, int strips = 1) {
++        Send(stages, device.stages, 1, D3DTSS_TEXCOORDINDEX, coordinates);
++        if (on[1] != second) {
++            on[1] = second;
++            if (second) Modes(1);
++        }
++        for (; strips; --strips) Hook_DrawIndexedPrimitive(&device, D3DPT_TRIANGLELIST, 0, 0, 3, 0, 1);
++    }
++    bool Knows() const {
++        for (const auto* pair : {&stages, &samplers})
++            for (const auto& state : *pair)
++                if ((pair == &stages ? device.stages : device.samplers)[state.first] != state.second) return false;
++        return true;
++    }
++};
++
++// What the device had at the last draw, and how often there was one.
++static Values g_stagesAtDraw, g_samplersAtDraw;
++static int g_draws = 0;
++static bool g_drawFails = false;
++static HRESULT Record(FakeDevice* device, D3DPRIMITIVETYPE, INT, UINT, UINT, UINT, UINT) {
++    g_stagesAtDraw = device->stages;
++    g_samplersAtDraw = device->samplers;
++    ++g_draws;
++    if (g_drawFails) RaiseException(0xE0000001, 0, 0, nullptr);
++    return D3D_OK;
++}
++static bool ClampedAtDraw(DWORD sampler) {
++    return g_samplersAtDraw[{sampler, D3DSAMP_ADDRESSU}] == D3DTADDRESS_CLAMP && g_samplersAtDraw[{sampler, D3DSAMP_ADDRESSV}] == D3DTADDRESS_CLAMP;
++}
++// What Remix knows an eye by, and what it draws one with: the iris projected and once, the white on the model's own
++// coordinates.
++static bool EyeAtDraw() {
++    return g_stagesAtDraw[{1, D3DTSS_TEXCOORDINDEX}] == D3DTSS_TCI_CAMERASPACEPOSITION &&
++           g_stagesAtDraw[{1, D3DTSS_TEXTURETRANSFORMFLAGS}] == D3DTTFF_COUNT2 && ClampedAtDraw(1) &&
++           g_stagesAtDraw[{0, D3DTSS_TEXCOORDINDEX}] == 0 && g_stagesAtDraw[{0, D3DTSS_TEXTURETRANSFORMFLAGS}] == D3DTTFF_DISABLE &&
++           g_samplersAtDraw[{0, D3DSAMP_ADDRESSU}] == D3DTADDRESS_WRAP && g_samplersAtDraw[{0, D3DSAMP_ADDRESSV}] == D3DTADDRESS_WRAP;
++}
++
++enum class Ends { Well, BeforeItsDraw, InItsDraw };
++struct Eye {
++    bool white, iris;  // which of its textures clamp
++    DWORD coordinates;
++    int strips;
++    Ends ends;
++};
++// The fixes' eye shader (stdshader_dx6.dll+0xd7f5): its textures, the request, the pass, the request's end.
++static void TracedEye(ShaderApi& engine, const Eye& eye) {
++    engine.Begin();
++    engine.Bind(0, eye.white);
++    engine.Bind(1, eye.iris);
++    RTX_SetEyeTexGenState(1);
++    if (eye.ends == Ends::BeforeItsDraw) return;
++    engine.Pass(true, eye.coordinates, eye.strips);
++    RTX_SetEyeTexGenState(0);
++}
++// The hook around the engine's eyeball: an exception in the draw ends there.
++static void Eyeball(ShaderApi& engine, const Eye& eye) {
++    g_drawFails = eye.ends == Ends::InItsDraw;
++    __try { TracedEye(engine, eye); }
++    __except (EXCEPTION_EXECUTE_HANDLER) {}
++    g_drawFails = false;
++    EndEyeTexGen();
++}
++
++// Source's shader API must find the device as it left it, whatever an eye was drawn with: what it believes sent it does
++// not send again. An iris that clamps then repeats, and an eye of Source's own shaders shows pieces of a second one.
++static void Eyes() {
++    for (int run = 0; run < 2 * 2 * 2 * 2 * 2 * 2 * 3 * 2; ++run) {
++        int left = run;
++        const auto next = [&left](int choices) { const int choice = left % choices; left /= choices; return choice; };
++        const bool lastClamped = next(2) != 0, secondOn = next(2) != 0;  // what was drawn before the traced eyes
++        const Eye eye{next(2) != 0, next(2) != 0, static_cast<DWORD>(next(2)), 1 + next(2), static_cast<Ends>(next(3))};
++        const int eyes = 1 + next(2);
++
++        FakeDevice device;
++        ShaderApi engine(device);
++        g_pD3DDevice = &device;
++        g_OriginalDIP = &Record;
++        device.told = 0;
++        engine.Begin();
++        engine.Bind(1, lastClamped);
++        engine.Pass(true);
++        engine.Begin();
++        engine.Pass(secondOn);
++        for (int drawn = 0; drawn < eyes; ++drawn) {
++            EndEyeTexGen();  // the hook before every static group of a model
++            g_draws = 0;
++            Eyeball(engine, eye);
++            Check(g_draws == (eye.ends == Ends::Well ? eye.strips : eye.ends == Ends::InItsDraw), "an eye's draw is lost");
++            Check(!g_draws || EyeAtDraw(), "a traced eye has no iris projection");
++            Check(engine.Knows(), "an eye leaves the device with states that Source's shader API does not know of");
++        }
++        // The renderer changes. The engine binds and draws as before, and no sampler repeats in between.
++        const int told = device.told, asked = device.asked;
++        for (int drawn = 0; drawn < 4; ++drawn) {
++            EndEyeTexGen();
++            engine.Begin();
++            engine.Bind(0, false);
++            engine.Bind(1, true);
++            engine.Pass(true);
++            Check(ClampedAtDraw(1), "an eye of Source's own shaders repeats its iris");
++            EndEyeTexGen();  // the hook after every eyeball
++        }
++        Check(device.told == told && device.asked == asked, "a draw that is no traced eye's costs calls to the device");
++        // Back in path tracing, a prop whose picture clamps and scrolls, several copies one after the other.
++        for (int copy = 0; copy < 3; ++copy) {
++            EndEyeTexGen();
++            engine.Begin();
++            engine.Bind(0, true);
++            engine.Transform(0);
++            engine.Pass(false);
++            Check(ClampedAtDraw(0) && g_stagesAtDraw[{0, D3DTSS_TEXTURETRANSFORMFLAGS}] == D3DTTFF_COUNT2,
++                "a prop is not drawn with what its material asks for");
++        }
++        Check(engine.Knows() && !g_eyeTexGenRequest.Pending(), "something is left of an eye");
++        g_pD3DDevice = nullptr;
++    }
++
++    // An eye with the bones of the hooks: the rest of the draw hook has its turn, once.
++    FakeDevice device;
++    ShaderApi engine(device);
++    g_pD3DDevice = &device;
++    studiohdr_t header{1};
++    g_PerStripState = {};
++    g_PerStripState.active = g_PerStripState.rigidFlexOutput = true;
++    g_PerStripState.numBones = g_PerStripState.totalStrips = 1;
++    g_PerStripState.pStudioHdr = &header;
++    device.told = 0;
++    Eyeball(engine, {false, true, 1, 1, Ends::Well});
++    Check(EyeAtDraw() && engine.Knows(), "an eye with bones has no iris projection");
++    Check(g_PerStripState.currentStripIndex == 1 && device.transforms.size() == 1 && device.renderStates.size() == 2,
++        "an eye's draw does not go through the rest of the draw hook once");
++    // Two states differ from the engine's. Each is set and put back.
++    Check(device.asked == 8 && device.told == 2 * 2 + 3, "an eye's draw costs more calls to the device than it has to");
++    g_PerStripState = {};
++    g_pD3DDevice = nullptr;
++}
++
++static FakeDeclaration Skinned() {
++    return {{{0, 0, D3DDECLTYPE_FLOAT3, 0, D3DDECLUSAGE_POSITION, 0}, {0, 12, D3DDECLTYPE_FLOAT2, 0, D3DDECLUSAGE_BLENDWEIGHT, 0},
++             {0, 20, D3DDECLTYPE_D3DCOLOR, 0, D3DDECLUSAGE_BLENDINDICES, 0}, D3DDECL_END()}};
++}
++static BYTE g_drawnWith = D3DDECLTYPE_UNUSED;
++static HRESULT Draw(FakeDevice* device, D3DPRIMITIVETYPE, INT, UINT, UINT, UINT, UINT) {
++    g_drawnWith = device->declaration->Indices();
++    return D3D_OK;
++}
++
++// A vertex program takes a bone index as a colour and multiplies it by 255. Fixed-function skinning takes it as it is.
++static void Indices() {
++    FakeDevice device;
++    FakeDeclaration declaration = Skinned();
++    FakeShader program;
++    device.declaration = &declaration;
++    g_OriginalDIP = &Draw;
++    g_PerStripState.numBones = 2;
++    device.program = &program;
++    Check(DrawAutomaticLargeMeshDIP(&device, D3DPT_TRIANGLELIST, 0, 0, 40000, 0, 1) == D3D_OK && g_drawnWith == D3DDECLTYPE_D3DCOLOR,
++        "a vertex program gets bone indices 255 times too large");
++    Check(device.told == 0 && device.created == 0 && program.references == 1 && declaration.references == 1,
++        "the draw of a vertex program was not left alone");
++    device.program = nullptr;
++    Check(DrawAutomaticLargeMeshDIP(&device, D3DPT_TRIANGLELIST, 0, 0, 40000, 0, 1) == D3D_OK && g_drawnWith == D3DDECLTYPE_UBYTE4,
++        "a traced draw does not get plain bone indices");
++    Check(device.declaration == &declaration && declaration.references == 2 && device.made.references == 1,
++        "the engine's declaration is not back after a traced draw");  // the memory of declarations holds one of each
++}
++
++struct Seen { int draws, lighting; bool software24, software25, material, marked; } g_seen;
++static unsigned char g_config[0x40];
++static int g_triangles = 7;
++static int* StudioDraw(void*, void*, void*, studiomeshgroup_t* group, int lighting, float, IMaterial* material, int) {
++    g_seen = {g_seen.draws + 1, lighting, (g_config[0x24] & 0x02) != 0, (g_config[0x25] & 0x0B) != 0, material->software, g_automaticLargeMeshGroup == group};
++    return &g_triangles;
++}
++
++// Around a draw of 32,768 vertices or more: the software path stays shut for both, since it writes past the engine's
++// buffers. Everything else is path tracing's.
++static void Scope() {
++    alignas(8) unsigned char studio[0x200] = {};
++    studiohdr_t header{2};
++    matrix3x4_t poses[2] = {};
++    const auto put = [&](int at, void* value) { std::memcpy(studio + at, &value, sizeof(value)); };
++    put(0x08, g_config);
++    put(EngineLine::StudioHdrOffset, &header);
++    put(EngineLine::PoseToWorldOffset, poses);
++    studiomeshgroup_t group{OversizedSkinning::HardwareSkinned, nullptr, 40000};
++    IMaterial material{true};
++    int context = 0;
++    FakeDevice device;
++    const auto draw = [&](int lighting) {
++        g_seen = {};
++        g_report = "";
++        device.told = 0;
++        g_config[0x24] = 0x02;
++        g_config[0x25] = 0x0B;
++        material.software = true;
++        int* result = DrawAutomaticLargeHardwareMesh(studio, &context, nullptr, &group, lighting, 1.0f, &material, 0, &StudioDraw);
++        Check(g_config[0x24] == 0x02 && g_config[0x25] == 0x0B && material.software && !g_automaticLargeMeshGroup, "the engine's switches are not back");
++        return result == &g_triangles;
++    };
++    const auto shut = [] { return g_seen.draws == 1 && !g_seen.software24 && !g_seen.software25 && !g_seen.material && g_seen.marked; };
++
++    // Source's own shaders: no strip certificate, no device, not even a model draw that the hooks know of.
++    g_programs = true;
++    g_certified = false;
++    g_bInRenderFinal = false;
++    g_pD3DDevice = nullptr;
++    for (const int lighting : {0, 2}) {
++        Check(draw(lighting) && shut(), "a large mesh of Source's own shaders is not drawn, or on the software path");
++        Check(g_seen.lighting == lighting, "Source's own shaders do not get the engine's lighting");
++        Check(device.told == 0 && !*g_report, "the scope does more to a draw of Source's own shaders than it has to");
++    }
++    g_config[0x38] = 0x09;  // the statistics view, which draws by a path of its own
++    Check(!draw(0) && !g_seen.draws && *g_report, "the statistics view writes past the engine's buffers");
++
++    // Path tracing, as it was.
++    g_programs = false;
++    g_config[0x38] = 0;
++    Check(!draw(1) && !g_seen.draws, "a traced large mesh without a device is drawn");
++    g_pD3DDevice = &device;
++    g_OriginalDIP = &Draw;
++    g_bInRenderFinal = true;
++    Check(!draw(1) && !g_seen.draws && *g_report, "a traced large mesh without a certificate is drawn");
++    g_certified = true;
++    Check(draw(1) && shut() && g_seen.lighting == 0 && !*g_report, "a traced large mesh is not drawn on the hardware path");
++    Check(device.told == 4, "the bones of a traced draw are not put back");  // two matrices and the two blend states
++    g_config[0x38] = 0x08;
++    Check(!draw(1) && !g_seen.draws, "the statistics view writes past the engine's buffers with path tracing");
++    g_config[0x38] = 0;
++}
++
++// r_forcehwskin and the software mesh files (.sw.vtx) are path tracing's. Source's own shaders get the engine's meshes and
++// the file it asked for, models of one bone included.
++static void Choices() {
++    FakeSwitch forced{false}, hardwareFile{false};
++    const auto expect = [](bool skinning, bool one, bool many, const char* what) {
++        Check(HardwareSkinningForced() == skinning && ShouldKeepLegacyHardwareVtx(1) == one && ShouldKeepLegacyHardwareVtx(30) == many &&
++              ShouldKeepLegacyHardwareVtx() == many, what);
++    };
++    for (const bool there : {false, true}) {
++        if (there) { GlobalConvars::r_forcehwskin = &forced; GlobalConvars::r_hwskin_vtx_hw = &hardwareFile; }
++        g_programs = false;
++        forced.on = hardwareFile.on = false;
++        expect(false, false, false, "path tracing without r_forcehwskin");
++        forced.on = true;
++        expect(there, false, false, "path tracing with r_forcehwskin");
++        hardwareFile.on = true;
++        expect(there, false, there, "path tracing with r_forcehwskin and r_hwskin_vtx_hw");
++        forced.on = false;
++        expect(false, false, false, "path tracing with r_hwskin_vtx_hw alone");
++        g_programs = true;
++        for (const bool on : {false, true}) {
++            forced.on = on;
++            expect(false, true, true, "Source's own shaders do not get the engine's meshes or files");
++        }
++        g_programs = false;
++    }
++}
++
++int main() {
++    Eyes();
++    Indices();
++    Scope();
++    Choices();
++    std::printf("PASS source draws\n");
++    return 0;
++}

@@ -15,10 +15,19 @@ During Source rendering the model override forwards the original draw flags and 
 engine lighting. Spawn icons leave this choice alone. The existing `rtx_toggle_raytracing`
 command uses the package controller when available and keeps its own toggle with older packages.
 
-The studio hook keeps whole-entity and per-slot material overrides in both families. In Source
-it uses the original studio flags and lighting. The render guard retains client-only assignments
-whose network getter is empty. Planar mirrors stay on the engine's normal brush draw. Halo
-submission is controlled in the remove-halo add-on.
+The draw fix keeps whole-entity and per-slot material overrides in both renderers. In Source it uses
+the original studio flags and lighting, and asks the render guard for the materials of client-only
+models, whose network getter is empty. A traced draw does not ask. Mirrors stay on the engine's
+normal brush draw.
+
+An entity with a draw of its own, and every brush entity, gives the fix up while Source draws and gets
+it back on the return. An entity that appeared in Source gets it then too. An owner that has changed or
+cleared its own draw in the meantime keeps its choice, as it does without a switch.
+
+Halos need GMod's shaders. `halo.Add` passes them on only while the DX9 shaders are active
+(`NativeLoaderDX9Active`), also when another add-on has replaced it. The vertex lighting settings act in every
+traced frame, whatever shaders the card has. The experimental `rtx_experimental_manuallight` turns the map's
+light off (`mat_fullbright`) while tracing only. `rtx_fixnow` does nothing while Source draws.
 
 Client-side RTX entity lighting, overrides and local shadow helpers. During an ordinary
 first-person colour pass the generic draw hook skips the local body, current world weapon

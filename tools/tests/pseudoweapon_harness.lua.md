@@ -21,7 +21,10 @@ and `draw`. Each checks that `Think` called no `DrawWorldModel`, drew no model a
 up the player's and the weapon's bones on every call. `draw` then runs the copy model's own draw three times: the
 first makes the two private textures (two captures) and draws with both materials, every draw puts the overrides
 back, the materials are registered until the stub says their hashes are known (the second call) and then left alone;
-after a weapon change `Think` again makes no render call and the next draw makes the new textures. Prints `PASS <scenario>`; a failed check raises `FAIL <scenario>: <why>` (exit code 1). Writes no
+after a weapon change `Think` again makes no render call and the next draw makes the new textures. Then it changes the
+renderer: with the textures taken off all six materials, as the game's reload does, the companion's real
+`_nativeloader_material_writes.lua` ([material_writes_double.lua](material_writes_double.lua.md)) gives each its own back on
+the return without a new capture, and Source none. Prints `PASS <scenario>`; a failed check raises `FAIL <scenario>: <why>` (exit code 1). Writes no
 file.
 
 The draw case checks that the carrier cannot render a shared model and the child

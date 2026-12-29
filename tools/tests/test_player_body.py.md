@@ -21,4 +21,6 @@ again, and one not drawn yet is looked up less and less often until its hashes a
 
 The model override fixture now includes the weak owner table used to restore another add-on’s renderer.
 
+After a change of renderer the body's materials have their own pictures again, and the category timer rests in Source.
+
 The fixer fixture also protects hands, both viewmodel classes and both local shadow helpers.

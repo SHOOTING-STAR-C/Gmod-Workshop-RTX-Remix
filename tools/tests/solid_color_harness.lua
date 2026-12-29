@@ -11,7 +11,9 @@ MsgC = noop
 function CreateConVar(_, value) return {GetBool = function() return value ~= "0" end} end
 concommand, hook, cvars, timer = {Add = noop}, {Add = noop}, {AddChangeCallback = noop}, {Simple = noop}
 surface, cam = {SetDrawColor = noop, DrawRect = noop}, {Start2D = noop, End2D = noop}
-render = {PushRenderTarget = noop, PopRenderTarget = noop, Clear = noop}
+local painted = {}
+render = {PushRenderTarget = noop, PopRenderTarget = noop,
+    Clear = function(r, g, b, a) painted[#painted + 1] = table.concat({r, g, b, a}, " ") end}
 function GetRenderTargetEx(name, w, h) return {name = name, w = w, h = h} end
 -- Files as the module sees them: width, height, and the colour if it is one.
 local files = {
@@ -67,4 +69,17 @@ check("props/picmip", false, 1) check("props/missing", false, 1) check("_rt_none
 for _, name in ipairs({"mmd/t/atlas", "props/white", "props/edge"}) do
     local _, n = ask(name) assert(n == 0, name .. " was read again")
 end
+-- A second material with the same picture does not have it read again, and gets a texture of its own.
+read, painted = {}, {}
+local material = Material
+function Material(name) local mat = material(name) if name == "material/twin" then mat.GetString = function() return "props/red" end end return mat end
+assert(RTXFixSolidColor.ProcessMaterial("material/twin") and #read == 0 and #painted == 1, "a second material with the same picture")
+-- A change of renderer makes the materials anew, not the files: every single colour is painted again, no file is read.
+painted = {}
+RTXFixSolidColor.ClearCache(true)
+check("props/white", true, 0) check("props/red", true, 0) check("props/edge", false, 0) check("props/missing", false, 0)
+assert(table.concat(painted, "|") == "255 255 255 255|200 0 0 255", "painted after a change of renderer: " .. table.concat(painted, "|"))
+-- Whoever clears the cache by hand has changed a file.
+RTXFixSolidColor.ClearCache()
+check("props/white", true, 1) check("props/edge", false, 1)
 print("PASS solid colours: 3 files of 10 not read")

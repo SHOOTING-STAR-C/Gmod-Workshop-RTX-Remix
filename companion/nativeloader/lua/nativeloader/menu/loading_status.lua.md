@@ -38,7 +38,10 @@ wait should take, learned from the loads before.
   cancelled or refused and the overlay ends), the script calls `LoadSettling()` and the status reads "The map has
   loaded; the game is starting". Each `Think` measures the gap since the last one: a gap longer than three times the
   median of the last sixteen (at least 0.25 s, at most 1 s) is a freeze. Two seconds without one end the wait (`LoadEnd`),
-  as does `SETTLE_LIMIT` (120 s). The game ending or the next load beginning ends it untimed.
+  as does `SETTLE_LIMIT` (120 s). The game ending or the next load beginning ends it untimed. When the map starts in
+  Source, those two seconds begin with Source's materials (`SourceShadersV1`, asked for according to `RasterReadV1`),
+  20 seconds after the load at the latest. Until then the window goes on showing the loading picture
+  ([ADR 0649](../../../../../docs/decisions/0649-a-switch-shows-no-half-made-picture.md)).
 - **The overlay** (drawn by the module's own thread): the heading and the time so far; the estimate's row; the stock
   status; what the main thread is doing ("RTX Remix is preparing the scene", "Running add-on scripts", "Building the
   spawn menu", "Loading game files"; classed by the module); "Lua: <file running>" and "File: <game file being

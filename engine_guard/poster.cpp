@@ -110,16 +110,6 @@ Msg tier0_msg() {
   return fn;
 }
 
-const char* error_text(int code) {
-  switch (code) {
-    case RTXPOSTER_E_BUSY: return "a poster is already being made";
-    case RTXPOSTER_E_VR: return "not while VR runs";
-    case RTXPOSTER_E_ARGUMENT: return "the runtime refused its arguments";
-    case RTXPOSTER_E_NO_DEVICE: return "the RTX runtime has no device yet";
-    default: return "the RTX runtime refused it";
-  }
-}
-
 // The command as the module found it, and the poster this module started last, while poll() follows it.
 std::mutex g_mutex;
 Command g_command;
@@ -203,7 +193,8 @@ void command_hook(const void* command) {
   wcscpy_s(request.path, path.c_str());
   const int code = rt.start(&request);
   if (code != RTXPOSTER_OK) {
-    if (msg) msg("The poster was not made: %s.\n", error_text(code));
+    const auto mode = raster::control();
+    if (msg) msg("The poster was not made: %s.\n", error_text(code, mode && (mode(raster::read) & raster::requested)));
     return;
   }
   rtxposter_Status status{};
@@ -218,6 +209,17 @@ void command_hook(const void* command) {
 }
 
 }  // namespace
+
+const char* error_text(int code, bool source) noexcept {
+  switch (code) {
+    case RTXPOSTER_E_BUSY:
+      return source ? "posters need RTX path tracing, and Source is selected" : "a poster is already being made";
+    case RTXPOSTER_E_VR: return "not while VR runs";
+    case RTXPOSTER_E_ARGUMENT: return "the runtime refused its arguments";
+    case RTXPOSTER_E_NO_DEVICE: return "the RTX runtime has no device yet";
+    default: return "the RTX runtime refused it";
+  }
+}
 
 Command find(const void* module) noexcept {
   Command result;

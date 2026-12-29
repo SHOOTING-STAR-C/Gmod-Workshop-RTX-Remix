@@ -177,6 +177,11 @@ The harness is written to a scratch folder under `out\tmp`.
     (`rtx.skyMode 0`, the map's sun back, `r_3dsky 1` between `rtx_show_3dsky_warning 0` and `1`, the PAS switches, the
     old values recorded, the choice saved), `rtx` (all put back), `auto` (the choice forgotten); the saved choice from
     the next start's first frame and its chat line; another map's choice kept in the file;
+  - `test_a_maps_own_3d_sky_comes_back_with_rtx_wherever_the_map_was_started`: the sky beside the real
+    [renderer switch](../../companion/nativeloader/lua/autorun/client/nativeloader_renderer.lua.md), with a console that
+    runs each command a frame later (`SWITCH`), on a map started with RTX and on one started in Vanilla (Source): after
+    each return the map's 3D skybox shows again before the first traced picture, and the values kept for the next map are
+    the session's, not Source's;
   - `test_a_map_with_a_2d_sky_only_or_a_skybox_at_another_scale_shows_its_own_sky_without_the_3d_pass`: no engine
     change, the limit said at scale 64;
   - `test_choosing_the_maps_own_sky_on_a_map_without_one_keeps_the_rtx_sky_and_says_so`, and an unknown choice refused;

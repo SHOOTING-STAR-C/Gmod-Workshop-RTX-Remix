@@ -112,6 +112,13 @@ startup replacements; suppression intent is retained for the protected callback 
 helpers can reset the flag between draws. Early/late definitions, multiple parts, caller overrides,
 returns and exception cleanup are exercised by preview_materials / preview_late.
 
+Scenario `renderer_switch` changes the shader of materials the guard has judged and announces it as the renderer switch does,
+and sets, clears and reads the materials of a client-only model and of a server's entity.
+
+Scenario `material_writes` loads the real `_nativeloader_material_writes.lua` from the guard's own folder, writes on materials
+from chunks named after an add-on, a map remaster and the RTX fixes, empties the materials as a switch does and has the values
+written again for either renderer, with the guard on and off.
+
 Preview cache follow-up: use stable material/texture names rather than weak Lua userdata keys;
 native lookups can return transient wrappers. The regression repeats 300 preview draws with new
 wrappers without exhausting the material budget. The DX7 fallback uses a representative base map

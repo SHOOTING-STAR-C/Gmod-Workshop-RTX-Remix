@@ -1,7 +1,8 @@
 # test_r20_blood.py
 
-The controller matrix executes fifteen Lua scenarios, including explicit server delivery of the
-screen marker/panel adapter and independent-part panel relocation.
+The controller matrix executes seventeen Lua scenarios, including explicit server delivery of the
+screen marker/panel adapter, independent-part panel relocation, and a change of renderer with the
+companion's real `_nativeloader_material_writes.lua` beside the blood files.
 
 Also validates R21-A's final imported index and USD: 93 VTFs, 179 DDSs and 186 material
 hashes (182 source entries, four analytic sprites), exact DDS dependency closure, lazy loading,

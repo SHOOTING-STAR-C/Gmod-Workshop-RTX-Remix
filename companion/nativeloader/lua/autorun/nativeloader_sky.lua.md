@@ -518,3 +518,7 @@ Only in this machine's RTX starts ([ADR 0206](../../../../docs/decisions/0206-rt
 While the [renderer switch](client/nativeloader_renderer.lua.md) owns the visibility settings,
 the sky leaves map draws alone, suspends its clock and restores the map's own sky name. It
 resumes the selected sky without adding the paused interval or rewriting the map preference.
+The engine settings of a map's own 3D skybox follow a tenth of a second after the return, before
+the first traced frame. The switch puts the session's values back through the console, which
+follows a frame later, and these values are the ones to keep in `nativeloader_sky_engine_saved`,
+also on a map that was started in Source.

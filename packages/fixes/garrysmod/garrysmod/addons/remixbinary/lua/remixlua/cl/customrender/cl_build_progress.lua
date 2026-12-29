@@ -301,6 +301,13 @@ local function CheckBuildState()
     if now - lastCheckTime < 0.1 then return end -- Check at most 10 times per second
     lastCheckTime = now
     
+    -- The renderers rest while Source draws. The box would wait for them in front of the game, and comes back with them.
+    if NativeLoaderRasterActive == true then
+        if IsValid(progressPanel) then progressPanel:Remove() end
+        progressPanel = nil
+        return
+    end
+    
     local anyBuilding = false
     
     -- Check if any renderer is building

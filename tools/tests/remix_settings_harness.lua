@@ -226,6 +226,109 @@ elseif scenario == "rendering_pages" then
     -- Opening the pages changes nothing.
     assert(#writes == before, "opening Model outlines or Eye whites wrote Remix")
     for name, value in pairs(archive) do assert(archived[name] == value, "opening a page changed " .. name) end
+elseif scenario == "renderer" then
+    -- The switch at the top of Start here and of Common Remix settings, with a controller's answers set by hand.
+    assert(ui.boxes.nativeloader_rtx == nil, "a switch without a controller")
+    IsValid, i18n.languages = function(v) return v ~= nil end, {}
+    ScrW, ScrH = function() return 1920 end, function() return 1080 end
+    local clock, answer, why, seconds, msaa, family, observed = 0, {}, nil, nil, false, false, false
+    RealTime = function() return clock end
+    archive.nativeloader_rtx = "1"
+    NativeLoaderRenderer = {
+        profiles = true,
+        status = function() return unpack(answer) end,
+        waiting = function() return why, seconds end,
+        msaa = function() return msaa end,
+    }
+    nlengineguard = { SourceShadersV1 = function() return family, observed end }
+    local function build(id)
+        local page = {boxes = {}, combos = {}, help = {}, buttons = {}, writes = 0}
+        function page:Help(text)
+            local widget = {text = text}
+            function widget:SetText(value) self.text = value page.writes = page.writes + 1 end
+            function widget:SizeToContentsY() end
+            page.help[#page.help + 1] = widget
+            return widget
+        end
+        page.ControlHelp = page.Help
+        function page:Button(_, name) self.buttons[name] = true return {} end
+        function page:CheckBox(_, name) self.boxes[name] = true return {} end
+        function page:ComboBox(_, name) self.combos[name] = true return {AddChoice = function() end} end
+        function page:NumSlider() return {SetValue = function() end, SetEnabled = function() end} end
+        panels[id](page)
+        flush()
+        for _, widget in ipairs(page.help) do if widget.Think then page.line = widget end end
+        function page:look() clock = clock + 0.3 self.line:Think() return self.line.text end
+        return page
+    end
+    local function rtx() answer = {false, false, 0, 0, "", ""} archive.nativeloader_rtx, family, observed = "1", false, false end
+    local function source() answer = {true, true, 1280, 720, "DLSS", "FSR"} archive.nativeloader_rtx, family, observed = "0", true, true end
+    for _, id in ipairs({"nativeloader_start", "nativeloader_remix"}) do
+        local page = build(id)
+        assert(page.boxes.nativeloader_rtx and page.line, "no switch on " .. id)
+        assert(page.help[1].text:find("a few seconds, longer with many add-ons", 1, true), "the freeze is not mentioned")
+        rtx()
+        assert(page:look() == "RTX Remix  |  1920 x 1080", page.line.text)
+        -- Drawn again only when it changes, and read four times a second at most.
+        local count = page.writes
+        for _ = 1, 5 do page:look() end
+        source() page.line:Think()
+        assert(page.writes == count, "the line is written without a change")
+        assert(page:look() == "Source lighting  |  SM 3.0  |  1280 x 720  >  1920 x 1080  |  DLSS  |  FSR 3 FG", page.line.text)
+        answer = {true, true, 1920, 1080, "FSR", "DLSS-G"} observed = false
+        assert(page:look() == "Source lighting  |  DX9  |  1920 x 1080  |  FSR  |  DLSS-G", page.line.text)
+        -- On its way: the renderer, the materials or both have not followed the choice yet.
+        archive.nativeloader_rtx = "1"
+        assert(page:look() == "Switching renderer...")
+        archive.nativeloader_rtx, family = "0", false
+        assert(page:look() == "Switching renderer...")
+        source() answer[1] = false
+        assert(page:look() == "Switching renderer...")
+        -- Or it cannot follow it now, and the line says why.
+        source() archive.nativeloader_rtx, why, seconds = "1", "server", 17
+        assert(page:look():find("20 seconds between two switches", 1, true) and page.line.text:find("comes in 17 s", 1, true), page.line.text)
+        rtx() archive.nativeloader_rtx, why = "0", "poster"
+        assert(page:look():find("when the poster is finished", 1, true), page.line.text)
+        why = nil
+        source() answer = {true, true, 0, 0, "", ""} msaa = true
+        assert(page:look():find("^Source lighting  |  SM 3.0\nMSAA is on, so DLSS, FSR and frame generation cannot work"), page.line.text)
+        msaa = false
+        rtx() NLVR = {}
+        assert(page:look() == "RTX Remix  |  1920 x 1080\nVR always uses RTX path tracing.", page.line.text)
+        NLVR = nil
+        -- A host with an older package: the guest runs its controller, which cannot say why and never asks for Source's
+        -- shaders. The guard is this computer's own and answers for ever that they are not there.
+        local waiting, sharp = NativeLoaderRenderer.waiting, NativeLoaderRenderer.msaa
+        NativeLoaderRenderer.waiting, NativeLoaderRenderer.msaa = nil, nil
+        source() family, observed = false, false
+        assert(page:look() == "Source lighting  |  1280 x 720  >  1920 x 1080  |  DLSS  |  FSR 3 FG", page.line.text)
+        NativeLoaderRenderer.waiting, NativeLoaderRenderer.msaa = waiting, sharp
+        rtx()
+        -- A start in which the guard may not give the game Source's shaders. RTX works as always at level 80. Where an update
+        -- of the game kept the guard from its other work too, the device's own level is left and nothing is path traced.
+        local guard, level = nlengineguard, 80
+        nlengineguard = {}
+        NativeLoaderDXLevel = { real = function() return level end }
+        assert(page:look() == "RTX Remix  |  1920 x 1080", page.line.text)
+        level = 95
+        assert(page:look() == "RTX Remix needs one restart\nGarry's Mod was updated, and the picture is not path traced yet. "
+            .. "Quit the game and start it once more.", page.line.text)
+        nlengineguard = guard
+        assert(page:look() == "RTX Remix  |  1920 x 1080", "the notice in a start whose guard works")
+        NativeLoaderDXLevel = nil
+        local own = page.combos.nativeloader_source_upscaler and page.combos.nativeloader_source_quality
+            and page.combos.nativeloader_source_frame_generation and page.buttons.nativeloader_source_reset
+        assert((own ~= nil and own ~= false) == (id == "nativeloader_remix"), "the Source choices on " .. id)
+        if own then
+            local all = {}
+            for _, widget in ipairs(page.help) do all[#all + 1] = tostring(widget.text) end
+            all = table.concat(all, "\n")
+            assert(all:find("TAA-U, XeSS, NIS or no upscaler, Source has none", 1, true), "what Follow RTX leaves out")
+        end
+    end
+    NativeLoaderRenderer.profiles = false
+    assert(not build("nativeloader_remix").combos.nativeloader_source_upscaler, "Source choices without the module for them")
+    assert(#writes == before, "the switch wrote Remix")
 elseif scenario == "post" then
     local post = assert(panels.nativeloader_remix_post)
     local fx = panel(post)

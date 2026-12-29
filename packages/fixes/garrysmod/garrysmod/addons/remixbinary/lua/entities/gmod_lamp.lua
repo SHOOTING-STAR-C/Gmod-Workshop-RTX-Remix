@@ -92,6 +92,12 @@ if ( SERVER ) then
 		self:SetOn( bOn )
 	end
 
+	-- In Source each player's own computer projects the light (at the end of this file) and has to know the texture.
+	function ENT:SetFlashlightTexture( texture )
+		self.Texture = texture
+		self:SetNW2String( "RTXLampTexture", isstring( texture ) and texture or "" )
+	end
+
 	function ENT:OnSwitch( bOn )
 
 		if ( bOn && IsValid( self.flashlight ) ) then return end
@@ -185,7 +191,9 @@ function ENT:GetOverlayText()
 	return self:GetPlayerName()
 end
 
-function ENT:Draw()
+function ENT:Draw( flags )
+
+	if ( NativeLoaderRasterActive == true ) then self:DrawModel( flags ) return end
 
     render.SuppressEngineLighting( true )
 	if (self:GetOn()) then 
@@ -219,9 +227,27 @@ function ENT:Draw()
 
 end
 
+-- Source lights the map itself, so there a lamp is Sandbox's own again. Its functions are read from Sandbox's file when
+-- Source is first drawn.
+local stock
+local function Stock()
+	if ( stock ) then return stock end
+	local own = ENT
+	ENT = {}
+	include( "sandbox/entities/entities/gmod_lamp.lua" )
+	stock, ENT = ENT, own
+	return stock
+end
+function ENT:GetLightInfo()
+	local get = Stock().GetLightInfo
+	return get and get( self ) or {}
+end
+
 local matLight = Material( "sprites/light_ignorez" )
 --local matBeam = Material( "effects/lamp_beam" )
 function ENT:DrawEffects()
+
+	if ( NativeLoaderRasterActive == true and Stock().DrawEffects ) then return stock.DrawEffects( self ) end
 
 -- 	-- No glow if we're not switched on!
 -- 	if ( !self:GetOn() ) then return end
@@ -272,3 +298,63 @@ function ENT:DrawTranslucent( flags )
 	BaseClass.DrawTranslucent( self, flags )
 	self:DrawEffects()
 end
+
+-- The light: Sandbox's server makes an env_projectedtexture for a lamp that is on, this one makes none (OnSwitch), for
+-- path tracing has no use for it. While Source draws, this computer projects the same light itself. It runs only then.
+local beams = {}
+local toOldOrigin = Vector( 5, 0, 0 ) -- as Sandbox's OnSwitch
+local function RemoveBeam( lamp )
+	if ( IsValid( beams[ lamp ].light ) ) then beams[ lamp ].light:Remove() end
+	beams[ lamp ] = nil
+end
+local function HasServersLight( lamp )
+	for _, child in ipairs( lamp:GetChildren() ) do
+		if ( child:GetClass() == "env_projectedtexture" ) then return true end
+	end
+	return false
+end
+local function Project()
+	for lamp in pairs( beams ) do
+		if ( !IsValid( lamp ) ) then RemoveBeam( lamp ) end
+	end
+	for _, lamp in ipairs( ents.FindByClass( "gmod_lamp" ) ) do
+		local beam = beams[ lamp ]
+		if ( !lamp.GetOn or !lamp:GetOn() or lamp:IsDormant() ) then
+			if ( beam ) then RemoveBeam( lamp ) end
+		elseif ( beam or !HasServersLight( lamp ) ) then
+			if ( !beam ) then
+				-- The game's own function: the wrapped one would make a Remix light of it as well.
+				local make = RTXProjectedTextureWrapper and RTXProjectedTextureWrapper.Original or ProjectedTexture
+				beam = { light = make() }
+				beam.light:SetEnableShadows( true )
+				beams[ lamp ] = beam
+			end
+			local light, info = beam.light, lamp:GetLightInfo()
+			local distance, brightness = lamp:GetDistance(), lamp:GetBrightness()
+			if ( !game.SinglePlayer() ) then
+				distance, brightness = math.Clamp( distance, 64, 2048 ), math.Clamp( brightness, 0, 8 )
+			end
+			local texture = lamp:GetNW2String( "RTXLampTexture" )
+			if ( texture == "" ) then texture = "effects/flashlight001" end
+			if ( beam.texture != texture ) then
+				beam.texture = texture
+				light:SetTexture( texture )
+			end
+			light:SetPos( lamp:LocalToWorld( ( info.Offset or toOldOrigin ) - toOldOrigin ) )
+			light:SetAngles( lamp:LocalToWorldAngles( info.Angle or angle_zero ) )
+			light:SetNearZ( info.NearZ or 12 )
+			light:SetFarZ( distance )
+			light:SetFOV( math.Clamp( lamp:GetLightFOV(), 10, 170 ) )
+			light:SetColor( lamp:GetColor() )
+			light:SetBrightness( brightness )
+			light:Update()
+		end
+	end
+end
+local function OnRenderer( traced )
+	if ( !traced ) then hook.Add( "Think", "RTXLampsInSource", Project ) return end
+	hook.Remove( "Think", "RTXLampsInSource" )
+	for lamp in pairs( beams ) do RemoveBeam( lamp ) end
+end
+hook.Add( "NativeLoaderRendererChanged", "RTXLampsInSource", OnRenderer )
+if ( NativeLoaderRasterActive == true ) then OnRenderer( false ) end

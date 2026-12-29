@@ -13,18 +13,17 @@ raised to High for an RTX session when it is below High, and a warning where it 
 
 ## GMod's warnings in an RTX start
 
-On a switchable SM3 device the script leaves out only the warning for the deliberate multicore
-setting. The tab lists that warning in GMod's words when present. Genuine shader, HDR, DirectX and
-material warnings stay visible in Problems.
-
-Older fixed-only starts keep their original eight exclusions. The table explains each one.
+Every RTX start causes six of GMod's warnings on purpose. The script leaves them out of the Problems tab, in a start with
+the [live switch](../../autorun/client/nativeloader_renderer.lua.md) as in one without Source shaders.
 
 | GMod's warning (its id) | Why it shows under RTX |
 |---|---|
-| Pixel Shaders 1.4, Pixel Shaders 2.0, Vertex Shaders 2.0, HDR lighting (`#problem.no_ps14`, `#problem.no_ps20`, `#problem.no_vs20`, `#problem.no_hdr`; checked once at the menu's start) | The Remix runtime reports no shaders to Source (`d3d9.shaderModel = 0`), so Source draws fixed-function and Remix path traces it |
-| DirectX level 80 (`mat_dxlevel`) | The level those capabilities give: `render.GetDXLevel()` is 80 under RTX |
-| Specular reflections off, bump mapping off (`mat_specular`, `mat_bumpmap`; each with a Quick fix) | The RTX package's session settings (`cfg/nativeloader_session.cfg`, from the RTX fixes' `autoexec.cfg`): `mat_specular 0`, `mat_bumpmap 0`. The Quick fix would set them back to 1 |
-| Multicore rendering on (`gmod_mcore_test`) | The same settings: `gmod_mcore_test 1` |
+| Pixel Shaders 1.4, Pixel Shaders 2.0, Vertex Shaders 2.0, HDR lighting (`#problem.no_ps14`, `#problem.no_ps20`, `#problem.no_vs20`, `#problem.no_hdr`; checked once at the menu's start) | Remix path traces Source's fixed-function draws, so the game answers that it has no shaders: the device's own answer in a start without Source shaders (`d3d9.shaderModel = 0`), the engine guard's while RTX is selected in any other. GMod raises the one about HDR below DirectX level 80 |
+| DirectX level 80 (`mat_dxlevel`; checked every second) | The level that goes with those answers: `render.GetDXLevel()` is 80 while RTX is selected. In Vanilla (Source) it is the device's own, and GMod clears its warning |
+| Multicore rendering on (`gmod_mcore_test`) | The RTX package's session settings (`cfg/nativeloader_session.cfg`, from the RTX fixes' `autoexec.cfg`) turn it on |
+
+GMod's warnings that specular reflections or bump mapping are off (`mat_specular`, `mat_bumpmap`) stay, Quick fix included:
+the session has both on, so one of these means that something turned it off.
 
 The script wraps GMod's `FireProblem` and `ClearProblem` (globals of `problems.lua`). It filters the selected IDs
 from `Problems`, clears any that GMod raised before the script ran and keeps them out during GMod's
@@ -45,8 +44,8 @@ item), in fonts scaled by `ScrH() / 1080`:
 - **Minimum specification:** for the operating system, the processor, the memory and the graphics card, whether this
   computer meets the minimum (green), is below it (red) or could not be checked (yellow), what this computer has and the
   minimum. Below it, the warning (next section).
-- **GMod's warnings while RTX Remix is on** lists the warnings left out in this start, in GMod's own language.
-  The explanation of the eight legacy warnings appears only on fixed-only starts.
+- **GMod's warnings while RTX Remix is on** says why these are left out and lists those of this start, in GMod's own
+  language.
 
 The tab's icon is `icon16/error.png` while one of its warnings is on, otherwise `icon16/monitor.png`.
 

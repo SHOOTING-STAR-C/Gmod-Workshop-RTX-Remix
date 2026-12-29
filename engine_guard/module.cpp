@@ -48,6 +48,10 @@
 // ADR 0424 (GitHub issue 42; the menu realm of a Remix start, once a process): RTX sessions' ReShade settings from a
 // ReShade.ini beside <root>\gmod_win64.exe, which released loaders never read (reshade_settings.h);
 // nlengineguard.reshade_settings says what it did and nlengineguard.reshade_prepared whether it made them now.
+// ADR 0599: on a device that has Source's shaders the first realm to open, the menu's in most starts, gives RTX its fixed
+// materials and adds the live switch where it can (material_mode.h). The menu realm alone has
+// nlengineguard.SourceStateV1() -> state, reason, which says how that went ("switchable", "fixed" or "refused"), and
+// nlengineguard.RasterReadV1() -> flags, the runtime's renderer flags as a number (raster_mode.h; read only).
 #include "colour_cap.h"
 #include "crash_report.h"
 #include "eye_alias.h"
@@ -55,6 +59,7 @@
 #include "guard.h"
 #include "load_overlay.h"
 #include "matrix_guard.h"
+#include "model_files.h"
 #include "poster.h"
 #include "packed_reader.h"
 #include "queue_check.h"
@@ -438,6 +443,23 @@ LUA_FUNCTION_STATIC(LaunchRTXV1) {
   LUA->PushBool((control(action) & mode::preferred) == 0);
   return 1;
 }
+
+// Menu realm only. nlengineguard.SourceStateV1() -> state, reason: what this start can do (material_mode.h, Standing).
+LUA_FUNCTION_STATIC(SourceStateV1) {
+  const auto at = nl::engine_guard::material_mode::standing();
+  LUA->PushString(at.state);
+  LUA->PushString(at.reason);
+  return 2;
+}
+
+// nlengineguard.RasterReadV1() -> flags: the runtime's renderer flags (raster_mode.h) as one number. It asks for nothing.
+LUA_FUNCTION_STATIC(RasterReadV1) {
+  namespace mode = nl::engine_guard::raster;
+  const auto control = mode::control();
+  if (!control) return 0;
+  LUA->PushNumber(static_cast<double>(control(mode::read)));
+  return 1;
+}
 #else
 bool menu_realm(GarrysMod::Lua::ILuaBase*) { return false; }  // gmcl_: never the menu's
 
@@ -570,15 +592,21 @@ GMOD_MODULE_OPEN() {
   const auto matrices = nl::engine_guard::matrix_guard::install();
   const auto eyes = nl::engine_guard::eye_alias::install();
   const auto cancels = nl::engine_guard::threaded_cancel::install();
+  const char* const models = nl::engine_guard::model_files::install(GetModuleHandleW(L"datacache.dll"));
   const bool menu = menu_realm(LUA);
+  // After the queue check, whose wrapper the switch uses, and whatever the player allows the render recipes.
+  namespace materials = nl::engine_guard::material_mode;
 #if NL_ENGINE_GUARD_MENU
-  if (menu && recipes_allowed && GetModuleHandleW(L"stdshader_dx9.dll") && nl::engine_guard::raster::control()) {
-    const auto result = nl::engine_guard::material_mode::install();
+  const auto realm = menu ? materials::Realm::menu : materials::Realm::server;
+#else
+  const auto realm = materials::Realm::client;
+#endif
+  if (materials::install(realm)) {
     using MsgFn = void (*)(const char*, ...);
     const auto print = reinterpret_cast<MsgFn>(GetProcAddress(GetModuleHandleW(L"tier0.dll"), "Msg"));
-    if (print) print("[NativeLoader] Source renderer: %s\n", result);
+    const auto at = materials::standing();
+    if (print) print("[NativeLoader] Source renderer: %s (%s)\n", at.state, at.reason);
   }
-#endif
   const bool game_files = !nl::engine_guard::garrysmod_folder().empty();
   const char* watch = menu ? "off in the menu realm" : nl::engine_guard::watchdog::start(NL_ENGINE_GUARD_REALM);
 #if !NL_ENGINE_GUARD_MENU
@@ -633,14 +661,15 @@ GMOD_MODULE_OPEN() {
   LUA->SetField(-2, "EyeAlias");
   LUA->PushString(cancels.reason.c_str());
   LUA->SetField(-2, "threaded_cancel");
+  LUA->PushString(models);
+  LUA->SetField(-2, "model_files");
   LUA->PushCFunction(ThreadedCancel);
   LUA->SetField(-2, "ThreadedCancel");
   if (nl::engine_guard::matrix_guard::test_enabled()) {
     LUA->PushCFunction(MatrixGuardTest);
     LUA->SetField(-2, "MatrixGuardTest");
   }
-  if (nl::engine_guard::material_mode::request(nl::engine_guard::material_mode::Family::probe) !=
-      nl::engine_guard::material_mode::Family::unavailable) {
+  if (materials::request(materials::Family::probe) != materials::Family::unavailable) {
     LUA->PushCFunction(SourceShadersV1);
     LUA->SetField(-2, "SourceShadersV1");
 #if NL_ENGINE_GUARD_MENU
@@ -670,6 +699,12 @@ GMOD_MODULE_OPEN() {
     LUA->SetField(-2, "LoadTimes");
     LUA->PushCFunction(LoadTimesSave);
     LUA->SetField(-2, "LoadTimesSave");
+    LUA->PushCFunction(SourceStateV1);
+    LUA->SetField(-2, "SourceStateV1");
+    if (nl::engine_guard::raster::control()) {
+      LUA->PushCFunction(RasterReadV1);
+      LUA->SetField(-2, "RasterReadV1");
+    }
     const auto& shade = nl::engine_guard::reshade_settings::run_once();
     LUA->PushString(shade.reason.c_str());
     LUA->SetField(-2, "reshade_settings");

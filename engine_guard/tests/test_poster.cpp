@@ -301,6 +301,17 @@ TEST_CASE("poster: Lua and the console see screenshots/<name>.png, never the pla
   g_status_result = RTXPOSTER_OK;
 }
 
+TEST_CASE("poster: busy says what the player can do about it") {
+  const std::string busy = poster::error_text(RTXPOSTER_E_BUSY, false), source = poster::error_text(RTXPOSTER_E_BUSY, true);
+  CHECK(busy == "a poster is already being made");
+  // The runtime makes none while Source is requested, and no wait ends that.
+  CHECK(source.find("posters need RTX") != std::string::npos);
+  CHECK(source.find("already") == std::string::npos);
+  const int others[] = {RTXPOSTER_E_VR, RTXPOSTER_E_ARGUMENT, RTXPOSTER_E_NO_DEVICE, 99};
+  for (const int code : others)
+    CHECK(std::string(poster::error_text(code, true)) == poster::error_text(code, false));
+}
+
 TEST_CASE("poster: the module's PosterStatus pushes the view, never the runtime's path") {
   std::ifstream file(NL_ENGINE_GUARD_MODULE_SOURCE);
   REQUIRE(file.good());

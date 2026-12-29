@@ -379,7 +379,8 @@ function P.Think()
 	if #P.queued > 0 then handOver(now) end
 end
 
-function P.Draw()
-	W.Clouds.Draw()
-	if W.Mist then W.Mist.Draw() end
+-- inWater: for a camera of Source's water, only what is in it (true) or over it (false); nil: everything (cl_core.lua).
+function P.Draw(inWater)
+	W.Clouds.Draw(inWater)
+	if W.Mist then W.Mist.Draw(inWater) end
 end

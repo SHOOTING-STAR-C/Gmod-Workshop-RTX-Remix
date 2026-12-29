@@ -1,9 +1,14 @@
--- Run in a fresh PoC session via poc_session.py --lua ... --lua-shots 120.
+-- Run in a fresh PoC session via poc_session.py --lua ... --lua-shots 240.
 -- Exercise the real panels. Do not write the player's graphics presets or the Remix config.
 local cv = GetConVar("nativeloader_rtx")
 local guard = nlengineguard and nlengineguard.RasterV1
+local shaders = nlengineguard and nlengineguard.SourceShadersV1
+-- A value that Lua writes on a material has to be there after every reload. No shader of this wall uses this one.
+local painted, tint = Material("brick/brickwall001a"), Vector(0.5, 0.25, 0.75)
 local function failed(reason)
+    timer.Remove("NLRasterProbe")
     print("NL_RASTER_FAIL " .. tostring(reason))
+    painted:SetVector("$color2", Vector(1, 1, 1))
     if cv then cv:SetBool(true) end
     print("NL_SHOT_DONE")
 end
@@ -19,9 +24,15 @@ for _, key in ipairs({ "r_shadows", "r_3dsky", "r_novis", "r_radiosity", "r_frus
     "rtx_patch_brush_backfaces", "rtx_patch_world_backfaces1", "rtx_patch_world_backfaces2",
     "rtx_show_3dsky_warning", "rtx_water_enable", "mat_dxlevel", "mat_hdr_level", "r_drawmodeldecals",
     "r_WaterDrawReflection", "r_WaterDrawRefraction", "r_waterforceexpensive", "mat_softwareskin",
-    "mat_specular", "mat_bumpmap", "mat_fastnobump", "mat_disable_bloom", "r_unloadlightmaps" }) do
+    "mat_specular", "mat_bumpmap", "mat_fastnobump", "mat_disable_bloom", "r_unloadlightmaps", "r_dynamiclighting",
+    "r_flashlightdepthtexture", "r_fastzreject", "r_worldlights", "cl_detaildist" }) do
     local item = GetConVar(key)
     if item then before[key] = item:GetString() end
+end
+painted:SetVector("$color2", tint)
+local function number(name)
+    local item = GetConVar(name)
+    return item and tonumber(item:GetString())
 end
 
 -- The engine can report the correct shader and still have lost the VGUI
@@ -92,15 +103,23 @@ local function verify(label, expected)
     local model = Material("models/props_c17/oil_drum001a"):GetShader()
     local water = Material("nature/water_canals_city"):GetShader()
     local family, observed
-    if nlengineguard.SourceShadersV1 then family, observed = nlengineguard.SourceShadersV1() end
+    if shaders then family, observed = shaders() end
+    local level, supported = render.GetDXLevel(), render.SupportsPixelShaders_2_0()
+    local writes = NativeLoaderRenderGuard and NativeLoaderRenderGuard.materialWrites
     print("NL_RASTER " .. util.TableToJSON({
         label = label, active = active, requested = requested, width = width, height = height,
         programmable = family, observed_sm3 = observed, wall = wall, model = model, water = water,
-        upscaler = upscaler, generator = generator, output_width = ScrW(), output_height = ScrH()
+        level = level, shaders = supported, samples = GetConVar("mat_antialias"):GetInt(),
+        upscaler = upscaler, generator = generator, output_width = ScrW(), output_height = ScrH(),
+        fastzreject = number("r_fastzreject"), worldlights = number("r_worldlights"), detaildist = number("cl_detaildist"),
+        writes = writes
     }))
     assert(active == expected and requested == active and cv:GetBool() ~= active, label .. " renderer")
     assert(GetConVar("mat_antialias"):GetInt() <= 1 and GetConVar("mat_aaquality"):GetInt() == 0,
         label .. " incompatible MSAA")
+    -- Add-ons choose their materials by these answers: the traced picture takes no shaders (ADR 0246, ADR 0367).
+    assert(supported == active and render.SupportsVertexShaders_2_0() == active and
+        level == (active and GetConVar("mat_dxlevel"):GetInt() or 80), label .. " shader support reported as " .. level)
     if label == "start" and RTXWater and RTXWater.running then
         liveWater, tracked, plane = RTXWater, RTXWater.Ripples.tracked, RTXWater.Surface.planes[1]
     end
@@ -110,6 +129,9 @@ local function verify(label, expected)
         assert(liveWater.source == active, label .. " wrong water path")
     end
     verifyMaterials(label, active)
+    local left = painted:GetVector("$color2")
+    assert(left and left:DistToSqr(tint) < 0.0001, label .. " lost a value that Lua wrote on a material")
+    assert(not writes or writes.failed == 0, label .. " could not write every material value again")
     if active then
         assert(family and NativeLoaderDX9Active and wall == "LightmappedGeneric" and model == "VertexLitGeneric",
             label .. " Source shaders not bound")
@@ -133,6 +155,7 @@ local function verify(label, expected)
         for key, old in pairs(before) do
             assert(GetConVar(key):GetString() == old, label .. " changed " .. key)
         end
+        assert(not (hook.GetTable().Think or {}).nativeloader_renderer, label .. " the controller works on with RTX settled")
     end
 end
 local steps = {
@@ -150,19 +173,39 @@ local steps = {
     { "icons", true, icon, 5 },
     { "returned", false, function() RunConsoleCommand("nativeloader_rtx_toggle") end },
 }
+-- A switch stops the game for seconds, by the number of materials. Look once the picture has been settled for a while,
+-- and after LIMIT real seconds whatever it shows then: verify() names what is wrong.
+local LIMIT, SETTLED = 90, 2
+local function settled(expected)
+    local active, requested = guard()
+    local family = shaders and shaders()
+    return active == expected and requested == expected and (family == nil or family == expected)
+        and (not expected or GetConVar("r_shadows"):GetBool())
+end
+local function wait(expected, least, done)
+    local began, since = SysTime()
+    timer.Create("NLRasterProbe", 0.1, 0, function()
+        local now = SysTime()
+        since = settled(expected) and (since or now) or nil
+        if now - began < LIMIT and (now - began < least or not since or now - since < SETTLED) then return end
+        timer.Remove("NLRasterProbe")
+        done()
+    end)
+end
 local index = 0
 local function take()
     index = index + 1
     local step = steps[index]
     if not step then
         concommand.Remove("nl_shot_taken")
+        painted:SetVector("$color2", Vector(1, 1, 1))
         print("NL_RASTER_PASS")
         print("NL_SHOT_DONE")
         return
     end
     local ok, problem = pcall(step[3])
     if not ok then failed(problem) return end
-    timer.Simple(step[4] or 6, function()
+    wait(step[2], step[4] or 3, function()
         local passed, why = pcall(verify, step[1], step[2])
         if not passed then failed(why) return end
         print("NL_SHOT " .. step[1])

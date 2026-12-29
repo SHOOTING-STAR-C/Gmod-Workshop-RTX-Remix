@@ -28,6 +28,7 @@ fine search along it, not the file's algebra.
 | `rim` | The rim light: 80 units behind the chest as the camera sees it and 40 above, aimed at the head, 0.8 of the main light at the normal distance, cone 35, softness 0.5, no haze; straight above, behind the character's own back; rim 0, no character, a refresh and switching off remove it; without Remix a second projected texture without shadows |
 | `presets` | Each of the four presets (camera, uniform, spot, stage, in that order) sets five or more existing settings and never brightness, colour or offsets; the stage is uniform, aimed, with a rim light; the camera light is as it was; an unknown preset does nothing |
 | `vanilla_uniform` | Without Remix, uniform lighting makes up the projected texture's 100 / d fade beyond 100 units |
+| `renderer` | A change of renderer in a running game (`NativeLoaderRasterActive`): in Source both Remix lights go and the game's own projected textures stand in the same places, made with the game's function and not with the RTX fixes' wrapper; off, on and the rim work there; after the return there is one Remix light of each again, as before, and no projected texture |
 
 Writes nothing, sends nothing, renders nothing. Prints `PASS dance light <scenario>` and exits 0, or fails with
 `FAIL <scenario>: <what>` (non-zero exit). Run by [test_lights.py](test_lights.py.md).

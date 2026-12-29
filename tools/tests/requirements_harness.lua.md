@@ -10,7 +10,7 @@ then checks one scenario.
 luajit tools\tests\requirements_harness.lua <repo> <scenario>
 ```
 
-Scenarios: `hidden`, `sm3`, `tab`, `meets`, `below`, `rules`, `old_module`, `preview`, `translations`, `texture_detail`, `outside` (what each
+Scenarios: `hidden`, `tab`, `meets`, `below`, `rules`, `old_module`, `preview`, `translations`, `texture_detail`, `outside` (what each
 checks: the table in [test_requirements_notice.py.md](test_requirements_notice.py.md)).
 
 The mocks:
@@ -18,8 +18,8 @@ The mocks:
 - **GMod's problems** as `garrysmod/lua/menu/problems/problems.lua` keeps them: the globals `Problems` (by id or text)
   and `ErrorLog`, `FireProblem`, `ClearProblem` and a Lua error, each recounted as `RecountProblems` does and sent to
   the main menu panel `pnlMainMenu:SetProblemCount(count, severity)` (`mainmenu.lua`), whose last call is the warning
-  sign; at each start the four hardware warnings and the four configuration warnings of an RTX start, and
-  `screen_res`, which is not RTX's. `gmodProblems()` defines them and the main menu anew, as GMod's `menu_reload` does.
+  sign; at each start the four hardware warnings and the two configuration warnings of an RTX start,
+  `screen_res`, which is not RTX's, and in `hidden` those about specular reflections and bump mapping turned off. `gmodProblems()` defines them and the main menu anew, as GMod's `menu_reload` does.
 - **GMod's Problems window**: the control table `ProblemsPanel` (`vgui.GetControlTable`), created as
   `scriptedpanels.lua` creates one (its base, its fields merged in, then `Init`), whose `Init` adds GMod's three tabs to
   a property sheet (each tab with an image whose material can change); `OpenProblemsPanel` opens it on the Lua errors
@@ -40,6 +40,3 @@ laid out at a width, wrapped lines joined by a space, a size's no-break space re
 
 **Output:** `PASS <scenario>`, exit 0; a failed check raises an error naming what was expected (exit 1).
 **Writes:** nothing on disk.
-
-The `sm3` scenario keeps device warnings visible and checks that the painted tab lists the
-multicore setting alone. The `tab` scenario checks the explanation for older fixed-only starts.

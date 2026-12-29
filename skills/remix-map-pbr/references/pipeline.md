@@ -338,10 +338,12 @@ has a few lamp models only, a small table of its own does: gm_vacationpool's `ge
 
 ### Mirrors (`gen_mirrors.py`)
 
-gmRTX removes every `func_reflective_glass` whenever one is created (Source's planar reflection breaks a Remix frame).
+gmRTX sends no player a `func_reflective_glass` while the game path traces (Source's planar reflection breaks a Remix
+frame). The entity stays on the map, solid, and the local player sees it again after the switch to Vanilla (Source).
 The script takes the reflective faces from the BSP's brush models at the entities' origins, writes them to `mirrors.lua`
 and a tag texture. The add-on draws the quads with an `UnlitGeneric` material on that tag; the mod makes the tag
-silvered glass and the path tracer does the reflection.
+silvered glass and the path tracer does the reflection. Draw them only while `NativeLoaderRasterActive ~= true`, or
+Source shows grey cards in front of the map's own mirrors.
 
 ### Visibility
 

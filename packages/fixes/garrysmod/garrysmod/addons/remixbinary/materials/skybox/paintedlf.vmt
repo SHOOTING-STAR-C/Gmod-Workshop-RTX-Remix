@@ -1,11 +1,15 @@
 "g_sky"
 {
     "$basetexture" "skybox/g_sky_baked_lf"
-    "$startexture" "skybox/starfield"
     "$nofog" "1"
     "$ignorez" "1"
-    "Proxies"
+    // Source's shader paints the sky from the map's settings. Path tracing shows the picture above, so no script runs for it.
+    ">=dx90"
     {
-        "SkyPaint" {}
+        "$startexture" "skybox/starfield"
+        "Proxies"
+        {
+            "SkyPaint" {}
+        }
     }
 }

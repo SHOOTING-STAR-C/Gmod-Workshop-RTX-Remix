@@ -12,9 +12,10 @@ public and soft-copy paths use the same gate; late draws remain retryable within
 
 A part whose every texel is partly transparent (Columbina's lattice mask) is drawn only through the
 hotloader's soft copy, never through its public material, so the runtime reports no hash for the
-public name (PoC runs `14-mask-diag` and `16-mask-diag2`, 2026-11-01). The soft copy, tracked by its
-plain name (`mmdhl_soft_v1_<asset>_<part>`, without the `!`), reports the texture's live hash
-(`0x4F9DC84370047174` for the mask). Each sweep therefore also reads the soft-copy names the hotloader
+public name (PoC runs `14-mask-diag` and `16-mask-diag2`, 2026-11-01). The soft copy, tracked by the
+name under which the game finds a material made in Lua (`!mmdhl_soft_v1_<asset>_<part>`), reports the texture's live
+hash (`0x4F9DC84370047174` for the mask). By its plain name it did too, but the game then looked for a file and wrote five
+lines about each into the console. Each sweep therefore also reads the soft-copy names the hotloader
 keeps in `mmdhl.softMaterials[<asset>].soft` (created on a part's first draw), finds them as `!` materials
 (no VMT on disk) and tracks and looks them up like the public parts, within the same budgets. A
 tracked off-screen wrapper of the texture was tried first and never reported a hash in game.

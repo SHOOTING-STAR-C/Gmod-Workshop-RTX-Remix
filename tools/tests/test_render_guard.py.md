@@ -66,6 +66,15 @@ startup replacements; suppression intent is retained for the protected callback 
 helpers can reset the flag between draws. Early/late definitions, multiple parts, caller overrides,
 returns and exception cleanup are exercised by preview_materials / preview_late.
 
+`renderer_switch`: the live switch reads the same material objects again with other shaders. The guard asks each anew after
+`NativeLoaderShaderChanged`, once, and refuses or allows it by its new shader. A model that exists only on this computer
+keeps the materials set on it for the RTX fixes' own drawing, slot by slot, and a server's entity is never masked.
+
+`material_writes`: the guard reports each write on a material that passed its checks to the real
+[_nativeloader_material_writes.lua](../../companion/nativeloader/lua/autorun/_nativeloader_material_writes.lua.md), with the
+file that made it, also while the guard is off, and no write that it refused. The replay after a switch goes below the guard:
+it asks no rule again, reports nothing and puts back what belongs to the renderer.
+
 Preview cache follow-up: use stable material/texture names rather than weak Lua userdata keys;
 native lookups can return transient wrappers. The regression repeats 300 preview draws with new
 wrappers without exhausting the material budget. The DX7 fallback uses a representative base map

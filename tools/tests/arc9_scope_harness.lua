@@ -304,6 +304,46 @@ elseif scenario == "off" or scenario == "no-runtime" then
     patch.DrawCustomModel(arc9Draw, w, false)
     eq(list(), "draw receiver | draw elcan")
     eq(patch.Scope.ready, nil, "no target made")
+elseif scenario == "source" then
+    -- While Source draws the game ARC9 draws all of it itself: its own scope picture, its 2D and screen reads before the
+    -- gun, its holosights and flares inside the pass (after it they would fail the gun's depth). Only its lens shader is
+    -- left out: the render guard refuses it, and the lens would stay black.
+    NativeLoaderRasterActive = true
+    local att, ran = scope.slottbl.att, {}
+    patch.RenderRT(function() ran[#ran + 1] = "RenderRT" end, w, false, 2)
+    eq(w.NLARC9ScopeView, nil, "a camera for a path tracer that does not run")
+    local function arc9Reticle(self, model, atttbl, nonatt, cheap)
+        ran[#ran + 1] = "DrawRTReticle"
+        eq(atttbl == att and model == scope and nonatt, "nonatt", "ARC9's arguments")
+        eq(atttbl.RTScopeNew_DisableShader, true, "the lens shader the guard refuses")
+        eq(atttbl.RTScopeNew_Pixelation ~= nil, true, "ARC9's own way without it")
+        return "reticle", cheap
+    end
+    local first, second = patch.DrawRTReticle(arc9Reticle, w, scope, att, "nonatt", true)
+    eq(first == "reticle" and second, true, "ARC9's answers")
+    eq(table.concat(ran, " "), "RenderRT DrawRTReticle")
+    eq(att.RTScopeNew_DisableShader == nil and att.RTScopeNew_Pixelation == nil, true, "the scope's own settings put back")
+    local ok, err = pcall(patch.DrawRTReticle, function() error("ARC9 failed", 0) end, w, scope, att)
+    eq(not ok and err, "ARC9 failed", "ARC9's own message")
+    eq(att.RTScopeNew_DisableShader, nil, "put back after an error")
+    patch.DrawCustomModel(arc9Draw, w, false)
+    eq(list(), "draw receiver | draw elcan", "the parts as ARC9 draws them")
+    eq(patch.Scope.ready, nil, "a target made")
+    log = {}
+    render.UpdatePowerOfTwoTexture = function() note("power of two") end
+    w.DoHolosight = function(_, model) note("holosight " .. model.name) end
+    patch.PreDrawViewModel(function() surface.DrawRect() render.UpdateScreenEffectTexture() end, w)
+    patch.DrawTranslucentPass(function() render.UpdatePowerOfTwoTexture() end, w, false)
+    patch.DrawLightFlare(function(_, pos) note("flare " .. pos.x) end, w, Vector(2, 0, 0), Angle(0, 0, 0), color_white, 1, true)
+    patch.PostDrawViewModel(function(self) self:DoHolosight(scope, {}) end, w)
+    hooks["PreDrawEffects/rtx_patcher_arc9_after_view_models"]()
+    eq(list(), "rect | screen read | power of two | flare 2 | holosight elcan", "ARC9's screen work, in its own order")
+    -- The return: the patch's drawing again, from the first frame.
+    NativeLoaderRasterActive = false
+    patch.RenderRT(function() error("ARC9's own picture") end, w, false, 2)
+    scope.RTScopeDrawingRN, log = true, {}
+    patch.DrawCustomModel(arc9Draw, w, false)
+    assert(find("draw elcan[3=nativeloader_arc9_scope_black]") and find("push nativeloader_arc9_scope_v1"), list())
 elseif scenario == "own-picture" then
     -- ARC9's own scope picture (scopes off): the screen is read first, so the RTX runtime ends path tracing on it
     -- before ARC9 binds its full-frame target and draws 2D; not at the hip, not with the patch off.

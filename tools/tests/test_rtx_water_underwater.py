@@ -93,7 +93,8 @@ class UnderwaterCameraRecordTests(unittest.TestCase):
         # In the water every frame (Remix forgets the medium when it clears its scene), in air once.
         self.assertIn('if inWater or N.inWater ~= false then', native)
         core = (WATER / 'cl_core.lua').read_text(encoding='utf-8')
-        # The draw hook that calls N.Frame leaves out depth and sky passes: EyePos() is the main view's.
+        # The draw hook that calls N.Frame leaves out depth and sky passes: EyePos() is the main view's. (In Source it leaves
+        # out the cameras of the map's water too, which come first: scenario views of rtx_water_contacts_harness.lua.)
         self.assertRegex(core, r'hook\.Add\("PreDrawTranslucentRenderables", "RTXWater_Draw", function\(depth, sky\)\s*'
                                r'if depth or sky then return end')
         self.assertIn('RTXWaterNative.Stats().cameraInWater', core)

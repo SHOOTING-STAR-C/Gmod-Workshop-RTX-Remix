@@ -44,5 +44,9 @@ Review follow-up keeps enabled palette changes on R20's paint-only path. Origina
 captured until master off; only that transition restores them by name. This avoids intermediate
 natural-texture restores while switching between tinted schemes. Re-enabling after off still
 captures another add-on's edits made while disabled. The alias regression also checks this path.
+When RTX Remix and Source change places, the game makes every material anew from its file and the painted
+values are gone. Nothing here listens for that: the companion writes again what Lua had set
+([`_nativeloader_material_writes.lua`](../autorun/_nativeloader_material_writes.lua.md)), the patterns that count
+as painted and the drops of `blood_impacts.lua` included. The harness runs both files together.
 Off does not unmount packaged materials/PBR or clear existing decals. Impact off/amount zero only
 controls extra impacts; master off disables schemes and the mixer too.

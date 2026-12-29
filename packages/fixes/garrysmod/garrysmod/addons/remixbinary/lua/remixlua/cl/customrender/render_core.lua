@@ -440,11 +440,15 @@ do
     -- ============================
     -- Hook Aggregation System
     -- ============================
+    -- Source draws the map itself, with its light: the drawing hooks are taken off while it does. So nothing is
+    -- drawn twice, and no mesh is built either, which would get the vertices of Source's shaders.
+    local function isDrawHook(hookName)
+        return string.find(hookName, "Draw", 1, true) ~= nil
+    end
+
     local function installAggregator(hookName)
         if attached[hookName] then return end
-        attached[hookName] = true
-
-        hook.Add(hookName, "RemixRenderCore-" .. hookName, function(...)
+        local function run(...)
             local list = handlers[hookName]
             if not list then return end
 
@@ -480,8 +484,29 @@ do
                 end
             end
             return aggregatedReturn
-        end)
+        end
+        attached[hookName] = run
+        if NativeLoaderRasterActive == true and isDrawHook(hookName) then return end
+        hook.Add(hookName, "RemixRenderCore-" .. hookName, run)
     end
+
+    local function onRenderer(traced)
+        for hookName, run in pairs(attached) do
+            if isDrawHook(hookName) then
+                if traced then
+                    hook.Add(hookName, "RemixRenderCore-" .. hookName, run)
+                else
+                    hook.Remove(hookName, "RemixRenderCore-" .. hookName)
+                end
+            end
+        end
+        RemixRenderCore.SyncWorldDrawPatch()
+    end
+    hook.Add("NativeLoaderRendererChanged", "RemixRenderCore", onRenderer)
+    -- That event comes three seconds into a map that starts in Source, and the renderers register before anything says so.
+    hook.Add("Initialize", "RemixRenderCore", function()
+        if NativeLoaderRasterActive == true then onRenderer(false) end
+    end)
 
     function RemixRenderCore.Register(hookName, id, fn)
         if not hookName or not id or not fn then return end
@@ -1078,7 +1103,7 @@ do
     end
 
     -- Engine world drawing (Shader_DrawChains) may only be patched out while the
-    -- custom world renderer is really drawing: custom rendering on, no capture mode,
+    -- custom world renderer is really drawing: path tracing, custom rendering on, no capture mode,
     -- and a built mesh set. Every writer of rtx_patch_skip_world_draw goes through
     -- here, so no transition can leave the world drawn by neither side.
     RemixRenderCore._worldRendererReady = RemixRenderCore._worldRendererReady or false
@@ -1089,7 +1114,7 @@ do
     end
 
     function RemixRenderCore.SyncWorldDrawPatch()
-        local skip = convarOn("rtx_custom_render")
+        local skip = NativeLoaderRasterActive ~= true and convarOn("rtx_custom_render")
             and RemixRenderCore._worldRendererReady
             and not convarOn("rtx_capture_mode")
             and not convarOn("rtx_mwr_capture_mode")

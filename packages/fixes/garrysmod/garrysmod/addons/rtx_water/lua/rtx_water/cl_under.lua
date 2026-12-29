@@ -179,6 +179,7 @@ function U.Blood(pos, dir, scale, colour)
 			2 + 2 * random(), 12 + 9 * random() * scale, 60 + 40 * random(), 2.5 + 3 * random())
 		if p then
 			p.r, p.g, p.b, p.sink = colour.r, colour.g, colour.b, -2.5 - 3 * random()
+			M.Light(p)
 		end
 	end
 	return true

@@ -80,6 +80,9 @@ class DanceLightTests(unittest.TestCase):
     def test_the_vanilla_projected_texture(self):
         self.run_scenario('vanilla_uniform')
 
+    def test_the_light_changes_with_the_renderer(self):
+        self.run_scenario('renderer')
+
 
 class DanceLightMenuTests(unittest.TestCase):
     def english(self):

@@ -392,6 +392,7 @@ function Q.Heard(d)
 	if name:find("ambient/water/water_splash", 1, true) then
 		-- (at water that RTX Water does not have, a moving pool for instance, it is the game's; so is one without a place)
 		local pos = d.Pos
+		if W.source and pos then W.Ripples.Splashed(pos) end
 		if not pos or not on() or not W.Surface.PlaneAt(pos.x, pos.y, pos.z - 32, pos.z + 32) then return end
 		-- a body that RTX Water has at this place is heard from it
 		if W.Ripples.HotNear(pos.x, pos.y, 48) then return false end

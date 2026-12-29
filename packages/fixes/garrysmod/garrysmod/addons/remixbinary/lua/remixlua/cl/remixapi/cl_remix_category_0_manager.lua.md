@@ -13,6 +13,9 @@ revision a share is checked in every frame. For each hash it remembers the categ
 and callback separately. The watch runs for ten seconds after application. Turning automatic
 categorization off removes automatic watches. A map change discards the previous queue.
 
+The scan of the map's materials runs a few milliseconds a frame. It rests while Source draws, whose shaders say other
+things of a material, and goes on after the return to path tracing, also on a map that started in Source.
+
 For map chrome that models carry, every entity's model is looked at once a second, a share of them in each frame.
 
 The library calls the client module and the Remix API, registers hooks and console commands,

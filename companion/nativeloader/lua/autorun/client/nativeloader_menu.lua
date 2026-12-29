@@ -322,32 +322,57 @@ local function renderer_switch(panel)
     local renderer = NativeLoaderRenderer
     if not renderer then return end
     panel:CheckBox(L("RTX path tracing"), "nativeloader_rtx")
-    panel:ControlHelp(L("Switching can pause the game briefly. With RTX off, the map uses Source lighting. DLSS, FSR and frame generation stay available."))
+    panel:ControlHelp(L("Each switch loads all materials again, and the game stands still for a few seconds, longer with many add-ons. With RTX off, the map uses Source lighting. DLSS, FSR and frame generation stay available."))
     local line = panel:Help("RTX Remix")
     if not IsValid(line) then return end
     local last, after = nil, 0
+    -- What the last frame was drawn with, or why it is not yet what the player chose.
+    local function status()
+        local active, requested, width, height, upscale, generation = renderer.status()
+        -- A host with an older package has a controller without this one. It never asks for Source's shaders either,
+        -- whatever this computer's own guard could do.
+        local why, seconds
+        if renderer.waiting then why, seconds = renderer.waiting() end
+        if why == "server" then
+            return string.format(L("On another player's server there are 20 seconds between two switches. Yours comes in %s s."), tostring(seconds))
+        elseif why == "poster" then
+            return L("The switch comes when the poster is finished.")
+        end
+        local shaders = nlengineguard and nlengineguard.SourceShadersV1
+        local family, observed
+        if shaders and renderer.waiting then family, observed = shaders() end
+        if active ~= requested or active == GetConVar("nativeloader_rtx"):GetBool()
+            or (family ~= nil and family ~= active) then
+            return L("Switching renderer...")
+        end
+        if not active then
+            -- With RTX selected the game answers DirectX level 80. The device's own level shows here only when an update of
+            -- the game kept the engine guard from giving RTX its materials: then nothing is traced in this start.
+            local level = NativeLoaderDXLevel and NativeLoaderDXLevel.real
+            if not shaders and level and level() >= 90 then
+                return L("RTX Remix needs one restart") .. "\n" .. L("Garry's Mod was updated, and the picture is not path traced yet. Quit the game and start it once more.")
+            end
+            local text = "RTX Remix  |  " .. ScrW() .. " x " .. ScrH()
+            return NLVR and text .. "\n" .. L("VR always uses RTX path tracing.") or text
+        end
+        local text = L("Source lighting")
+        if family then text = text .. (observed and "  |  SM 3.0" or "  |  DX9") end
+        if width > 0 then
+            text = text .. "  |  " .. width .. " x " .. height
+            if width ~= ScrW() or height ~= ScrH() then text = text .. "  >  " .. ScrW() .. " x " .. ScrH() end
+        end
+        if renderer.msaa and renderer.msaa() then
+            return text .. "\n" .. L("MSAA is on, so DLSS, FSR and frame generation cannot work. Turn it off in Garry's Mod's video options.")
+        end
+        if upscale ~= "" then text = text .. "  |  " .. upscale end
+        if generation ~= "" then text = text .. "  |  " .. (generation == "FSR" and "FSR 3 FG" or generation) end
+        return text
+    end
     function line:Think()
         local now = RealTime()
         if now < after then return end
         after = now + 0.25
-        local active, requested, width, height, upscale, generation = renderer.status()
-        local text = "RTX Remix  |  " .. ScrW() .. " x " .. ScrH()
-        local shaders = nlengineguard and nlengineguard.SourceShadersV1
-        local family, observed
-        if shaders then family, observed = shaders() end
-        if active ~= requested or active == GetConVar("nativeloader_rtx"):GetBool()
-            or (family ~= nil and family ~= active) then
-            text = L("Switching renderer...")
-        elseif active then
-            text = L("Source lighting")
-            if family then text = text .. (observed and "  |  SM 3.0" or "  |  DX9") end
-            if width > 0 then
-                text = text .. "  |  " .. width .. " x " .. height
-                if width ~= ScrW() or height ~= ScrH() then text = text .. "  >  " .. ScrW() .. " x " .. ScrH() end
-            end
-            if upscale ~= "" then text = text .. "  |  " .. upscale end
-            if generation ~= "" then text = text .. "  |  " .. (generation == "FSR" and "FSR 3 FG" or generation) end
-        end
+        local text = status()
         if text ~= last then
             self:SetText(text)
             self:SizeToContentsY()
@@ -446,7 +471,7 @@ local function source_settings(panel)
     choices(L("Upscaler"), "upscaler", { L("Follow RTX"), L("Off"), "DLSS", "FSR" })
     choices(L("Quality"), "quality", { L("Full resolution"), L("Quality"), L("Balanced"), L("Performance"), L("Ultra performance") })
     choices(L("Frame generation"), "frame_generation", { L("Follow RTX"), L("Off"), "DLSS-G", "FSR 3" })
-    panel:ControlHelp(L("Source remembers these choices. Follow RTX uses DLSS or FSR when selected in RTX. Full resolution uses DLAA or FSR Native AA."))
+    panel:ControlHelp(L("Source remembers these choices. Follow RTX uses DLSS or FSR when RTX does. When RTX uses TAA-U, XeSS, NIS or no upscaler, Source has none and no anti-aliasing: choose FSR here, or set MSAA. Full resolution means DLAA or FSR Native AA."))
     panel:ControlHelp(L("MSAA stays off with RTX, upscaling or frame generation. To set MSAA yourself, turn all three off first."))
     panel:Button(L("Reset Source settings"), "nativeloader_source_reset")
 end

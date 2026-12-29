@@ -592,6 +592,8 @@ function H.Think()
 		if #H.order > 0 then H.nextAt = real + (H.spreads and QUICK or CALM) end
 		return
 	end
+	-- (where they are in every frame: only the path tracer shows them)
+	if W.source then return end
 	local order, moved, now = H.order, false, CurTime()
 	for i = 1, #order do
 		local r = order[i]

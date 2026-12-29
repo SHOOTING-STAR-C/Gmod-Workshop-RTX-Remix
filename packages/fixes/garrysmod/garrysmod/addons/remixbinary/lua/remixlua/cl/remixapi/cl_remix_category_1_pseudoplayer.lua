@@ -97,6 +97,8 @@ concommand.Add("rtx_categorize_pseudoplayer", function() scan("pseudoplayermater
 concommand.Add("rtx_categorize_pseudoweapon", function() scan("pseudoweaponmaterial") end)
 -- The body registers its materials at draw time. Legacy weapon proxies need a cache scan.
 timer.Create("RemixPseudoplayerCategory_ProxyScan", 1, 0, function()
+    -- Source draws no copy, and its textures are not all those that tracing sees: the return looks at what is new.
+    if NativeLoaderRasterActive == true then return end
     releaseSharedTextures()
     if GetConVar("rtx_pseudoplayer"):GetBool() then scan("pseudoplayermaterial") end
     if GetConVar("rtx_pseudoweapon"):GetBool() then scan("pseudoweaponmaterial") end

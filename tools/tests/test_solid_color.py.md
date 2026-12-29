@@ -7,5 +7,6 @@ fixes under LuaJIT, without a game.
 python -I -m unittest discover -s tools/tests -p test_solid_color.py    # from the repository root
 ```
 
-It fails when a texture above 512 pixels costs a read of its file, when a smaller one is no longer checked, or when a
-texture is read twice. No side effects. Exit codes as `unittest`.
+It fails when a texture above 512 pixels costs a read of its file, when a smaller one is no longer checked, when a
+texture is read twice, or when a change of renderer has the files read again or leaves a single colour unpainted. No side
+effects. Exit codes as `unittest`.

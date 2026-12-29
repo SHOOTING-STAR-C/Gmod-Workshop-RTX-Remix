@@ -100,6 +100,14 @@ local function care(x, y, z)
 	return d2 > FAR * FAR and 0 or (d2 > MID * MID and 0.5 or 1)
 end
 
+-- Is the splash the game's? In Source its own are to be seen (RTX hides them, cl_core.lua): it throws one for every shot, whoever fired
+-- and however far away (h: nil), for heavy things and for players who dive (h: the hit; R.Splashed). What it leaves out is ours: people,
+-- corpses, light things, what is dragged or lifted out.
+function A.Theirs(h)
+	if not W.source then return false end
+	return not h or (h.thing or h.ent:IsPlayer()) and W.Ripples.SplashOf(h.st, h.x, h.y) or false
+end
+
 -- The clumps a thing throws that is D units across: small ones off a bottle, large ones off a crate.
 local function clumps(D) return min(max(0.25 + 0.042 * D, 0.4), 1.25) end
 
@@ -199,6 +207,7 @@ function A.Hit(h)
 	J.skirt = h.flat * min(v / 260, 1)
 	-- (who stands beside it gets wet, as far as its drops fly)
 	W.Reach.Splash(plane, h.x, h.y, max(h.len, h.wid) * 0.4 + 0.54 * max(J.wide * J.up * J.up, J.skirt * J.out * J.out) / grav(), J.up * J.up / (2 * grav()), J.amount, h.ent)
+	if A.Theirs(h) then return end
 	local n = min(count(min(1.5 + (h.len + h.wid) / 9, 16) * min((v - SPLASH) / 130, 1) ^ 0.7 * near), floor(allowed(h.st, h.now) / (1 + J.skirt)))
 	if n < 1 then return end
 	h.st.clouds = h.st.clouds + n * (1 + J.skirt)
@@ -258,7 +267,7 @@ end
 
 -- A bullet's plume, thrown ahead along the shot: (fx, fy, fz) its way.
 function A.Shot(plane, x, y, fx, fy, fz, power)
-	if not A.enabled or care(x, y, plane.z) == 0 then return end
+	if not A.enabled or A.Theirs() or care(x, y, plane.z) == 0 then return end
 	local p = sqrt(power)
 	local v = (190 + 90 * random()) * p * sqrt(min(A.strength, 3))
 	throw(A.COLUMN, plane, x, y, plane.z + 0.2, 1, 0, v * max(fz, 0.3), 1.5, fx * v * 0.8, fy * v * 0.8, 0, 0, 0.45, 0.8)

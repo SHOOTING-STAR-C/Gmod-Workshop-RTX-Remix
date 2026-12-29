@@ -1119,7 +1119,7 @@ msgstr " - 已完成！"
 msgid " - Build appears stuck! (no progress for %d s)"
 msgstr " - 構建似乎已卡住！（%d 秒內無進展）"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/customrender/render_core.lua:1136
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/customrender/render_core.lua:1161
 msgid "Remix Render Debug"
 msgstr "Remix 算繪除錯"
 

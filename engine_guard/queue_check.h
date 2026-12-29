@@ -147,6 +147,8 @@ bool append(const List& list, std::uintptr_t object) noexcept;
 std::string rtti_name(std::uintptr_t vtable) noexcept;
 // The same into a buffer, without allocating; false (and "") when there is none.
 bool rtti_name_into(std::uintptr_t vtable, char* out, std::size_t size) noexcept;
+// Whether the game was started with `option` as a word of its command line.
+bool launched_with(const wchar_t* option) noexcept;
 
 // The queued context's flush (ADR 0261): in CMatQueuedRenderContext's vtable (`vtable`, `slots` readable, in a mapped
 // image as for find_layout), the one slot whose code is

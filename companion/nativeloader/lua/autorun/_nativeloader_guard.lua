@@ -548,6 +548,7 @@ lua/advmat/sv_40_apply.lua
 lua/autorun/!!!!nativeloader_engine_guard.lua
 lua/autorun/_nativeloader_effect_categories.lua
 lua/autorun/_nativeloader_guard.lua
+lua/autorun/_nativeloader_material_writes.lua
 lua/autorun/advanced_bodygroup_tool.lua
 lua/autorun/advmat_loader.lua
 lua/autorun/bullet_break_simulator_loader.lua
@@ -1000,7 +1001,7 @@ lua/weapons/weapon_mmdhl.lua
         local known = fn and mutators[fn]
         if known then return known end
         local source = location(getinfo(3, "Sl"))
-        known = {effect = policy.effect(source), bundled = policy.bundled(source)}
+        known = {effect = policy.effect(source), bundled = policy.bundled(source), source = source:lower()}
         if fn then mutators[fn] = known end
         return known
     end
@@ -1626,16 +1627,21 @@ do
     -- A material lost by its name may be known here by other objects of it.
     function policy.forgetPlain() for mat in pairs(plain) do plain[mat] = nil end end
     local meta = FindMetaTable("IMaterial")
+    -- What a write calls once it is judged. _nativeloader_material_writes.lua repeats writes with these after a switch of
+    -- the renderer, and hears of each one through state.MaterialWritten.
+    state.MaterialWriters = {}
     for _, method in ipairs({"SetShader", "SetShaderAndParams", "SetTexture", "SetString", "SetInt", "SetFloat",
         "SetVector", "SetVector4D", "SetMatrix", "SetUndefined", "SetDynamicImage", "Recompute"}) do
         local original = meta and meta[method]
         if original then
+            state.MaterialWriters[method] = original
             local whole = method == "SetShader" or method == "SetShaderAndParams" or method == "Recompute"
                 or method == "SetDynamicImage"
             meta[method] = function(self, ...)
                 local key, value = ...
+                local written = state.MaterialWritten
+                local by = (guardOn or written) and policy.mutator()
                 if guardOn then
-                    local by = policy.mutator()
                     local denied = policy.inertMaterials[self]
                     local base, valueDenied = false, false
                     if not by.bundled then
@@ -1666,6 +1672,7 @@ do
                     and type(key) == "string" and key:lower() == "$basetexture") then
                     policy.setLost(self, false)
                 end
+                if written then written(self, method, by.source, ...) end
                 return original(self, ...)
             end
         end

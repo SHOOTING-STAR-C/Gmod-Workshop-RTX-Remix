@@ -236,10 +236,15 @@ end
 function MapMarker:Initialize()
     MsgC(Color(0, 255, 200), "[gmRTX - Map Markers] Initializing Map Marker Marker System\n")
     
-    -- Initialize hooks for rendering
-    hook.Add("PostDrawOpaqueRenderables", "RenderMapMarkerMarkers", function()
-        self:RenderMarkers()
-    end)
+    -- Initialize hooks for rendering. The markers are for Remix, which hides their texture: Source would show the cubes.
+    local function draw(traced)
+        if not traced then hook.Remove("PostDrawOpaqueRenderables", "RenderMapMarkerMarkers") return end
+        hook.Add("PostDrawOpaqueRenderables", "RenderMapMarkerMarkers", function()
+            self:RenderMarkers()
+        end)
+    end
+    draw(NativeLoaderRasterActive ~= true)
+    hook.Add("NativeLoaderRendererChanged", "RenderMapMarkerMarkers", draw)
     
     -- Create deterministic spawn marker with a delay to ensure the map can be read
     if self.Config.AutoCreateSpawnMarkers then
@@ -252,6 +257,7 @@ end
 -- Clean up
 function MapMarker:Cleanup()
     hook.Remove("PostDrawOpaqueRenderables", "RenderMapMarkerMarkers")
+    hook.Remove("NativeLoaderRendererChanged", "RenderMapMarkerMarkers")
     
     -- Clear meshes
     for id, meshData in pairs(self.Meshes) do

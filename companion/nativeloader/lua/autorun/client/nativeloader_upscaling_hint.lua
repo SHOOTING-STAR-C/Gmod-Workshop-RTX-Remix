@@ -122,7 +122,7 @@ local function switchUpdate()
         button, L("Start here"), L("RTX path tracing"))
     local body = intro .. "\n\n" ..
         L("With RTX off, the map uses Source lighting and shadows. You can still use DLSS, FSR and frame generation on supported hardware.") ..
-        "\n\n" .. L("Your choice carries across maps until you quit.")
+        "\n\n" .. L("The game stands still for a few seconds at each switch, longer with many add-ons. Your choice carries across maps until you quit.")
     local panel = include("nativeloader/notice.lua").Show(body, { title = L("New in RTX Remix"), seconds = 22 })
     checkedUpdate = true
     if not IsValid(panel) then return false end

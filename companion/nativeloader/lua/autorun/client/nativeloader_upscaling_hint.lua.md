@@ -86,7 +86,8 @@ Only in this machine's RTX starts ([ADR 0206](../../../../../docs/decisions/0206
 
 On clients with the renderer switch, the first unobstructed map after this feature arrives
 also shows a translated 22-second notice. It uses the current spawn-menu binding, explains
-Source lighting and upscaling, and tells the player how long their choice lasts. The notice
+Source lighting and upscaling, and tells the player that each switch stops the game for
+a few seconds, longer with many add-ons, and how long their choice lasts. The notice
 never takes keyboard focus. It waits for an active game window, a valid local player and the
 first-run guide to close. The GPU hint remains independent and waits until this panel closes.
 

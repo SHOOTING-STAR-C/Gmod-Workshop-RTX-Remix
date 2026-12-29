@@ -7,12 +7,13 @@ clients whose `render.GetDXLevel()` is below 90 refused every player of this pac
 
 ## Why the level is 80
 
-The runtime offers Source no shaders (`d3d9.shaderModel = 0`), so Source loads only its DirectX 6 and 7 shader DLLs and
-draws with fixed-function shaders, which RTX Remix can path trace; `render.GetDXLevel()` (the engine's DirectX support
-level) answers 80. The game is started at `-dxlevel 90` (the package's launch arguments), so `mat_dxlevel`,
-`GetConVarNumber("mat_dxlevel")` and `cvars.Number("mat_dxlevel")` read 90. Without RTX the same game answers 90 at
-`-dxlevel 90` and 95 without it. Raising Source's real level would hand Remix shader draws it cannot path trace
-(RESEARCH.md: M4's PoC-only `shaderModel=3` layer was not path traced).
+Remix path traces Source's fixed-function draws, not its shader draws. The device itself can do shader model 3
+(`d3d9.shaderModel = 3`) and the game is started at `-dxlevel 95` (the package's launch arguments), so that Vanilla
+(Source) has its shaders when the player [switches](../../autorun/client/nativeloader_renderer.lua.md). While RTX is selected
+the [engine guard](../../../../../engine_guard/README.md) lets the game's hardware configuration answer what a device
+without shaders answers: `render.GetDXLevel()` (the engine's DirectX support level) 80 and the `render.Supports*` checks
+false. `mat_dxlevel`, `GetConVarNumber("mat_dxlevel")` and `cvars.Number("mat_dxlevel")` read 95, the level of the
+start. In Vanilla (Source) the engine answers for the device, 95 and true. A player's own `-dxlevel` stays.
 
 ## What it does
 
@@ -28,10 +29,10 @@ level) answers 80. The game is started at `-dxlevel 90` (the package's launch ar
   function>}` is readable by any Lua, a server's included, and `debug.getinfo(render.GetDXLevel)` names this file. The
   package's own code reads the engine's level with `NativeLoaderDXLevel.real()`.
 - Not changed: `render.SupportsPixelShaders_2_0`, `render.SupportsVertexShaders_2_0`, `render.SupportsPixelShaders_1_4`
-  (false under RTX: Source has no shaders there) and `render.SupportsHDR` (GMod's Lua, true from level 80).
-- The console: typing `mat_dxlevel` shows 90 under RTX, the same as this answer; `mat_info` shows the engine's real
-  state (`m_nDXSupportLevel: 80`, shader version 0.0) and stays so: servers cannot read the console, and making it
-  print 90 would mean changing the level Source draws at, or a printout that is not true (ADR 0246, point 7).
+  (false while RTX is selected: a server's menus then take the paths that draw under RTX,
+  [ADR 0367](../../../../../docs/decisions/0367-server-lua-sees-the-shader-support-rtx-has.md)) and `render.SupportsHDR` (GMod's Lua, true from level 80).
+- The console: typing `mat_dxlevel` shows the level of the start under RTX, the same as this answer. `mat_info` shows
+  what the engine reports and stays so: servers cannot read the console (ADR 0246, point 7).
 - The engine's functions it uses (`render.GetDXLevel`, `game.SinglePlayer`, the `ConVar` methods) are taken when it
   runs, so later replacements by other Lua do not change what it reads.
 

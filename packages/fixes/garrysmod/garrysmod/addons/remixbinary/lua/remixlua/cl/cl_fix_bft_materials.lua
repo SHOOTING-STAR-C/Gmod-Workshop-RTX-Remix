@@ -101,8 +101,11 @@ end
 -- Since material-level hiding may not work for additive materials,
 -- we also hide them at the entity level using SetSubMaterial
 
+-- The slots hidden here, by entity. Source shows the glow, so it gets them back.
+local hiddenSlots = setmetatable({}, { __mode = "k" })
+
 local function HideChannelOverlaysOnEntity(ent)
-    if not IsValid(ent) then return end
+    if not IsValid(ent) or NativeLoaderRasterActive == true then return end
     
     local materials = ent:GetMaterials()
     for idx, matPath in ipairs(materials) do
@@ -110,6 +113,8 @@ local function HideChannelOverlaysOnEntity(ent)
             -- SetSubMaterial uses 0-based indexing
             -- Set to empty string or use our transparent material
             ent:SetSubMaterial(idx - 1, "!rtx_bft_transparent")
+            hiddenSlots[ent] = hiddenSlots[ent] or {}
+            hiddenSlots[ent][idx - 1] = true
             
             if GetConVar("developer"):GetInt() > 0 then
                 print("[RTX-BFT] Hidden submaterial " .. (idx-1) .. " on entity: " .. matPath)
@@ -169,7 +174,8 @@ local fixedMaterialPaths = {}
 hook.Add("InitPostEntity", "RTX_FixBFTMaterials_ResetCache", function() fixedMaterialPaths = {} end)
 
 local function ProcessBFTMaterial(matPath)
-    if fixedMaterialPaths[matPath] then return end
+    -- Source draws these materials as they were made, and a material passed over now is not a fixed one.
+    if fixedMaterialPaths[matPath] or NativeLoaderRasterActive == true then return end
     fixedMaterialPaths[matPath] = true
     local mat = Material(matPath)
     if mat:IsError() then return end
@@ -198,6 +204,7 @@ local processedMaterials = {}
 
 local function ScanAllEntities(verbose)
     local channelCount = 0
+    if NativeLoaderRasterActive == true then return channelCount end
     
     for _, ent in ipairs(ents.GetAll()) do
         if IsValid(ent) then
@@ -252,7 +259,7 @@ end
 
 -- Fix materials as entities are created, before they are drawn for the first time
 hook.Add("OnEntityCreated", "RTX_FixBFTMaterials", function(ent)
-    if not IsValid(ent) then return end
+    if NativeLoaderRasterActive == true or not IsValid(ent) then return end
     
     timer.Simple(0, function()
         if not IsValid(ent) then return end
@@ -290,6 +297,20 @@ hook.Add("PlayerSpawn", "RTX_FixBFTMaterials_Spawn", function(ply)
     if ply == LocalPlayer() then
         timer.Simple(0.5, function() ScanAllEntities(false) end)
     end
+end)
+
+-- A change of renderer makes every material anew. The values set here are written again on the way back, with all others
+-- (the companion's _nativeloader_material_writes.lua); left to do then is what first appeared while Source drew, and the
+-- hidden slots, which belong to the entities.
+hook.Add("NativeLoaderRendererChanged", "RTX_FixBFTMaterials", function(traced)
+    if traced then ScanAllEntities(false) return end
+    for ent, slots in pairs(hiddenSlots) do
+        -- The getter answers with what the server set (or nothing), never with this computer's own change.
+        if IsValid(ent) then
+            for slot in pairs(slots) do ent:SetSubMaterial(slot, ent:GetSubMaterial(slot)) end
+        end
+    end
+    hiddenSlots = setmetatable({}, { __mode = "k" })
 end)
 
 -- Console command to manually fix a material

@@ -186,6 +186,35 @@ class WaterContactTests(unittest.TestCase):
     def test_a_sample_of_a_body_leaves_no_garbage(self):
         self.run_lua('cost')
 
+    # Source draws (the renderer switch): the shipped draw hook with the views of a frame in the engine's order.
+
+    def test_who_stands_over_the_lake_in_source_is_not_under_water(self):
+        # The first view of a frame is the water's mirror, whose eye lies in the lake: every hit sounded dull, and drops fell
+        # past the player's eyes at each switch back to RTX.
+        self.run_lua('views')
+
+    def test_a_hit_in_source_makes_one_splash(self):
+        # RTX Water's spray came beside the game's own at the same place, for every shot and every crate.
+        self.run_lua('source_hits')
+
+    def test_white_water_in_source_is_thrown_drawn_and_given_back(self):
+        self.run_lua('source_white')
+
+    def test_each_renderer_has_its_own_pictures_and_meshes_of_the_spray(self):
+        self.run_lua('source_layout')
+
+    def test_the_spray_in_source_is_as_bright_as_the_place(self):
+        self.run_lua('source_light')
+
+    def test_wet_marks_stay_through_both_switches(self):
+        self.run_lua('source_prints')
+
+    def test_the_older_solver_leaves_wakes_in_source_and_tessellates_nothing(self):
+        self.run_lua('source_wakes')
+
+    def test_source_asks_the_core_for_no_more_than_it_shows(self):
+        self.run_lua('source_cost')
+
 
 class WaterFilesTests(unittest.TestCase):
     def test_every_file_of_the_addon_is_loaded_and_sent(self):

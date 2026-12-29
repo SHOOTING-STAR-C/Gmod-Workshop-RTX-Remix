@@ -14,7 +14,8 @@ Under water (GitHub issue 46, the RTX package's ADR 0440): once per drawn frame,
 with `SetCameraInWater` (native core 5, the fifth RTX Water patch) whether the view origin is in water or slime
 (`util.PointContents(EyePos())`), and the core gives Remix the water material as the camera's medium: seen from below,
 the surface shows Snell's window and the sky through it, and mirrors the water past the critical angle.
-`rtx_water_underwater_camera` (client, saved, default 1) set to 0 leaves the camera in air, the view before (the sky
+While Source draws, cameras of the map's water come before the view itself, and the mirror's lies below the surface:
+`cl_core.lua` calls N.Frame once a frame, for the first view that goes to the screen. `rtx_water_underwater_camera` (client, saved, default 1) set to 0 leaves the camera in air, the view before (the sky
 seen from below black), for comparison. A core without `SetCameraInWater` is left as it was.
 
 At rest (the RTX package's ADR 0541): `cl_ripples.lua` rests three seconds after the last body, drop and wave. N.Frame then calls

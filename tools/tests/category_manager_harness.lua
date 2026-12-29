@@ -268,6 +268,19 @@ Set("rtx_auto_categorize_world", "1")
 assert(RemixCategoryManager.IsWorldScanRunning(), "World Geometry on scans the map again")
 RunScan()
 
+-- A scan that is due while Source draws, or that Source interrupts, goes on after the return and finds the same.
+categories, writes = {}, {}
+commands.rtx_smart_mark_world(nil, nil, {"force"})
+Think()
+NativeLoaderRasterActive = true
+local before, written = materialCalls, #writes
+for _ = 1, 50 do hooks.Think.RemixCategoryManager_WorldScan() end
+assert(materialCalls == before and #writes == written, "the map is scanned with Source's materials")
+assert(RemixCategoryManager.IsWorldScanRunning(), "Source drops the scan")
+NativeLoaderRasterActive = false
+RunScan()
+for h, f in pairs(categoriesBefore) do assert(categories[h] == f, "the scan after the return: " .. h) end
+
 -- 5. The queue: one entry per material, merged; a frame looks at a bounded number of entries.
 hooks.InitPostEntity.RemixCategoryManager_InitFlags()
 timers = {}

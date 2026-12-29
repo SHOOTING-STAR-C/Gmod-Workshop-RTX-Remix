@@ -15,4 +15,5 @@ tracker's bookkeeping. Non-player category bits are preserved. No saved config i
 The once-a-second timer reads the materials of each model once (the local player, its hands, every
 player, ragdolls). A shared material whose hashes are all cleared is done and is not looked up again;
 one without hashes yet (not drawn) is looked up after 1 s, then less often, doubling to every 5 s
-(review R4: every shared material ever seen was looked up every second for the whole session).
+(review R4: every shared material ever seen was looked up every second for the whole session). It does
+nothing while Source draws: no copy is drawn then, and its textures are not all those that tracing sees.

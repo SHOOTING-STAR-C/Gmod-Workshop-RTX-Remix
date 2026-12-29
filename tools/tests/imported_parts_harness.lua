@@ -386,6 +386,84 @@ if scenario == "reimport" then
     assert(mmdhl.RenderHiddenParts(ents[1]) == nil)
     pass()
 end
+if scenario == "renderer" then
+    -- More hair than the controller looks at in one frame: six more characters with one part each.
+    local others, SOLID, FILE = {}, 2048 + 536870912, 256 + 2048 + 536870912
+    for i = 1, 6 do
+        local id = string.rep(tostring(i), 64)
+        mmdhl.assets[id] = asset(id, {{name = "Hair", alpha = 1, diffuse = {1, 1, 1}, base = "b1", count = 1000, alphaTexture = true}})
+        others[i] = makeMaterial(mmdhl.assets[id].materials[1].path, FILE, "mmd/t/1111111111111111")
+        disk["materials/" .. others[i].name .. ".vmt"] = "vmt"
+        ents[#ents + 1] = {asset = id}
+    end
+    local function all(wanted, what)
+        for i, mat in ipairs(others) do assert(flags(mat) == wanted, what .. " " .. i .. ": " .. flags(mat)) end
+        assert(flags(laevHair) == wanted, what .. ": " .. flags(laevHair))
+    end
+    local changed = assert(hooks["NativeLoaderRendererChanged:nativeloader_imported_parts"])
+    -- The game makes every material anew at a change, and the hotloader forgets the names of the soft copies until it
+    -- draws the characters again.
+    local function reload()
+        for _, mat in pairs(materials) do
+            mat.params["$flags"] = mat == laevSoft and 2097152 + 8192 + 2048 or FILE
+            mat.params["$allowalphatocoverage"] = 1
+        end
+        mmdhl.softMaterials = {}
+    end
+    -- A map that starts in Source: the textures are measured there, so the first return finds them ready.
+    NativeLoaderRasterActive = true
+    run(6)
+    all(FILE, "a start in Source")
+    assert(flags(laevSoft) == 2097152 + 8192 + 2048 and reads > 0)
+    local measured = reads
+    NativeLoaderRasterActive = false changed(true)
+    think()
+    all(SOLID, "solid in the first frame of the first return")
+    run(6)
+    all(SOLID, "solid with RTX")
+    assert(reads == measured, "nothing is measured twice")
+    assert(bit.band(flags(laevSoft), TRANSLUCENT) == 0)
+    for visit = 1, 2 do
+        NativeLoaderRasterActive = true changed(false)
+        all(FILE, "Source gets the hair of the files at once")
+        assert(flags(laevSoft) == 2097152 + 8192 + 2048)
+        reload() makeSoft()
+        run(visit == 1 and 5 or 0.7)
+        all(FILE, "and keeps it")
+        assert(flags(laevSoft) == 2097152 + 8192 + 2048 and mmdhl.RenderHiddenParts(ents[1]) == nil)
+        reload()
+        NativeLoaderRasterActive = false changed(true)
+        -- A frame is traced a fifth of a second later. The first Think gives the hair back, the one after the
+        -- hotloader's next draw the soft copies.
+        think()
+        all(SOLID, "solid in the first frame after the return")
+        assert(mmdhl.RenderHiddenParts(ents[1])[2], "the painted shadows too")
+        now, frame = now + 0.016, frame + 1
+        think()
+        makeSoft()
+        now, frame = now + 0.016, frame + 1
+        think()
+        assert(bit.band(flags(laevSoft), TRANSLUCENT) == 0, "the soft copy as soon as it has a name")
+        run(3)
+        all(SOLID, "and it stays")
+        assert(flags(cardHair) == FILE, "card hair keeps its alpha test")
+    end
+    -- After the second of a return, and in a game that never changes, four parts a frame as ever.
+    local looks = 0
+    for _, mat in ipairs(others) do
+        local get = mat.GetTexture
+        function mat:GetTexture(...) looks = looks + 1 return get(self, ...) end
+    end
+    run(2) looks = 0
+    for _ = 1, 200 do
+        local before = looks
+        think()
+        assert(looks - before <= 4, looks - before .. " parts in one frame")
+        now, frame = now + 0.016, frame + 1
+    end
+    assert(looks > 0 and looks <= 6 * 3, "each part every two seconds: " .. looks)
+    pass()
+end
 if scenario == "despawn" then
     -- A character never on the map is not measured; one that leaves keeps what was applied.
     ents[2].removed = true

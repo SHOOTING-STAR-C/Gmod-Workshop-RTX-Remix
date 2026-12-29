@@ -94,6 +94,8 @@ end
 -- LUA FIXERS - Run on materials BEFORE D3D9 sees them
 -- =============================================================================
 
+local MULTIPASS = 0x200 -- in $flags: the material has "$multipass" "1"
+
 -- Process a single material through all Lua fixers
 local function RunLuaFixers(matName)
     if NativeLoaderRasterActive then return end
@@ -133,6 +135,19 @@ local function RunLuaFixers(matName)
         local fixed = RTXFixSolidColor.ProcessMaterial(matName)
         if fixed and debug then
             DebugPrint("Lua Stage 0d FIXED (SolidColor): ", matName)
+        end
+    end
+    
+    -- Stage 0e: The second draw of a mesh. Source needs mat_specular 1, and with it the fixed shaders draw a material
+    -- with $multipass and $envmap (an antlion guard, a wooden bench) once more for its reflection, added on top. Path
+    -- tracing has its own reflections and would trace that copy too.
+    local mat = Material(matName)
+    if not mat:IsError() and bit.band(mat:GetInt("$flags") or 0, MULTIPASS) ~= 0 then
+        local base = mat:GetTexture("$basetexture")
+        if base and not base:IsError() then
+            mat:SetUndefined("$envmap")
+            mat:Recompute()
+            if debug then DebugPrint("Lua Stage 0e FIXED (Multipass): ", matName) end
         end
     end
 end
@@ -470,7 +485,7 @@ function RTXMaterialPipeline.ProcessAllMaterials()
 end
 
 -- Clear the cache
-local function resetFixers()
+local function resetFixers(sameFiles)
     waitingEntities, waitingMaterials, nextWaiting = {}, {}, 1
     State.luaFixersRun = false
     State.pendingLuaMaterials = {}
@@ -482,14 +497,14 @@ local function resetFixers()
     if RTXFixPBR and RTXFixPBR.ClearCache then RTXFixPBR.ClearCache() end
     if RTXFixRefract and RTXFixRefract.ClearCache then RTXFixRefract.ClearCache() end
     if RTXRemoveDetail and RTXRemoveDetail.ClearCache then RTXRemoveDetail.ClearCache() end
-    if RTXFixSolidColor and RTXFixSolidColor.ClearCache then RTXFixSolidColor.ClearCache() end
+    if RTXFixSolidColor and RTXFixSolidColor.ClearCache then RTXFixSolidColor.ClearCache(sameFiles) end
     
 end
 
 -- A material family change rebuilt the VMTs. Reapply only the Lua fixes, leaving the
 -- authored replacements and the native ToPBR cache alone.
 hook.Add("NativeLoaderRendererChanged", "RTXMaterialPipeline_Refresh", function(traced)
-    resetFixers()
+    resetFixers(true)
     if traced and State.initialized and GetConVar("rtx_mat_enabled"):GetBool() then
         RTXMaterialPipeline.RunLuaFixers()
     end

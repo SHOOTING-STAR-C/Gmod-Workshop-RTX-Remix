@@ -32,6 +32,10 @@ if not RTXPatcher then return end
 --    (a read) and the view model's lens flares (2D) are drawn after the view models too. Its sight blur drew the scope
 --    again, black with a white lens, into a mask target the render guard leaves inert, so the copy went into the image
 --    over the real scope: the sight blur and its mask are skipped in RTX sessions too.
+--
+-- While Source draws the game (NativeLoaderRasterActive), 2 to 5 stand back: a model's sub-materials work there, the
+-- lens's render target stays empty without a path tracer, and what is drawn after the gun would fail the gun's depth.
+-- ARC9 draws all of it itself then, but for its sight blur (5) and its lens shader (withoutLensShader below).
 local Patcher = RTXPatcher
 
 local function createClientConVar(name, default, help)
@@ -59,6 +63,10 @@ local cvScopes = createClientConVar("rtx_patcher_arc9_scopes", "1",
     "Path-trace ARC9's magnified scopes in RTX sessions (0: ARC9's own scope pictures, which RTX cannot show)")
 local cvScopeHash = createClientConVar("rtx_patcher_arc9_scope_hash", "",
     "The scope target's descriptor hash for the RTX runtime (0x...; empty: the one this patch was measured with)")
+-- Whether this patch, not ARC9, has the drawing.
+local function tracing()
+    return NativeLoaderRasterActive ~= true and cvEnabled:GetBool()
+end
 
 Patcher.ARC9 = Patcher.ARC9 or {}
 local ARC9Patch = Patcher.ARC9
@@ -164,7 +172,7 @@ ARC9Patch.Scope = scope
 
 -- On, and a runtime that can take a raytraced render target through RemixConfig.
 local function scopesOn()
-    if not cvEnabled:GetBool() or not cvScopes:GetBool() then return false end
+    if not tracing() or not cvScopes:GetBool() then return false end
     if scope.ready == false then return false end
     return istable(RemixConfig) and isfunction(RemixConfig.SetConfigVariable)
 end
@@ -562,7 +570,21 @@ local function alwaysDraw()
     local convar = GetConVar and GetConVar("arc9_fx_rt_alwaysdraw")
     return convar ~= nil and convar:GetBool()
 end
+-- Source: ARC9's own picture. The render guard keeps another add-on's lens shader out of both renderers, which would
+-- leave the lens black, so ARC9 draws the picture the way it has for a scope without that shader (its shaderenabled).
+local function withoutLensShader(original, self, model, atttbl, ...)
+    if not istable(atttbl) then return original(self, model, atttbl, ...) end
+    local shader, pixels = atttbl.RTScopeNew_DisableShader, atttbl.RTScopeNew_Pixelation
+    atttbl.RTScopeNew_DisableShader, atttbl.RTScopeNew_Pixelation = true, pixels or true
+    local results = { pcall(original, self, model, atttbl, ...) }
+    atttbl.RTScopeNew_DisableShader, atttbl.RTScopeNew_Pixelation = shader, pixels
+    if not results[1] then error(results[2], 0) end
+    return unpack(results, 2)
+end
 function ARC9Patch.DrawRTReticle(original, self, model, atttbl, nonatt, cheap, ...)
+    if NativeLoaderRasterActive == true and cvEnabled:GetBool() then
+        return withoutLensShader(original, self, model, atttbl, nonatt, cheap, ...)
+    end
     if not scopesOn() or not scopeReady() then
         -- ARC9's own picture: it pushes its full-frame scope target and draws 2D into it. The RTX runtime puts the
         -- frame's path-traced image into the target bound at the frame's first 2D draw, and with ARC9's screen copy
@@ -695,7 +717,7 @@ end
 
 function ARC9Patch.PreDrawViewModel(original, self, ...)
     clearOwnLens(self)
-    if not cvEnabled:GetBool() then return original(self, ...) end
+    if not tracing() then return original(self, ...) end
     skippedFrame = FrameNumber()
     clearDeferred() -- a new pass: only the last pass's holosights and flares are drawn
     local results = { without(BEFORE_VIEW_MODEL, original, self, ...) }
@@ -797,7 +819,7 @@ if hook and hook.Add then hook.Add("PreDrawEffects", "rtx_patcher_arc9_after_vie
 
 -- The view model's translucent parts: drawn without the screen copy before them (world models: ARC9's own).
 function ARC9Patch.DrawTranslucentPass(original, self, wm, ...)
-    if wm or not cvEnabled:GetBool() then return original(self, wm, ...) end
+    if wm or not tracing() then return original(self, wm, ...) end
     return without(SCREEN_READS, original, self, wm, ...)
 end
 
@@ -833,6 +855,7 @@ end
 -- them: its lens black, and the path-traced lens copy in front of it while it is looked through (R25).
 local sentToPass = {}
 function ARC9Patch.DrawCustomModel(original, self, wm, custompos, ...)
+    if NativeLoaderRasterActive == true then return original(self, wm, custompos, ...) end
     local parts, scopes = cvParts:GetBool(), not wm and not custompos and scopesOn()
     if not parts and not scopes then return original(self, wm, custompos, ...) end
     local models = drawnModels(self, wm, custompos)
@@ -925,7 +948,7 @@ local function viewModelCamera(weapon)
     return EyePos(), EyeAngles(), fov
 end
 local function screenProvider(player, weapon)
-    if not cvEnabled:GetBool() or not cvParts:GetBool() then return nil end
+    if not tracing() or not cvParts:GetBool() then return nil end
     if not IsValid(weapon) or not weapon.ARC9 or not istable(weapon.VModel) then return nil end
     local out, origin, angles, fov
     for _, model in ipairs(weapon.VModel) do

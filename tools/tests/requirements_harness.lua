@@ -7,7 +7,7 @@ local SCRIPT = root .. "/companion/nativeloader/lua/nativeloader/menu/requiremen
 local MIB, GIB = 1048576, 1073741824
 
 local cookies, convars, logs, panels, timers, commands = {}, { gmod_language = "en" }, {}, {}, {}, {}
-local status, facts, noSystemApi, systemCalls = nil, nil, false, 0
+local status, facts, noSystemApi, systemCalls, materialsOff = nil, nil, false, 0, false
 -- Numeric convars as GetConVarNumber reads them (GMod answers 0 for a convar it does not know).
 local numbers = {}
 -- The menu realm's RunConsoleCommand: every call recorded; mat_picmip set at once, as the engine's next frame does, or
@@ -219,15 +219,17 @@ local function gmodProblems()
         if next(ErrorLog) == nil then window.Tabs:SwitchToName("#problems.problems") end
     end
     function OpenedWindow() return window end
-    -- At the menu's start: the hardware checks once, the configuration checks once a second; an RTX start's eight and
-    -- one that is not RTX's.
+    -- At the menu's start: the hardware checks once, the configuration checks once a second; an RTX start's six, one
+    -- that is not RTX's, and the two about settings that the player or another add-on turned off.
     FireProblem({ text = "#problem.no_hdr", type = "hardware" })
     FireProblem({ text = "#problem.no_ps14", type = "hardware" })
     FireProblem({ text = "#problem.no_ps20", type = "hardware" })
     FireProblem({ text = "#problem.no_vs20", type = "hardware" })
     FireProblem({ id = "mat_dxlevel", text = "Your DirectX level is set to an unsupported value '80'.", type = "config" })
-    FireProblem({ id = "mat_bumpmap", text = "#problem.mat_bumpmap", type = "config", fix = function() end })
-    FireProblem({ id = "mat_specular", text = "#problem.mat_specular", type = "config", fix = function() end, severity = 1 })
+    if materialsOff then
+        FireProblem({ id = "mat_bumpmap", text = "#problem.mat_bumpmap", type = "config", fix = function() end })
+        FireProblem({ id = "mat_specular", text = "#problem.mat_specular", type = "config", fix = function() end })
+    end
     FireProblem({ id = "gmod_mcore_test", text = "#problem.gmod_mcore_test", type = "config" })
     FireProblem({ id = "screen_res", text = "#problem.screen_res", type = "config" })
 end
@@ -297,48 +299,38 @@ local function belowAll()
     }
 end
 
-if scenario == "sm3" then
-    nlengineguard = {SourceShadersV1 = function() return false end}
-    facts = above()
-    run()
-    eq(badge.count, 8, "only the intentional multicore choice should be hidden")
-    eq(Problems.gmod_mcore_test, nil, "intentional multicore option")
-    eq(Problems.mat_specular ~= nil and Problems.mat_bumpmap ~= nil, true, "real material warnings")
-    OpenProblemsPanel()
-    local shown = tabText(rtxTab(OpenedWindow()))
-    has(shown, "- Notice: Multicore rendering is enabled.", "the one hidden warning")
-    hasnt(shown, "pixel and vertex shaders", "legacy explanation on a switchable device")
-    hasnt(shown, "- Specular reflections are turned off.", "a warning still in Problems")
-elseif scenario == "hidden" then
-    -- GMod's eight warnings an RTX start causes leave the list and the warning sign's count; others stay; what GMod
-    -- raises later is left out too, and GMod clearing one ends it.
-    facts = above()
-    run()
-    eq(badge.count, 1, "the warning sign's count")
-    eq(Problems.screen_res ~= nil, true, "a warning that is not RTX's")
-    for _, id in ipairs({ "#problem.no_hdr", "#problem.no_ps14", "#problem.no_ps20", "#problem.no_vs20", "mat_dxlevel",
-                          "mat_bumpmap", "mat_specular", "gmod_mcore_test" }) do
-        eq(Problems[id], nil, "still listed: " .. id)
-        eq(NativeLoaderRequirements.Hidden()[id] ~= nil, true, "not recorded as left out: " .. id)
+local OURS = { "#problem.no_hdr", "#problem.no_ps14", "#problem.no_ps20", "#problem.no_vs20", "mat_dxlevel", "gmod_mcore_test" }
+if scenario == "hidden" then
+    -- GMod's six warnings an RTX start causes leave the list and the warning sign's count; others stay, those about
+    -- specular reflections and bump mapping among them; what GMod raises later is left out too, and GMod clearing one
+    -- ends it. The same with the live switch and in a start that has no Source shaders.
+    for _, guard in ipairs({ { SourceShadersV1 = function() return false end }, {} }) do
+        nlengineguard, materialsOff = guard, true
+        facts = above()
+        run()
+        eq(badge.count, 3, "the warning sign's count")
+        eq(Problems.screen_res ~= nil, true, "a warning that is not RTX's")
+        eq(Problems.mat_specular ~= nil and Problems.mat_bumpmap ~= nil, true, "the session has both on: a warning about them is real")
+        for _, id in ipairs(OURS) do
+            eq(Problems[id], nil, "still listed: " .. id)
+            eq(NativeLoaderRequirements.Hidden()[id] ~= nil, true, "not recorded as left out: " .. id)
+        end
     end
-    -- GMod's once-a-second checks: the RTX ones stay out (with their Quick fix), another comes in.
-    FireProblem({ id = "mat_specular", text = "#problem.mat_specular", type = "config", fix = function() end })
+    -- GMod's once-a-second checks: the engine guard answers DirectX level 80 for as long as RTX is selected.
     FireProblem({ id = "mat_dxlevel", text = "Your DirectX level is set to an unsupported value '80'.", type = "config" })
     FireProblem({ id = "voice_fadeouttime", text = "#problem.voice_fadeouttime", type = "config", fix = function() end })
-    eq(Problems.mat_specular, nil, "mat_specular came back")
     eq(Problems.mat_dxlevel, nil, "mat_dxlevel came back")
     eq(Problems.voice_fadeouttime ~= nil, true, "another warning was held back")
-    eq(badge.count, 2, "the count after GMod's checks")
-    eq(badge.severity, 0, "a severity without a warning")
-    -- The player turned specular reflections on: GMod clears it, and it is no longer listed as left out.
-    ClearProblem("mat_specular")
-    eq(NativeLoaderRequirements.Hidden().mat_specular, nil, "a cleared warning is still listed as left out")
+    eq(badge.count, 4, "the count after GMod's checks")
+    -- In Source the level is the device's own: GMod clears it, and it is no longer listed as left out.
+    ClearProblem("mat_dxlevel")
+    eq(NativeLoaderRequirements.Hidden().mat_dxlevel, nil, "a cleared warning is still listed as left out")
     has(logs[#logs], "GMod's warnings left out: #problem.no_ps14, #problem.no_hdr", "start line")
     -- GMod's menu Lua loaded again (menu_reload) defines its functions and main menu anew: the watchdog wraps them again.
     gmodProblems()
     eq(badge.count, 9, "the reloaded menu's count")
     timers.NativeLoaderRequirementsWrap.fn()
-    eq(badge.count, 1, "the count after the watchdog")
+    eq(badge.count, 3, "the count after the watchdog")
     FireProblem({ text = "#problem.no_hdr", type = "hardware" })
     eq(Problems["#problem.no_hdr"], nil, "a reloaded menu's warning came back")
 elseif scenario == "tab" then
@@ -371,11 +363,12 @@ elseif scenario == "tab" then
     hasnt(shown, "Dismiss", "a warning above the minimum")
     eq(tabButton(view).visible, false, "a Dismiss button above the minimum")
     has(shown, "GMod's warnings while RTX Remix is on", "left out")
-    has(shown, "pixel and vertex shaders", "legacy shader explanation")
+    has(shown, "pixel and vertex shaders", "why they are left out")
     has(shown, "Left out in this start:", "left out")
     has(shown, "- Your GPU does not support Pixel Shaders 1.4. Expect severe graphical issues.", "GMod's words")
     has(shown, "- Your DirectX level is set to an unsupported value '80'.", "the formatted one")
-    has(shown, "- Specular reflections are turned off. Certain models will look incorrect.", "specular")
+    has(shown, "- Notice: Multicore rendering is enabled.", "multicore")
+    hasnt(shown, "Specular reflections", "a warning that stays in GMod's Problems tab")
     hasnt(shown, "screen resolution", "a warning that was not left out")
     -- At 4K the text is twice the size, so it takes about twice the height.
     local _, small = tabText(sheet, 1400)
@@ -913,7 +906,7 @@ elseif scenario == "outside" then
     facts = belowAll()
     run(false)
     eq(NativeLoaderRequirements, nil, "ran outside the menu")
-    eq(badge.count, 9, "the count outside the menu")
+    eq(badge.count, 7, "the count outside the menu")
 else
     error("unknown scenario " .. tostring(scenario))
 end

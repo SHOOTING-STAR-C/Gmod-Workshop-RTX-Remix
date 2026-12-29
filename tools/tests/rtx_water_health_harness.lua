@@ -2,7 +2,8 @@
 -- again, and a self-check names tag textures that are not the RTX package's files. The shipped cl_data.lua and
 -- cl_core.lua run under LuaJIT with GMod stood in (LuaJIT's own bit library, as GMod's).
 -- luajit rtx_water_health_harness.lua <rtx_water lua folder> <scenario> [<folder of the unpacked tag VTFs>]
--- prints PASS <scenario>. Scenarios: crc, tags_ok, tags_copy, faces, categories, categories_error, recover, calm, scattering.
+-- prints PASS <scenario>. Scenarios: crc, tags_ok, tags_copy, faces, categories, categories_error, recover, calm, scattering,
+-- source_effects, source_start, source_return, source_state.
 local dir, scenario, tagdir = arg[1], arg[2], arg[3]
 assert(dir and scenario, "usage: rtx_water_health_harness.lua <lua/rtx_water> <scenario> [<tag folder>]")
 local function eq(a, b, why) if a ~= b then error((why or "") .. ": " .. tostring(a) .. " ~= " .. tostring(b), 2) end end
@@ -16,7 +17,8 @@ do
     mt.__concat = function(a, b) return tostring(a) .. tostring(b) end
 end
 setmetatable(_G, {__index = function(_, name)
-    if name == "RTXWaterNative" or name == "RTXWater_Data" or name == "RTXWater" then return nil end
+    if name == "RTXWaterNative" or name == "RTXWater_Data" or name == "RTXWater" or name == "NativeLoaderRasterActive"
+        or name == "NativeLoaderDX9Active" or name == "NativeLoaderRenderer" then return nil end
     if type(name) == "string" and name:match("^[A-Z][A-Z0-9_]*$") then return 0 end
     return STUB
 end})
@@ -61,17 +63,32 @@ end
 function GetConVar(name) if convars[name] ~= nil then return CreateClientConVar(name) end end
 function RunConsoleCommand(name, v) convars[name] = tostring(v) end
 cvars = {AddChangeCallback = function() end}
-local commands, timers = {}, {}
+local commands, timers, soon = {}, {}, {}
 concommand = {Add = function(name, fn) commands[name] = fn end}
-local renderer
-hook = {Add = function(event, id, fn)
-    if event == "NativeLoaderRendererChanged" and id == "RTXWater_Renderer" then renderer = fn end
-end, Remove = function() end, Run = function() end}
+local hooks = {}
+hook = {
+    Add = function(event, id, fn) hooks[event] = hooks[event] or {} hooks[event][id] = fn end,
+    Remove = function(event, id) if hooks[event] then hooks[event][id] = nil end end,
+    Run = function(event, ...)
+        for _, fn in pairs(hooks[event] or {}) do
+            local answer = fn(...)
+            if answer ~= nil then return answer end
+        end
+    end,
+}
+-- (the switch's flag is set before anybody hears of the change: nativeloader_renderer.lua)
+local function renderer(traced)
+    NativeLoaderRasterActive = not traced
+    hook.Run("NativeLoaderRendererChanged", traced)
+end
 timer = {
     Create = function(name, _, _, fn) timers[name] = fn end,
     Remove = function(name) timers[name] = nil end,
-    Simple = function() end,
+    Simple = function(_, fn) soon[#soon + 1] = fn end,
 }
+-- The next tick: what waits for it. The next picture: what is done before anything of it is drawn.
+local function tick() local now = soon soon = {} for _, fn in ipairs(now) do fn() end end
+local function picture() hook.Run("PreRender") end
 function SysTime() return os.clock() end
 game = {GetMap = function() return "gm_test" end}
 
@@ -84,6 +101,8 @@ local function itexture(name)
 end
 local function material(name, flags, base, normal)
     local m = {name = name, flags = flags, tex = {["$basetexture"] = base, ["$normalmap"] = normal}}
+    -- (as the game reads it from its file: for the other renderer's shaders it does so again)
+    function m.reread() m.flags, m.tex = flags, {["$basetexture"] = base, ["$normalmap"] = normal} end
     function m:IsError() return false end
     function m:GetName() return self.name end
     function m:GetInt(k) if k == "$flags" then return self.flags end end
@@ -181,6 +200,32 @@ local function loadTags()
         gamefiles["materials/rtx_water/" .. name .. ".vtf"] = f:read("*a")
         f:close()
     end
+end
+-- The map's water of these scenarios, and the renderer switch as its controller works it (nativeloader_renderer.lua): the word
+-- first, then the game's own shaders, for which every material is read anew.
+local function lake()
+    for _, name in ipairs({"water/pool", "water/pool_beneath", "water/entity"}) do material(name, 0, "water/normal", "water/normal") end
+end
+local function own(why)
+    for _, name in ipairs({"water/pool", "water/pool_beneath", "water/entity"}) do
+        eq(mats[name].flags, 0, name .. " flags, " .. why)
+        eq(mats[name].tex["$basetexture"], "water/normal", name .. " base, " .. why)
+    end
+end
+local function reread() for _, m in pairs(mats) do m.reread() end end
+local function shaders(dx9)
+    NativeLoaderDX9Active = dx9
+    reread()
+    hook.Run("NativeLoaderShaderChanged", dx9)
+end
+local function toSource()
+    renderer(false)
+    tick()
+    shaders(true)
+end
+local function toRTX()
+    shaders(false)
+    renderer(true)
 end
 local function crcOf(texture)
     if texture == D.hidden.texture then return D.hidden.crc end
@@ -376,6 +421,107 @@ elseif scenario == "scattering" then
     RunConsoleCommand("rtx_water_light", "100") W.Refresh() eq(set[LIGHT], "1.00", "back to as made, once") set[LIGHT] = "0.70" W.Refresh() eq(set[LIGHT], "0.70", "and only once")
     RunConsoleCommand("rtx_water_light", "0") W.Refresh() eq(set[LIGHT], "0.00", "none") W.Stop() eq(set[LIGHT], "1.00", "as made again when RTX Water stops")
     RunConsoleCommand("rtx_water_light", "100") set[LIGHT] = "0.70" W.Start() eq(set[LIGHT], "0.70", "and at the next start the other menu's holds")
+elseif scenario == "source_effects" then
+    -- The engine's spray and wakes are hidden while RTX draws, for RTX Water has its own. In Source nothing of the game's is hidden, whatever
+    -- RTX Water throws there: its picture of the spray is also that of every shot nobody tells of, of the sandbox's emitter and of other add-ons.
+    local EFFECTS = {"effects/splash2", "effects/splashwake1", "effects/splashwake3", "effects/splashwake4"}
+    for _, name in ipairs(EFFECTS) do material(name, TRANSLUCENT, name) end
+    lake()
+    local function shown(all, why)
+        for _, name in ipairs(EFFECTS) do eq(mats[name].flags, TRANSLUCENT + (all and 0 or NO_DRAW), name .. ", " .. why) end
+        eq(data["rtx_water/originals.json"] == nil, all, "what the next map would have to put back, " .. why)
+    end
+    W.Start()
+    shown(false, "in RTX")
+    for turn = 1, 2 do
+        renderer(false) shown(true, "from the switch's word on")
+        shaders(true) shown(true, "with the game's own shaders")
+        eq(next(W.original), nil, "nothing is on record in Source")
+        timers.RTXWater_Maintain() shown(true, "five seconds later")
+        for _, on in ipairs({"0", "1"}) do RunConsoleCommand("rtx_water_splashes", on) W.Refresh() shown(true, "with splashes " .. on) end
+        toRTX() shown(false, "back in RTX")
+        eq(mats["water/pool"].flags, TRANSLUCENT + NO_DRAW, "the map's faces, back in RTX")
+    end
+    toSource() W.Stop() shown(true, "stopped in Source")
+    NativeLoaderRasterActive = true W.Start() shown(true, "started in Source") W.Stop()
+elseif scenario == "source_start" then
+    -- A map that was chosen to start in Source is drawn by it from its first frame on. RTX Water starts before the switch says so.
+    local drawn, asked = true, true
+    NativeLoaderRenderer = {status = function(...) eq(select("#", ...), 0, "the switch is only asked") return drawn, asked end}
+    local options = 0
+    RemixConfig.SetConfigVariable = function() options = options + 1 return true end
+    lake()
+    W.Start()
+    eq(W.running, true, "running") own("before the switch has spoken") eq(categoryCalls, 0, "categories") eq(options, 0, "options")
+    timers.RTXWater_Health() timers.RTXWater_Maintain() own("five seconds later")
+    toSource() own("when it has") eq(categoryCalls, 0, "categories") eq(options, 0, "options")
+    timers.RTXWater_Maintain() eq(W.source, true, "still Source") drawn, asked = false, false
+    timers.RTXWater_Maintain() eq(W.source, true, "by the switch's own word, too")
+    drawn, asked = false, false toRTX()
+    eq(mats["water/pool"].flags, TRANSLUCENT + NO_DRAW, "RTX Water's in RTX") assert(categoryCalls > 0 and options > 0, "with all it needs")
+    W.Stop()
+    -- asked for, not drawn yet, and taken back a good while later without a word of the switch
+    asked = true lake() W.Start() own("asked for") categoryCalls, options = 0, 0
+    for _ = 1, 5 do timers.RTXWater_Health() timers.RTXWater_Maintain() picture() end own("half a minute later") eq(categoryCalls + options, 0, "nothing set")
+    asked = false picture()
+    eq(W.source, false, "RTX draws after all") eq(mats["water/pool"].flags, TRANSLUCENT + NO_DRAW, "and RTX Water its water") eq(next(hooks.PreRender), nil, "nobody asks any more")
+    W.Stop()
+    -- an ordinary start, and one with a companion that has no switch
+    lake() W.Start() eq(mats["water/pool"].flags, TRANSLUCENT + NO_DRAW, "a start in RTX") W.Stop()
+    NativeLoaderRenderer = nil lake() W.Start() eq(mats["water/pool"].flags, TRANSLUCENT + NO_DRAW, "without a switch")
+elseif scenario == "source_return" then
+    -- The switch gives its word a fifth of a second before it asks for tracing (nativeloader_renderer.lua). Till then the picture is Source's, and the lake
+    -- in it the map's: it was missing all the while. It goes before anything of the first picture is drawn that can be traced.
+    local asked, options, heard = false, 0, {}
+    NativeLoaderRenderer = {status = function() return asked, asked end}
+    RemixConfig.SetConfigVariable = function() options = options + 1 return true end
+    hook.Add("RTXWater_StateChanged", "test", function(now) heard[#heard + 1] = now and "water" or "none" end)
+    local function hidden(why) eq(W.source, false, "RTX draws, " .. why) eq(mats["water/pool"].flags, TRANSLUCENT + NO_DRAW, "hidden, " .. why) eq(mats["water/pool"].tex["$basetexture"], D.hidden.texture, "tagged, " .. why) eq(next(hooks.PreRender), nil, "nobody asks any more, " .. why) end
+    lake() W.Start() eq(next(hooks.PreRender or {}), nil, "nothing is asked in RTX")
+    local function word() asked = true toSource() own("in Source") shaders(false) categoryCalls, options, heard = 0, 0, {} renderer(true) end
+    for turn = 1, 2 do
+        word()
+        eq(W.source, true, "the picture is still Source's") own("at the switch's word") assert(categoryCalls > 0 and options > 0, "what it does not show is ready") eq(#heard, 0, "nobody is told")
+        for i = 1, 24 do picture() own("picture " .. i) end
+        timers.RTXWater_Maintain() W.Refresh() own("the upkeep and a changed setting leave it, too")
+        asked = false own("till the next picture") picture() hidden("with it") eq(table.concat(heard), "water", "now they are told")
+    end
+    -- back to Source in that moment, and RTX in the end; a stop; a map that goes
+    word() renderer(false) tick() shaders(true) asked = false picture() own("it is Source's again") eq(W.source, true, "...") shaders(false) renderer(true) hidden("without a moment between")
+    word() W.Stop() own("a stop") eq(next(hooks.PreRender), nil, "a stop") asked = false picture() own("which holds")
+    W.Start() hidden("a new start") word() W.Stop(true) eq(next(hooks.PreRender), nil, "the map goes")
+    -- RTX Water that starts in that very moment (it was off, or the map had just come)
+    lake() W.Start() own("a start in it") asked = false picture() hidden("and the end of it")
+elseif scenario == "source_state" then
+    -- In Source RTX Water draws no water of its own, and tells the others as if it were off: hook RTXWater_StateChanged says nil, and
+    -- RTXWater.IsCalm() is true. Whoever lays something over a wavy surface (caustics, as the remaster of gm_poolrooms) takes it off.
+    local heard, caustics = {}, false
+    hook.Add("RTXWater_StateChanged", "test", function(now, was)
+        heard[#heard + 1] = (now and now.waves or "none") .. " after " .. (was and was.waves or "none")
+        caustics = not W.IsCalm()
+    end)
+    local function said(what, over, why)
+        eq(table.concat(heard, ", "), what, why) heard = {}
+        eq(caustics, over, "caustics, " .. why) eq(W.IsCalm(), not over, "calm, " .. why)
+    end
+    lake() W.Start()
+    said("calm after none", false, "a start")
+    RunConsoleCommand("rtx_water_waves", "ripple") W.Refresh()
+    said("ripple after calm", true, "waves are chosen")
+    toSource()
+    said("none after ripple", false, "in Source") eq(W.GetState().waves, "ripple", "what is set stays known")
+    RunConsoleCommand("rtx_water_waves", "swell") W.Refresh()
+    said("", false, "other waves are chosen in Source")
+    toRTX()
+    said("swell after none", true, "back in RTX")
+    W.Stop()
+    said("none after swell", false, "a stop")
+    NativeLoaderRasterActive = true W.Start() W.Stop()
+    said("", false, "a start and a stop in Source")
+    -- the switch taken back in the very tick
+    NativeLoaderRasterActive = false W.Start() heard = {}
+    renderer(false) renderer(true) tick()
+    said("swell after swell", true, "there and back in one tick")
 else
     error("unknown scenario " .. tostring(scenario))
 end

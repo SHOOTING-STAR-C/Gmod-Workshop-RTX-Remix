@@ -913,6 +913,73 @@ elseif scenario=="shaders" then
     denied(function()render.RedownloadAllLightmaps()end) eq(depthCalls,1,"depth getter is legal; rebuild is inert")
     render.SetMaterial(Material("normal")) render.MaterialOverride(nil) render.DrawScreenQuad()
     eq(quadCalls,1)
+elseif scenario=="renderer_switch" then
+    -- The switch between path tracing and Source reads the same material objects again, with other shaders. What the guard
+    -- thinks of one is asked anew then, and only then.
+    local fits,refused=material("VertexLitGeneric_DX7"),material("screenspace_general")
+    for _=1,3 do
+        eq(render.SetMaterial(fits)==fits,true,"a supported material is bound")
+        eq(render.SetMaterial(refused)==refused,false,"an unsupported one is not")
+        surface.SetMaterial(fits) surface.SetMaterial(refused)
+    end
+    local asked=shaderQueries
+    render.SetMaterial(fits) render.SetMaterial(refused) surface.SetMaterial(fits)
+    eq(shaderQueries,asked,"a settled answer is not asked for again")
+    fits.shader,refused.shader="screenspace_general","VertexLitGeneric"
+    eq(render.SetMaterial(fits)==fits,true,"nothing told the guard yet")
+    hook.Run("NativeLoaderShaderChanged",true)
+    eq(render.SetMaterial(fits)==fits,false,"the material's old shader still counts")
+    eq(render.SetMaterial(refused)==refused,true,"the refusal outlived the shader it was for")
+    asked=shaderQueries
+    render.SetMaterial(fits) render.SetMaterial(refused)
+    eq(shaderQueries,asked,"asked again at every binding")
+    -- The RTX fixes draw props themselves and ask what is on one. A server's entity answers through the engine, a model that
+    -- exists only on this computer cannot, and the guard remembers it.
+    local function model(index) return setmetatable({valid=true,EntIndex=function()return index end},{__index=entityMeta}) end
+    local own,networked=model(-1),model(7)
+    for _,ent in ipairs({own,networked}) do ent:SetMaterial("phoenix_storms/gear") ent:SetSubMaterial(2,"phoenix_storms/cube") end
+    eq(guard.LocalModelMaterial(own,-1),"phoenix_storms/gear") eq(guard.LocalModelMaterial(own,2),"phoenix_storms/cube")
+    eq(guard.LocalModelMaterial(own,0),nil,"a slot nobody set")
+    eq(guard.LocalModelMaterial(networked,-1),nil,"hides the server's value") eq(guard.LocalModelMaterial(networked,2),nil)
+    own:SetSubMaterial(2,"") eq(guard.LocalModelMaterial(own,2),nil,"a slot that was cleared")
+    own:SetSubMaterial(3,"phoenix_storms/cube") own:SetSubMaterial()
+    eq(guard.LocalModelMaterial(own,3),nil,"all slots cleared") eq(guard.LocalModelMaterial(own,-1),"phoenix_storms/gear","the whole model's stays")
+    own:SetMaterial("") eq(guard.LocalModelMaterial(own,-1),nil)
+    eq(entityChanges,8,"every call reaches the engine")
+elseif scenario=="material_writes" then
+    -- After the switch the values that Lua wrote are written again (_nativeloader_material_writes.lua, the real one here). It
+    -- hears of every write that passed the guard's checks, with the file that made it.
+    function materialMeta:GetInt(key) return self.data[key] or 0 end
+    function materialMeta:GetName() return self.name end
+    for _,method in ipairs({"SetInt","SetVector"}) do
+        assert(guard.MaterialWriters[method],"no way below the guard for "..method)
+    end
+    nlengineguard={SourceShadersV1=function()end}
+    isvector,ismatrix=function()return false end,function()return false end
+    local file_=source:gsub("_guard%.lua$","_material_writes.lua")
+    assert(file_~=source) dofile(file_)
+    local judge,reports=guard.MaterialWritten,{}
+    guard.MaterialWritten=function(mat,method,from,key,...) reports[#reports+1]=method.." "..from:gsub(":%d+$","").." "..tostring(key) return judge(mat,method,from,key,...) end
+    local function by(path,code) return assert(loadstring("local mat=... "..code,"@"..path)) end
+    local scope,wall=Material("models/scope"),Material("map/wall")
+    local addon=by("addons/Some Base/lua/weapons/base/Scope.lua",'mat:SetTexture("$basetexture","rt_scope")')
+    addon(scope)
+    by("lua/gm_x_rtx/cl_main.lua",'mat:SetTexture("$basetexture","tag")')(wall)
+    by("lua/remixlua/cl/cl_fix.lua",'mat:SetString("$surfaceprop","metal")')(wall)
+    eq(table.concat(reports,"|"),"SetTexture lua/weapons/base/scope.lua $basetexture|SetTexture lua/gm_x_rtx/cl_main.lua $basetexture|SetString lua/remixlua/cl/cl_fix.lua $surfaceprop")
+    -- What the guard refuses did not happen, and does not happen after a switch either.
+    denied(function()by("lua/weapons/base/scope.lua",'mat:SetShader("screenspace_general")')(scope)end)
+    denied(function()by("lua/weapons/base/scope.lua",'mat:SetTexture("$bumpmap","_rt_ResolvedFullFrameDepth")')(scope)end)
+    eq(#reports,3,"a refused write was reported") eq(scope.shader,"UnlitGeneric")
+    local function reload() scope.data,wall.data={},{} end
+    local refusals,asked=#guard.blocked,mutationCalls
+    reload() eq(guard.ReplayMaterials(false),1) eq(scope.data["$basetexture"],"rt_scope") eq(next(wall.data),nil,"a tag in Source")
+    reload() eq(guard.ReplayMaterials(true),2) eq(scope.data["$basetexture"],"rt_scope") eq(wall.data["$basetexture"],"tag") eq(wall.data["$surfaceprop"],"metal")
+    eq(#reports,3,"the replay was taken for new writes") eq(#guard.blocked,refusals) eq(mutationCalls,asked+4)
+    -- With the guard switched off the writes are still known: the switch loses them all the same.
+    cv.nativeloader_guard.value="0" hook.Run("PreRender")
+    addon(wall) eq(#reports,4,"unheard with the guard off")
+    reload() guard.ReplayMaterials(false) eq(wall.data["$basetexture"],"rt_scope")
 elseif scenario=="preview_materials" or scenario=="preview_late" then
     if deferredPreview then
         render.Model=deferredPreview render.SuppressEngineLighting=function()end

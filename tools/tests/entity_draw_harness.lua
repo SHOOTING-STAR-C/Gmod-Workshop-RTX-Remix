@@ -1,6 +1,6 @@
 -- Runs the RTX fixes' entity draw fix (cl_rtx_misc.lua) or the render core's frame start (customrender/render_core.lua)
--- against stand-ins for the engine. Arguments: a scenario and the file. Scenarios: draws, trace <seed> (prints every
--- native call of a random session, to compare two versions of the file), collector, collector_off, collector_old.
+-- against stand-ins for the engine. Arguments: a scenario and the file. Scenarios: draws, switch, trace <seed> (prints
+-- every native call of a random session, to compare two versions of the file), collector, collector_off, collector_old.
 local scenario, path, seed = arg[1], arg[2], tonumber(arg[3] or "1")
 local function check(value, message) if not value then error(message, 2) end end
 
@@ -22,7 +22,8 @@ function table.Empty(t) for k in pairs(t) do t[k] = nil end end
 function math.Clamp(value, low, high) return math.min(math.max(value, low), high) end
 function Vector(x, y, z) return {x = x or 0, y = y or 0, z = z or 0} end
 file = {Exists = function() return false end}
-halo, cvars, concommand = {}, {AddChangeCallback = function() end}, {Add = function() end}
+local commands = {}
+halo, cvars, concommand = {}, {AddChangeCallback = function() end}, {Add = function(name, fn) commands[name] = fn end}
 timer = {Simple = function() end, Create = function() end, Exists = function() return false end, Remove = function() end}
 local hooks, values = {}, {}
 hook = {Add = function(event, name, fn) hooks[event] = hooks[event] or {} hooks[event][name] = fn end, Remove = function() end}
@@ -32,7 +33,8 @@ function CreateClientConVar(name, default)
         GetFloat = function() return tonumber(values[name]) end, GetString = function() return values[name] end}
 end
 function GetConVar(name) return values[name] and CreateClientConVar(name) end
-function RunConsoleCommand() end
+local ran, sent = 0, {}
+function RunConsoleCommand(name, value) ran = ran + 1 sent[name] = value end
 
 -- Entities are userdata, as in the game: a method or a field is asked of the type's __index.
 local log, looks, tables = {}, 0, setmetatable({}, {__mode = "k"})
@@ -74,6 +76,104 @@ render = {SupportsVertexShaders_2_0 = function() return true end,
     MaterialOverrideByIndex = function(slot, mat) say("slot", tostring(slot), tostring(mat)) end}
 local all = {}
 ents = {GetAll = function() return all end, CreateClientside = function() end}
+
+-- What each entity draws with across a change of renderer, and who else may have a say.
+if scenario == "switch" then
+    local submitted = 0
+    halo.Add = function() submitted = submitted + 1 end
+    dofile(path)
+    local created, changed = hooks.OnEntityCreated.RTXEntityFixups, hooks.NativeLoaderRendererChanged.RTXEntityRenderer
+    local function make(index, class, own)
+        local ent = entity(index)
+        tables[ent].class = class
+        ent.RenderOverride = own
+        all[#all + 1] = ent
+        created(ent)
+        return ent
+    end
+    local function own(name) return function() say(name) end end
+    local prop = make(1, "prop_physics")
+    local fix = prop.RenderOverride
+    check(fix, "a prop without the fix")
+    local addons = own("add-on")
+    local theirs, brush, owned = make(2, "prop_physics", addons), make(3, "func_door"), make(4, "gmod_lamp")
+    check(theirs.RenderOverride == fix and brush.RenderOverride == fix, "path tracing leaves out an entity")
+    owned.RenderOverride = nil -- a lamp clears it itself: it has a draw of its own
+    local function draw(ent, ...) log = {} ent.RenderOverride(ent, ...) return table.concat(log, "|") end
+    -- Path tracing asks nothing of the guard: that is for client-only models in Source.
+    local asked = 0
+    NativeLoaderRenderGuard = {LocalModelMaterial = function() asked = asked + 1 end}
+    draw(prop, 1) now = now + 1 draw(prop, 1)
+    check(asked == 0, "a traced draw asks the guard for materials " .. asked .. " times")
+    local function toSource() NativeLoaderRasterActive = true changed(false) end
+    local function toTracing() NativeLoaderRasterActive = false changed(true) end
+    toSource()
+    check(prop.RenderOverride == fix and theirs.RenderOverride == addons and brush.RenderOverride == nil and owned.RenderOverride == nil,
+        "Source with path tracing's draw on an add-on's entity, a brush or a lamp")
+    draw(prop, 1)
+    check(asked > 0, "Source does not ask for a client-only model's material")
+    -- What appears in Source, and what its owner changes there.
+    local lateOwn, lateBrush = own("late"), make(6, "func_brush")
+    local late, plain = make(5, "prop_physics", lateOwn), make(7, "prop_physics")
+    local fickle = make(8, "prop_physics", own("first"))
+    check(late.RenderOverride == lateOwn and lateBrush.RenderOverride == nil and plain.RenderOverride == fix, "new entities in Source")
+    local second = own("second")
+    fickle.RenderOverride = second
+    toTracing()
+    check(theirs.RenderOverride == fix and brush.RenderOverride == fix, "path tracing without its draw after the return")
+    check(late.RenderOverride == fix and lateBrush.RenderOverride == fix, "an entity that appeared in Source")
+    check(owned.RenderOverride == nil, "the return gives a draw to an entity whose owner has cleared it")
+    check(fickle.RenderOverride == second, "the return takes the draw its owner set meanwhile")
+    toSource()
+    check(theirs.RenderOverride == addons and late.RenderOverride == lateOwn and brush.RenderOverride == nil, "a second visit")
+    toTracing()
+    check(theirs.RenderOverride == fix and late.RenderOverride == fix, "a second return")
+    -- A map that starts in Source, and a choice taken back before Source was entered: only the return is told.
+    NativeLoaderRasterActive = true
+    local early = make(9, "func_door")
+    check(early.RenderOverride == nil, "a map started in Source")
+    toTracing()
+    check(early.RenderOverride == fix, "its first return")
+    -- The view's own lighting switch: path tracing's options act whatever shaders the card has, Source never sees it.
+    log, values.rtx_disablevertexlighting_old = {}, "1"
+    hooks.PreRender.RTXPreRender()
+    check(table.concat(log, "|") == "suppress true", "rtx_disablevertexlighting_old does nothing: " .. table.concat(log, "|"))
+    log, NativeLoaderRasterActive = {}, true
+    hooks.PreRender.RTXPreRender()
+    check(table.concat(log, "|") == "suppress false", "Source draws without its lighting")
+    -- Halos need GMod's shaders; another add-on may have put its own in place before the map is ready.
+    NativeLoaderRasterActive = false
+    halo.Add()
+    check(submitted == 0, "a halo in path tracing")
+    halo.Add = function() submitted = submitted + 1 end
+    hooks.InitPostEntity.RTXReady()
+    halo.Add()
+    check(submitted == 0, "another add-on's halo in path tracing")
+    NativeLoaderDX9Active = true
+    halo.Add()
+    check(submitted == 1, "no halo in Source, or one too many: " .. submitted)
+    local held = halo.Add
+    hooks.InitPostEntity.RTXReady()
+    check(halo.Add == held, "each start puts another function in front of the halos")
+    -- The command that applies path tracing's settings again leaves Source's alone.
+    ran, NativeLoaderRasterActive = 0, true
+    commands.rtx_fixnow()
+    check(ran == 0, "rtx_fixnow sets path tracing's lighting in Source")
+    NativeLoaderRasterActive = false
+    commands.rtx_fixnow()
+    check(ran > 0, "rtx_fixnow does nothing")
+    -- The experimental option without the map's own light belongs to path tracing.
+    sent = {}
+    toSource() toTracing()
+    check(sent.mat_fullbright == nil, "a switch touches the map's light")
+    values.rtx_experimental_manuallight = "1"
+    toSource()
+    check(sent.mat_fullbright == "0", "Source without the map's light")
+    toTracing()
+    check(sent.mat_fullbright == "1", "the option after the return")
+    print("PASS switch")
+    return
+end
 
 if scenario == "draws" or scenario == "trace" then
     dofile(path)

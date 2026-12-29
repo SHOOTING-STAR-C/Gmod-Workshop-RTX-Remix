@@ -3,7 +3,7 @@
 Checks the RTX fixes' twelfth native patch, [player-categories](../../packages/fixes/licenses/oversized-skinning/player-categories/README.md),
 and the packaged category manager ([ADR 0213](../../docs/decisions/0213-automatic-categorization-hardened.md)):
 automatic categorization never adds a texture to a list the player's `rtx.conf` takes it out of, and its map scan is
-bounded, follows its switches and survives map changes.
+bounded, follows its switches, survives map changes and rests while Source draws.
 
 ```powershell
 cd tools; python -m unittest discover -s tests -p test_player_categories.py -v

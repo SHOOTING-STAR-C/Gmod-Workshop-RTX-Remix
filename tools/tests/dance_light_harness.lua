@@ -671,6 +671,55 @@ elseif scenario == "vanilla_uniform" then
         local d = distance + 45
         near(livePT()[1].Brightness, 0.28 * math.Clamp(math.max(d, 100) / 150, 1 / 64, 16), 1e-6, distance .. " units")
     end
+elseif scenario == "renderer" then
+    -- The RTX package can change the renderer in a running game. While Source draws, a Remix light shines on nothing.
+    classic()
+    convars.mmd_vmd_npc_flashlight_rim = "0.8"
+    local dancer = Dancer(50, Vector(500, 0, 0), 72)
+    cameraPath(dancer, Vector(300, 100, 50), Vector(500, 0, 50))
+    -- The RTX fixes stand in front of the game's function and give each projected texture a Remix light beside it.
+    local own, mirrored = ProjectedTexture, 0
+    ProjectedTexture = function() mirrored = mirrored + 1 return own() end
+    RTXProjectedTextureWrapper = { Original = own }
+    step(3)
+    check(count() == 2 and #projected == 0, "path tracing: two Remix lights and nothing else")
+    local before = key()
+    NativeLoaderRasterActive = true
+    step()
+    check(count() == 0 and destroyed == 2, "Source: the Remix lights are gone")
+    local pts = livePT()
+    check(#pts == 2 and mirrored == 0, "and two of the game's own lights are there, without a Remix light beside them")
+    check(pts[1].Brightness == 0.28 and pts[1].FOV == 100 and pts[1].EnableShadows == true
+        and pts[1].Texture == "effects/flashlight001" and pts[2].EnableShadows == false, "the light as set, with its shadows")
+    near((pts[1].Pos - before.pos):Length(), 0, 1e-9, "in the same place")
+    step(5)
+    check(#projected == 2 and pts[1].updates == 1, "a still light is left alone")
+    convars.mmd_vmd_npc_flashlight_enabled = "0"
+    step()
+    check(#livePT() == 0 and count() == 0, "off is off in Source")
+    convars.mmd_vmd_npc_flashlight_enabled = "1"
+    convars.mmd_vmd_npc_flashlight_rim = "0"
+    step()
+    check(#livePT() == 1 and count() == 0, "on again, without the rim")
+    convars.mmd_vmd_npc_flashlight_rim = "0.8"
+    step()
+    NativeLoaderRasterActive = false
+    step()
+    check(#livePT() == 0, "back: no projected light stays to be mirrored")
+    check(count() == 2 and created == 4, "and there is exactly one Remix light of each")
+    near(key().r, before.r, 1e-12, "as bright as before") near((key().pos - before.pos):Length(), 0, 1e-9, "in the same place")
+    step(5)
+    check(count() == 2 and created == 4 and #livePT() == 0, "and it stays so")
+    -- The light of a character who leaves in Source is not left behind.
+    NativeLoaderRasterActive = true
+    step()
+    MMDVMDNPC.CameraAnimActive = false
+    dancer.nw2.MMDVMDNPCDancing = false
+    step()
+    check(#livePT() == 1 and count() == 0, "the rim goes with its character")
+    NativeLoaderRasterActive = false
+    step()
+    check(#livePT() == 0 and count() == 1 and mirrored == 0, "one light is left, Remix's")
 else
     fail("unknown scenario")
 end
