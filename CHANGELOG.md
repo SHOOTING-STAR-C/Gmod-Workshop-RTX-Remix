@@ -6,41 +6,79 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
-### Source shaders with RTX off
+### Vanilla (Source) with the game's own shaders
 
-- In vanilla, tempered glass now breaks into visible falling plates and loose
-  pieces. Ripples from the water simulation bend reflections and refraction.
-  Holes in imported clothing reveal the layer underneath, with a skin-coloured
-  lining where the model has no body under the fabric.
-- Choose **RTX Remix** or **Vanilla (Source)** on the main menu before starting a
-  map. RTX is selected at launch. Each panel has its own close button. The
-  renderer and diagnostics panels return the next time you start the game (#66).
-- **Q > RTX Remix > Remix settings > Common Remix settings** now has separate
-  controls for upscaling and frame generation in each renderer. Source starts
-  at full resolution with DLAA or FSR Native AA and follows the RTX frame
-  generator. You can change either choice without changing the other renderer.
-  MSAA stays off with RTX, upscaling or frame generation. Switching never
-  turns it back on for you.
-- Window cracks, bullet marks, holes in imported clothing and water interactions
-  carry over when switching renderers. Source draws the map's own water and
-  reflections. The switch keeps the current waves, contacts and drying marks.
-- Returning to RTX restores solid console and HUD backgrounds and brings back the
-  remastered textures on Construct and Flatgrass. Their native skyboxes are used
-  while Source lighting is selected.
-- The opening slideshow can draw as soon as the main menu is ready. DLSS Frame
-  Generation waits for consecutive scene frames before it starts, so the first
-  frames are rendered normally.
-- The main menu shows the navigation buttons and footer over the background again on startup.
-- The spawn menu keeps its text, icons and prop thumbnails when switching renderers.
-  At 4K, Agency's city stays outside the office and below the helipad. Source uses
-  the map's own skybox while RTX is off.
-- Turn off **RTX path tracing** to use the game's DirectX 9 materials, normal maps, reflected
-  and refracted water, glass, mirrors and shader effects. The status line shows **SM 3.0**
-  after a world draw uses both the 3.0 vertex and pixel shaders. DLSS, FSR and frame generation
-  still work on supported hardware. If you selected DirectX level 90, the map keeps its
-  normal brightness with the game’s own DX9 shaders.
-- Turning RTX back on restores the fixed-function materials used for path tracing. The map,
-  props and characters stay in place. Rebuilding materials may pause the game for a few seconds.
+- **With RTX path tracing off, the map now draws with the game's own DirectX 9 shaders:** normal
+  maps, reflecting and refracting water, glass, mirrors, bloom, colour correction and screen
+  effects. Until now this view used the game's compatibility shaders. The line under the checkbox
+  says **SM 3.0** or **DX9**. Water follows your own Water detail setting.
+- **The first switch on a map now stops the game for two to four seconds, later ones for less than
+  one,** because the game reads all its materials again. The last picture stays on the screen
+  meanwhile. The map, your props, characters and textures stay too. So does what add-ons had set on
+  materials: the picture in a weapon's scope, text screens, tints, edited walls and blood colours.
+- **Choose RTX Remix or Vanilla (Source) on the main menu** before you start a map. Every start of
+  the game begins with RTX. This panel and the diagnostics panel each have a close button, and both
+  come back the next time you start the game (#66).
+- **Vanilla has its own upscaler, quality and frame generator** under **Q > RTX Remix > Remix
+  settings > Common Remix settings**, and remembers them. They start with **Follow RTX**: DLSS or
+  FSR at full resolution (DLAA or FSR Native AA) when RTX uses one of the two, and the same frame
+  generator. When RTX uses another upscaler or none, Vanilla has none until you choose one.
+- **Anti-aliasing (MSAA) turns itself off** with RTX Remix, DLSS, FSR and frame generation. It is
+  never turned back on for you, and your saved video setting stays as it is. With all of them off,
+  Vanilla keeps the MSAA you choose.
+- Cracked windows, broken glass, holes in imported clothing, waves and wet marks carry over from one
+  to the other. So do bullet marks on the map. Marks on props and characters go at a switch.
+- In Vanilla, tempered glass breaks into falling plates and loose pieces, and waves bend the
+  reflections of the map's own water. A hole in imported clothing shows the layer underneath, with a
+  skin-coloured lining where the model has no body under the fabric.
+- **What belongs to path tracing steps aside and comes back with it:** RT lights, the RTX sky and
+  weather, PBR materials and lens effects. Map remasters rest while Vanilla shows the map's own
+  light, sky and mirrors. They return complete, also on a map you started in Vanilla. Only Site 19
+  RTX does not rest yet. ARC9 and MW Base weapons use their own sights, scopes and camos.
+- On another player's server there are 20 seconds between two switches, and the panel counts them
+  down. A choice that still waits holds for the next map.
+- If an update of Garry's Mod keeps RTX from working, the main menu and the RTX Remix tab ask for
+  one restart. After it RTX works again. Vanilla's shaders return once the package knows the update.
+
+### Fixed with RTX path tracing off
+
+- Linked Seamless Portals show the other side. They were invisible and still teleported.
+- Lamps from the Lamp tool light the scene, and so do the MMD flashlight and its rim light.
+- Imported props that you made see-through with the Color tool, or gave a render effect such as
+  Hologram, are drawn. They were invisible.
+- Panes of the package's glass no longer turn into dark boards.
+- The light on props and characters that move changes at the game's own speed. It took five times as
+  long.
+- The green box at the first spawn point is gone.
+- As a guest in another RTX player's game, turning RTX off now reaches everything the package does
+  for RTX, and turning it on again no longer leaves some visibility settings changed.
+
+### RTX with less memory and steadier frames
+
+- **Less system memory:** 1.3 GB less on a map with nothing spawned (2.8 instead of 4.1). The
+  renderer no longer prepares thousands of draw states that a path traced game never uses, takes
+  memory in small blocks and gives back what lies idle. A map's start opens only the few effect
+  materials that need a change, instead of all of them (1,251 without add-ons, 2,255 with 835).
+- **Less video memory:** 0.2 to 0.3 GB less at 4K on an RTX 5090. The Enhanced sky's shaders no longer
+  make the graphics driver set so much aside, which saves less on smaller cards. The large pictures
+  of the main menu and the loading screen go after a minute without use. While Vanilla draws, the path
+  tracer gives most of its memory back.
+- **Faster clouds:** the Standard sky computes its clouds only where you see the sky. At 4K this saves
+  about 1 ms a frame on a map where a few windows show the sky.
+- **Steadier frame times:** with Reflex on, long and short frames could take turns where the
+  processor sets the pace, mostly at lower resolutions. They no longer do. On gm_csgoagency at 1080p
+  this also gives 5 % more frames a second, and more when another program uses the graphics card.
+- DLSS Frame Generation waits for complete frames of the scene before it starts, so the first frames
+  after a load are shown as they are.
+- On the Poolrooms, **Mist on the map: Remix fog near you** no longer fills the halls with thick
+  fog.
+- Copies of one prop look alike again. Some model textures are made not to repeat, about one in
+  fifteen of the game's own. When several such props were drawn one after the other, all but the
+  first repeated it.
+- When new things come into view, their material files are read once instead of twice while a frame
+  is drawn.
+- Starting a second copy of the game no longer freezes the first one for a second or two, turns what
+  add-ons have painted black or ends it while it loads a map.
 
 ### Active ragdolls, dance playback and camera effects
 
@@ -147,13 +185,12 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 - **Turn path tracing off and back on while you play.** Open Q, then **RTX Remix** and
   **Start here**. Untick **RTX path tracing** for Source lighting. The same switch is in
-  **Common Remix settings**. Switching may pause the picture briefly. Your map, props and
+  **Common Remix settings**. Each switch stops the game for a few seconds. Your map, props and
   session stay in place. No launch option is needed.
 - Keep DLSS Super Resolution, FSR and frame generation on supported hardware. The panel
   shows the render and display sizes and confirms when frame generation is working.
-- If you force a DirectX level below 90, the earlier fallback still applies.
-  Source lighting uses the game's compatibility shaders, so some materials and reflections
-  can look different from a regular launch.
+- If you start the game below DirectX level 90, Source lighting uses the game's compatibility
+  shaders, so some materials and reflections can look different from a regular launch.
 - Bind `nativeloader_rtx_toggle` to a spare key or use `nativeloader_rtx 0` and
   `nativeloader_rtx 1`. Your choice follows you between maps until you quit. The next launch
   starts as usual. This package update uses the existing loader.

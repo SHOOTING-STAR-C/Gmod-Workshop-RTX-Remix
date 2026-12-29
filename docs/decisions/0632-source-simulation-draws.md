@@ -1,7 +1,8 @@
 # 0632. Draw the existing simulations in Source
 
-28 December 2026 UTC. PR #64 follow-up. Field branch only. Amends
+28 December 2026 UTC. Accepted with pull request #64. Amends
 [0630](0630-keep-live-map-effects.md) and [0631](0631-source-impact-masks.md).
+Decision 2 is replaced by [0645](0645-source-is-told-of-loose-glass-mesh-by-mesh.md).
 
 ## Findings
 

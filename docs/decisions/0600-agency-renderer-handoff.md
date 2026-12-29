@@ -1,7 +1,8 @@
 # 0600. Keep VGUI and the Agency skyline in the correct passes
 
-27 December 2026 UTC. Follows [0599](0599-source-materials-on-the-live-device.md).
-Applies to the package on the existing loader. [Field evidence](../handover/agency-sm3-report.md).
+27 December 2026 UTC. Accepted with pull request #64 and corrected in its review on 28 December.
+Follows [0599](0599-source-materials-on-the-live-device.md). Applies to the package on the
+existing loader. [Field evidence](../handover/agency-sm3-report.md) from the owner's game.
 
 ## Vertex shader state
 
@@ -17,18 +18,21 @@ The change requires no font recreation or change to the game's menus.
 
 ## Refraction and the end of the scene
 
-Before translucency, Source copies the back buffer for refraction. On the field
-game its destination was 1024 × 1024. Patch 0211 had recognised only 512 × 512.
-Finishing tracing at the copy left the city, glass and weapon to draw over
-the completed scene without its depth.
+Before translucency, Source copies the back buffer for refraction. On the field game
+its destination was 1024 × 1024. Patch 0212 had recognised only 512 × 512. Finishing
+tracing at the copy left the city, glass and weapon to draw over the completed scene
+without its depth.
 
-On the traced side of the dual shader profile, retain the whole-surface ARGB
-copy to either observed square size while continuing to collect scene geometry.
-The target must fit in the back buffer and be smaller on at least one axis.
-Keep the existing treatment of rectangle copies, full-size copies, readbacks
-and Source presentation. The runtime sees the dimensions and format, so a
-different intermediate with identical properties can also match. Keep the
-test narrow. See `test_source_camera` for the boundary cases.
+On the traced side of the dual shader profile, retain the whole-surface ARGB copy to
+either observed square size while continuing to collect scene geometry. Since the
+review the size is the game's own rule: 1024, halved until it fits the window, so
+256 at 640 × 480 (patch 0231). While Source draws, the size no longer matters
+([0642](0642-sources-finished-picture-and-its-memory.md)). The target must fit in
+the back buffer and be smaller on at least one axis. Keep the existing treatment of
+rectangle copies, full-size copies, readbacks and Source presentation. The runtime
+sees the dimensions and format, so a different intermediate with identical
+properties can also match. Keep the test narrow. `test_source_frame` has the
+boundary cases.
 
 ## Source's sky camera
 
@@ -38,4 +42,5 @@ uses the remaster's stock mode during Source rendering on `gm_csgoagency`.
 It saves the previous value and releases only a flag it set on the same
 instance. The remaster retains its sky meshes, lights and scoped settings.
 Returning to RTX restores the previous visibility and the full-scale city.
-No installed map or remaster file changes.
+No installed map or remaster file changes. [0643](0643-the-order-and-the-limits-of-a-switch.md)
+extends this to every map remaster of the project.

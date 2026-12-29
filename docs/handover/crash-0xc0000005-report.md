@@ -141,6 +141,8 @@ creating its device during an RTX session.
   engine guard drops WM_COPYDATA with dwData `0x5E740DE0`/`1`/`2` in RTX sessions (subclassing `Valve001`, which
   `engine_guard/load_overlay.cpp` already finds; dwData 0, console text, passes). Until then: one Source game at a
   time.
+  **Closed on 29 December 2026** by [ADR 0647](../decisions/0647-copies-of-the-game-leave-each-other-alone.md): the messages go
+  to a marked window of the shader API and not to `Valve001`, and the engine guard takes the mark off.
 - **Cluster C** for third-party add-ons (GetRenderMesh with DrawModel under queued rendering): the render guard could
   route those draws through the package's direct draw (ADR 0153) after a compatibility pass.
 - **Cluster F** (`materialsystem+0x265bb`): unexplained; the next field occurrence should keep the Remix dump too.

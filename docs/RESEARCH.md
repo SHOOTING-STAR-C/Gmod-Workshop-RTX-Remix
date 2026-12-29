@@ -1,5 +1,275 @@
 # Research notes
 
+## The review of pull request 64, 28 December 2026
+
+Found while the live renderer switch was reviewed and corrected ([report](handover/pr64-review-report.md)). Addresses
+are offsets in the public build 27128702 unless another is named. "The same on all three" means that build, the dev
+build 27327625 and the x86-64 build 27102206. **Read** is disassembly or source, **run** is a program outside the game.
+Nothing in this section was seen in the game itself unless it says so. Numbers that explain a decision are in the
+records [0633](decisions/0633-lua-material-values-survive-a-switch.md) to
+[0651](decisions/0651-the-skys-settings-are-read-where-they-lie.md).
+
+### What the reload of all materials does
+
+- **`ReloadMaterials` without a name** (materialsystem.dll+0x21d20, read) uncaches every material (0x24a8b ends in
+  deleting the textures that nobody holds, 0x57100), then releases all shader objects (0x21860, the texture manager at
+  0x54f80) and restores them (0x223e0, 0x57340) with the flag "vertex format changed". Every texture is read from disk
+  twice. A render target is made anew and cleared to black with full alpha (0x3fd70).
+- **The texture manager** (`CTextureManager`) does this through entries 10 to 13 of its table: release all, restore the
+  render targets, restore the others, remove the unused. Loading a texture under a new name is entry 7 and uses none of
+  them. `IMaterialSystem::ReloadTextures` (slot 68, 72 on x86-64) names the manager in its 35 bytes. The same on all
+  three.
+- **The same flag** has datacache.dll drop every model's vertex and mesh files (+0x12900), so they are read again, and
+  engine.dll (+0x113a20) remove the decals of every model (slot 11 of `CModelRender`, 0x103e20). Marks on the map stay.
+- **Copies of the game find each other by a marked window** (read; the same on all three, on x86-64 at other addresses).
+  shaderapidx9.dll makes a hidden child window of its own, class `shaderdx8`, and gives it the user data 0xfeeddead
+  (0x23739, 0x23750). To speak to other copies it goes through all windows of the desktop and their children
+  (`EnumWindows`, `EnumChildWindows`) and sends `WM_COPYDATA` to those with the mark and to no others (0x22a20,
+  0x240a0), with `SendMessage`, so it waits for each. `dwData` says what to do: 0x5e740de0 release all resources and
+  0x5e740de1 take them back, both when a device is created (0x263e4, 0x26470); 0x5e740de2 drop the managed ones, from
+  `ReloadMaterials` (0x159a0).
+- **What the messages do** (seen in the game, 29 December, two copies with the RTX package): a switch in one while the
+  other was starting took 71,812 ms, and the game crashed afterwards (shaderapidx9.dll+0xba1f). A game that got them
+  while it loaded a map crashed at its first draw of the world (shaderapidx9.dll+0xd871, a mesh without a vertex
+  buffer), with the published package too, in the first of three tries (0xC0000005; a script sent the messages as a
+  starting copy does). The plain game without the loader survived six tries of 40 such messages each, three of them with
+  multi-core rendering asked for. Why was not looked into, and [older crashes](handover/crash-0xc0000005-report.md)
+  happened without RTX too. The guard now takes the mark off
+  ([ADR 0647](decisions/0647-copies-of-the-game-leave-each-other-alone.md)).
+- **How the map load ends a released game** (a dump of 29 December and the code): the stored light of static props is
+  read by a file thread, whose callback (engine.dll+0x10c820) locks each prop's mesh and writes the colours in one go
+  (0x10c9ee). While the device is released the lock hands out a small dummy inside shaderapidx9.dll, so the colours run
+  over the module's own data. In the dump the table pointer of its device object (+0xa3cf0) was two colours. "Release"
+  and "take back" both end in slot 37 of `CShaderDeviceDx8` (0x273b0), and "take back" does nothing to a device that is
+  not released. One "release" sent as soon as the marked window existed, and no "take back", ended a game that only took
+  its mark off at +0xba1f.
+- **`models/weapons/c_arms.vvd` is 64 bytes** (garrysmod_dir.vpk; the only file of its kind in the game's archives), a
+  vertex file header and nothing more. The model cache's `IsCompressed` (datacache.dll+0x1ef90 on the public build,
+  0x23580 on dev, 0x1c110 on x86-64, the same 32 bytes) compares the four bytes behind it with `LZMA`, called at 0xb439.
+  x86-64 compares the size first. A dump of 28 December has the header at the last 64 bytes of a page and no memory
+  behind it, after 105 quick switches ([ADR 0648](decisions/0648-a-model-file-may-end-with-its-header.md)).
+- **Materials that the client counts by the DirectX level** (read; client.dll+0x306680 on the public build, 0x30c780 on
+  dev, 0x2fcc00 on x86-64, the same code but for addresses and one slot): a function without an object, `(void*, bool)`,
+  asks the engine for the level (slot 47) and below 90 returns. Else it finds 16 materials (`dev/blurfilterx_nohdr`,
+  `dev/bloomadd`, `dev/lumcompare`, `dev/engine_post` and others) and counts a reference up (slot 12) or down (slot 13).
+  A map's start calls it with true, a map's end with false. A count of 0 and less has the engine delete the material at
+  the next cleanup and print "has bad reference count" at each draw. The engine's similar function for the sky's six
+  sides (engine.dll+0x102e00) always counts both ways.
+- **What starts one more reload** (0x1f090, read): a change of `mat_specular`, `mat_bumpmap`, `mat_reducefillrate`,
+  `mat_softwarelighting`, `r_waterforceexpensive` or `r_flashlightdepthtexture`, the last one of all textures too.
+- **The order in a frame** (read): console, timers and `Think`; then the material system's `BeginFrame` (called at
+  engine.dll+0x101f43), where the guard reloads; then `PreRender`, which the client raises (client.dll+0x2097b0); then
+  the views. A frame with only a menu has `BeginFrame` and no `PreRender`.
+- **The order at a map's start** (read): the world's geometry is built (engine.dll+0xf0450) before the client's
+  `LevelInitPreEntity` (called at 0xb2b2e), where the client's Lua opens. `Host_Init` turns threaded rendering off.
+- **`IMaterial:GetInt("$flags")` can be nil** for a material that nothing has drawn since it was loaded.
+- `mat_bumpmap` is read by neither fixed shader library.
+- **Who sets a material up:** of the questions that the RTX fixes ask off the main thread only `GetShaderName` does
+  (below). `GetMaterialVarFlag` reads the first parameter, or takes 0 when there is none (0xe7b0, x86-64 0xe980).
+  `FindMaterial` for a material the engine already has takes no lock (0x1b880). A part of a material page answers for
+  itself whether it is set up (0x155f0), but its `GetShaderName` goes to the page (0x12b10).
+
+### The crash of `fx02` and `fx03`
+
+- Two dumps of 27 December, with the process numbers of the two runs, have the same fault on the main thread: a read of
+  address 0x20 at materialsystem.dll+0x4b44d, inside the guard's reload (`ReloadMaterials`+0x21d6a, 0x18d4d, 0x10fa1).
+  The shader system's pointer to the state it is building was null. The materials differ (`Sprite_DX9`, `UnlitGeneric`).
+- `IMaterial::GetShaderName` (0xf030) sets a material up when it is not, on the thread that asks, and clears that
+  pointer (0x49459, 0x49476). The RTX fixes' worker asked for every item in its list. The engine's lock is skipped while
+  threaded rendering is off (0x1e659), which the reload itself requires. Read on all three.
+- Run in a test program with the game's materialsystem.dll and its shader API without a device: a busy worker beside the
+  reload crashed 46 of 46 runs, 28 of them at exactly that address. A resting worker: 0 of 7. With the engine's lock
+  left on: 0 of 8.
+- **Exit code 1 can be a crash with a dump.** tier0.dll writes `crashes\*.mdmp` in the game's folder and then ends the
+  process with 1 (+0x8234). `tools/poc_session.py` collects only the runtime's dumps, and the loader's observer takes 1
+  for an ordinary end. The first switch's runs `view01` and `diag03` left two as well (a write to 0x10 at
+  engine.dll+0x14f377, below), and the dev run `devmatrix` one (engine.dll+0xe60db). The cause of the last is not known.
+
+- **A tool that pauses the game from outside can hang it.** At a map change the engine stops its workers
+  (`CThreadPool::SuspendExecution`, vstdlib.dll+0x8678): each suspends itself, and the main thread looks at its suspend
+  count. When something else has suspended the worker at that moment the main thread waits for ever. One test game hung
+  so in 155 looks at its memory with `NtSuspendProcess`. A sampling profiler does the same.
+
+### The game's shadows and RTX's drawing of the whole map
+
+- With `r_shadows 1` the engine chains the shadow decals of every wall it draws, one chain for a frame. RTX's drawing of
+  the whole map can draw a wall twice. Its decals are then in the chain twice: the game hangs in a circle, or the second
+  one is taken off the wall when it is gone (0x14c6b0 walks the chain, 0x14f270 removes, the write is at 0x14f377).
+- So a session with RTX sets `r_shadows 0`, and only that keeps it from crashing: with 1 typed in the console the game
+  ended within six spawns of an NPC and a barrel, with the published package too. Source draws no wall twice: 48 such
+  rounds with a turning sun and shadows on, nothing. The controller turns the shadows on 0.55 seconds after the drawing
+  of the whole map has ended, and off before it begins.
+
+### What the game asks of the device
+
+- **`CHardwareConfig`** answers from these slots, the same on all three (level: the DirectX level from which the answer
+  can be yes):
+
+  | Slot | Question | Level | Slot | Question | Level |
+  |---:|---|---:|---:|---|---:|
+  | 6 | compressed vertices | 90 | 55 | the hardware's HDR type | |
+  | 8 | vertex and pixel shaders | 80 | 56 | pixel shaders 2.b | 90 |
+  | 9 | pixel shaders 1.4 | 81 | 57 | stream offsets | 90 |
+  | 11 | pixel shaders 2.0 | 90 | 63 | blending in linear light | |
+  | 12 | vertex shaders 2.0 | 90 | 64 | shader model 3 | 95 |
+  | 32 | the DirectX level | | 69, 70 | HDR on, set HDR on | |
+  | 54 | HDR type | 90 | | | |
+
+- **`render.SupportsHDR` in Lua is GMod's own function** (`includes/extensions/client/render.lua`, in the client and the
+  menu): true from DirectX level 80. It replaces the one that asks slot 55.
+- **At level 80 the game clears caps itself** (shaderapidx9.dll+0x4210, the case at 0x4422): shaders, HDR, linear light,
+  stream offsets, all but four samplers and two lights. That is the device RTX had before the switch.
+- **Slot 57 decides about faces.** studiorender.dll (+0x12360 to 0x1249b) gives a flexed, hardware-skinned group to the
+  static draw when the answer is yes and its light is not made on the processor. Only a vertex shader applies the flexes
+  there. shaderapidx9.dll asks too (0x7995, 0xb87f, 0xbb31, 0xc0a8), each time for one lock of a buffer.
+- **A mesh and its material.** Before each draw the shader API compares the vertex fields of a mesh with those the material
+  reads (0xaff0, x86-64 0xad10; `IsValidVertexFormat` in Valve's code) and draws nothing when one is missing or a
+  texture coordinate is too short. `Mesh(material)` in Lua takes the fields that the material reads at that moment,
+  `Mesh()` always position, normal, colour, a tangent and one picture's coordinates (0x50007). With the comparison out
+  of the way DXVK reads a missing field as zero. Run on all three, before and after the change of two bytes.
+- **Fog.** With pixel shaders 2.b the shader API uses fog of its shaders (0x168c0, in the x86-64 build 0x16740) and
+  leaves the fixed fog off, unless `r_pixelfog` is 0. It is the only one of its eleven questions for slot 56 whose answer
+  a traced picture shows. The fixed fog's colour (0x10fb0) is turned to linear light by bits 0x30 of the caps byte at +0x5bf, and multiplied by the
+  exposure at +0x3650 when the HDR type is "integer". The exposure changes only while pixel shaders 2.0 are there
+  (0x20320), so the last value of Source stays.
+- **Address modes of a sampler.** The shader API sends them only when they differ from its own account and never asks
+  the device (shaderapidx9.dll+0x1ff00, compared at 0x2013e and 0x20160). For a sampler that is off it only notes the
+  texture; the modes follow when a pass turns the sampler on (0x11330), just before the draw. So a state set behind its
+  back stays. The same addresses in dev, 0x1fd90 and 0x10f10 on x86-64. It switches texture transforms off before each
+  material (0x1de20).
+- **Files of materials.** A block such as `">=dx90"` counts by the level, its `Proxies` too: they are looked for in the
+  block first, then in the file's own values (materialsystem.dll+0xf570, 0xf2b0). `$fallbackmaterial` is read only when
+  the shader names a fallback, which the DirectX 9 generic shaders never do from level 90 on.
+- **`env_cubemap`** is stored as -1, but `IMaterialVar::GetTextureValue` never hands that out. It answers with the cube
+  map that is bound (0x26ed0, dev 0x26f40, x86-64 0x27980).
+- **Shadow depth.** `CClientShadowMgr::ComputeShadowDepthTextures` is slot 41 of 43 in client.dll on all three.
+  `r_flashlightdepthtexture` is 0 at level 90 and 1 at 95 in the game's `dxsupport.cfg`.
+- **`r_worldlights`** starts at 4 and is lowered to what the device can do, 2 without pixel shaders 2.b. The engine
+  never raises it again. **`r_fastzreject`** is 0 in the code; the hardware file sets 1 for NVIDIA cards.
+  **`cl_detaildist`** cannot come from a cfg file: the client writes its own start value again at each map start.
+- **Names that client Lua may not give to the console:** 332, the same on all three (client.dll+0xc8270), among them
+  `mat_antialias`, `mat_aaquality`, `mat_picmip`, `mat_colorcorrection`, `r_waterforceexpensive` and `r_worldlights`.
+  `r_fastzreject` and `cl_detaildist` are not. The menu's list has 112 names and none of these.
+- **The copy for refraction.** `_rt_PowerOfTwoFB` is made at 1,024 and halved until it fits the window
+  (materialsystem.dll+0x3bd41). `_rt_FullFrameDepth` is another name for it (engine.dll+0x112a88). With pixel shaders
+  2.b the client copies into it at the start of the translucent pass (client.dll+0x30d336), before the view model.
+
+### Textures, meshes and render targets in Lua
+
+- **`IMaterial:GetTexture`** answers nil for the missing texture (client.dll+0x12cbe0, x86-64 0x12fe50), so `IsError()`
+  on its answer never finds anything. The object holds a reference until it is collected (0x12e080), so a texture that
+  Lua keeps stays through a reload. The texture of `Material("x.png")` has no file to come back from and is lost when
+  nobody keeps it.
+- **`IMaterial:SetTexture`** takes a texture or a name and works the material's state out itself (0x12d4c0).
+- **`CreateMaterial`** keeps one reference on each material until the client's Lua ends (0x12e7d0, 0x12c020).
+- **`Mesh(material)`** takes the material's vertex format without the compressed bit. Without a material it is 0x50007:
+  position, normal, colour, tangents, one texture coordinate, 52 bytes a corner (0xf9d80). RTX's fixed shaders ask for
+  no tangents. `BuildFromTriangles` writes a zero normal when the table has none (0xf75cb), and such a mesh takes no
+  light.
+- **`IMesh:Draw` reads no view state:** `render.SetColorModulation` and `render.SetBlend` do nothing to it.
+  `render.SetModelLighting` sets the six colours in order with the draws. `render.SuppressEngineLighting(true)` sets all
+  six to white and clears the local lights (0xc2350).
+- **`GetRenderTarget`** keeps a list by name and returns the target it has, whatever size is asked for (0xbca10,
+  0xb7200). Each has a depth buffer of its own. All go at the map's end (0xb6da0, dev 0xb1b80, x86-64 0xb1380), none
+  earlier. `CreateNamedRenderTargetTextureEx` (slot 85, 89 on x86-64) makes a target of a known name anew in place.
+- **`render.DrawTextureToScreenRect`** is Lua and draws `pp/motionblur`, whose shader turns depth off by itself and also
+  works on a quad in the 3D view. `render.GetViewSetup()` gives the player's view, with `true` the one set last, which
+  after a nested `RenderView` stays the nested one. `render.GetRenderTarget()` gives nothing for the screen.
+
+### Water in Source
+
+- **Which hits have the game's own splash** (server.dll and client.dll, read): every shot whose way ends in water; a
+  thing when its speed squared times its area times its weight passes a limit, below that a ripple alone; never a
+  ragdoll. The splash draws one ring and plays `Physics.WaterSplash`. An explosion in water draws a ring of its own.
+- **The views.** With the eye over reflecting water: the mirror, the refraction, each into its own target, then the
+  view. With the eye under water: two views to the screen with the same eye.
+
+### Characters, props and glass
+
+- The shipped character (99,476 vertices) needs in Source 6.4 MB of layout and 2.5 MB of skinning plan a model, and 1.9
+  MB of rest data a character.
+- Draw ranges kept by the address of a freed triangle list drew 94 of 1,412 frames wrong with every part tearable (60
+  rounds of 12 shots) and 56 of 466 with the flashlight on. Kept by a number: none (run, the compiled client module in
+  stand-ins of the game's libraries).
+- **Glass on a lift in RTX** (run, main's module too): when a lift with loose glass on it has stopped, the path tracer
+  draws the glass up to 2 units above its floor until something near it moves. `World::sync_bodies` asks for no step
+  once the thing stands, so its last speed stays. Source's meshes take it back.
+- Asking the engine guard which shaders draw cost 2.6 microseconds a frame through `GetModuleHandle` and
+  `GetProcAddress`, and 4 nanoseconds with the kept address.
+- **gm_poolrooms:** 2,504 faces use `poolrooms/pooltile_noreflect_stretchy` with `$seamless_scale` 0.03255, one repeat
+  every 30.7 units. The fixed shaders ignore the scale: 1,604 of them then repeat every 512 units, 256 every 128. The
+  remaster draws 6,008 triangles instead.
+- The remaster's own work at a switch is under 0.1 ms while it keeps its meshes. Making them takes 13 to 16 ms and 8 MB
+  of garbage for the tiles and about 28 ms and 13.5 MB for the caustics (run).
+- The RTX fixes' texture tracker costs 72 to 74 ns a draw before the patch `renderer-change` and 71 to 73 after it, 166
+  to 173 and 168 to 173 with a second texture (run, in the made-up engine).
+- 122 of 1,799 of the game's own model materials have a base texture that is made not to repeat (read).
+- The runtime changes no Remix option when it goes to Source or back (`rtx_gmod_raster.cpp`). While the Enhanced sky's
+  own mist shows, Remix's fog is paused, and a remaster's `rtx.volumetrics` values show only with another sky or mist.
+- **Which passes a scripted entity gets** (client.dll of the public build, read; the calls seen in the game). Where its
+  opacity is below 255, by its colour in a see-through render mode or by a render effect (+0x1b21d0), the game leaves
+  `Draw` out and calls `DrawTranslucent` alone (+0x2118c9). The view of a light with shadows comes first in the frame,
+  takes every opacity for 255 (+0x31448c) and does call `Draw`, and so does each halo afterwards. The flags tell the cases
+  apart: opaque pass 0x00000009, see-through pass 0x80000009 beside it and 0x80000001 alone, a light's shadow 0x40000009,
+  a halo 0x10000001. `STUDIO_TWOPASS` (8) means that both passes run in this view (+0x30d13c).
+
+### The renderer
+
+- **What ends Source's scene** (`d3d9_rtx.cpp`, read): the first draw into the screen that has a flat projection and
+  writes no depth, and whoever uses a copy of the screen outside the scene
+  ([ADR 0642](decisions/0642-sources-finished-picture-and-its-memory.md)). A rectangle drawn on the screen in the middle
+  of the world therefore takes the upscaling from everything after it. A quad in the 3D view does not, and neither do
+  [ARC9's copies](#r25-arc9s-scopes-and-the-rtx-runtimes-raytraced-render-targets-a-stuck-spawn-menu-drag-2026-11-09).
+- **What the game does after the view model** (trace of gm_construct, `out/sm3/game/runs/letters1`): a copy of the whole
+  screen with a rectangle, one quad over the screen that reads the copy and writes no colour, then the interface.
+- **FSR 3's rule for the interface** (`CalculateStaticContentFactor` in the SDK's `ffx_frameinterpolation_common.h`):
+  where the picture without the interface and the screen differ, the generated frame is blended towards the real one, in
+  full from a difference of 10 % in linear colour.
+- **What an upscaler holds** at 3840 x 2160: DLSS 303 MiB, FSR 473 MiB (run, with a small Direct3D 9 program).
+- **How much of a glow is in view** (run, 29 December, a probe in the renderer): for each glow and each view of a frame the
+  game draws two quads without colour and counts their pixels. One lies in the nearest hundredth of the depth range and
+  tells how many there are, the other at the glow's place and tells how many are in view. It reads the answers a frame
+  later. The map's sun, sprites and Lua's `util.PixelVisible` depend on it, `util.GetSunInfo().obstruction` is the
+  result (1: in view), and with HDR one more draw a frame counts the pixels of one step of brightness. A mirror
+  (`func_reflective_glass`) is a second view with questions of its own. In RTX all answers were zero before the switch.
+  The answers are kept by the number of the view (client.dll+0x1e4368 of the public build, read), and Lua's
+  `render.RenderView` without `viewid` has the main view's (+0xbc6e5). So what a scope or the tool gun's camera counts is
+  taken for the main view's too: with such a view in RTX the counts jumped about 50 times in 200 frames (seen in the game).
+- **The game waits for a count** (materialsystem.dll+0x47900 of the public build, read): when it asks with a query again
+  whose answer from four times before is still missing, it asks until the answer is there. One view a frame never gets
+  there.
+- **A query was ready before it was reset.** With `hostQueryReset` DXVK makes no event for a query, and NVIDIA's version
+  resets it in the command list all the same. Until the GPU got there `vkGetQueryPoolResults` gave the number of the
+  slot's last user and said it was ready. In Source two of four quads in the open sky had 0 pixels, always the same ones
+  or by turns, and one had the count of a brightness step of two frames before. `vkResetQueryPool` on the host cures it
+  (patch 0248). `vkResetQueryPoolEXT`, which NVIDIA had tried, is not loaded with Vulkan 1.2.
+- It says `active` only when its command thread has closed the picture before. In the first picture that Source draws,
+  Lua reads active false and requested true, so who has to know what is on the screen takes "requested" as enough.
+- NVIDIA's driver can stretch every depth format with a blit. AMD's cannot write D32_SFLOAT_S8_UINT that way and has no
+  D24_UNORM_S8_UINT.
+- The runtime's unit tests that load `d3d9.dll` need the package's other libraries beside them. `test_ngx_memory` fills
+  the whole video memory and must not run beside anything else.
+
+### The graphics driver's local memory
+
+- **What it is.** Registers cannot be indexed, and there are 255 of them. An array that a variable indexes, and what does
+  not fit, lies in local memory. NVIDIA's driver reserves it for every thread the card can hold at once: 261,120 on an
+  RTX 5090, which is 170 processors with 1,536 each (computed; the jumps of the driver's figure fit within 2 %). All
+  programs share one block, as large as the most demanding one that exists needs, whether it ever runs or not. A block
+  that has become too small stays for about 70 seconds.
+- **How to ask.** `VK_KHR_pipeline_executable_properties`: the statistic "Local Memory Size" holds the bytes a thread in
+  its lower 32 bits. A layer can add the extension and the flag to every pipeline of the game
+  ([ADR 0651](decisions/0651-the-skys-settings-are-read-where-they-lie.md)).
+- **How to find the cause.** In the SPIR-V, look for variables of a function that hold an array and are indexed by
+  something that is not a constant. Slang turns `[unroll]` into a hint, `[ForceUnroll]` unrolls. A struct handed over by
+  value is a copy, and an index into one of its arrays keeps the whole of it.
+- **What was found** among the 155 programs of a start (run, 29 December): 1,584 bytes in the composite with the Enhanced
+  sky, 944 to 1,120 in four variants of the primary rays, then 304. Their memory was 394 MiB, and 279 more for the block
+  before. The programs that NVIDIA's radiance cache library brings do not pass Vulkan's functions for pipelines. When it
+  starts, the driver's own memory grows by some 250 MiB, which fits about 1,000 bytes a thread.
+- **Who holds the video memory** at 1920 x 1080 in RTX (run, a layer that sees every allocation): the renderer 1,400 MiB,
+  the driver itself 900, DLSS Ray Reconstruction 126, the radiance cache library 58.
+
 ## Verifying what reaches the screen in Source, 28 December 2026 UTC
 
 Evidence below is local to `out/sm3/review-64`. The field runs used build
@@ -14,13 +284,16 @@ Evidence below is local to `out/sm3/review-64`. The field runs used build
   in RTX, then 1,691 and 6,229 in Source. The return showed all four holes.
   Clearing freed all five masks, with zero stale draws (`runs/agency65`).
 - Before the change, `lab/visualbase` had 4,433 settled grains and zero
-  Source draws at the pane. Now `glass/native/world.cpp:1088` reads the
-  plates, and `glass/native/grains.cpp:97` reads live and settled pieces.
+  Source draws at the pane. After it one call read the plates and the live and
+  settled pieces of the native world. The review replaced that code
+  ([0645](decisions/0645-source-is-told-of-loose-glass-mesh-by-mesh.md)).
   In `runs/liveeffects65` the first fracture sample had 90 plates and 475
   grains. The next had 2,660 moving plus 1,511 settled grains. Later,
-  `nlglass/debris_grains.lua:125` reported all 4,482 settled pieces in view,
+  the add-on reported all 4,482 settled pieces in view,
   zero by the lake and 4,482 back at the pane. The debris Think samples
   took 5.88 ms in flight and 0.019 ms at rest. Peak was 6.61 ms on this run.
+  Nothing lay on a prop there. With one splinter on a table the same code
+  took milliseconds in every frame at rest.
 - Runtime patch 0219 reads the native heights in `rtx_gmod_raster.cpp:208`
   and filters them in `gmod_raster_water.comp.slang:38`. On Construct a
   bullet produced an 8.764-unit range over 361 samples, then 0.927. A
@@ -49,7 +322,7 @@ Evidence below is local to `out/sm3/review-64`. The field runs used build
   runtime's cloud render extent changed from 1280 × 720 at Native AA to
   853 × 480 at Quality (`lab/effects01`). The `fg01` presenter test
   confirmed FSR interpolation both independently and following RTX.
-- `nlglass/look.lua:51` distinguishes a programmable Source scene from a
+- `L.Pass` in `nlglass/look.lua` distinguishes a programmable Source scene from a
   fixed-shader render target. The same window record showed a crack after
   the first hit in RTX, two in Source, and both in RTX again. Two groups
   of three concrete impact decals remained distinct through the return.
@@ -65,8 +338,9 @@ Evidence below is local to `out/sm3/review-64`. The field runs used build
   test moved from one hardware-skinned instance to zero while damaged and
   back to one after the clear. The four mask allocations returned to zero.
   Evidence in `lab/impact01`, `lab/impactcpu01` and `lab/impactfinal01`.
-- `nativeloader_renderer.lua:123` publishes the Source profile after the
-  sample-count check. On the 4K field client, the 24 Agency and 32 Construct
+- The controller published the Source profile after a check of the sample
+  count, which the review removed ([0643](decisions/0643-the-order-and-the-limits-of-a-switch.md)).
+  On the 4K field client, the 24 Agency and 32 Construct
   samples held `mat_antialias` and `mat_aaquality` at 0. The two maps restored
   39 observed values on return to RTX. In 70 motion samples the text region
   had zero changed pixels above the 16-level threshold, while the scene
@@ -270,14 +544,14 @@ and also checks the bytecode version in the fork's `src/d3d9/d3d9_shader.cpp:115
 its shader registry at startup. Source's [material interface](https://github.com/ValveSoftware/source-sdk-2013/blob/master/src/public/materialsystem/imaterialsystem.h#L820-L830)
 allows an in-place reload. Our public build's `VMaterialSystem080` uses slots 37, 69, 115 and 118 for
 BeginFrame, ReloadMaterials, IsInFrame and AllowThreading. The x86-64 line shifts these four slots by
-four. The two `ShaderDLL004` interfaces provided 72 and 13 shaders. The
-[controller](../engine_guard/material_mode.cpp) collects them at line 96, routes lookups at 114 and
-services changes at 191. Keeping the high device and selecting the correct vertex lighting for the fixed
+four. The two fixed libraries have 71 and 13 shader classes. The
+[controller](../engine_guard/material_mode.cpp) collects them in `collect`, routes lookups in `find_shader` and
+services changes in `begin_frame` and `rebuild`. Keeping the high device and selecting the correct vertex lighting for the fixed
 family matters. On the oil drum the material flags changed by 2048, the fixed baked lighting flag.
 
 On public build 27128702, the stock constant comparator at shaderapidx9 RVA `0x10a80` feeds
 the pixel and vertex uploads at `0x1f168` and `0x2064f`. Returning zero suppressed the upload.
-The [bounded restore](../engine_guard/render_recipes.cpp) at line 206 recognizes both exact forms.
+The [bounded restore](../engine_guard/render_recipes.cpp) (`shader_constants`) recognizes both exact forms.
 Static analysis evidence from the private copies is recorded in `out/sm3/notes.md`. The addresses are
 observations, never installation inputs.
 
@@ -301,7 +575,7 @@ read 199 entries before switching to Source and still 199 after `ReloadMaterials
 the material system reported 211. After the engine emptied its pool both groups read 211.
 The reverse transition showed 211, 211 and 199. These are direct observations from
 diagnostic builds. The production [frame callback](../engine_guard/material_mode.cpp)
-at lines 191–210 uses only the verified engine cleanup, with threading suspended.
+(`rebuild`) uses only the verified engine cleanup, with threading suspended.
 The [matcher](../engine_guard/world_lists.cpp) at lines 17–61 identified one cleanup
 on each isolated build. The other engine ABI gave no result in all three cases.
 The private records are in `out/sm3/layouts02.log` and `out/sm3/game/runs`.
@@ -315,10 +589,14 @@ Source input transitions on return. The unit cases in `test_source_camera` check
 
 **A reversal during the return to RTX.** In `fx02` and `fx03` the test's renderer-change
 callback requested Source as soon as the fixed family returned. Both runs exited with
-code 1 after the seventh image on a quiet machine. No dump was available. The logs
+code 1 after the seventh image on a quiet machine. Both left a dump in the copy's `crashes`
+folder, which the test driver does not collect. The logs
 showed no intervening traced frame and 166 and 160 calls on the next queue flush.
+The cause is in [the review's section](#the-review-of-pull-request-64-28-december-2026):
+the reload ran beside the RTX fixes' material worker.
 The [controller](../companion/nativeloader/lua/autorun/client/nativeloader_renderer.lua)
-at lines 100–158 now waits for the actual presentation acknowledgement. In the identical
+now waits for the actual presentation acknowledgement, which made the crash less likely and did
+not remove its cause. In the identical
 `fx04` test the runtime returned to RTX at frame 7971, accepted Source at 7979 and drew
 both version 3.0 shaders again. That flush had 18 queued calls. All nine images were
 captured and the game quit normally. The controller never gates on queue size.
@@ -329,8 +607,8 @@ ground rectangle from (210, 380) to (940, 670), excluding the far edges, mean RG
 was (12.87, 14.22, 8.18). Selecting the registered DX9 family at that same level
 in `dx90two` gave (104.22, 113.88, 69.12) and `Water_DX9_HDR` without a paired
 3.0 observation. In `dx80probe` the game reported `HDR_TYPE_NONE` and the fixed
-fallback was lit. The [device check](../engine_guard/material_mode.cpp) at lines
-273–280 admits the game's own DX9 shaders at level 90. [Patch 0214](../runtime/patches/0214-Report-observed-SM3-world-draws-with-the-submitted-S.patch)
+fallback was lit. The [device check](../engine_guard/material_mode.cpp) (`add_switch`)
+admits the game's own DX9 shaders at level 90. [Patch 0214](../runtime/patches/0214-Report-observed-SM3-world-draws-with-the-submitted-S.patch)
 separately reports a world draw with 3.0 vertex and pixel shaders through bit 7 of
 the submitted scene's status word. `observer95` observed it on each Source visit
 and saw it clear on each RTX return.
@@ -11270,8 +11548,10 @@ timestamp 0x6af5f3c7, as before; the RVAs below are for reading along and are ne
   `CMaterial::Uncache(false)` (slot 62, +0x125e0) on every material; for a file-based material, and a Lua-created one
   without references, that is `CleanUpShaderParams` (+0xd6b0), which destroys each variable, frees the array and then
   stores 0 at +0x38 (the array) and 0 at +0x32 (the count). `UncacheUnusedMaterials` (slot 70, +0x25460) is `Lock`,
-  `Flush(true)`, then `Uncache(false)` for each material whose reference count is <= 0. A material made with
-  `CreateMaterial` keeps its variables while it is referenced.
+  `Flush(true)`, then `Uncache(false)` for each material whose reference count is <= 0. (Corrected 2026-12-28:
+  `Uncache` keeps the variables only of a material that is marked as persistent and referenced: the byte at +8, set by
+  slot 57, and the count at +0x2c, read at materialsystem.dll+0x1240f in public build 27128702. GMod's `CreateMaterial`,
+  client.dll+0x12e7d0, does not mark its own. Why the runs below with created materials alone did not crash is not known.)
 - **The two faults.** Variable memory reused: its first word is a heap link and `SetIntValue`'s vcall thunk
   (+0x17028: `mov rax,[rcx]; jmp [rax+20h]`) goes to address 0 or garbage (2026-11-19, 2026-11-22 twice). Variable
   memory not reused: `SetTextureValue` (+0x286b0) runs, `CMaterialVar::CleanUpData` (+0x26650) finds type TEXTURE with
@@ -14571,7 +14851,9 @@ Wine 10, 27128702 under Proton) and the RTX package `0.0.0-dev.20261209041908+36
   fps in three launches with the GPU at 58-61 %; `rtx.enableVsync = 0` (present mode `IMMEDIATE`) gave 81.7 fps with
   the GPU at 100 %. A window that does not cover the screen cannot be flipped, and Xwayland paces such presents with
   its own timer near 60 Hz. The runtime takes the swap chain's present mode from the game's vsync
-  (`d3d9_swapchain.cpp`, `PresentationInterval`) unless `rtx.enableVsync` says otherwise.
+  (`d3d9_swapchain.cpp`, `PresentationInterval`) unless `rtx.enableVsync` says otherwise. It takes any interval but 0 for
+  on. The game asks for 0x80000000 (at once) in every window and in full screen without V-Sync
+  (shaderapidx9.dll+0x282da, 0x282b0), so there off counts as on (read, 29 December 2026).
 - **Proton and the runtime's log**: the `proton` script sets `DXVK_LOG_LEVEL=none` unless `PROTON_LOG` is set (line 1777
   of Proton 11.0-3's script; `info` with `PROTON_LOG`), and the runtime then writes no
   `rtx-remix/logs/remix-dxvk.log`; `DXVK_LOG_LEVEL=info` in the launch options brings it back. The same script sets
@@ -16721,7 +17003,10 @@ Read from `materialsystem.dll` of the public build of 2026-12-23 and of the x86-
   shading normal anew for each of 32 candidates; derived once, the pass takes 0.620 instead of 0.667 ms with the same
   output (`gpu-fin2`).
 - **The time of a pass that overlaps with another is not its cost.** The Enhanced sky's cloud pass shows 0.25 ms beside
-  RTXDI's first samples and takes 0.017 ms alone with the same inputs.
+  RTXDI's first samples and takes 0.017 ms alone with the same inputs. At the start of a frame the primary rays overlap
+  with the Standard sky's clouds and the volumetrics: at 4K they show 0.71 ms in some launches and 1.13 to 1.33 in others,
+  with the published package, the pull request and its corrections alike, while RTXDI, the indirect rays and ray
+  reconstruction repeat to 0.02 ms. Compare whole frames.
 - **RTXDI's temporal pass is not repeatable:** the same shader with the same inputs gives other reprojection confidences
   in 0.1 to 0.6 % of the pixels, because it reads and writes that image in place.
 - **The primary ray misses decals that the decal pass finds:** 11 to 55 pixels a frame at decal edges, about 2,000 on
@@ -16786,7 +17071,7 @@ Four characters with 264 to 528 MB of replacement textures each; longest frame 2
 
 - **A second game that makes its Direct3D 9 device causes others on the same desktop to load all textures and models
   again:** a hitch and a memory peak that are not theirs. Look at the start time of a neighbour before explaining such a
-  frame.
+  frame. A game whose package has [ADR 0647](decisions/0647-copies-of-the-game-leave-each-other-alone.md) is left alone.
 - **The driver keeps compiled Vulkan pipelines in `%LOCALAPPDATA%\NVIDIA\GLCache`,** at most 1 GiB in all on this
   computer. Many builds push each other's entries out, and the next start compiles again.
 - **`VirtualQuery` looks at a region's pages one by one:** 8.1 microseconds for an address in engine.dll (a region of

@@ -1,5 +1,12 @@
 # Roadmap
 
+**2026-12-29 UTC · [The live renderer switch reviewed and corrected](handover/pr64-review-report.md) (PR #64).**
+RTX no longer depends on the switch, the crash during a switch is explained and its cause removed, and what add-ons,
+remasters and players had set comes back after it. RTX needs less memory. The gate and the
+[game tests](TESTING.md#game-tests-of-the-pull-request-64-review-28-december-2026) are done. Merging is the owner's
+decision. Open afterwards: VR on the new device, Site 19 RTX in Source, a faster switch on maps with compressed files, a
+sky that sends only what has changed, new pictures for the guide.
+
 **2026-12-29 UTC · [PR #64 effects follow-up completed](handover/sm3-review-64.md#effects-follow-up-29-december-2026-utc).**
 Clothing openings, moving glass and native water ripples reached the screen
 in Source. The private field package passed four round trips at 4K. Review

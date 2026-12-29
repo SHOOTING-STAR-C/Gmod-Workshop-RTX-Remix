@@ -1,6 +1,6 @@
 # 0631. Share character damage masks with Source
 
-28 December 2026 UTC. PR #64 review. Field branch only.
+28 December 2026 UTC. Accepted with pull request #64.
 
 A shot on an imported model already paints one mask per affected part. Source
 used an unsplit hardware skinning index buffer, and the pixel shader did not

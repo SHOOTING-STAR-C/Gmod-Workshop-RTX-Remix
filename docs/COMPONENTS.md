@@ -5,6 +5,7 @@ connects the two spawn-menu panels to the [engine guard](../engine_guard/README.
 owns the frame boundary, depth and motion inputs, and the session preference. The
 [studio lighting patch](../packages/fixes/licenses/oversized-skinning/raster-lighting/README.md)
 lets Source light its props during those frames. [ADR 0597](decisions/0597-in-game-renderer-switch.md).
+Every part of the switch is in [the table below](#the-live-renderer-switch-2026-12-28).
 
 The night-sky [calibration tool](../tools/sky/calibrate_enhanced_night.py.md) measures the packaged
 galaxy band and NUMOS's Gaia background in the same linear-light units. The Enhanced runtime shares
@@ -788,6 +789,24 @@ The loader route audit reads a game install's executables and `launcher.dll` and
 | Companion, switches (ADR 0572) | the page **New effects** ([`nativeloader_effects.lua`](../companion/nativeloader/lua/autorun/client/nativeloader_effects.lua.md)), the renderer's options ([`renderer_options.lua`](../companion/nativeloader/lua/nativeloader/renderer_options.lua.md)), rows for a narrow column ([`panel_rows.lua`](../companion/nativeloader/lua/nativeloader/panel_rows.lua.md)) |
 | Rules for all our Lua | [`test_lua_engine_calls.py`](../tools/tests/test_lua_engine_calls.py.md): no `file.AsyncRead`, whose answer outlives its map |
 | Harnesses in `tools/tests` | [`test_sounds.py`](../tools/tests/test_sounds.py.md), [`test_hotloader_body_sound.py`](../tools/tests/test_hotloader_body_sound.py.md), [`test_rtx_water_contacts.py`](../tools/tests/test_rtx_water_contacts.py.md), [`test_rtx_water_alive.py`](../tools/tests/test_rtx_water_alive.py.md), [`test_water_textures.py`](../tools/tests/test_water_textures.py.md), [`test_glass_look.py`](../tools/tests/test_glass_look.py.md) |
+
+### The live renderer switch (2026-12-28)
+
+RTX and Source's own shaders on one device ([ADR 0599](decisions/0599-source-materials-on-the-live-device.md)), with
+what the [review of pull request 64](handover/pr64-review-report.md) changed:
+
+| Where | What |
+|---|---|
+| [`engine_guard`](../engine_guard/README.md) | `material_mode.*`: the fixed shaders and the old device's answers for RTX, then the live switch (ADR 0640). `shader_names.*`, `slot_hooks.h`, `image_memory.h`, `source_marker.*` (the note for the next start), `texture_keep.*` and `shadow_depth.*` (ADR 0634), `window_messages.*` (ADR 0647), `model_files.*` (ADR 0648), `decal_cache.*` (ADR 0649), `mesh_fields.*` (ADR 0650), `world_lists.*`, `raster_mode.h` (the runtime's switch). `nl_engine_guard_material_tests` runs all of it end to end with stand-ins of the game's modules in `source_fakes/` |
+| Runtime | Patches 0209, 0211 to 0219 (the switch) and 0220 to 0250 (the review), their files and options in [runtime/README.md](../runtime/README.md). Gate tests [`test_source_presentation.py`](../tools/tests/test_source_presentation.py.md), [`test_source_device.py`](../tools/tests/test_source_device.py.md), [`test_dlfg_hudless.py`](../tools/tests/test_dlfg_hudless.py.md) |
+| Companion, client | [`nativeloader_renderer.lua`](../companion/nativeloader/lua/autorun/client/nativeloader_renderer.lua.md): the controller, the order of a switch and its events, map remasters (ADR 0643). [`_nativeloader_material_writes.lua`](../companion/nativeloader/lua/autorun/_nativeloader_material_writes.lua.md), beside the render guard: what Lua wrote on materials, written again (ADR 0633) |
+| Companion, menu | [`menu/renderer.lua`](../companion/nativeloader/lua/nativeloader/menu/renderer.lua.md): the Map renderer panel, MSAA, lights on models, the restart notice |
+| RTX fixes, native | [raster-lighting](../packages/fixes/licenses/oversized-skinning/raster-lighting/README.md), [fsr-quality](../packages/fixes/licenses/oversized-skinning/fsr-quality/README.md) and [renderer-change](../packages/fixes/licenses/oversized-skinning/renderer-change/README.md) (the hold for the reload, textures let go, Source's skinning; ADR 0641), with [`test_renderer_change.py`](../tools/tests/test_renderer_change.py.md) |
+| RTX fixes, Lua | The session's settings, lamps, painted skies, mirrors, weapon patches and custom renderers in Source (ADR 0646), with [`test_fixes_switch.py`](../tools/tests/test_fixes_switch.py.md); RTX Water in Source (ADRs 0630, 0644); the Poolrooms remaster, with [`test_poolrooms_renderer.py`](../tools/tests/test_poolrooms_renderer.py.md); Seamless Portals, with [`test_render_mesh_entities.py`](../tools/tests/test_render_mesh_entities.py.md) |
+| [Glass](../glass/native/README.md#source-display) | `source_view.cpp`: loose glass for Source, mesh by mesh; [`look.lua`](../glass/addon/lua/nlglass/look.lua.md): its light (ADR 0645). `test_source_view.cpp` |
+| Model Hotloader ([source](../packages/model-hotloader/source/Source.md)) | The natives follow the shaders in use: damage masks (ADR 0631), hardware skinning in Source, and the last patch, `renderer-change-20261228`; props keep their pictures and get tangents for Source ([README](../packages/model-hotloader/README.md)) |
+| `tools/qa` | [The switch probe](../tools/qa/renderer_switch_probe.lua.md), [quick reversals](../tools/qa/renderer_reversal_probe.lua.md), [the water](../tools/qa/renderer_water_probe.lua.md) and the pixel checks of [the menus](../tools/qa/renderer_menu_pixels.py.md) and [the water](../tools/qa/renderer_water_pixels.py.md) |
+| `tools/tests` | [`test_renderer_switch.py`](../tools/tests/test_renderer_switch.py.md): the real controller, menu script and probes in a stand-in of the game's frames; [`test_material_writes.py`](../tools/tests/test_material_writes.py.md) |
 
 **Both engine lines ([ADR 0309](decisions/0309-the-packages-native-modules-on-both-engine-lines.md)).** Garry's Mod's default, prerelease and dev branches run another engine build than the x86-64 branch, so each native module of the package is right on both or stays off on the one it does not know:
 

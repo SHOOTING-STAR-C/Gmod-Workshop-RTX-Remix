@@ -31,8 +31,8 @@ SHA-256 `907f76db592ccaa70373719007bb02182b5fbc5620f51ea551ca8afe8d0ef7d2`.
   program pair on the submitted scene. Both guard binaries were rebuilt, imported
   and recorded in [pins.json](../../tools/ci/pins.json).
 - Runtime commits `0eae0bc62`, `c562eeb3e`, `5a80192ed` and `d4761993e` correspond
-  to patches 0210–0213. They supply the camera and depth for reconstruction, preserve
-  the pre-weapon HDR copy, reset FSR interpolation on the correct frame and report
+  to patches 0210–0213 (0211–0214 since `main` took 0210 for depth of field). They
+  supply the camera and depth for reconstruction, preserve the pre-weapon HDR copy, reset FSR interpolation on the correct frame and report
   an observed SM3 world draw through the presentation status. The release
   build checked 733 shader declarations with zero mismatches. The 16 tests in
   `out/sm3/native04.log` include `test_source_camera`. The runtime SHA-256 is
@@ -157,8 +157,14 @@ initial handoff and public transcript are preserved privately under `out/sm3`.
   map and dev matrix, then exited with code 1 in both `fx02` and `fx03` on a quiet machine.
   The new screen-effect test reversed the choice from the very callback that restarted
   the water and material pipeline. Another reload could start without the runtime ever
-  returning to RTX. No dump identified the exact failing instruction. The revised
-  controller waits for the fixed shaders, settings and traced frame before re-entry.
+  returning to RTX. (Corrected on 28 December: both runs had left a dump in the copy's
+  `crashes` folder, which the test driver does not collect. Both name
+  `materialsystem.dll+0x4b44d`. The reload ran beside the RTX fixes' native material worker,
+  which had just been handed all materials of the Source visit. See the
+  [facts](../RESEARCH.md#the-crash-of-fx02-and-fx03) and
+  [ADR 0641](../decisions/0641-the-fixes-rest-while-materials-are-made.md).) The revised
+  controller waits for the fixed shaders, settings and traced frame before re-entry. That made
+  the crash less likely and did not remove its cause.
   The [in-game probe](../../tools/qa/renderer_reversal_probe.lua.md) failed on the first
   return with the old controller in the offline harness and passed ten with the new one.
 - The intermediate archive `6722071b` corrected the reversal. A separate player-forced

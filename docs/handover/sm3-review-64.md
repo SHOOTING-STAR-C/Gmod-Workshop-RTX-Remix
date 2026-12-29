@@ -3,6 +3,7 @@
 28 December 2026 UTC. Branch `codex/sm3-field-28`, [PR #64](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/pull/64).
 Extends the [previous field review](sm3-field-28-report.md) and incorporates
 the gameplay and depth-of-field changes from `9735c8ef3`.
+The [review of this pull request](pr64-review-report.md) corrected it afterwards.
 
 ## What to review
 
@@ -65,7 +66,8 @@ Keep all images local.
    grains were drawn again in Source after leaving for the lake. An isolated
    shot captured large plates mid-fall. That session reached 9,370 resting
    pieces after multiple panes. Source reduces detail on small or distant
-   fragments and caches unchanged floor meshes.
+   fragments and caches unchanged floor meshes. (The review replaced this way
+   of drawing them: [ADR 0645](../decisions/0645-source-is-told-of-loose-glass-mesh-by-mesh.md).)
 3. **Water.** The same lake plane received a shot and a separate pressure
    pulse. The shot produced a height range of 8.76 units. Source uses the
    simulation to displace the screen image of the map's own reflection
@@ -104,8 +106,8 @@ by 602, 31 and 534 pixels. Substituting a still frame, a pulse on the
 wrong side or a renderer change each failed the image check as expected.
 
 All 64 Release CTest cases passed in one run, including the glass snapshot
-tests. The runtime passed 18 tests and the hotloader passed six. The
-focused Python run passed 264 tests and skipped the optional debug-module
+tests (today `test_source_view.cpp`). The runtime passed 18 tests and the
+hotloader passed six. The focused Python run passed 264 tests and skipped the optional debug-module
 check. The source and module records agreed. The broader Python run on the
 preceding revision had 3,945 passes and 18 skips.
 

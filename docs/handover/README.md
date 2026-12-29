@@ -7,6 +7,15 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-29 UTC · Claude · [The review of pull request 64 and its corrections](pr64-review-report.md)** on
+  `claude/pr64-fixes`, from the pull request's head `17f07b29e`. 43 agents reviewed the live renderer switch, and 96 of
+  101 findings were confirmed. Ten groups corrected them, and the lead made RTX need less memory and run more evenly:
+  decisions [0633](../decisions/0633-lua-material-values-survive-a-switch.md) to
+  [0651](../decisions/0651-the-skys-settings-are-read-where-they-lie.md), runtime patches 0220 to 0250. Five testers then
+  played [the game tests](pr64-review-report.md#in-the-game), and what they found is corrected too. Everything is
+  imported, and the pull request's branch has it. Next: the owner's look and decision. Not merged and not published. A
+  merge to `main` publishes at once, because no hold is set.
+
 - **2026-12-29 UTC · Codex · [PR #64 visible effects](sm3-review-64.md#effects-follow-up-29-december-2026-utc)**
   on `codex/sm3-field-28` after `73ea49459`. Build `3547730b` fixes the
   uncut fabric behind holes, draws native glass fragments in Source and
@@ -68,7 +77,7 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
 
 - **2026-12-27 UTC · Codex · [Agency in the field game](agency-sm3-report.md)**.
   Local `codex/agency-sm3` in `out/worktrees/rt28`, runtime fork `28fd064b2` in
-  `out/r53` (patch 0214). Field generation 237 selects `f3abc78e`. Two 4K
+  `out/r53` (patch 0214, today 0215). Field generation 237 selects `f3abc78e`. Two 4K
   round trips, 16 captures, six readable menus, both SM3 pairs and all 4,282
   deployed files verified. See `out/sm3/agency` and `out/sm3/agency-release` in the
   primary checkout. The next step is the owner's play test. Keep the archive
@@ -83,7 +92,7 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
 
 - **2026-12-27 UTC · Codex · [Source SM3 continuation](source-sm3-report.md)**.
   Local `codex/source-sm3` in `out/worktrees/rt28`, package inputs `0d35b17a6`, guard
-  `0977175e0`, runtime fork `d4761993e` in `out/r53` (patches 0210–0213). The corrected
+  `0977175e0`, runtime fork `d4761993e` in `out/r53` (patches 0210–0213, today 0211–0214). The corrected
   archive is `eeaf2406` in the primary checkout's `out/sm3/verified/package`. Earlier
   candidates are superseded. See the [decision](../decisions/0599-source-materials-on-the-live-device.md),
   [panel check](../../tools/qa/renderer_switch_probe.lua.md) and
@@ -102,7 +111,7 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
 
 - **2026-12-27 UTC · Codex · [Source SM3 candidate](source-sm3-report.md)**.
   Local `codex/source-sm3` in `out/worktrees/rt28`, guard source `db620465d` and runtime
-  patches 0210 and 0211. See [ADR 0599](../decisions/0599-source-materials-on-the-live-device.md)
+  patches 0210 and 0211 (today 0211 and 0212). See [ADR 0599](../decisions/0599-source-materials-on-the-live-device.md)
   and `out/sm3` in the primary checkout for the evidence. The next step is owner evaluation.
   The existing Workshop subscription and field install remain unchanged.
 

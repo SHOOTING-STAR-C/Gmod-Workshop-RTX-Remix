@@ -1,5 +1,351 @@
 # Testing
 
+## Several copies of the game at once, 29 December 2026
+
+With a package from before [ADR 0647](decisions/0647-copies-of-the-game-leave-each-other-alone.md), or without one, a
+game that starts makes every other copy on the same desktop release its textures and read them again. A test that runs
+beside it then shows what is not its own fault:
+
+- a freeze of one to two seconds at any moment, and over a minute when it happens during a switch of the renderer;
+- render targets that Lua painted are black;
+- a crash, while a map loads at `shaderapidx9.dll+0xd871`, after a switch at `+0xba1f`. The
+  [crash report](handover/crash-0xc0000005-report.md) has older addresses (cluster B).
+
+Before you look for a cause, compare the time with the first line of `rtx-remix\logs\remix-dxvk.log` in the other
+copies, and repeat the check alone. A copy whose package has 0647 is left alone once its menu is open, whatever starts
+beside it. For its package the old test of patch 0092 below, a second game during an RTX session, passed three times,
+once during a map load.
+
+## Options and probes of the renderer switch, 28 December 2026
+
+For tests and comparisons only. Players need none of them. Options that begin with `rtx.` go into a file of their own,
+named after the game's (`DXVK_RTX_CONFIG_FILE=<the game's rtx.conf>,<extra.conf>`), those that begin with `dxvk.` into
+the game root's `dxvk.conf`.
+
+| Option | Where | What it does |
+|---|---|---|
+| `-nl_reload_textures` | launch option | A switch reads every texture twice, as the engine does by itself, and render targets that Lua painted come back black. Compares times ([ADR 0634](decisions/0634-textures-stay-through-a-switch.md)) |
+| `-nl_queue_check_no_flush` | launch option | The queue check flushes nothing. Since [ADR 0640](decisions/0640-rtx-does-not-depend-on-the-switch.md) this costs the live switch only: the start has to be path traced |
+| `rtx.reflexSecondFrame` (True) | Remix option | False: one frame may wait while Reflex is on, as before ([ADR 0639](decisions/0639-two-frames-may-wait-while-reflex-is-on.md)) |
+| `rtx.gmod.releaseMemoryInSource` (True) | Remix option | False: the path tracer keeps its memory while Source draws ([ADR 0637](decisions/0637-source-gives-back-the-path-tracers-memory.md)) |
+| `rtx.tlasPreferFastTrace` (True) | Remix option | False: the scene's top structure is made for a fast build instead of fast rays |
+| `rtx.atmosphere.cloudRenderVisibleOnly` (True), `rtx.atmosphere.cloudVoxelGridBakeInterval` (1/30) | Remix options | False and 0: all clouds of the Standard sky in every frame ([ADR 0636](decisions/0636-the-standard-skys-clouds-are-marched-where-the-sky-is-seen.md)) |
+| `dxvk.holdRasterPipelines` (True for Garry's Mod) | `dxvk.conf` | False: the game's cached raster pipelines are compiled at the start ([ADR 0635](decisions/0635-what-a-path-traced-session-does-not-hold.md)) |
+| `dxvk.fewCompilersWhenFast` (True for Garry's Mod) | `dxvk.conf` | False: all threads load shaders from the beginning ([ADR 0638](decisions/0638-system-memory-in-small-blocks.md)) |
+| `DXVK_NAME_DESCRIPTOR_SETS=1` | environment | Descriptor sets have their names again, for a capture |
+
+**What to look for.** On the console: `[NativeLoader] Source renderer: switchable (fixed and SM3 materials)` once a
+start, and `Fixed-function RTX materials ready in N ms` or `Source DX9 materials ready in N ms` once a switch and
+direction. None of these: `reads every texture again`, `do not rest while materials are made again`,
+`Projected lights with shadows cost time`, `fog can be darker`. In `remix-dxvk.log`: `[Source shaders] Put back the
+game's comparison of shader constants, before the first frame.`, `[Source raster] world draw with VS 3.0 and PS
+3.0`, `[Source raster] released ...` after a visit with an upscaler that RTX does not use, `DXVK: The game is rasterized
+now, compiling the cached pipelines of N sets of shaders` at the first Source frame, and `DXVK: The driver compiles
+shaders, all compiler threads join` after an update of the driver only.
+
+**Probes** (single-player, `gm_construct`, [`poc_session.py`](../tools/poc_session.py.md) with `--addons`):
+
+- [The switch probe](../tools/qa/renderer_switch_probe.lua.md) needs `--lua-shots 240` now, and `--hide-hud`. It also
+  writes a colour on a wall material and fails when one value that Lua wrote does not come back. With
+  `--extra=+mat_antialias --extra=4` it checks that the menu turns MSAA off, with `--extra=+r_worldlights --extra=2` the
+  number of lights (2 with RTX, 4 in Source, 2 again).
+- [The reversal probe](../tools/qa/renderer_reversal_probe.lua.md), also with `--lua-shots 240`. It could not pass since
+  the water stays alive in Source, and has been repaired.
+- [The water probe](../tools/qa/renderer_water_probe.lua.md), once more with `rtx_water_interaction_quality` 3 and 4.
+- An exit with code 1 can be a crash: look for new files in the copy's `crashes` folder after every run. The session
+  tool does not collect them.
+
+## Game tests of the pull request 64 review, 28 December 2026
+
+The corrections of the review were tested without the game, each in stand-ins of the game's own modules. This is the
+list of what only the game can show, by session. "Published" is the Workshop package of `9735c8ef3`. The commands are
+for the console, and `cl:` stands for `lua_run_cl`. Import both guard modules, both modules of the RTX fixes, the glass
+module, the Model Hotloader's natives and the runtime first: they belong together.
+
+Three things have had one run each, on 29 December, and passed: glass that breaks and lies still in Source (sessions 3
+and 8), the switch as a guest on a server without the package, both games on one computer (session 7), and two round
+trips by script on the development and the x86-64 branch (session 9). The
+[report](handover/pr64-review-report.md#in-the-game) has the results.
+
+Then five testers went through sessions 1 to 5 on copies of the public build. The report has what they found. These
+checks caught faults that no test without the game had seen, so repeat them after a change to the guard, the switch or
+the runtime:
+
+- **The interface of an RTX start.** Open the spawn menu before the first switch. Its windows are not black.
+- **Maps left in Source.** Choose Source on gm_construct, then `map gm_flatgrass`, `map gm_construct` and so on, four
+  maps, each left in Source. The fourth still has its textures, and the console never says "bad reference count".
+- **Decals in Source:** the map's graffiti and posters, and a spray made in RTX before the switch, are lit like the wall.
+- **Lights that Lua made before the switch.** In gm_construct's dark room, `cl: NLA = ProjectedTexture()
+  NLA:SetTexture("effects/flashlight001") NLA:SetPos(LocalPlayer():EyePos()) NLA:SetAngles(Angle(20,0,0))
+  NLA:SetFarZ(3000) NLA:SetFOV(60) NLA:SetBrightness(20) NLA:Update()`, then the switch. The cone is on the floor a
+  second after Source's picture. `NLA:Remove()` at the end.
+- **Meshes that Lua made.** One made with `Mesh(material)` in RTX is there in Source, one made in Source is there in RTX,
+  for `UnlitGeneric` and `VertexLitGeneric` with and without a normal map. An imported prop without a normal map, and one
+  spawned in Source, stay through two round trips.
+- **The picture between the pictures.** Look at the window from outside, some 50 times a second (`PrintWindow`, as
+  [`poc_session.py`](../tools/poc_session.py.md) takes its pictures), through both changes and through a map that starts
+  in Source, on a map with HDR light. No picture is black or nearly black, no lake is a white sheet, and at such a start
+  the loading picture stays until Source's first.
+- **Fog that Lua sets, as many game modes do.** `cl: hook.Add("SetupWorldFog", "nl", function() render.FogMode(1)
+  render.FogStart(200) render.FogEnd(2500) render.FogMaxDensity(.9) render.FogColor(255, 40, 40) return true end)` with
+  `rtx.volumetrics.enable` off: far walls are red in RTX, in Source and in RTX again.
+- **Glows ask how much of them is in view.** Look at the map's own sun on gm_construct from (-1500, -1500, 700) with pitch
+  -41 and yaw 117, by night too (`nativeloader_sky_follow_map 0`, `nativeloader_sky_hour 23.5`). `cl:
+  hook.Add("PostRender", "nl", function() print(util.GetSunInfo().obstruction) end)` gives 0 in every frame of RTX,
+  where nothing glows there, and 1 in every frame of Source, where the sun does. Before the correction it was 1 or jumped
+  in RTX, and in Source it jumped too. `util.PixelVisible` of a point behind a building is 0 in both. Once more with a
+  second view in each frame, such as the tool gun's screen with the background `camera`: still 0 in RTX.
+- **A return where RTX shows the map's own 3D sky.** `nativeloader_sky_here map` on gm_construct, the sky in view at the
+  start, two round trips. After "returned to RTX" `remix-dxvk.log` has no "Camera cut detected" and no new start of the
+  radiance cache, and no picture shows the sky's small model.
+- **Imported props that one sees through,** in Source: one with the colour tool at half opacity, one with the render
+  effect Hologram, both under a lamp with shadows, then with a halo. They stay whole. In RTX they are not drawn, as in the
+  published package.
+- **The ground beside a character after a return.** An imported character on gm_construct's lawn by day, two round trips:
+  for a minute after each no warm light flickers on the grass near its feet, and bounced light is right at once.
+- **A second copy of the game** that starts while the first loads a map, and one that has only just started itself.
+
+### 1. RTX without a switch, beside the published package
+
+Same maps, same views, both packages. Nothing may look or cost different, except where a line says so.
+
+- **Start.** Menu and HUD complete, the start-up picture visible and not black. `remix-dxvk.log` says "[Source shaders]
+  Put back the game's comparison of shader constants, before the first frame.". `cl: print(render.GetDXLevel(),
+  render.SupportsPixelShaders_1_4(), render.SupportsPixelShaders_2_0(), render.SupportsVertexShaders_2_0(),
+  render.GetHDREnabled())` gives 80 and four times false.
+- **Settings:** `r_worldlights` 2, `r_fastzreject` 0, `r_dynamiclighting` 0 (in a start with `+map`), `cl_detaildist`
+  2048, `r_flashlightdepthtexture` 1.
+- **Faces.** `npc_kleiner` and a ragdoll of `models/player/group01/male_07` with `jaw_drop` at 1: teeth and tongue
+  follow the jaw. With `r_forcehwskin 1` typed in the console the whole face moves. Set it back to 0.
+- **Glow.** Combine soldier, elite, prison guard and the citizens' turret have their glowing eyes and lamps. Compare the
+  first-person sleeve of a citizen too.
+- **Surfaces** that need the old names: `glass/reflectiveglass001`, a `SolidEnergy` material, `Refract_DX90` on
+  gm_gmall_2, and a prop whose file is `"screenspace_general_8tex" { "$basetexture" "models/props_c17/oil_drum001a"
+  "$model" "1" }`. All visible.
+- **Colour and fog.** gm_poolrooms and gm_concretecity without a tint over the traced picture; an HDR map with fog and
+  volumetrics off has the fog's colour of before. A menu that blurs with `pp/blurscreen` is blurred, not white.
+- **Props with a texture that is made not to repeat,** several of one kind side by side: every copy looks the same. They
+  may differ from the published package only where the texture coordinates leave the picture. Props with scrolling or
+  scaled textures look as before. The eyes of `npc_kleiner`, `npc_alyx`, `male_07` and a model with refracting eyes too:
+  both irises.
+- **`npc_antlionguard` and `models/props_c17/bench01a.mdl`** as before. A Half-Life 2 coast map with RTX Water off: the
+  water seen from below is not the error texture.
+- **Glass.** Break an annealed, a tempered and a wired pane: the same look and cost; all `source_` numbers of
+  `cl: PrintTable(NLGlassDebris.Stats())` stay 0. One splash and one dive with RTX Water.
+- **640 x 480 in a window,** weapon in hand: hands, weapon and glass are traced as at 800 x 600.
+
+### 2. The switch by script
+
+The switch probe, the reversal probe and the water probe, plain and with the extra arguments above. Then the race that
+crashed the old build, as client Lua: twenty round trips, each with the fixes' list of materials filled anew just before
+the reload. Run it once with `mat_queue_mode` 2, and once on each of the three branches' copies.
+
+```lua
+local n, phase, at = 0, 'arm', SysTime() + 2
+hook.Add('Think', 'nl_race', function()
+  if SysTime() < at then return end
+  local active, requested = nlengineguard.RasterV1()
+  local source = nlengineguard.SourceShadersV1()
+  if phase == 'arm' then
+    if active or requested or source then return end
+    RunConsoleCommand('nativeloader_rtx', '0') phase = 'fill'
+  elseif phase == 'fill' then
+    if not requested then return end
+    RTXMaterialPipeline.ClearCache() phase, at = 'source', SysTime() + 1
+  elseif phase == 'source' then
+    if not (source and NativeLoaderDX9Active) then return end
+    n = n + 1 print('NL_RACE', n) phase, at = 'back', SysTime() + 3
+  else
+    RunConsoleCommand('nativeloader_rtx', '1') phase, at = 'arm', SysTime() + 4
+    if n >= 20 then hook.Remove('Think', 'nl_race') print('NL_RACE_DONE') end
+  end
+end)
+```
+
+Expected: `NL_RACE_DONE`, a normal quit, no new file in `crashes`. The old build ends with code 1. Then ten quick round
+trips on gm_csgoagency and the choice pressed twice during one freeze: the picture settles in the last choice. After a
+round trip set `rtx_texture_bind_cache_check 1` in RTX: `rtx_texture_bind_cache_stats` names 0 mismatches.
+
+### 3. One round trip on gm_construct, by hand
+
+Prepare in RTX, go to Source, look, come back, look again. Everything in RTX afterwards is as before the visit.
+
+- **What add-ons wrote:** a scope with a picture, a text screen, a tinted prop, an edited wall (Advanced Material
+  Editor), another blood colour (`bloodoverhaul_scheme blue`, `bloodoverhaul_test` before and after). All as before in
+  both. `cl: PrintTable(NativeLoaderRenderGuard.materialWrites)` has `failed` 0. The same once more on a map started in
+  Source.
+- **Painted once:** hide a part with the Advanced Bodygroup Tool and shoot a part off a compiled character. Holes and
+  hidden parts stay, nothing turns black. The render target of the script below prints 10 200 30 in Source and in RTX
+  again, with `-nl_reload_textures` 0 0 0.
+- **Light in Source:** walls of a map loaded with RTX have their HDR light, not flat and not too dark, and a projected
+  light still casts shadows. **Particles,** explosions, smoke, decals, PBR maps and the interface's solid boxes in RTX
+  afterwards, also when the switch came while the maps of a new character were still being made.
+- **Water, facing the lake, recorded at 60 frames a second or more.** The lake stays until the first traced frame. Then
+  it is RTX Water's, without a grey or purple sheet and without a black bed. In Source a shot makes one splash, near and
+  from over 3,000 units away, a heavy crate one, a ragdoll RTX Water's white one. `cl:
+  print(bit.band(Material('effects/splash2'):GetInt('$flags'), 4), #RTXWater.Clouds.list)` prints `0 0` after a shot.
+  The Sandbox emitter's "Water splash" shows. Splashes in Source, 20 seconds, then RTX with its first two seconds
+  recorded: no white sheet, no old rings. Is there more than one dark frame?
+- **Under and over water:** `noclip`, `setpos -512 3459 -118; setang 24 90 0`, Source:
+  `cl: print(RTXWater.Native.inWater, RTXWaterNative.Stats().cameraInWater)` prints `false false`, and true only in a
+  real dive.
+- **Light of the spray:** ragdolls into water in the sun, in the shade and at night: white, darker, never glowing.
+- **Wet things and the older solver:** a crate lifted out of the water is still wet after a visit. With
+  `rtx_water_native 0` a shot leaves one ring in Source, a ragdoll one ring, and the surface is back in RTX.
+- **Glass in the dark room:** a tempered, an annealed and a `nlglass/frost` pane, whole, cracked, falling and on the
+  floor, with and without the flashlight, with a lamp switched on and off. About as dark as the wall, brighter in the
+  light, following the lamp within about a second, no board or black glass in any picture at either end of the switch. A
+  window between a bright yard and a dark room, broken inwards over a table: after ten seconds the glass on the table is
+  as dark as the room.
+- **Glass that moves,** above 60 frames a second, recorded: a tempered 128 x 128 pane, a second one ten seconds later,
+  one from 30 m away, a walk, a car and a grenade through dice, dice on a lift that rises and stops. They are seen to
+  fall from the first moment, none goes on and off, none on the floor vanishes, no doubles are left, and on the lift
+  they lie on its floor. Look at the lift in RTX too: there they stay up to 2 units above it, as in the published
+  package. Powder of a bottle shot in RTX after a visit looks as in a session that never switched.
+- **Weapons:** an ARC9 weapon with sticker, scope, holosight and camo, an MW Base weapon with an optic, and one weapon
+  drawn for the first time in Source. In Source sights, reticles and camos work and no lens is black. In RTX nothing is
+  black or flickers.
+- **Lamps and lights:** one of each tool, colour, texture, off and on, removed. In Source a cone with shadows and a
+  glow, after the return nothing left. No error about including `gmod_lamp.lua` or `gmod_light.lua`.
+- **Two linked Seamless Portals** (script below): in Source both openings show the other side and line up at their
+  edges, one that was moved is in its new place in RTX, one that was removed is gone. In RTX nothing is drawn twice. The
+  second script prints true, in Source false, true again.
+- **MMD flashlight and rim** on a character in a dark room: a cone with shadows and a rim in Source, dark when off, one
+  light of each after the return. Is 0.28 bright enough in Source?
+- **Imported character and prop:** solid hair without holes from the first traced frame, the same expression, eye whites
+  and sheer cloth; a prop keeps its colour, picture and normal map (`cl:` over `mmdhl.props.RenderCache`: no texture is
+  nil), also when it is removed before the switch and spawned after it. Bullet holes with the flashlight on: no missing
+  or doubled patches. A prop that had nine colours in turn keeps its last one. A library preview left open stays right.
+- **Compiled models in Source:** have `npc_kleiner`, `npc_alyx` and `models/player/group01/male_07` in view with RTX on,
+  your own body too (third person or a mirror), then switch. From about 60 units and 30 to 40 degrees to the side each
+  eye has one iris, also after a second round trip. A model with a group of 32,768 vertices or more, such as the fish of
+  gm_frutiger_aero, keeps its shape. `r_forcehwskin 1` and `r_forcehwlight 1`, typed in the console in Source, change
+  nothing (set both back to 0). With `r_hwskin_debug 1` the console says "KEEPING legacy HW VTX" on the way to Source.
+- **Local player shadow and weapon copy on:** no second body round the first-person camera.
+- **A held prop** has its outline in Source and none in RTX. **Mirror:** the reflection in Source, a complete room in
+  RTX. **Sky:** painted, with stars, in Source. **Chrome** (`debug/env_cubemap_model` on a prop): white in RTX, the
+  map's reflection in Source. **First spawn point:** no green box. **Toolgun screen** keeps moving.
+- **`poster 2`** in RTX, and in Source the game's own.
+- **Problems window** in an RTX start: six of GMod's warnings are missing. Then quit the game while Source is shown.
+
+```lua
+-- Two linked portals before the player (lua_run)
+local p = Entity(1) local t = p:GetEyeTrace() local s = p:GetAimVector():Angle():Right() * 120
+local a, b = ents.Create('seamless_portal'), ents.Create('seamless_portal')
+a:SetPos(t.HitPos + t.HitNormal * 60 - s) b:SetPos(t.HitPos + t.HitNormal * 60 + s)
+for _, e in ipairs({a, b}) do e:SetCreator(p) e:SetAngles(Angle(0, (p:GetPos() - t.HitPos):Angle().y, 0)) e:Spawn() end
+a:LinkPortal(b)
+-- Whether Remix draws them, asked within a frame (lua_run_cl)
+hook.Add('PostRender', 'nlp', function() hook.Remove('PostRender', 'nlp')
+  for _, p in ipairs(SeamlessPortals.Portals) do print(p, SeamlessPortals.IsRemixPortalClaimed(p)) end end)
+-- A render target painted once: the first part before the switch, the second after it (lua_run_cl)
+local rt = GetRenderTarget('nl_wipe', 64, 64) hook.Add('PostRender', 'w', function() hook.Remove('PostRender', 'w')
+  render.PushRenderTarget(rt) render.Clear(10, 200, 30, 255) render.PopRenderTarget() end)
+hook.Add('PostRender', 'r', function() hook.Remove('PostRender', 'r')
+  render.PushRenderTarget(GetRenderTarget('nl_wipe', 64, 64)) render.CapturePixels() print(render.ReadPixel(5, 5))
+  render.PopRenderTarget() end)
+```
+
+### 4. Other maps
+
+- **Started in Source** from the main menu, first six seconds recorded: gm_construct (the lake is there from the first
+  frame, no dark panes), then RTX: the remaster looks as after an RTX start. A map with its own 3D sky, such as
+  gm_omv_dijiang: the sky is there after the return, and the next map has normal visibility.
+- **Performance Mode on:** a round trip, a change of the setting while in Source, and a start in Source. Source shows
+  props, terrain and grass once, with light and without the progress box.
+- **A map with a painted sky** other than gm_construct and gm_flatgrass: a drawn sky in RTX, the painted one within a
+  second in Source, the drawn one again after the return.
+- **A map with many plain colours:** no hitches in the first seconds after a return, and the colours are right.
+- **Remasters,** RTX, Source, RTX: gm_gmall_2, gm_brmovie_complete, gm_vacationpool, gm_csgoagency and gm_omv_dijiang.
+  In Source no grey boards and the map's glow sprites; back in RTX no wrong plain colour for longer than a moment, no
+  dark plane before the windows of gm_omv_dijiang.
+- **gm_poolrooms:** at the curved walls (`setpos 3377 0 -62; setang 0 90 0`), the light shafts
+  (`setpos 2389 100 380; setang -30 90 0`) and the north hall (`setpos 492 6382 20; setang -60 0 0`). In Source small
+  lit tiles, light shafts, no white ceiling panels, and no large tiles during the freeze. With `rtx_water_waves ripple`
+  moving caustics in RTX and no speckles in Source. With
+  `nativeloader_sky_enhanced 1; nativeloader_sky_style_volumetrics 1` no thick fog after 70 seconds (the published
+  package fills the halls).
+- **Automatic categories:** a map started in Source, RTX, a few seconds: decals and posters sit on their walls.
+- **A level change and a disconnect in Source,** then RTX on the next map: no hang at the end of the map, normal PBR
+  work.
+
+### 5. The renderer in Source
+
+- **ARC9, the most important one:** gm_construct, DLSS at full resolution, then at Performance. A gun held from the hip
+  has edges as smooth as those of a stock weapon. Aim through a reflex sight: gun, hands and sight stay smooth. The same
+  with DLSS-G while you turn: the gun does not judder against the world.
+- **ARC9's scopes:** with a collimator or `arc9_cheapscopes 1` the picture in the lens stands still. A picture scope
+  with a frame limit (the Escape from Tarkov pack has such) on gm_csgoagency: no flicker while aiming.
+- **FSR 3 frame generation under a colour correction** (gm_csgoagency), `mat_colorcorrection` 1 and 0: motion is clearly
+  smoother than without it, crosshair and HUD stay in place. The same with DLSS-G.
+- **Still pictures there,** DLSS at full resolution and at Performance: two screenshots a few frames apart with
+  `mat_colorcorrection` 1, then 0. All are sharp, none is shifted.
+- **Under water,** standing still: apart from the water's own movement the picture does not shake.
+- **A prop held with the physics gun** on gm_construct and modern_house, DLSS and FSR: the picture stays sharp, the
+  outline is complete and steady, nothing shows through walls.
+- **Screen effects,** one after the other: `pp_colormod`, `pp_sharpen`, `pp_bloom`, `pp_motionblur`. The picture stays
+  sharp and still.
+- **V-Sync:** RTX without frame generation and with V-Sync ticked in Alt+X. Visit Source with its own DLSS-G, then with
+  its own FSR generation. After each return V-Sync is still ticked and works.
+- **Video memory** at 3840 x 2160: note it in RTX, visit Source with DLSS and DLSS-G, return and note it again. Then
+  change from DLSS to FSR inside Source and wait 15 seconds: it falls again, and the log says
+  `[Source raster] released DLSS`.
+- **A map started in Source with DLSS-G:** Reflex is active from the first frames.
+- **DLSS-G in RTX with `mat_antialias 4`** from the console: about twice the frames are shown, and the log says "frame
+  generation gets each frame before its UI".
+
+### 6. Starts, notes and the main menu
+
+- `-nochromium +map gm_construct`, `+connect` to a server right at the start, `patch_sets.allow_rtx_render_patches`
+  false with `-insecure`, and `-nl_queue_check_no_flush`: path traced each time, HUD complete. The first two can switch.
+- **The note:** put a `source-shaders.json` with the real sizes and time stamps of both DLLs into
+  `garrysmod/data/native-loader`. In the public build 27128702 they are 34832384 and 1796324040 for materialsystem.dll,
+  913408 and 1796323961 for shaderapidx9.dll. The first start is path traced without a switch, Remix's log has a
+  warning, and the file is gone when the menu is open. The second can switch. The same with `-dxlevel 95` typed by hand.
+- **Home page** at 1280 x 720, 1920 x 1080 and 3840 x 2160 with the loader's update notice: the Map renderer panel
+  covers no notice.
+- **MSAA:** 4x in the video options with RTX: off within a second, one line on the console.
+- **Idle:** with RTX settled `hook.GetTable().Think.nativeloader_renderer` and
+  `hook.GetTable().PreRender.nativeloader_renderer` are nil.
+- **A New Game** with `sv_cheats` 0: both directions work and all settings come back.
+
+### 7. With a second computer or client
+
+- **A guest with the package** on an RTX host with it, `sv_allowcslua` 0, gm_construct: no mirror and no lost walls for
+  the guest; one switch at once, the second waits with the text about 20 seconds; a map change meanwhile, and the next
+  map starts with that choice; no doubled panels on gm_poolrooms. Let the guest push against the mirror: does it jitter?
+- **A guest on a host with the published package:** the panel says "Source lighting" and never stays at "Switching
+  renderer...".
+- **A server without the package,** in Source: other players' shots into water splash at once, one's own make one splash
+  each.
+- **A second player's lamp** in Source.
+
+### 8. Time and memory, on a quiet machine
+
+- RTX frame time on gm_construct and gm_gmall_2 (projected lights) against the published package, without a switch: no
+  slower.
+- A switch with many add-ons, with and without `-nl_reload_textures`, and what the first switch of a session costs. Once
+  more while a second copy of the game starts: it takes no longer, and neither game stands still, turns painted pictures
+  black or ends. The same with a second copy that starts while the first one loads a map.
+- Ten round trips on one view: private memory, video memory and `variants` of `RemixMaterial.GetMaterialHashStats()`
+  stay level.
+- Glass in Source: a tempered and an annealed pane beside a table, then ten seconds of rest: `source_meshes` does not
+  change and `think_ms` is near 0. The frame rate with the dice in view and out of view gives the cost of about 150
+  draws (five panes: about 350). `source_sum_ms` divided by `source_meshes` is what a mesh costs: up to 0.03 ms is
+  comfortable, from 0.08 on watch several panes at once (0.06 to 0.10 on a busy computer). A rocket into five tall
+  panes: the nearest is complete first, `source_peak_ms` is 2 to 5.
+- Ten or more imported characters, quick switches: `mmdhl.Decode(mmdhl.native.RenderStats())` has as many
+  `streams.instances` as characters right after the return.
+- `rtx_water_status` during a large splash in Source; a crowd of `npc_combine_s` in Source against the game without the
+  package.
+
+### 9. Virtual reality, other builds and cards
+
+- VR (both locks of rule 11): the hands, the held weapon and the lake in both eyes, as with the published package. No VR
+  session has run on this device yet. Then VR started from Source, and the switch during and after VR.
+- Session 1 on the dev and the x86-64 copies, and a round trip looked at by eye.
+- An AMD card: an outline in Source below full resolution, and a look straight down on moving water.
+
 ## Visible impacts during a renderer switch, 28 December 2026 UTC
 
 In single-player, record the same camera before a hit, after the hit, after
@@ -13,8 +359,9 @@ switching and after clearing it. Keep the following controls separate.
   controlled hits on either side of a switch. Check that the live masks are
   released on clear. Counts alone cannot reveal an extra uncut draw.
 - Shoot a tempered pane and capture the falling plates, then look down at
-  the pieces. Compare `NLGlassDebris.Stats().source_grains` and `source_faces`
-  with the native moving and resting counts. Walk out of range, return to
+  the pieces. `NLGlassDebris.Stats()` has `source_faces` (quads in meshes now),
+  `source_told`, `source_meshes`, `source_ms`, `source_sum_ms`, `source_peak_ms` and
+  `source_most`. Compare with the native moving and resting counts. Walk away, return to
   the same camera and check the floor again. Allow for normal ageing.
 - Shoot the lake in Construct and sample native heights until the disturbance
   fades. Repeat with the [direct water probe](../tools/qa/renderer_water_probe.lua.md)
@@ -118,7 +465,7 @@ configuration and databases between runs.
 ## Renderer switch, 27 December 2026 UTC
 
 Run the [LuaJIT cases](../tools/tests/test_renderer_switch.py.md) and the
-[real panel probe](../tools/qa/renderer_switch_probe.lua.md) on a fresh Sandbox map.
+[real panel probe](../tools/qa/renderer_switch_probe.lua.md) with `--lua-shots 240` on a fresh Sandbox map.
 A passing session includes `NL_RASTER_PASS`, all eight shots, no Lua errors, restored settings and
 normal exit. Inspect the checkbox in both panels. It must agree with the submitted mode.
 
@@ -3936,7 +4283,8 @@ The RTX fixes' eleventh and twelfth native patches and three of their Lua files
   2. 30 or more cold starts before and after (about 2-4 crashes against 0 expected);
   3. frame generation on for 10 minutes, no device loss;
   4. an RTX session while a second `-multirun` game creates its device: no crash in engine.dll or shaderapidx9.dll
-     inside Present (the message itself may still crash GMod in its own loop; see the report's "Open").
+     inside Present (the message itself may still crash GMod in its own loop; see the report's "Open"). Since 29 December 2026
+     the messages no longer reach a game with the package ([ADR 0647](decisions/0647-copies-of-the-game-leave-each-other-alone.md)).
 
 ## Source eyes and the PBR note (GitHub issue 1, ADR 0219, ADR 0220)
 
