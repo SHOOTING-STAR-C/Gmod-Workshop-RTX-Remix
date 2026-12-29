@@ -18,25 +18,26 @@ end
 ---------------------------------------------------------------- the sample count
 
 -- Source's upscalers and frame generators need one sample a pixel, and a traced picture gains nothing from more. GMod
--- refuses mat_antialias and mat_aaquality to client Lua but not here. They go to zero when RTX is chosen or the last
--- Source frame used one of those: once for each time somebody sets them, never back, and not a fourth time when the
--- game refuses. Only mat_savechanges writes the player's own video setting, so that stays. (An upscaler chosen while
--- MSAA is on never gets a frame. The RTX Remix tab says so there.)
+-- refuses mat_antialias and mat_aaquality to client Lua but not here. The requested Source profile must count before its
+-- first successful submission. Only mat_savechanges writes the player's saved video setting.
 local ATTEMPTS = 3
--- RasterReadV1's bits: Source on the screen (1), asked for now (32) or chosen for the session (64); DLSS, FSR, DLSS-G,
--- FSR 3 in its frame.
-local ACTIVE, REQUESTED, SOURCE, RECONSTRUCTED = 1, 32, 32 + 64, 2 + 4 + 8 + 16
+-- Bit 8 reports the effective request. Retain the four submission bits for earlier runtimes.
+local ACTIVE, REQUESTED, SOURCE, SINGLE_SAMPLE = 1, 32, 32 + 64, 256 + 2 + 4 + 8 + 16
 local function singleSamples()
     local read, choice = native("RasterReadV1"), native("LaunchRTXV1")
     local status = read and read()
-    if isnumber(status) then return bit.band(status, SOURCE) == 0 or bit.band(status, RECONSTRUCTED) ~= 0 end
+    if isnumber(status) then return bit.band(status, SOURCE) == 0 or bit.band(status, SINGLE_SAMPLE) ~= 0 end
     return choice ~= nil and choice() == true
 end
 local function samples()
     local count, grade = GetConVarNumber("mat_antialias"), GetConVarNumber("mat_aaquality")
     if count <= 1 and grade == 0 then told.attempts = nil return end
     -- A new sample count builds the picture's buffers again, which nobody wants in the middle of a load.
-    if IsInLoading() or not singleSamples() then return end
+    if IsInLoading() then return end
+    if not singleSamples() then told.attempts = nil return end
+    if count ~= told.count or grade ~= told.grade then
+        told.count, told.grade, told.attempts = count, grade, nil
+    end
     told.attempts = (told.attempts or 0) + 1
     if told.attempts > ATTEMPTS + 1 then return end
     if told.attempts > ATTEMPTS then

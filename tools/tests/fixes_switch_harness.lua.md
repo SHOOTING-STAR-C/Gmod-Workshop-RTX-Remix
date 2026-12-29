@@ -11,7 +11,7 @@ makes every material anew, so the stand-in drops everything Lua has set on one. 
 
 | Scenario | Files | Checks |
 |---|---|---|
-| `mirrors` | `remixlua/sv/sv_remove_entities.lua` | Only the host gets a mirror, and only while Source draws. Another player never does. A map without a mirror and a dedicated server run nothing each tick. A filter is set only when it changes |
+| `mirrors` | `remixlua/sv/sv_remove_entities.lua` | The host's renderer affects the host alone. Guests see mirrors unless they report path tracing. This covers a late join, a new mirror, malformed and repeated reports, a dedicated server and a map without mirrors. |
 | `sky` | `remixlua/sv/sv_skybox_fix.lua` | A painted sky is replaced while tracing, except on the maps with their own; Source gets it back; a sky chosen meanwhile stays; without the switch every map is treated alike; other maps have no timer |
 | `markers` | `remixlua/cl/cl_map_markers.lua` | The anchor cube is drawn while tracing, never in Source, also on a map that starts there |
 | `weapons` | `remixlua/cl/cl_fix_bft_materials.lua` | Source gets a weapon's own materials and slots back, or what the server set; the return has them fixed, also of a weapon that appeared in Source or a moment before it, and on a map that started there |

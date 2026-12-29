@@ -6,6 +6,11 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0656](0656-restore-the-private-listen-test-setting.md) | Restore the default client Lua setting after private listen tests when the user's file omits it | PR #64, 2026-12-29 |
+| [0655](0655-keep-model-decals-on-a-shader-change.md) | Hold the global model decal clear during a live shader change | PR #64, 2026-12-29 |
+| [0654](0654-mirrors-follow-each-viewer.md) | Apply the mirror filter per viewer and keep the guest cooldown | PR #64, 2026-12-29 |
+| [0653](0653-source-sampling-and-water.md) | Use the requested profile to reset MSAA and resolve water when MSAA is intentional | PR #64, 2026-12-29 |
+| [0652](0652-replay-material-edits-independently.md) | Restore independent material edits even after a cleared flag or failed write | PR #64, 2026-12-29 |
 | [0651](0651-the-skys-settings-are-read-where-they-lie.md) | The Enhanced sky's programs read a moon from the settings' buffer instead of copying the settings into every thread's memory, which the driver reserves for all threads of the card at once | Accepted 2026-12-29, PR #64 review |
 | [0650](0650-a-mesh-that-lua-made-is-drawn-by-both-renderers.md) | A mesh that Lua made for a material of one renderer is drawn in the other: from the first switch on a missing vertex field stops no draw | Accepted 2026-12-29, PR #64 review |
 | [0649](0649-a-switch-shows-no-half-made-picture.md) | A switch keeps the last good picture until the materials are right, and renews the light of decals and of Lua's projected lights | Accepted 2026-12-29, PR #64 review |

@@ -3,6 +3,11 @@
 How the runtime presents Source, and what a visit to it leaves of RTX, read from the runtime patches as the whole series
 leaves the files. No GPU.
 
+The MSAA case checks that the effective request reaches the menu before a frame can be
+reconstructed, both colour and depth are resolved for active water, and temporal processing
+stays idle on a multisampled scene. The presentation test checks that the sample count is
+read before handing off the frame and still gates the screen-effects copy.
+
 ```powershell
 python -m unittest discover -s tools/tests -p test_source_presentation.py
 ```

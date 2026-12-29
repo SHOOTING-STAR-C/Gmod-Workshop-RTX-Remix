@@ -160,6 +160,12 @@ elseif scenario == "source" then
     msaa(4) tick(5) assert(#sent == 0)
     playing, status = true, ACTIVE + REQUESTED + SM3
     tick(5) assert(#sent == 0 and convars.mat_antialias == 4)
+    -- The player selects reconstruction after setting MSAA. No successful submission can precede the reset.
+    status = status + 256
+    tick(3) assert(convars.mat_antialias == 0 and #sent == 1)
+    status = ACTIVE + REQUESTED + SM3
+    tick(3) assert(convars.mat_antialias == 0 and #sent == 1)
+    sent = {}
     -- An upscaler or a generator in the frame that was drawn needs it off. Nothing ever sets it back.
     for i, bit_ in ipairs({ DLSS, FSR, DLFG, 16 }) do
         msaa(4) status = ACTIVE + REQUESTED + SM3 + bit_

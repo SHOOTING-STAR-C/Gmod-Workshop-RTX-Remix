@@ -1,5 +1,32 @@
 # Testing
 
+## Regressions from the independent PR 64 review, 29 December 2026 UTC
+
+Use a fresh isolated single-player Construct session. Take the shared game lock and run on
+the hidden desktop. Keep one baseline capture before changing each feature.
+
+- Run [the switch probe](../tools/qa/renderer_switch_probe.lua.md). A new successful write
+  report must follow each family change, including after clearing an integer flag. The
+  [material tests](../tools/tests/test_material_writes.py.md) exercise 120 unrelated tints.
+- Turn Source upscaling and frame generation off, manually select 4x MSAA and run the
+  [water impulse](../tools/qa/renderer_water_probe.lua.md) at the same camera as the
+  single-sample control. Check the reflected building, the local pixel count and the
+  sampled heights. Starting from manual 4x each time, choose FSR alone, then DLSS-G alone
+  on supporting hardware, then Follow RTX with DLSS. Check zero samples and quality, actual
+  input dimensions and the interpolation confirmation. Turning features off must not
+  restore MSAA automatically.
+- With model decals enabled, hit a crate with a bullet and apply decals to a citizen and
+  a ragdoll. Change renderers without creating more impacts. Inspect the same areas in
+  both directions and after several returns. Remove the decals, switch again and confirm
+  the surface stays clear. Repeat with the renderer interface missing in the native tests.
+- In a private two-client session with the updated host and guest, check mirror transmission
+  separately for both players. Change the guest to Source while the host traces. Request
+  RTX again during the cooldown. It must wait without losing the guest's mirror. Change the
+  host's renderer and verify that only its own mirror changes.
+- Compare the full field configuration before and after a private listen test. GMod can
+  omit default cvars. Check `sv_allowcslua` specifically when the host had it enabled for
+  test observation. See [0656](decisions/0656-restore-the-private-listen-test-setting.md).
+
 ## Several copies of the game at once, 29 December 2026
 
 With a package from before [ADR 0647](decisions/0647-copies-of-the-game-leave-each-other-alone.md), or without one, a
@@ -312,7 +339,8 @@ hook.Add('PostRender', 'r', function() hook.Remove('PostRender', 'r')
 ### 7. With a second computer or client
 
 - **A guest with the package** on an RTX host with it, `sv_allowcslua` 0, gm_construct: no mirror and no lost walls for
-  the guest; one switch at once, the second waits with the text about 20 seconds; a map change meanwhile, and the next
+  the guest while tracing. With [0654](decisions/0654-mirrors-follow-each-viewer.md), verify the guest
+  gets the mirror in Source. One switch at once, the second waits with the text about 20 seconds; a map change meanwhile, and the next
   map starts with that choice; no doubled panels on gm_poolrooms. Let the guest push against the mirror: does it jitter?
 - **A guest on a host with the published package:** the panel says "Source lighting" and never stays at "Switching
   renderer...".

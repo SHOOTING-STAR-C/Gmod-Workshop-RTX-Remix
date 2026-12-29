@@ -16,7 +16,7 @@ luajit tools\tests\renderer_menu_harness.lua <renderer.lua> <scenario>
 | `old` | a package without the switch, and one that knows only the choice |
 | `state` | `fixed` and `refused` offer no renderer, and `refused` alone asks for the restart |
 | `msaa` | with RTX chosen both values go to zero before a map can load, once for each time they are set, in a map too, not while one loads |
-| `source` | the player's MSAA stays in plain Source; an upscaler or a generator in the last frame takes it off; the choice of RTX does so at once |
+| `source` | Manual MSAA survives plain Source. A requested temporal profile resets it even before its first submission. Old submission flags and switching to RTX also reset it. |
 | `lights` | a session with two lights a model has four while Source is on the screen, once a visit, and its own number after it; what the player types meanwhile stays; a game that refuses is asked once |
 | `refused`, `lost` | three attempts, one line on the console, and a new change starts anew |
 

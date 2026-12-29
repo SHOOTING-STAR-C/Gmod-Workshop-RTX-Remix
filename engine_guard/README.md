@@ -50,6 +50,11 @@ the client realm by the early view of `includes/init.lua`, which also covers rem
     anew. The guard empties that cache after each reload, and the engine makes the vertices again
     ([ADR 0649](../docs/decisions/0649-a-switch-shows-no-half-made-picture.md)). When the engine's code is not
     recognised, the console says that decals from before a switch can be dark.
+    During a live family change only, `material_mode.cpp` also holds the global model decal clear on the
+    owner thread. It checks the type and table of `VEngineModel016` and restores the slot when the reload
+    ends. An unrecognised interface retains the ordinary clear. Removing a single entity's marks, cleaning
+    the map and reloading outside the switch still work. The stand-ins in `tests/fake_source.cpp` and
+    `tests/test_material_mode.cpp` check both sides of the switch and the unrecognised case.
   - *Screen effects.* The client counts a reference to the materials of the game's own screen effects at a map's start
     and takes it back at its end, only at level 90 or more. After a map that started with RTX and ended with Source one
     is missing, and after two such maps the engine deletes the materials while Source draws them. Each change to Source

@@ -169,6 +169,9 @@ if scenario ~= "writes-older" and fault ~= "writes" then
             if traced or item.by ~= "traced" then materials[key] = item.text end
         end
         if scenario == "writes-error" then error("a material is gone") end
+        if fault ~= "stale" or not NativeLoaderRenderGuard.materialWrites then
+            NativeLoaderRenderGuard.materialWrites = { failed = 0 }
+        end
     end }
 end
 file = { Read = function(name, where)
@@ -450,6 +453,19 @@ local function nextMap()
     for name in pairs(variables) do if name:find("^nativeloader_") then variables[name] = nil end end
     NativeLoaderRasterActive, NativeLoaderDX9Active, NativeLoaderSM3Active, NativeLoaderRenderer = nil, nil, nil, nil
 end
+local mirrors = {}
+if serverCase then
+    local payload
+    util = { NetworkStringToID = function(name)
+        assert(name == "nl_mirror_view_v1")
+        return scenario == "server-unmodified" and 0 or 92
+    end }
+    net = {
+        Start = function(name) assert(name == "nl_mirror_view_v1" and not host and scenario ~= "server-unmodified") end,
+        WriteBool = function(value) assert(type(value) == "boolean") payload = value end,
+        SendToServer = function() mirrors[#mirrors + 1] = payload and "hide" or "show" end,
+    }
+end
 local function begin()
     dofile(script)
 end
@@ -718,7 +734,20 @@ elseif serverCase then
     -- (Source's materials are there, and the freeze is over.)
     local function inSource() return NativeLoaderDX9Active == true and lag == 0 and native.source end
     local function inRTX() return not native.active and not NativeLoaderRasterActive end
-    if scenario == "server-launch" then
+    if scenario == "server-mirror" or scenario == "server-unmodified" then
+        local send = scenario == "server-mirror"
+        assert(table.concat(mirrors) == (send and "hide" or ""))
+        switch()
+        until_(FREEZE + 3, inSource, "guest never entered Source")
+        step(10)
+        assert(table.concat(mirrors) == (send and "hideshow" or ""))
+        switch()
+        step(25)
+        assert(NativeLoaderRenderer.waiting() == "server")
+        assert(table.concat(mirrors) == (send and "hideshow" or ""), "a queued request changed the mirror")
+        until_(40, inRTX, "guest never returned")
+        assert(table.concat(mirrors) == (send and "hideshowhide" or ""), "the guest mirror did not follow the renderer")
+    elseif scenario == "server-launch" then
         -- The map's own start is not a change of the player's.
         until_(16, inSource, "never started in Source")
         switch()
@@ -879,7 +908,8 @@ elseif case("writes") then
         end
         checkOriginals()
     end
-    assert(messages == 0 and table.concat(selected, ",") == "sm3,fixed,sm3,fixed")
+    assert(messages == (scenario == "writes-error" and 4 or 0), "each failed restoration must be reported once")
+    assert(table.concat(selected, ",") == "sm3,fixed,sm3,fixed")
     -- The map closes in the middle of a return: the materials are made anew after that, and a write then can end the game.
     switch()
     step(40)

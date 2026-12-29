@@ -5,6 +5,9 @@ A LuaJIT harness for the RTX fixes' weapon copy, `lua/entities/rtx_pseudoweapon.
 [ADR 0252](../../docs/decisions/0252-the-weapon-copy-draws-only-with-its-private-textures.md)), run by
 [test_pseudoweapon.py](test_pseudoweapon.py.md).
 
+The Lua chunk uses the game's full virtual entity path so that the material classifier sees the
+same caller as in a real draw. The test still requires the private texture to stay out of Source.
+
 ```powershell
 luajit tools\tests\pseudoweapon_harness.lua <scenario> packages\fixes\garrysmod\garrysmod\addons\remixbinary\lua\entities\rtx_pseudoweapon.lua
 ```

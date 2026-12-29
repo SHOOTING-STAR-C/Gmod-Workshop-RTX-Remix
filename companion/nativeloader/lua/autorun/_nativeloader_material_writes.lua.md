@@ -19,13 +19,14 @@ remaster's textures. An add-on writes most of these once and never again.
   in the frame in which the engine has made the materials, before anything of it is drawn, and before
   `NativeLoaderShaderChanged`. The writes are repeated in the order they were made, below the guard's own checks, which they
   passed the first time. One that fails does not stop the others.
-- **Values made for path tracing stay out of Source.** A file whose path contains `rtx` or `remix`, or lies in
-  `lua/patcher/` (the RTX fixes, their patches of other add-ons, the water, map remasters) writes such things as the textures
-  that Remix replaces. Its values come back with RTX only. All other files' values come back in both renderers, the
-  Advanced Material Editor's among them, and an older value of theirs shows in Source again. (A write through `pcall` names
-  no file and counts as another file's.)
+- **Values made for path tracing stay out of Source.** Match the fixes and water directories, specific weapon patches
+  and entity files, and remasters with both an autorun and a map script. Site 19 has one named autorun. Other scripts,
+  including ordinary filenames containing `rtx` or `remix`, keep their edits in both views. A write without a caller
+  path is shared.
 - **Of `$flags` and its three relatives only the bits that Lua changed come back.** Each shader sets bits of its own there
-  when it loads, and the two families set different ones.
+  when it loads, and the two families set different ones. The shared and combined copies accumulate changed bits
+  separately. A different setter, including `SetUndefined`, discards earlier mask data. Each replay protects both
+  conversion and the setter call, so one failure is counted without interrupting restoration.
 - **One of the fixes is left out**: `cl_fix_solid_color_materials.lua` paints a texture for each solid colour, and the fixes'
   material pipeline has it paint and bind them again after every return. With one of them in place already it would not see
   that it has to.

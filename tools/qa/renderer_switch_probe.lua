@@ -5,6 +5,7 @@ local guard = nlengineguard and nlengineguard.RasterV1
 local shaders = nlengineguard and nlengineguard.SourceShadersV1
 -- A value that Lua writes on a material has to be there after every reload. No shader of this wall uses this one.
 local painted, tint = Material("brick/brickwall001a"), Vector(0.5, 0.25, 0.75)
+local lastActive, lastReplay
 local function failed(reason)
     timer.Remove("NLRasterProbe")
     print("NL_RASTER_FAIL " .. tostring(reason))
@@ -30,6 +31,12 @@ for _, key in ipairs({ "r_shadows", "r_3dsky", "r_novis", "r_radiosity", "r_frus
     if item then before[key] = item:GetString() end
 end
 painted:SetVector("$color2", tint)
+-- A cleared integer used to abort every following write. Keep it separate from the wall used as a witness.
+if CreateMaterial then
+    local scratch = CreateMaterial("nl_switch_clear_flags", "UnlitGeneric", {["$basetexture"] = "color/white"})
+    scratch:SetInt("$flags", bit.bxor(scratch:GetInt("$flags") or 0, 16))
+    scratch:SetUndefined("$flags")
+end
 local function number(name)
     local item = GetConVar(name)
     return item and tonumber(item:GetString())
@@ -131,7 +138,11 @@ local function verify(label, expected)
     verifyMaterials(label, active)
     local left = painted:GetVector("$color2")
     assert(left and left:DistToSqr(tint) < 0.0001, label .. " lost a value that Lua wrote on a material")
+    if lastActive ~= nil and lastActive ~= active then
+        assert(writes and writes ~= lastReplay, label .. " missing or stale material restore report")
+    end
     assert(not writes or writes.failed == 0, label .. " could not write every material value again")
+    lastActive, lastReplay = active, writes
     if active then
         assert(family and NativeLoaderDX9Active and wall == "LightmappedGeneric" and model == "VertexLitGeneric",
             label .. " Source shaders not bound")

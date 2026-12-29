@@ -43,7 +43,9 @@ It prints `PASS <scenario>` and exits 0, or raises a Lua error. No game, network
 | `normal`, `own`, `rapid`, `queued`, `shutdown`, `busy` | both directions with fixed materials, the raster picture announced before the second frame of it, a player's own settings, fast clicks, a stalled renderer, leaving, a poster, VR |
 | `sm3`, `reversed`, `reenter`, `turnaround`, `dx9`, `leaving`, `new-game` | both directions with Source's shaders: the frame before the reload, reversals before and after each acknowledgement, a first 3.0 pair that comes late, leaving, a map from the New Game screen where cheat variables cannot change |
 | `timings` | 4,368 schedules of three clicks at seven presentation rates, each of which must settle |
-| `writes`, `writes-older`, `writes-error` | what Lua wrote on materials is back in the first picture after each reload, what was made for path tracing with RTX only; without a render guard that can do it, and with one that fails, the switch goes on; nothing is written once the map closes, in the middle of a return too |
+| `writes`, `writes-older`, `writes-error` | Lua values return on the first picture after reload. A missing replay does not block the switch. Each failed pass is reported once. No writes occur while closing the map. |
+| `server-mirror`, `server-unmodified` | The guest reports only actual view changes to a host that offers the mirror channel. No message is sent during the cooldown or without the channel. |
+| `probe` with `stale` | The values survived but the controller still sees the report from the preceding switch. The real game probe must fail. |
 | `freeze-click` | a click while the game stands still, which comes with the first frame after it: every reload is told of, at once |
 | `covered` | the reload comes with frames that show a menu alone |
 | `taken` | other Lua takes Source's materials away: the flags follow, and they are asked for again |

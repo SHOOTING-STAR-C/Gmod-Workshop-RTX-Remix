@@ -2,6 +2,9 @@
 
 The switch between RTX path tracing and Vanilla (Source), offline.
 
+The multiplayer cases include a guest with and without the mirror channel. Only actual renderer changes and the initial
+view should reach the host. The menu tests cover a request for single-sample targets before the first upscaled frame.
+
 ```powershell
 python -m unittest discover -s tools/tests -p test_renderer_switch.py
 ```

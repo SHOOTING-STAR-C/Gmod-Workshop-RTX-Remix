@@ -984,6 +984,9 @@ def settings_back(root: Path, settings: bytes, send, sleep) -> str:
     copy = root / "garrysmod" / "cfg" / SETTINGS_BACK
     outcome = "not sent"
     try:
+        # GMod omits defaults from config.cfg. A private listen test can leave its explicit 1 in the next game's copy.
+        if not re.search(rb'(?im)^[ \t]*"?sv_allowcslua"?[ \t]+', settings):
+            settings = b'sv_allowcslua "0"\n' + settings
         copy.write_bytes(settings)
         sent = send("exec " + SETTINGS_BACK)
         sleep(2)

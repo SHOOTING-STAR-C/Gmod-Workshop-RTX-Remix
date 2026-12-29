@@ -12,6 +12,12 @@ LUAJIT = shutil.which('luajit') or (str(LOCAL) if LOCAL.is_file() else None)
 
 GAME = r'''
 CLIENT = true
+file = { Exists = function(path, realm)
+    assert(realm == "LUA")
+    return path == "autorun/gm_x_rtx.lua" or path == "gm_x_rtx/cl_main.lua"
+        or path == "autorun/example_rtx.lua" or path == "example_rtx/runtime.lua"
+        or path == "autorun/overlay_rtx.lua"
+end }
 local meta, engine = {}, {}
 meta.__index = meta
 function FindMetaTable(name) return name == "IMaterial" and meta or nil end
@@ -111,11 +117,14 @@ class MaterialWriteTests(unittest.TestCase):
         self.lua(r'''
         local wall = make("map/wall", {["$basetexture"] = "brick", ["$color2"] = "0 0 0", ["$detail"] = "camo"})
         write("lua/gm_x_rtx/cl_main.lua", wall, "SetTexture", "$basetexture", "tags/wall_7")
+        write("lua/example_rtx/runtime.lua", wall, "SetFloat", "$mock", 1)
         write("lua/remixlua/cl/cl_fix.lua", wall, "SetString", "$color2", "1 1 1")
         write("lua/patcher/addons/cl_arc9_camos.lua:76", wall, "SetUndefined", "$detail")
         switch(false)
+        assert(value("map/wall", "$mock") == nil)
         assert(value("map/wall", "$basetexture") == "brick" and value("map/wall", "$color2") == "0 0 0" and value("map/wall", "$detail") == "camo")
         switch(true)
+        assert(value("map/wall", "$mock") == 1)
         assert(value("map/wall", "$basetexture") == "tags/wall_7" and value("map/wall", "$color2") == "1 1 1" and value("map/wall", "$detail") == nil)
         -- The material editor's files are named after Remix here and there. It edits for both.
         write("lua/advmat/cl_71_rtx_source.lua:1081", wall, "SetTexture", "$basetexture", "edited")
@@ -179,6 +188,54 @@ class MaterialWriteTests(unittest.TestCase):
         write("lua/x.lua", m, "SetInt", "$flags", bit.band(value("hair", "$flags"), bit.bnot(32)))
         family(4) switch(true)
         assert(value("hair", "$flags") == 4 + 1024, "the last word on each flag counts")
+        ''')
+
+    def test_filename_fragments_do_not_identify_a_traced_material(self):
+        self.lua(r'''
+        for _, file in ipairs({"lua/entities/laser_remix/cl_init.lua", "lua/weapons/myrtxgun/init.lua",
+                                "lua/autorun/overlay_rtx.lua", "lua/overlay_rtx/hud.lua",
+                                "lua/patcher/myhud.lua", "lua/custom/cl_fix_solid_color_materials.lua:12"}) do
+            local m = make(file, {["$basetexture"] = "base"})
+            write(file, m, "SetTexture", "$basetexture", "screen")
+            for _, traced in ipairs({false, true}) do
+                switch(traced)
+                assert(value(file, "$basetexture") == "screen", file)
+            end
+        end
+        ''')
+
+    def test_clearing_flags_leaves_all_other_materials_intact(self):
+        self.lua(r'''
+        local target = make("test", {["$flags"] = 4})
+        local list = {}
+        for i = 1, 120 do list[i] = make("tint" .. i, {}) end
+        for i, m in ipairs(list) do write("lua/sign.lua", m, "SetFloat", "$alpha", i/120) end
+        write("lua/test.lua", target, "SetInt", "$flags", 36)
+        write("lua/test.lua", target, "SetUndefined", "$FLAGS")
+        for _, traced in ipairs({true, false}) do
+            local count, errors = switch(traced)
+            assert(count == 121 and errors == 0 and value("test", "$flags") == nil)
+            for i = 1, 120 do assert(value("tint" .. i, "$alpha") == i/120) end
+        end
+        write("lua/test.lua", target, "SetInt", "$flags", 8)
+        write("lua/test.lua", target, "SetString", "$flags", "clear")
+        switch(true) assert(value("test", "$flags") == "clear")
+        ''')
+
+    def test_flags_track_the_last_change_to_each_bit(self):
+        self.lua(r'''
+        local m = make("test", {["$flags"] = 0})
+        write("lua/a.lua", m, "SetInt", "$flags", 1)
+        write("lua/remixlua/cl/b.lua", m, "SetInt", "$flags", 0)
+        write("lua/a.lua", m, "SetInt", "$flags", 2)
+        switch(false) assert(value("test", "$flags") == 3)
+        switch(true) assert(value("test", "$flags") == 2)
+        -- A getter may fail on a material the engine retired. The unrelated tint must still come back.
+        local other = make("tint", {})
+        write("lua/x.lua", other, "SetFloat", "$alpha", .5)
+        engine.test.defaults["$flags"] = "bad readback"
+        local count, errors = switch(true)
+        assert(count == 2 and errors == 1 and value("tint", "$alpha") == .5)
         ''')
 
     def test_a_write_that_fails_does_not_stop_the_others(self):

@@ -16,6 +16,9 @@ Versions follow the loader's CMake project version once it ships; until then eve
   one,** because the game reads all its materials again. The last picture stays on the screen
   meanwhile. The map, your props, characters and textures stay too. So does what add-ons had set on
   materials: the picture in a weapon's scope, text screens, tints, edited walls and blood colours.
+  These times are from the test copy. With 882 add-ons mounted, Agency and Construct took
+  5.2 to 5.6 seconds to switch to Vanilla and about two seconds to return. Maps with compressed
+  content can take longer.
 - **Choose RTX Remix or Vanilla (Source) on the main menu** before you start a map. Every start of
   the game begins with RTX. This panel and the diagnostics panel each have a close button, and both
   come back the next time you start the game (#66).
@@ -25,9 +28,16 @@ Versions follow the loader's CMake project version once it ships; until then eve
   generator. When RTX uses another upscaler or none, Vanilla has none until you choose one.
 - **Anti-aliasing (MSAA) turns itself off** with RTX Remix, DLSS, FSR and frame generation. It is
   never turned back on for you, and your saved video setting stays as it is. With all of them off,
-  Vanilla keeps the MSAA you choose.
+  Vanilla keeps the MSAA you choose. Water waves remain visible at 4x MSAA. Choosing an
+  upscaler or a frame generator after enabling MSAA now turns it off automatically.
 - Cracked windows, broken glass, holes in imported clothing, waves and wet marks carry over from one
-  to the other. So do bullet marks on the map. Marks on props and characters go at a switch.
+  to the other. So do bullet marks on the map. Marks on props and characters used to go at a switch.
+  Now the same bullet marks and blood return on the same models when model decals are enabled.
+  Clearing them still works.
+- A cleared material flag no longer interrupts the restoration of other add-ons' textures or
+  tints. Ordinary add-ons with RTX or Remix in a filename keep their edits in Vanilla too.
+- An updated host gives guests their own mirror view. Vanilla guests see the map's mirrors
+  even when the host uses RTX. Switching as a guest still has a 20-second delay between changes.
 - In Vanilla, tempered glass breaks into falling plates and loose pieces, and waves bend the
   reflections of the map's own water. A hole in imported clothing shows the layer underneath, with a
   skin-coloured lining where the model has no body under the fabric.

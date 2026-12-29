@@ -3,7 +3,8 @@
 What the RTX fixes do when the player changes between path tracing and Source in a running game, without a game.
 
 - `FixesSwitchTests` runs the scenarios of [fixes_switch_harness.lua](fixes_switch_harness.lua.md) in LuaJIT against the
-  package's scripts. Skipped without LuaJIT.
+  package's scripts. The mirror test compares host and guest views, ordinary clients, late joins and dedicated servers.
+  Skipped without LuaJIT.
 - `MaterialFileTests` reads material files as the engine does at DirectX level 80 (tracing) and 95 (Source). A
   `$fallbackmaterial` counts at the first alone: the engine asks for one only if the shader has a fallback, and Source's
   have none from level 90 up. The chrome material `debug/env_cubemap_model` is a plain texture while tracing and reflects

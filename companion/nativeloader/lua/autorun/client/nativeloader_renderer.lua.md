@@ -67,6 +67,14 @@ everything but the choice. One that still waits then holds for the next map.
 
 ## Another player's server
 
+On a server providing `nl_mirror_view_v1`, the guest reports a single boolean at map start and on each confirmed
+shader family change. It asks to withhold the extra mirror view only while this client traces. Waiting for the
+cooldown sends nothing. Single-player, the host, a server without this channel and the private multiplayer loader
+do not send the message. The corresponding server script updates only the reporting player.
+
+The controller reports failed material writes after each reload. An error in the replay itself is also logged, and
+the renderer handoff continues.
+
 A server can run console commands on a player's computer, and each switch stops the game for seconds. On another player's
 server a further switch waits until the last one has been complete for 20 seconds. One that does not come to an end holds the
 next one back for 20 seconds from its beginning, so the way back to path tracing stays open. The first is never held back, a

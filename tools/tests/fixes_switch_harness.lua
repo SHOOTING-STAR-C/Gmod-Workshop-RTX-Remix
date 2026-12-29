@@ -171,8 +171,7 @@ render = setmetatable({}, { __index = function() return noop end })
 
 local scenarios = {}
 
--- sv_remove_entities.lua: a mirror takes the world out of a path traced picture. The host gets it while Source draws;
--- another player never does, whatever the host draws with (the server cannot know what that computer uses).
+-- sv_remove_entities.lua: every player sees the mirror until that player selects RTX.
 function scenarios.mirrors()
     CLIENT, SERVER = false, true
     local source, asked, calls = false, 0, 0
@@ -181,6 +180,11 @@ function scenarios.mirrors()
     local function person(host) return { IsListenServerHost = function() return host end } end
     local host, guest = person(true), person(false)
     local people, world = {}, {}
+    local receive, bitValue
+    util = {AddNetworkString = function(name) equal(name, "nl_mirror_view_v1", "registered mirror channel") end}
+    net = {Receive = function(name, fn) equal(name, "nl_mirror_view_v1", "mirror receiver") receive = fn end,
+           ReadBool = function() return bitValue end}
+    local function report(ply, traced, bits) bitValue = traced receive(bits or 1, ply) end
     player = { GetHumans = function() return people end }
     ents = { FindByClass = function(class) equal(class, "func_reflective_glass", "looked for") return world end }
     local function mirror()
@@ -197,8 +201,13 @@ function scenarios.mirrors()
     pass(0)
     local function join(who) people[#people + 1] = who hook.Run("PlayerInitialSpawn", who) end
     join(host) join(guest)
-    check(first.hiddenFrom[host] and first.hiddenFrom[guest], "somebody is sent the mirror while the host path traces")
+    check(first.hiddenFrom[host] and first.hiddenFrom[guest] == nil, "the host hid a vanilla guest's mirror")
+    report(guest, true, 2)
+    check(first.hiddenFrom[guest] == nil, "bad mirror message changed the view")
+    report(guest, true)
+    check(first.hiddenFrom[guest] == true, "guest's traced picture kept the mirror")
     local before = calls
+    report(guest, true)
     for _ = 1, 100 do hook.Run("Think") end
     equal(calls, before, "the filter is set again without a change")
     source = true hook.Run("Think")
@@ -207,19 +216,26 @@ function scenarios.mirrors()
     -- Another guest, and the mirror a clean-up of the map makes, while the host uses Source.
     local late = person(false)
     join(late)
-    check(first.hiddenFrom[late] == true, "a guest who joins later is sent the mirror")
+    check(first.hiddenFrom[late] == nil, "a guest who joins later lost a mirror")
     local second = mirror()
     pass(0)
-    check(not second.hiddenFrom[host] and second.hiddenFrom[guest] and second.hiddenFrom[late], "a new mirror in Source")
+    check(not second.hiddenFrom[host] and second.hiddenFrom[guest] and not second.hiddenFrom[late], "a new mirror in Source")
     source = false hook.Run("Think")
     check(first.hiddenFrom[host] and second.hiddenFrom[host] and first.hiddenFrom[guest], "path tracing with the mirror in view again")
     equal(first.set[guest], 1, "a guest's filter is set again whenever the host switches")
-    -- A dedicated server has no renderer: nothing to look at, and nobody gets a mirror.
+    report(guest, false)
+    check(first.hiddenFrom[guest] == false and second.hiddenFrom[guest] == false, "guest's mirrors did not return")
+    check(first.hiddenFrom[host] and not first.hiddenFrom[late], "guest changed another view")
+    -- A dedicated server has no renderer. Guests still choose independently.
     hooks, world, people, nlengineguard = {}, {}, {}, nil
     load(2)()
     local third = mirror()
     join(guest)
-    check(third.hiddenFrom[guest] == true and not attached("Think", "RTX_ReflectiveGlass"), "a dedicated server")
+    check(third.hiddenFrom[guest] == nil and not attached("Think", "RTX_ReflectiveGlass"), "a dedicated server")
+    report(guest, true)
+    check(third.hiddenFrom[guest], "dedicated guest requested RTX")
+    report(guest, false)
+    check(third.hiddenFrom[guest] == false, "dedicated guest requested Source")
 end
 
 -- sv_skybox_fix.lua: path tracing takes a drawn sky instead of GMod's painted one, but for the maps whose own sky is

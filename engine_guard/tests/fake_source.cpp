@@ -233,6 +233,9 @@ extern "C" void nl_frame_begun(void*, float) { ++g_state.frames; }
 extern "C" void nl_reloaded(void*, const char* only) {
   if (only) return;
   ++g_state.reloads;
+  if (auto engine = GetModuleHandleW(L"engine.dll")) {
+    if (auto clear = GetProcAddress(engine, "nl_clear_model_decals")) reinterpret_cast<fake::Draw>(clear)();
+  }
   CTextureManager* volatile const textures = nl_texture_manager;
   textures->RemoveUnusedTextures();
   IShaderSystemInternal* const shaders = &g_shaders;
@@ -286,6 +289,23 @@ EXPORT bool nl_materials_follow() { return std::exchange(g_follow, false); }
 #endif
 
 #elif NL_FAKE_ROLE == ROLE_ENGINE
+class CModelRender : public fake::Slots<9> {
+ public:
+  virtual void RemoveAllDecals(unsigned short) { ++single; }
+  virtual void RemoveAllDecalsFromAllModels() { ++all; }
+  virtual void Next() {}
+  int all = 0, single = 0;
+};
+CModelRender g_models;
+EXPORT void* CreateInterface(const char* name, int*) {
+  return !hidden(name) && !std::strcmp(name, "VEngineModel016") ? &g_models : nullptr;
+}
+EXPORT int nl_clear_model_decals() {
+  auto** methods = *reinterpret_cast<void***>(&g_models);
+  reinterpret_cast<void (*)(void*)>(methods[11])(&g_models);
+  return g_models.all;
+}
+
 // Before each map: HDR for a map that has HDR light, on a device that can show it.
 #pragma comment(linker, "/EXPORT:nl_choose_hdr")  // fake_source.asm
 

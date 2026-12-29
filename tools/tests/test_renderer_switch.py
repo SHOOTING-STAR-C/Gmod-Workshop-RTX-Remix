@@ -103,7 +103,8 @@ class RendererSwitchTests(unittest.TestCase):
             'tags', 'tags-flat', 'tags-expired', 'tags-paused', 'tags-leave', 'tags-error', 'tags-unrelated',
             'remaster', 'remaster-tags', 'remaster-early', 'remaster-launch', 'remaster-stuck',
             'writes', 'writes-older', 'writes-error', 'covered', 'taken', 'freeze-click', 'card', 'card-other', 'card-none',
-            'server', 'server-host', 'server-launch', 'server-stuck', 'server-leave'))
+            'server', 'server-host', 'server-launch', 'server-stuck', 'server-leave',
+            'server-mirror', 'server-unmodified'))
 
     def test_the_in_game_probes_can_pass_and_can_fail(self):
         def run(probe, *fault):
@@ -115,7 +116,7 @@ class RendererSwitchTests(unittest.TestCase):
 
         for probe, mark, faults in (
                 ('renderer_reversal_probe.lua', 'NL_REVERSAL', ('water', 'setting', 'materials', 'dx9')),
-                ('renderer_switch_probe.lua', 'NL_RASTER', ('water', 'setting', 'materials', 'dx9', 'msaa', 'support', 'writes'))):
+                ('renderer_switch_probe.lua', 'NL_RASTER', ('water', 'setting', 'materials', 'dx9', 'msaa', 'support', 'writes', 'stale'))):
             with self.subTest(probe=probe):
                 out = run(probe)
                 self.assertIn(mark + '_PASS', out)

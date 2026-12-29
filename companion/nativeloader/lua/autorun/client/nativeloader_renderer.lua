@@ -152,6 +152,17 @@ end
 -- (_nativeloader_material_writes.lua), so no picture shows the materials without them. The event follows in the next
 -- Think, for a script may add hooks when it hears it.
 local source, told, watching = false, false, false -- Source's materials are in place; so the event said; a change is due
+-- Only the matching server add-on needs this guest's choice. Vanilla clients keep the game's normal transmission.
+local MIRRORS = "nl_mirror_view_v1"
+local function mirrorView(traced)
+    if NATIVELOADER_VERIFIED_MULTIPLAYER or game.SinglePlayer() or not net or not util or
+        not util.NetworkStringToID or util.NetworkStringToID(MIRRORS) == 0 then return end
+    local me = LocalPlayer()
+    if not IsValid(me) or me:IsListenServerHost() then return end
+    if net.Start(MIRRORS) == false then return end
+    net.WriteBool(traced)
+    net.SendToServer()
+end
 local function look()
     local now = shaders() == true
     if now == source then return end
@@ -159,7 +170,12 @@ local function look()
     hook.Remove("PreRender", ID)
     NativeLoaderDX9Active = now
     local guard = NativeLoaderRenderGuard
-    if guard and guard.ReplayMaterials then pcall(guard.ReplayMaterials, not now) end
+    if guard and guard.ReplayMaterials then
+        local ok, result, failed = pcall(guard.ReplayMaterials, not now)
+        if not ok or (tonumber(failed) or 0) > 0 then
+            MsgN("[nativeloader] material restore: " .. (ok and (tostring(failed) .. " failed writes") or tostring(result)))
+        end
+    end
 end
 local function ask(for_source)
     if watching ~= (source ~= for_source) then
@@ -170,6 +186,7 @@ local function ask(for_source)
 end
 local function tell(now)
     told = source
+    mirrorView(not source)
     if source then shadowsAt, shadowsFrame = now + 0.55, FrameNumber() + 4 end
     hook.Run("NativeLoaderShaderChanged", source)
 end
@@ -400,6 +417,7 @@ hook.Add("InitPostEntity", ID, function()
     -- Wall time can elapse inside a blocking load before those timers or the sky settings run.
     ready = CurTime() + 2.75
     changedAt = RealTime()
+    mirrorView(not (startSource and shaders))
     if not enabled:GetBool() then wake() end
 end)
 hook.Add("ShutDown", ID, function()

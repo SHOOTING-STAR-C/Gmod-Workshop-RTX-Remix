@@ -8,6 +8,10 @@ single-player start with RTX on. It uses the actual Start here and Common Remix 
 four rapid changes, both console commands and a real spawn icon rebuild. The icon may enter the game's
 usual thumbnail cache. The script uses the current upscaler and frame generation choices unchanged.
 
+The probe clears flags on a separate temporary material before the first transition. It requires a fresh
+restore report after each observed renderer change, including when the preceding report showed zero failures.
+A tint surviving by chance cannot mask a partial replay.
+
 Each step waits until the renderer, the material family and in Source the shadows have been what
 the step asks for during two seconds, 90 real seconds at most, and then takes its sample. A slow
 material reload is therefore no failure, and one that never ends is reported with what was wrong.

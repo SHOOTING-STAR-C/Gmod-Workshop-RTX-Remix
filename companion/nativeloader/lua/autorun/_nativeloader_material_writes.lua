@@ -19,21 +19,40 @@ local COPIED = {SetVector = {is = isvector, new = Vector}, SetMatrix = {is = ism
 -- remasters) write what Source must not show, such as the textures that stand for Remix's; the values of all others
 -- belong to both renderers. One of the fixes is left out: it paints a texture for each solid colour, and paints and
 -- binds them all again after every return. With one of them in place already it would not see what it has to paint.
-local PAINTED = "cl_fix_solid_color_materials.lua"
+local PAINTED = "lua/remixlua/cl/cl_fix_solid_color_materials.lua"
+-- Compare complete package paths. A weapon, material editor or HUD can have "remix" in its own name.
+local TRACED = {
+    ["lua/autorun/cl_rtx.lua"] = true,
+    ["lua/patcher/addons/cl_arc9.lua"] = true,
+    ["lua/patcher/addons/cl_arc9_camos.lua"] = true,
+    ["lua/patcher/addons/cl_mwbase.lua"] = true,
+    ["lua/entities/rtx_pseudoplayer.lua"] = true,
+    ["lua/entities/rtx_pseudoweapon.lua"] = true,
+    ["lua/entities/remix_rt_light/cl_init.lua"] = true,
+    ["lua/autorun/rx_site19_rtx.lua"] = true,
+}
 local byObject = setmetatable({}, {__mode = "k"}) -- a material can have several objects in Lua
 local byName, count, order = {}, 0, 0
 local LIMIT = 16384
 local lower = {}
 local files = {}
+local function remaster(path)
+    local folder = path:match("^lua/([%w_]+_rtx)/") or path:match("^lua/autorun/([%w_]+_rtx)%.lua$")
+    if not folder or not file or not file.Exists then return false end
+    -- A remaster has an entry point and its own map script. A suffix on a standalone add-on is insufficient.
+    return file.Exists("autorun/" .. folder .. ".lua", "LUA") and
+        (file.Exists(folder .. "/cl_main.lua", "LUA") or file.Exists(folder .. "/runtime.lua", "LUA"))
+end
 local function setOf(source)
     local known = files[source]
     if known == nil then
-        if source:find(PAINTED, 1, true) then
+        local path = source:lower():gsub("\\", "/"):gsub(":%d+$", "")
+        if path == PAINTED then
             known = false
         else
-            local traced = source:find("rtx", 1, true) or source:find("remix", 1, true) or source:find("lua/patcher/", 1, true)
-            -- (the Advanced Material Editor names some of its files after Remix, and they too edit for both)
-            known = traced and not source:find("lua/advmat/", 1, true) and "traced" or "any"
+            local traced = TRACED[path] or path:match("^lua/remixlua/") or path:match("^lua/rtx_water/")
+                or remaster(path)
+            known = traced and "traced" or "any"
         end
         files[source] = known
     end
@@ -51,7 +70,25 @@ local function record(mat)
     byObject[mat] = known
     return known
 end
--- Called for every write that the guard lets through, before it. `key` is nil for a method without one.
+local function remember(set, slot, changed, method, key, a, b, c, d)
+    local write = set[slot]
+    if not write then write = {} set[slot] = write end
+    if changed then
+        -- A later edit to one bit must not copy unrelated bits from the other renderer.
+        if write.bits then a = bor(band(write.a, bnot(changed)), band(a, changed)) end
+        write.bits = bor(write.bits or 0, changed)
+    else
+        write.bits = nil -- SetUndefined and other setters replace an earlier integer entirely.
+    end
+    local copied = COPIED[method]
+    if copied and copied.is(a) then
+        if write.method ~= method or not write.copy then write.copy = copied.new() end
+        write.copy:Set(a)
+        a = write.copy
+    end
+    write.order, write.method, write.key, write.a, write.b, write.c, write.d = order, method, key, a, b, c, d
+end
+-- Called before a write that the guard lets through. `key` is nil for a method without one.
 function guard.MaterialWritten(mat, method, source, key, a, b, c, d)
     local which = setOf(source or "")
     if not which then return end
@@ -62,23 +99,25 @@ function guard.MaterialWritten(mat, method, source, key, a, b, c, d)
         slot = lower[key]
         if not slot then slot = key:lower() lower[key] = slot end
     end
-    local set = known[which]
-    if not set then set = {} known[which] = set end
-    local write = set[slot]
-    if not write then write = {} set[slot] = write end
-    if BITS[slot] and method == "SetInt" and type(a) == "number" then
-        write.bits = bor(write.bits or 0, bxor(getInt(mat, key) or 0, a))
-    end
-    local copied = COPIED[method]
-    if copied and copied.is(a) then
-        if write.method ~= method or not write.copy then write.copy = copied.new() end
-        write.copy:Set(a)
-        a = write.copy
-    end
     order = order + 1
-    write.order, write.method, write.key, write.a, write.b, write.c, write.d = order, method, key, a, b, c, d
+    local changed
+    if BITS[slot] and method == "SetInt" and type(a) == "number" then
+        local ok, old = pcall(getInt, mat, key)
+        changed = bxor(ok and tonumber(old) or 0, a)
+    end
+    if which == "any" then remember(known.any, slot, changed, method, key, a, b, c, d) end
+    -- For flags the traced copy includes both kinds of edit, in order, one changed bit at a time.
+    if which == "traced" or BITS[slot] then
+        if not known.traced then known.traced = {} end
+        remember(known.traced, slot, changed, method, key, a, b, c, d)
+    end
 end
 local function byOrder(x, y) return x.order < y.order end
+local function apply(mat, write)
+    local a, bits = write.a, write.bits
+    if bits then a = bor(band(getInt(mat, write.key) or 0, bnot(bits)), band(a, bits)) end
+    writers[write.method](mat, write.key, a, write.b, write.c, write.d)
+end
 -- `traced`: whether the fixed materials of path tracing were made, or Source's. Returns the number of materials.
 function guard.ReplayMaterials(traced)
     local written, failed = 0, 0
@@ -86,25 +125,19 @@ function guard.ReplayMaterials(traced)
         local list, own = {}, traced and known.traced
         for slot, write in pairs(known.any) do
             local other = own and own[slot]
-            if not other or write.bits or other.order < write.order then list[#list + 1] = write end
+            if not other or other.order < write.order then list[#list + 1] = write end
         end
         if own then
             for slot, write in pairs(own) do
                 local other = known.any[slot]
-                if not other or write.bits or other.order < write.order then list[#list + 1] = write end
+                if not other or other.order <= write.order then list[#list + 1] = write end
             end
         end
         if #list > 0 then
             -- In the order they were made: a flag may be written after the texture that needs it.
             if #list > 1 then table.sort(list, byOrder) end
             for i = 1, #list do
-                local write = list[i]
-                local call, a, bits = writers[write.method], write.a, write.bits
-                if bits then
-                    local ok, now = pcall(getInt, known.mat, write.key)
-                    a = bor(band(ok and now or 0, bnot(bits)), band(a, bits))
-                end
-                if not call or not pcall(call, known.mat, write.key, a, write.b, write.c, write.d) then failed = failed + 1 end
+                if not pcall(apply, known.mat, list[i]) then failed = failed + 1 end
             end
             written = written + 1
         end

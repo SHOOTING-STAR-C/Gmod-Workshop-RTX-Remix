@@ -1,5 +1,40 @@
 # Research notes
 
+## Independent renderer review, 29 December 2026 UTC
+
+- On the two-client Construct test the server had no `GetPreventTransmit` method. Recording
+  its calls and counting each client's non-dormant mirror instead produced 0/0, 0/1, 1/1,
+  1/0 and 0/0 as the two players changed renderers. The guest still had one during the
+  cooldown. See `sv_remove_entities.lua:16` and the [run report](handover/pr64-final.md).
+- The stock `effects/water_warp01` names `nature/water_warp01_dx8` below DX90. The test copy
+  has `effects/water_warp01_dx8` and lacks that `nature` file. The warning was present on
+  `9bc5d408` too. The 4K Construct captures show the normal lake and underwater view.
+- The saved configuration went from 2,590 bytes to 2,608 for one additional line,
+  `sv_allowcslua "1"`. Executing the original settings with that omitted default set to 0
+  restored the original 2,590 bytes and hash. See `tools/poc_session.py:987`.
+
+- With local package `9bc5d408`, `_nativeloader_material_writes.lua:105` tried to mask a missing
+  value after `SetInt("$flags", ...)` then `SetUndefined("$flags")`. Five of 120 unrelated test
+  tints survived the return to RTX. The separate control kept 120. Both sessions reported zero
+  Lua errors because the controller caught the failure. With [0652](decisions/0652-replay-material-edits-independently.md),
+  the replay after the same edit restored all 120, with zero failed writes in each of six passes.
+- With upscaling and frame generation off on Construct, an isolated pressure pulse changed 47
+  pixels at 4x MSAA and 14,505 with MSAA off. The native solver responded in both cases. In the
+  210 by 132 region of [the pixel test](../tools/qa/renderer_water_pixels.py.md), the fixed 4x
+  pass changed 14,142 pixels. `d3d9_rtx.cpp:211` now checks for matching sample counts and
+  `rtx_gmod_raster.cpp` resolves the visible water pass. Each of FSR, DLSS-G alone and Follow
+  RTX was selected from manual 4x in a separate step. Each reached zero MSAA and its requested
+  path. The runtime confirmed DLSS-G interpolation.
+- The [model decal clear](decisions/0655-keep-model-decals-on-a-shader-change.md) belongs to
+  `VEngineModel016` slot 11 on the tested public build. Two bullet traces hit the crate. The
+  first additional blood mark remained in Source and the second in RTX. In another run,
+  12 direct decal traces landed on the intended NPC and ragdoll. The marks survived six
+  consecutive RTX visits from Source. In the ragdoll sample 758 pixels met the red threshold
+  before those visits, 752 on the sixth return and zero after removal.
+
+Local evidence in the main checkout is under `out/sm3/pr64-independent` (review and control),
+and `out/sm3/pr64-final/lab01` and `actors02` (new runs). The private images stay outside Git.
+
 ## The review of pull request 64, 28 December 2026
 
 Found while the live renderer switch was reviewed and corrected ([report](handover/pr64-review-report.md)). Addresses

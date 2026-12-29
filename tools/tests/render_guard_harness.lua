@@ -951,6 +951,9 @@ elseif scenario=="material_writes" then
     -- hears of every write that passed the guard's checks, with the file that made it.
     function materialMeta:GetInt(key) return self.data[key] or 0 end
     function materialMeta:GetName() return self.name end
+    function file.Exists(path, realm)
+        return realm=="LUA" and (path=="autorun/gm_x_rtx.lua" or path=="gm_x_rtx/cl_main.lua")
+    end
     for _,method in ipairs({"SetInt","SetVector"}) do
         assert(guard.MaterialWriters[method],"no way below the guard for "..method)
     end

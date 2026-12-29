@@ -682,6 +682,29 @@ TEST_CASE("material switch: without a menu and without the world lists the next 
   CHECK(says(game, "unrecognised world-list cache"));
 }
 
+TEST_CASE("material switch: only a live family change holds model decals, and an unknown interface stays untouched") {
+  for (bool available : {true, false}) {
+    Game game;
+    auto clear = function<fake::Draw>(game.engine, "nl_clear_model_decals");
+    const int baseline = clear();
+    if (!available) game.hide(game.engine, "VEngineModel016");
+    CHECK(mode::install(Realm::menu));
+    game.frame();  // The ordinary menu refresh still clears the lists.
+    CHECK(clear() == baseline + 2);
+    game.state->sort_ids = 12;
+    game.raster(kSource);
+    mode::request(Family::source);
+    game.frame();
+    CHECK(mode::request() == Family::source);
+    CHECK(clear() == baseline + (available ? 3 : 4));
+    mode::request(Family::fixed);
+    game.frame();
+    CHECK(mode::request() == Family::fixed);
+    CHECK(clear() == baseline + (available ? 4 : 6));
+    game.hide(game.engine, "");
+  }
+}
+
 TEST_CASE("material switch: the switch waits for the runtime, for a frame and for its own thread") {
   Game game;
   CHECK(mode::install(Realm::menu));

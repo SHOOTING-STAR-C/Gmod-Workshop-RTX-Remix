@@ -115,7 +115,8 @@ returns and exception cleanup are exercised by preview_materials / preview_late.
 Scenario `renderer_switch` changes the shader of materials the guard has judged and announces it as the renderer switch does,
 and sets, clears and reads the materials of a client-only model and of a server's entity.
 
-Scenario `material_writes` loads the real `_nativeloader_material_writes.lua` from the guard's own folder, writes on materials
+Scenario `material_writes` provides the remaster's paired entry point and map script in the virtual Lua filesystem.
+It loads the real `_nativeloader_material_writes.lua` from the guard's own folder, writes on materials
 from chunks named after an add-on, a map remaster and the RTX fixes, empties the materials as a switch does and has the values
 written again for either renderer, with the guard on and off.
 

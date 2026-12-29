@@ -75,6 +75,11 @@ from being launched twice. It still ignores quoted examples and partial IDs.
 
 ## The user's settings in Steam Cloud
 
+If the saved configuration omits `sv_allowcslua`, the temporary restore script starts with its
+default value of 0. This clears the test-only override used by a private listen server. A saved
+explicit choice is preserved. The driver never writes Steam's cloud files. The shared cleanup
+also runs when the GMod MCP host closes a test copy.
+
 GMod keeps `cfg\config.cfg` in Steam Cloud (`Steam\userdata\<account>\4000\remote\cfg\config.cfg`),
 one copy for every install of the game: a game takes the cloud copy at start and writes its own
 settings back at its quit. A session's settings (`+fps_max 60`, a player model chosen in a test)

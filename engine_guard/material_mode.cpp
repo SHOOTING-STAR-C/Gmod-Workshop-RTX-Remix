@@ -125,6 +125,7 @@ struct State {
   Shadows shadows = nullptr;
   CountEffects count_effects = nullptr;
   decal_cache::Match decals;
+  slot_hooks::Hook clear_model_decals;
   mesh_fields::Places mesh_fields;  // until the first switch
   bool client_known = false;  // client.dll was looked at
   Log log = nullptr;
@@ -438,6 +439,38 @@ class FixesHeld {
   bool ready_ = false;
 };
 
+// IVModelRender::RemoveAllDecalsFromAllModels is part of the engine's device restore. Switching shaders keeps the
+// model instances and their decal lists. Never intercept the per-instance removal used by clean-up and entity reuse.
+void keep_model_decals(void* self) {
+  if (GetCurrentThreadId() != g.thread || !g.changing)
+    reinterpret_cast<void (*)(void*)>(g.clear_model_decals.original)(self);
+}
+
+slot_hooks::Hook model_decals(HMODULE engine) {
+  constexpr std::size_t kClearAll = 11;  // GMod's VEngineModel016 includes GMODAddDecal before both clear methods.
+  auto* model = from(engine, "VEngineModel016");
+  if (!table(model, engine, ".?AVCModelRender@@", kClearAll + 1)) return {};
+  for (const auto index : {kClearAll - 1, kClearAll, kClearAll + 1})
+    if (!in_module(slot<void*>(model, index), engine)) return {};
+  return hook(model, kClearAll, reinterpret_cast<void*>(&keep_model_decals));
+}
+
+class ModelDecalsHeld {
+ public:
+  ModelDecalsHeld() noexcept {
+    if (g.clear_model_decals.address && !g.stale && g.can_switch)
+      active_ = g.clear_model_decals.swap(true);
+  }
+  ~ModelDecalsHeld() {
+    if (active_) g.clear_model_decals.swap(false);
+  }
+  ModelDecalsHeld(const ModelDecalsHeld&) = delete;
+  ModelDecalsHeld& operator=(const ModelDecalsHeld&) = delete;
+
+ private:
+  bool active_ = false;
+};
+
 // Selects the pending family and has the engine make every material again, or changes nothing and leaves it to a later
 // frame. Only on the owner thread and between two frames, never from a draw or a cvar callback.
 void rebuild(void* self) {
@@ -458,6 +491,7 @@ void rebuild(void* self) {
       const texture_keep::Held textures;
       // Nor is there anything to tell other copies of the game, or to wait for from any window.
       const window_messages::Silent windows(g.broadcast);
+      const ModelDecalsHeld model_marks;
       // ReloadMaterials(nullptr) uses the engine's release/restore notifications, including
       // MATERIAL_RESTORE_VERTEX_FORMAT_CHANGED. Collision meshes and the map remain live.
       g.refresh(self, nullptr);
@@ -696,6 +730,8 @@ const char* add_switch(const Frame& frame, bool constants) {
     reads = texture_keep::prepare(GetModuleHandleW(L"materialsystem.dll"), slot<const void*>(g.materials, frame.at(68)));
   if (reads && g.log) g.log("[NativeLoader] A renderer switch reads every texture again: %s\n", reads);
   const Image engine = image_of(GetModuleHandleW(L"engine.dll"));
+  g.clear_model_decals = model_decals(GetModuleHandleW(L"engine.dll"));
+  if (!g.clear_model_decals.address && g.log) g.log("[NativeLoader] Model decals can be lost on a renderer switch\n");
   if (engine.base) g.decals = decal_cache::locate({engine.base, engine.size}, code_of, engine.functions);
   if (!g.decals.cache && g.log) g.log("[NativeLoader] Decals from before a renderer switch can be dark in Source\n");
   const Image api = image_of(GetModuleHandleW(L"shaderapidx9.dll"));

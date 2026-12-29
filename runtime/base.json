@@ -33,8 +33,8 @@
   }
  },
  "packaged": {
-  "d3d9.dll": "ad960c47149a255a8518864634cb3377f0354610c66647dd1d52e4cc47f9d7a9",
-  "built_from": "HEAD -> claude/pr64-perf-rt, claude/pr64-runtime-final e85a024fd (with what the rest of this record names)",
+  "d3d9.dll": "ad1e52a222554ead6334c7d31175f016a75cec971d2990260b321a1359fff28d",
+  "built_from": "HEAD -> codex/sm3-review-64 2746f32ba (with what the rest of this record names)",
   "commit": "c6b48ed1a40f3451546137766d759dc13815f3a6",
   "submodules": {
    "submodules/nvapi": {
@@ -309,6 +309,7 @@
    "patches/0248-Reset-a-query-before-it-is-used-again.patch": "854a3ab878fdb62618c49b5df1b0e030605ca83a499882c4a6e1f45b5a75b6b0",
    "patches/0249-Keep-the-radiance-cache-over-a-visit-to-Source.patch": "e8de2ea03b992ac8a599bd09e9417c297ea85e979413326c688d1b4d2b61fc5b",
    "patches/0250-Keep-the-camera-of-the-map-s-own-sky-over-a-visit-to.patch": "e498246d93c0c0152048c2761f5d45c7fbcf47f64647979d807a4928d9501f39",
+   "patches/0251-Resolve-Source-water-at-manual-MSAA-and-report-the-s.patch": "750334e5ab0ece7f4b796a0556f62c90e2a3e294968a6d990e147a7e98cf0410",
    "submodules/rtxdi.patch": "07964d2fd3b6eac11d8f85ff1ec00494a6f58816eecc86f5d6f50fd5acac3732"
   }
  }

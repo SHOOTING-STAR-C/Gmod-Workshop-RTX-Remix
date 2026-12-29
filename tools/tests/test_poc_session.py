@@ -1386,8 +1386,29 @@ class SettingsBackTests(unittest.TestCase):
             outcome = ps.settings_back(root, b'fps_max "300"\n', send, lambda seconds: None)
             self.assertEqual(outcome, 'restored')
             self.assertEqual(sent, ['exec ' + ps.SETTINGS_BACK, 'host_writeconfig'])
-            self.assertEqual(seen, [b'fps_max "300"\n'])
+            self.assertEqual(seen, [b'sv_allowcslua "0"\nfps_max "300"\n'])
             self.assertFalse(copy.exists())
+
+    def test_private_listen_setting_respects_explicit_values_and_ignores_comments(self):
+        SCRATCH.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=SCRATCH) as directory:
+            root = Path(directory)
+            (root / 'garrysmod' / 'cfg').mkdir(parents=True)
+            copy = root / 'garrysmod' / 'cfg' / ps.SETTINGS_BACK
+            for saved in (b'sv_allowcslua "0"\r\n', b'  "SV_ALLOWCSLUA"\t"1"\n', b'fps_max 60\nsv_allowcslua 1\n',
+                          b'// sv_allowcslua 1\n', b'bind x "sv_allowcslua 1"\n'):
+                with self.subTest(saved=saved):
+                    seen = []
+
+                    def send(command):
+                        if command.startswith('exec '):
+                            seen.append(copy.read_bytes())
+                        return True
+
+                    explicit = not saved.startswith((b'//', b'bind'))
+                    self.assertEqual(ps.settings_back(root, saved, send, lambda seconds: None), 'restored')
+                    self.assertEqual(seen, [saved if explicit else b'sv_allowcslua "0"\n' + saved])
+                    self.assertFalse(copy.exists())
 
     def test_a_lost_command_or_a_missing_cfg_folder_is_reported(self):
         SCRATCH.mkdir(parents=True, exist_ok=True)

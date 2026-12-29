@@ -5,6 +5,17 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## Manual MSAA and Source water, 29 December 2026
+
+[Patch 0251](patches/0251-Resolve-Source-water-at-manual-MSAA-and-report-the-s.patch)
+reports the effective profile's single-sample requirement in bit 8 of `NativeLoaderRasterV1`.
+The original submission bits still report actual upscaling and interpolation. The menu can
+now reset MSAA as soon as the player selects a conflicting feature. In plain Source with
+manual MSAA, active water resolves colour and depth for its existing displacement pass.
+The result goes through DXVK's framebuffer blit to the multisampled target. The original
+depth buffer stays intact. No temporal jitter or interpolation runs on an MSAA frame.
+Still water needs no resolve. The profile combinations are covered in `test_source_camera`.
+
 ## Less memory, steadier frames (0233-0243), 28 December 2026
 
 From the review of pull request 64 ([report](../docs/handover/pr64-review-report.md)), on top of 0232. One patch per

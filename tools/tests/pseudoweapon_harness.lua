@@ -119,7 +119,8 @@ function LocalPlayer() return player end
 function IsValid(v) return v and v.valid ~= false end
 
 ENT = {}
-assert(loadstring(source, "=rtx_pseudoweapon.lua"))()
+-- Material replay distinguishes this exact package file from another add-on with a similar filename.
+assert(loadstring(source, "@lua/entities/rtx_pseudoweapon.lua"))()
 -- The entity: the stub model's methods, and the file's Initialize and Think.
 local ent = setmetatable(model(), { __index = ENT })
 phase = "think"

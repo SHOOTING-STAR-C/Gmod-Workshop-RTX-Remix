@@ -1,0 +1,234 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 12:41:46 -0700
+Subject: [PATCH] Resolve Source water at manual MSAA and report the
+ single-sample request
+
+Separate the requested temporal path from confirmed submissions. Resolve colour and depth only for visible water while the player uses manual MSAA. Keep the original depth target and leave frame generation idle until the sample count changes.
+---
+ src/d3d9/d3d9_rtx.cpp                   | 12 +++--
+ src/dxvk/rtx_render/rtx_gmod_profile.h  |  4 ++
+ src/dxvk/rtx_render/rtx_gmod_raster.cpp | 61 +++++++++++++++++++------
+ tests/rtx/unit/test_source_camera.cpp   |  7 +++
+ 4 files changed, 65 insertions(+), 19 deletions(-)
+
+diff --git a/src/d3d9/d3d9_rtx.cpp b/src/d3d9/d3d9_rtx.cpp
+index 96f1d0ed1..f6109f49b 100644
+--- a/src/d3d9/d3d9_rtx.cpp
++++ b/src/d3d9/d3d9_rtx.cpp
+@@ -208,7 +208,7 @@ namespace dxvk {
+     if (frame.color == nullptr) {
+       const auto& depth = state.depthStencil->GetCommonTexture()->GetImage();
+       if (depth == nullptr || depth->info().extent != color->info().extent ||
+-          color->info().sampleCount != VK_SAMPLE_COUNT_1_BIT || depth->info().sampleCount != VK_SAMPLE_COUNT_1_BIT ||
++          color->info().sampleCount != depth->info().sampleCount ||
+           !(imageFormatInfo(depth->info().format)->aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT)) return;
+ 
+       frame.programmable = shader;
+@@ -218,7 +218,8 @@ namespace dxvk {
+       frame.view = view;
+       frame.projection = projection;
+       const auto plan = batch.pass->size();
+-      if (plan.outputWidth == vp.Width && plan.outputHeight == vp.Height &&
++      if (color->info().sampleCount == VK_SAMPLE_COUNT_1_BIT &&
++          plan.outputWidth == vp.Width && plan.outputHeight == vp.Height &&
+           plan.inputWidth && plan.inputHeight && plan.inputWidth <= vp.Width && plan.inputHeight <= vp.Height) {
+         frame.input = { plan.inputWidth, plan.inputHeight, 1 };
+         frame.temporal = true;
+@@ -237,7 +238,7 @@ namespace dxvk {
+         frame.programmable = true;
+         const auto& depth = state.depthStencil->GetCommonTexture()->GetImage();
+         if (depth == nullptr || depth->info().extent != color->info().extent ||
+-            depth->info().sampleCount != VK_SAMPLE_COUNT_1_BIT ||
++            depth->info().sampleCount != color->info().sampleCount ||
+             !(imageFormatInfo(depth->info().format)->aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT)) return;
+         if (frame.depth != depth) frame.depth = depth;
+         // One positive observation per visit, independently of caps or selected options.
+@@ -380,12 +381,15 @@ namespace dxvk {
+     if (batch.frame.temporal) {
+       m_parent->SetRasterDepthSlack(sourceDepthSlack(batch.frame.color->info().extent.width, batch.frame.input.width));
+     }
++    const bool singleSample = batch.frame.color->info().sampleCount == VK_SAMPLE_COUNT_1_BIT;
+     m_parent->EmitCs([pass = batch.pass, frame = std::move(batch.frame)](DxvkContext* ctx) {
+       pass->render(*static_cast<RtxContext*>(ctx), frame);
+     });
+     batch.frame = GmodRasterFrame{};
+     m_parent->m_flags.set(D3D9DeviceFlag::DirtyViewportScissor);
+-    if (GmodRaster::generatesFrames()) batch.effects.begin();
++    if (singleSample && GmodRaster::generatesFrames()) {
++      batch.effects.begin();
++    }
+     batch.copies.repeat([this](const GmodRasterDraws::Blit& blit) {
+       m_parent->StretchRect(blit.from.ptr(), blit.fromRect ? &*blit.fromRect : nullptr,
+                             blit.to.ptr(), blit.toRect ? &*blit.toRect : nullptr, blit.filter);
+diff --git a/src/dxvk/rtx_render/rtx_gmod_profile.h b/src/dxvk/rtx_render/rtx_gmod_profile.h
+index 18a0849d5..234c083da 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_profile.h
++++ b/src/dxvk/rtx_render/rtx_gmod_profile.h
+@@ -23,6 +23,10 @@ namespace dxvk::gmod {
+       if (method() != Upscaler::Follow) return method();
+       return dlss ? Upscaler::Dlss : fsr ? Upscaler::Fsr : Upscaler::Off;
+     }
++    constexpr bool needsSingleSample(Upscaler selected, bool followsGeneration) const {
++      return selected != Upscaler::Off ||
++        (generator() == Generator::Follow ? followsGeneration : generator() != Generator::Off);
++    }
+   };
+ 
+   constexpr bool useGenerator(Generator choice, Generator candidate, bool normal) {
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.cpp b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+index bfc54b50e..dfed36018 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.cpp
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+@@ -51,6 +51,8 @@ namespace dxvk {
+     std::atomic<uint64_t> s_status{ 0 };
+     constexpr uint64_t kActive = 1, kDlss = 2, kFsr = 4, kDlfg = 8, kFsrFg = 16;
+     constexpr uint64_t kRequested = 32, kPreferRaster = 64, kObservedSm3 = 128;
++    // The menu must know before the first reconstructed frame, even with an MSAA back buffer.
++    constexpr uint64_t kNeedsSingleSample = 256;
+ 
+     class GmodRasterPrepare : public ManagedShader {
+       SHADER_SOURCE(GmodRasterPrepare, VK_SHADER_STAGE_COMPUTE_BIT, gmod_raster_prepare)
+@@ -111,13 +113,21 @@ namespace dxvk {
+     void copyScene(RtxContext& ctx, const GmodRasterFrame& frame, const Rc<DxvkImage>& dest) {
+       // Copy only the rendered rectangle. The rest of the back buffer can still contain the previous HUD.
+       const VkImageSubresourceLayers layers = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
++      if (frame.color->info().sampleCount != VK_SAMPLE_COUNT_1_BIT) {
++        VkImageResolve area = {};
++        area.srcSubresource = area.dstSubresource = layers;
++        area.extent = frame.input;
++        ctx.resolveImage(dest, frame.color, area, VK_FORMAT_UNDEFINED);
++        return;
++      }
+       VkImageBlit region = {};
+       region.srcSubresource = region.dstSubresource = layers;
+       region.srcOffsets[1] = region.dstOffsets[1] = { int32_t(frame.input.width), int32_t(frame.input.height), 1 };
+       ctx.blitImage(dest, {}, frame.color, {}, region, VK_FILTER_NEAREST);
+     }
+ 
+-    Resources::Resource makeDepthCopy(RtxContext& ctx, const VkExtent3D& size, VkFormat format) {
++    Resources::Resource makeSampleCopy(RtxContext& ctx, const VkExtent3D& size, VkFormat format) {
++      const bool color = imageFormatInfo(format)->aspectMask == VK_IMAGE_ASPECT_COLOR_BIT;
+       DxvkImageCreateInfo desc = {};
+       desc.type = VK_IMAGE_TYPE_2D;
+       desc.format = format;
+@@ -125,21 +135,23 @@ namespace dxvk {
+       desc.extent = size;
+       desc.numLayers = desc.mipLevels = 1;
+       desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+-                   VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
++                   (color ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT);
+       desc.stages = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT |
+-                    VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
++                    (color ? VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT
++                           : VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT);
+       desc.access = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT |
+-                    VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
++                    (color ? VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT
++                           : VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+       desc.tiling = VK_IMAGE_TILING_OPTIMAL;
+       desc.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+       auto image = ctx.getDevice()->createImage(desc, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+-        DxvkMemoryStats::Category::RTXRenderTarget, "Source raster depth copy");
++        DxvkMemoryStats::Category::RTXRenderTarget, color ? "Source resolved water input" : "Source raster depth copy");
+       ctx.changeImageLayout(image, VK_IMAGE_LAYOUT_GENERAL);
+       DxvkImageViewCreateInfo view = {};
+       view.type = VK_IMAGE_VIEW_TYPE_2D;
+       view.format = format;
+       view.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
+-      view.aspect = VK_IMAGE_ASPECT_DEPTH_BIT;
++      view.aspect = color ? VK_IMAGE_ASPECT_COLOR_BIT : VK_IMAGE_ASPECT_DEPTH_BIT;
+       view.numLevels = view.numLayers = 1;
+       return { image, ctx.getDevice()->createImageView(image, view) };
+     }
+@@ -148,7 +160,7 @@ namespace dxvk {
+   // No caller-supplied memory. 0 reads, 1 requests RTX, 2 requests Source and 3 leaves
+   // a map. 4/5 select RTX/Source for the next map without switching the menu itself. 6 says
+   // that Source's materials follow a request in this session.
+-  // Bits 0..6 report the render path, bits 16..31 and 32..47 the real input size.
++  // Bits 0..7 report the render path, bit 8 its single-sample requirement, bits 16..31 and 32..47 the real input size.
+   extern "C" uint64_t __cdecl NativeLoaderRasterV1(uint32_t action) {
+     if (action == 1 || action == 2) {
+       const bool want = action == 2 && !s_exclusive.load();
+@@ -413,13 +425,17 @@ namespace dxvk {
+     bool allocate(RtxContext& ctx, const GmodRasterFrame& frame, bool upscale, bool dlfg, bool reversedZ) {
+       const auto input = frame.input;
+       const auto output = frame.color->info().extent;
+-      const bool changed = !raw.isValid() || raw.image->info().extent != input ||
++      const bool msaa = frame.color->info().sampleCount != VK_SAMPLE_COUNT_1_BIT;
++      const auto inputFormat = msaa ? frame.color->info().format : VK_FORMAT_R8G8B8A8_UNORM;
++      const bool changed = !raw.isValid() || raw.image->info().extent != input || raw.image->info().format != inputFormat ||
++                           bool(raw.image->info().usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) != msaa ||
+                            depthCopy.image->info().format != frame.depth->info().format;
+       Rc<DxvkContext> gpu(&ctx);
+       if (changed) {
+         water.reset();
+-        raw = Resources::createImageResource(gpu, "Source raster input", input, VK_FORMAT_R8G8B8A8_UNORM);
+-        depthCopy = makeDepthCopy(ctx, input, frame.depth->info().format);
++        raw = msaa ? makeSampleCopy(ctx, input, inputFormat)
++                   : Resources::createImageResource(gpu, "Source raster input", input, inputFormat);
++        depthCopy = makeSampleCopy(ctx, input, frame.depth->info().format);
+         constexpr VkFormatFeatureFlags kBlit = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT;
+         stretchesDepth = (ctx.getDevice()->adapter()->formatProperties(frame.depth->info().format).optimalTilingFeatures & kBlit) == kBlit;
+         inverted.reset();
+@@ -546,11 +562,17 @@ namespace dxvk {
+     if (profile.generator() != gmod::activeGenerator()) s_generator.store(profile.generator());
+     // The path tracer applies the Reflex mode in its own frames, and a game that starts in Source has had none of those.
+     common->metaReflex().updateMode();
+-    const bool wantDlss = method == gmod::Upscaler::Dlss &&
++    const bool msaa = frame.color->info().sampleCount != VK_SAMPLE_COUNT_1_BIT;
++    const bool selectedDlfg = ctx.isDLFGEnabled();
++    const bool selectedFsrFg = ctx.isFSRFGEnabled();
++    if (profile.needsSingleSample(method, selectedDlfg || selectedFsrFg)) {
++      status |= kNeedsSingleSample;
++    }
++    const bool wantDlss = !msaa && method == gmod::Upscaler::Dlss &&
+       common->metaNGXContext().isInitializationComplete() && dlss.supportsDLSS();
+-    const bool wantFsr = method == gmod::Upscaler::Fsr && fork_hooks::fsrRuntimeAvailable();
+-    const bool dlfg = ctx.isDLFGEnabled();
+-    const bool wantFsrFg = ctx.isFSRFGEnabled();
++    const bool wantFsr = !msaa && method == gmod::Upscaler::Fsr && fork_hooks::fsrRuntimeAvailable();
++    const bool dlfg = !msaa && selectedDlfg;
++    const bool wantFsrFg = !msaa && selectedFsrFg;
+     const bool fsrFg = wantFsrFg && common->metaFSRFrameGen().isInitialized();
+     s_generatesFrames.store(dlfg || wantFsrFg);
+     uint32_t desired[2] = {};
+@@ -616,7 +638,16 @@ namespace dxvk {
+       state.previousProgrammable != frame.programmable ||
+       (state.lastStatus & (kDlss | kFsr | kDlfg | kFsrFg)) != requestedPath;
+     const VkImageSubresourceLayers layers = { imageFormatInfo(frame.depth->info().format)->aspectMask, 0, 0, 1 };
+-    ctx.copyImage(state.depthCopy.image, layers, {}, frame.depth, layers, {}, frame.input);
++    if (msaa) {
++      // A single depth sample avoids averaging the water surface with the bottom and shoreline.
++      VkImageResolve area = {};
++      area.srcSubresource = area.dstSubresource = layers;
++      area.extent = frame.input;
++      ctx.resolveDepthStencilImage(state.depthCopy.image, frame.depth, area,
++        VK_RESOLVE_MODE_SAMPLE_ZERO_BIT_KHR, VK_RESOLVE_MODE_SAMPLE_ZERO_BIT_KHR);
++    } else {
++      ctx.copyImage(state.depthCopy.image, layers, {}, frame.depth, layers, {}, frame.input);
++    }
+     if (frame.temporal && frame.input != output && state.stretchesDepth) {
+       // What is still drawn in 3D now has the screen's size, and so must the depth that hides it: halos, for example, and
+       // whatever follows an add-on's copy of the screen. AMD's driver cannot write the game's format this way.
+diff --git a/tests/rtx/unit/test_source_camera.cpp b/tests/rtx/unit/test_source_camera.cpp
+index 0052efe09..f2e544c9d 100644
+--- a/tests/rtx/unit/test_source_camera.cpp
++++ b/tests/rtx/unit/test_source_camera.cpp
+@@ -56,6 +56,13 @@ int main() {
+   CHECK(Profile{ 0x343 }.effective(true, false) == Upscaler::Fsr);
+   CHECK(Profile{ 0x343 }.quality() == Quality::UltraPerformance);
+   CHECK(Profile{ 0x101 }.effective(true, false) == Upscaler::Off);
++  CHECK(!Profile{ 0 }.needsSingleSample(Upscaler::Off, false));
++  CHECK(Profile{ 0 }.needsSingleSample(Upscaler::Off, true));
++  CHECK(Profile{ 0 }.needsSingleSample(Upscaler::Dlss, false));
++  CHECK(!Profile{ 0x101 }.needsSingleSample(Upscaler::Off, true));
++  CHECK(Profile{ 0x103 }.needsSingleSample(Upscaler::Fsr, false));
++  CHECK(Profile{ 0x201 }.needsSingleSample(Upscaler::Off, false));
++  CHECK(Profile{ 0x301 }.needsSingleSample(Upscaler::Off, false));
+   for (uint32_t i = 0; i < 4; ++i) {
+     const auto fg = Profile{ i << 8 }.generator();
+     for (auto candidate : { Generator::Fsr, Generator::Dlss }) {
+-- 
+2.56.0.windows.1
+

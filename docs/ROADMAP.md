@@ -1,5 +1,13 @@
 # Roadmap
 
+**2026-12-29 UTC · [PR #64 independent follow-up](handover/pr64-final.md) completed.**
+The field client has build `c7fd268e`. The live switches, a private host and guest,
+and Agency and Construct at 4K passed. Await owner review before merging or publishing.
+
+**2026-12-29 UTC · PR #64 independent review and fixes, started on `codex/sm3-field-28`.**
+Check material restoration, requested profiles, water with manual MSAA, model decals and guest mirrors.
+Keep the guest cooldown, the Reflex queue policy and the established clothing settings.
+
 **2026-12-29 UTC · [The live renderer switch reviewed and corrected](handover/pr64-review-report.md) (PR #64).**
 RTX no longer depends on the switch, the crash during a switch is explained and its cause removed, and what add-ons,
 remasters and players had set comes back after it. RTX needs less memory. The gate and the

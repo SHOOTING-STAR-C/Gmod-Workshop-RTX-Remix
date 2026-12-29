@@ -25,7 +25,7 @@ class FixesSwitchTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn('PASS ' + scenario, done.stdout)
 
-    def test_only_the_hosts_source_view_gets_a_mirror(self):
+    def test_mirrors_follow_each_players_own_renderer(self):
         self.run_lua('mirrors', 'remixlua/sv/sv_remove_entities.lua')
 
     def test_a_painted_sky_is_replaced_while_tracing_and_given_back_to_source(self):

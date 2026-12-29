@@ -139,11 +139,24 @@ class SourcePresentationTests(unittest.TestCase):
         self.order(hunk_with(SCENE, 'batch.copies.repeat('), 'batch.frame = GmodRasterFrame{};', 'batch.copies.repeat(',
                    'm_parent->StretchRect(')
 
+    def test_manual_msaa_keeps_active_water_but_does_not_submit_temporal_frames(self):
+        self.order(self.render, 'const bool msaa = frame.color->info().sampleCount != VK_SAMPLE_COUNT_1_BIT;',
+                   'profile.needsSingleSample(', 'status |= kNeedsSingleSample;', 'const bool wantDlss = !msaa',
+                   'const bool wantFsr = !msaa', 'const bool dlfg = !msaa', 'const bool wantFsrFg = !msaa',
+                   'const bool water = state.waterInView(', 'if (!frame.temporal && !dlfg && !fsrFg && !water)',
+                   'copyScene(ctx, frame, state.raw.image);', 'if (msaa) {', 'ctx.resolveDepthStencilImage(',
+                   'if (water) state.reflectWater(', 'if (!frame.temporal && water) RtxContext::blitImageHelper(')
+        self.assertIn('ctx.resolveImage(dest, frame.color, area, VK_FORMAT_UNDEFINED);', self.raster)
+        self.order(hunk_with(SCENE, 'const bool singleSample = batch.frame.color'),
+                   'singleSample =', 'std::move(batch.frame)', 'if (singleSample && GmodRaster::generatesFrames())')
+
     def test_the_frame_generator_gets_the_screen_effects(self):
         """FSR shows the last frame once more wherever its picture without the interface differs from the screen, and colour correction
         changes every pixel. Which draws are effects runs in the fork's test_source_frame."""
-        self.order(hunk_with(SCENE, 'batch.effects.begin();'), 'batch.frame = GmodRasterFrame{};', 'if (GmodRaster::generatesFrames()) batch.effects.begin();',
-                   'batch.copies.repeat(')
+        self.order(hunk_with(SCENE, 'batch.effects.begin();'),
+                   'const bool singleSample = batch.frame.color->info().sampleCount == VK_SAMPLE_COUNT_1_BIT;',
+                   'frame = std::move(batch.frame)', 'batch.frame = GmodRasterFrame{};',
+                   'if (singleSample && GmodRaster::generatesFrames()) {', 'batch.effects.begin();', 'batch.copies.repeat(')
         # From the draw that ends the scene on, until the interface, a cleared screen or the end of the frame.
         added = patches.live_added_lines()[SCENE]
         for line in ('    if (batch.finished) noteRasterEffect();', '        noteRasterEffect();', '      noteRasterEffect();'):

@@ -25,18 +25,19 @@ The page asks for `Choose(true|false)`, `Hide(true|false)` and `Install()` only.
 
 ## MSAA
 
-RTX Remix, DLSS, FSR and the frame generators need one sample a pixel. Garry's Mod refuses `mat_antialias` and
+RTX uses single-sample targets by policy. Source reconstruction and frame generation require them.
+Garry's Mod refuses `mat_antialias` and
 `mat_aaquality` to client Lua, but not to the menu. So this script sets both to 0 when
 
 - RTX Remix is the chosen renderer, or
-- the last Source frame used DLSS, FSR or one of the generators (`RasterReadV1`).
+- the Source profile requests DLSS, FSR or a frame generator, including an effective Follow RTX choice.
 
 It does so when the menu opens, when RTX Remix is chosen on the home page, and within a second of any later change, in a map
 too, but not while a map loads. Each change is answered once. When the game does not follow, it asks three times and then says
 so on the console. MSAA is never set back; the player's own video setting is not touched, for only `mat_savechanges` writes
-it. In Source with the upscaler and the generator off the player's MSAA stays. An upscaler or a generator that is chosen
-while it is on never gets a frame to draw, so MSAA stays then too, and the
-[RTX Remix tab](../../autorun/client/nativeloader_menu.lua.md) says what to do.
+it. In Source with the upscaler and the generator off the player's MSAA stays. Bit 8 in `RasterReadV1` reports the
+request before the first compatible frame. The submission bits still work with an older runtime. Changing the sample
+count or disabling the requirement starts a new attempt window.
 
 ## Lights on models
 

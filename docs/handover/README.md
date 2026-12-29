@@ -7,6 +7,15 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-29 UTC · OpenAI Codex · [PR #64 follow-up](pr64-final.md)** on `codex/sm3-field-28`
+  after Claude Code's review at `49bfff4fd`. Build `c7fd268e` keeps model decals, restores
+  material edits independently, resets MSAA on request, preserves manual MSAA water waves
+  and filters mirrors per player. See [0652](../decisions/0652-replay-material-edits-independently.md)
+  through [0656](../decisions/0656-restore-the-private-listen-test-setting.md). The public
+  and development clients tested together. Agency and Construct passed on the field client
+  at 4K. Evidence and the active field archive are in `out/sm3/pr64-final`. Keep the archive,
+  leave the PR open and wait for the owner before merging or publishing.
+
 - **2026-12-29 UTC · Claude · [The review of pull request 64 and its corrections](pr64-review-report.md)** on
   `claude/pr64-fixes`, from the pull request's head `17f07b29e`. 43 agents reviewed the live renderer switch, and 96 of
   101 findings were confirmed. Ten groups corrected them, and the lead made RTX need less memory and run more evenly:
