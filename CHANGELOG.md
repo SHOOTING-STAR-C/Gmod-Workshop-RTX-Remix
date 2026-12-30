@@ -15,6 +15,12 @@ Versions follow the loader's CMake project version once it ships; until then eve
 - Maps with many props switch faster too, packed or not. The game worked out the light on every prop up to four times in a
   switch, and now does it once. The picture stays the same.
 
+### Another graphics preset while you play (2026-12-30)
+
+- **Choosing another graphics preset no longer ends the game.** "Graphics preset" on the RTX tab, and the preset in the renderer's own menu, could crash a
+  running game on NVIDIA cards. Both can now be changed at any time
+  ([ADR 0731](docs/decisions/0731-the-radiance-caches-buffers-live-as-long-as-the-frames-that-use-them.md)).
+
 ### Warm light in the shade (2026-12-30)
 
 - **The shade keeps the light that bounces into it.** With RTX on an NVIDIA card, walls, doorways and faces in the shade could turn
