@@ -71,6 +71,45 @@ local RTX_BRIGHTNESS_DIVISOR = 4
 local Gain = include("mmd_vmd_npc/cl_light_gain.lua")
 if not istable(Gain) then Gain = nil end
 
+CreateClientConVar("mmd_vmd_npc_flashlight_shadow_focus", "1", true, false,
+    "Focus the RTX key light for visible shadows. Zero restores the original wide light.")
+
+CreateClientConVar("mmd_vmd_npc_flashlight_angle_yaw", "0", true, false, "RTX beam angle in degrees, positive to the right", -45, 45)
+CreateClientConVar("mmd_vmd_npc_flashlight_angle_pitch", "0", true, false, "RTX beam angle in degrees, positive up", -45, 45)
+
+-- Aiming has its own trace because brightness metering may be disabled or
+-- stop at a shorter distance. Keep the occupied vehicle out of the way.
+local aimResult, aimFilter = {}, {}
+local aimTrace = { mask = MASK_OPAQUE_AND_NPCS, filter = aimFilter, output = aimResult }
+local function sightPoint(eye, dir, ply)
+    aimFilter[1], aimFilter[2], aimFilter[3] = ply, nil, nil
+    if IsValid(ply) and ply.InVehicle and ply:InVehicle() then
+        local vehicle = ply:GetVehicle()
+        if IsValid(vehicle) then
+            aimFilter[2] = vehicle
+            local parent = vehicle:GetParent()
+            if IsValid(parent) then aimFilter[3] = parent end
+        end
+    end
+    aimTrace.start, aimTrace.endpos = eye, eye + dir * 32768
+    -- A trace can give no answer during map startup. Discard any previous hit.
+    aimResult.Hit = false
+    util.TraceLine(aimTrace)
+    if aimResult.Hit and not aimResult.StartSolid and not aimResult.HitSky then return aimResult.HitPos, aimResult.HitNormal end
+end
+
+-- Keep a shoulder light on the camera's side of nearby walls. Trace only the
+-- short displacement, independently of the brightness and subject samples.
+local shadowHull = { mins = Vector(), maxs = Vector(), mask = MASK_SOLID_BRUSHONLY }
+local function shadowClearance(eye, point, gap)
+    local lo, hi = shadowHull.mins, shadowHull.maxs
+    lo.x, lo.y, lo.z = -gap, -gap, -gap
+    hi.x, hi.y, hi.z = gap, gap, gap
+    shadowHull.start, shadowHull.endpos = eye, point
+    local tr = util.TraceHull(shadowHull)
+    return tr and not tr.StartSolid and tr.Fraction or 0
+end
+
 local UNIFORM_MIN_GAIN = 1 / 64
 -- Seconds to ease the gain: it drops within a frame or two and climbs a little slower, so a
 -- dancer swapping places with another does not flash. A camera cut sets it at once.
@@ -319,8 +358,9 @@ local function in_sight(others)
     _sight.start = LocalPlayer():EyePos()
     for i = 1, math.min(#others, BYSTANDERS) do
         _sight.endpos = body_of(others[i].ent).head
+        _sight.output.Hit = nil
         util.TraceLine(_sight)
-        if not _sight.output.Hit then seen[#seen + 1] = others[i].ent end
+        if _sight.output.Hit == false then seen[#seen + 1] = others[i].ent end
     end
     return seen
 end
@@ -423,8 +463,9 @@ local function measure_beam(cameraPos, origin, dir, fov, falloff, near, reach)
     for i, c in ipairs(ring) do
         local direction = dir * c[1] + right * c[2] + up * c[3]
         _trace.endpos = cameraPos + direction * reach
+        _trace_out.HitPos = nil
         util.TraceLine(_trace)
-        if _trace_out.StartSolid then
+        if not _trace_out.HitPos or _trace_out.StartSolid then
             _samples[i] = false
         else
             _samples[i] = _trace_out.HitPos:Distance(origin)
@@ -622,7 +663,7 @@ local function apply_flashlight()
     local useAim = Gain ~= nil and convar_bool("mmd_vmd_npc_flashlight_aim", false)
     local rimRatio = Gain ~= nil and math.max(0, convar_number("mmd_vmd_npc_flashlight_rim", 0)) or 0
     local forward = ang:Forward()
-    local dir, lightAng = forward, ang
+    local dir, lightAng, aimPoint = forward, ang, nil
     local subject
     local gain = 1
     if useUniform or useAim or rimRatio > 0 then
@@ -632,6 +673,7 @@ local function apply_flashlight()
             -- The part of the body the view is on: from the pelvis up, so it is never the feet.
             local to = nearest_on_segment(subject.pelvis, subject.head, cameraPos, forward) - origin
             if to:LengthSqr() > 1 then
+                aimPoint = origin + to
                 dir = to:GetNormalized()
                 lightAng = dir:Angle()
             end
@@ -649,12 +691,26 @@ local function apply_flashlight()
         -- SECOND remix light on setups where that wrapper is enabled.
         if MMDVMDNPC[KEY.ptField] then destroy_projected(KEY) end
         local scale = brightness / RTX_BRIGHTNESS_DIVISOR
+        local halfAngle = math.Clamp(fov * 0.5, 1, 89)
+        if Gain and Gain.ShadowBeam and convar_bool("mmd_vmd_npc_flashlight_shadow_focus", true) then
+            local centered = offRight == 0 and offUp == 0
+            local boost, normal
+            if centered and not aimPoint then aimPoint, normal = sightPoint(cameraPos, dir, LocalPlayer()) end
+            origin, dir, radius, boost = Gain.ShadowBeam(cameraPos, origin, dir, centered and ang:Right(), ang:Up(),
+                halfAngle, radius, math.max(r, g, b) * scale, shadowClearance, aimPoint, normal)
+            scale = scale * boost
+        end
+        if Gain and Gain.AngleOffset then
+            dir = Gain.AngleOffset(dir, ang:Right(), ang:Up(),
+                convar_number("mmd_vmd_npc_flashlight_angle_yaw", 0),
+                convar_number("mmd_vmd_npc_flashlight_angle_pitch", 0))
+        end
         -- Remix shaping uses the HALF angle (center to edge); ProjectedTexture FOV is
         -- the full cone, so halve it (the remix PT wrapper does the same). A uniform
         -- lighting boost lights the far character, not the haze beside the camera: the
         -- haze stays at its set level (dimming dims it too).
         apply_remix(KEY, origin, dir,
-            math.Clamp(fov * 0.5, 1, 89),
+            halfAngle,
             math.Clamp(convar_number("mmd_vmd_npc_flashlight_rtx_softness", 0.45), 0, 1),
             radius,
             math.max(0, convar_number("mmd_vmd_npc_flashlight_rtx_volumetric", 0)) / math.max(1, gain),
@@ -837,6 +893,10 @@ function MMDVMDNPC.BuildLightingControls(panel)
 
     section(panel, L("mmd_vmd_npc.lighting.rtx_shaping"), Color(255, 220, 120))
     panel:Help(L("mmd_vmd_npc.lighting.rtx_shaping_help"))
+    add_checkbox_with_help(panel, L("mmd_vmd_npc.lighting.shadow_focus"), "mmd_vmd_npc_flashlight_shadow_focus",
+        L("mmd_vmd_npc.lighting.shadow_focus_help"))
+    add_slider(panel, L("mmd_vmd_npc.lighting.angle_yaw"), "mmd_vmd_npc_flashlight_angle_yaw", -45, 45, 1)
+    add_slider(panel, L("mmd_vmd_npc.lighting.angle_pitch"), "mmd_vmd_npc_flashlight_angle_pitch", -45, 45, 1)
     add_slider(panel, L("mmd_vmd_npc.lighting.rtx_radius"), "mmd_vmd_npc_flashlight_rtx_radius", 1, 200, 0)
     add_slider(panel, L("mmd_vmd_npc.lighting.rtx_softness"), "mmd_vmd_npc_flashlight_rtx_softness", 0, 1, 2)
     add_slider(panel, L("mmd_vmd_npc.lighting.rtx_volumetric"), "mmd_vmd_npc_flashlight_rtx_volumetric", 0, 5, 1)

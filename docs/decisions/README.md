@@ -6,6 +6,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0670](0670-rtx-flashlight-shadows.md) | Focus camera lights so their shadows clear the subject | Proposed 2026-12-30 |
 | [0669](0669-share-the-sky-camera-classification.md) | Use the same eligible camera for the sky decision and the depth clear | PR #72, 2026-12-30 |
 | [0668](0668-validate-live-material-values-and-map-splits.md) | Keep defaults for undefined material variables, register the callback once and validate the map list before splitting it | PR #72, 2026-12-30 |
 | [0665](0665-local-model-materials-in-rtx.md) | Apply the saved material of a client-only model in both renderers when the engine reports an empty slot | PR #72, 2026-12-30 |

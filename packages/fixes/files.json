@@ -258,14 +258,14 @@
    "imported": "2026-12-29T10:36:14+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua": {
-   "source": "<repo>\\out\\worktrees\\rt28\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\remixapi\\cl_remix_flashlight.lua",
+   "source": "<repo>\\out\\worktrees\\q74b\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\remixapi\\cl_remix_flashlight.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/rt28",
+    "repository": "<repo>/out/worktrees/q74b",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9da5b42ad352f33c3bd275d6e29eddb9162591ef",
+    "commit": "a1f95b232ba46a0e0cc3249e77f379c4cb39d011",
     "dirty": true
    },
-   "imported": "2026-12-27T02:22:57+00:00"
+   "imported": "2026-12-30T04:50:33+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/wrappers/cl_remix_api_map_lights.lua": {
    "source": "<repo>\\out\\tmp\\fix-import\\cl_remix_api_map_lights.lua",
@@ -778,14 +778,14 @@
    "imported": "2026-11-13T23:42:31+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_light_gain.lua": {
-   "source": "<repo>\\out\\worktrees\\q-light\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\remixapi\\cl_remix_light_gain.lua",
+   "source": "<repo>\\out\\worktrees\\q74b\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\remixapi\\cl_remix_light_gain.lua",
    "git": {
-    "repository": "<repo>/out/worktrees/q-light",
+    "repository": "<repo>/out/worktrees/q74b",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "bfbe23502de14b444d9dc562f16b996927699dfc",
-    "dirty": false
+    "commit": "a1f95b232ba46a0e0cc3249e77f379c4cb39d011",
+    "dirty": true
    },
-   "imported": "2026-11-14T08:33:06+00:00"
+   "imported": "2026-12-30T04:50:33+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_material_pipeline.lua": {
    "source": "<repo>\\out\\tmp\\import\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\cl_material_pipeline.lua",
@@ -1981,14 +1981,14 @@
    "imported": "2026-12-29T10:36:14+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua.md": {
-   "source": "<repo>\\out\\worktrees\\rt28\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\remixapi\\cl_remix_flashlight.lua.md",
+   "source": "<repo>\\out\\worktrees\\q74b\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\remixapi\\cl_remix_flashlight.lua.md",
    "git": {
-    "repository": "<repo>/out/worktrees/rt28",
+    "repository": "<repo>/out/worktrees/q74b",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "9da5b42ad352f33c3bd275d6e29eddb9162591ef",
+    "commit": "a1f95b232ba46a0e0cc3249e77f379c4cb39d011",
     "dirty": true
    },
-   "imported": "2026-12-27T02:22:57+00:00"
+   "imported": "2026-12-30T04:50:33+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/materials/nature": {
    "source": "<repo>\\out\\sm3\\nature-inputs",
@@ -2379,6 +2379,16 @@
     "dirty": false
    },
    "imported": "2026-12-29T10:36:22+00:00"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_light_gain.lua.md": {
+   "source": "<repo>\\out\\worktrees\\q74b\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\remixapi\\cl_remix_light_gain.lua.md",
+   "git": {
+    "repository": "<repo>/out/worktrees/q74b",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "a1f95b232ba46a0e0cc3249e77f379c4cb39d011",
+    "dirty": true
+   },
+   "imported": "2026-12-30T04:50:33+00:00"
   }
  },
  "files": {
@@ -3221,15 +3231,15 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua": {
-   "size": 32324,
-   "sha256": "7062891c2770562f99d30ee5843630a870f058a02c6e38854227f627d68e17a2",
-   "mtime_ns": 1798337888719018300,
+   "size": 36237,
+   "sha256": "8ae51f58e53058e6c3934a09d9d0d7bf674894f722fc12ebb84cbf95f061648e",
+   "mtime_ns": 1798606190215248900,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua.md": {
-   "size": 511,
-   "sha256": "de68f1415d85f7892338962e60c056d94a462e590b1e78e461b5af8e791b4e89",
-   "mtime_ns": 1798338008480886400,
+   "size": 1986,
+   "sha256": "809c3b252b43f1fd691a8111e6fc66fd2f86d8b3e39eb9894ec2aeaa8ea7b073",
+   "mtime_ns": 1798606222515824500,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_light_cmd.lua": {
@@ -3239,9 +3249,15 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_light_gain.lua": {
-   "size": 6314,
-   "sha256": "6eb47d3e1a6659ebc7da0b6aab85b631dfedd85e31914400df3d562bf6e52f05",
-   "mtime_ns": 1794643846140445600,
+   "size": 9329,
+   "sha256": "4eb9873253321f6b2e20fb03c81ff85ada9ce78f4112f75334ff6f6367cba4bb",
+   "mtime_ns": 1798606190213741200,
+   "stored": "plain"
+  },
+  "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_light_gain.lua.md": {
+   "size": 815,
+   "sha256": "55a449e877c87735737f96ea785342b68064c27268808c245858b5d051336877",
+   "mtime_ns": 1798606222517838000,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_map_configs.lua": {

@@ -21,6 +21,14 @@ for _, path in ipairs({ fixesPath, motionPath }) do
     local G = dofile(path)
     assert(type(G) == "table" and G.VERSION == 1, "include() returns the table")
 
+    -- Manual placement needs no vectors or traces. Check the power and radiance limits.
+    for _, row in ipairs({ {1, 255}, {20, 255}, {30, 5000}, {200, 60000} }) do
+        local radius, peak = row[1], row[2]
+        local _, _, size, boost = G.ShadowBeam(nil, nil, nil, false, nil, 25, radius, peak)
+        near(size * size * boost, radius * radius, 1e-10, "light at a distance")
+        assert(size >= 1 and size <= radius and peak * boost <= 60000, "bounded shadow source")
+    end
+
     -- Target: the inverse square at full strength, its root at half, nothing at 0; the normal distance is 1.
     near(G.Target(150, 150, 1, 2, 30, 1 / 64, 16), 1, nil, "the normal distance")
     near(G.Target(300, 150, 1, 2, 30, 1 / 64, 16), 4, nil, "twice as far, four times the light")

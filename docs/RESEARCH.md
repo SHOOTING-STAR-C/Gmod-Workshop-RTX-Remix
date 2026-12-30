@@ -1,5 +1,48 @@
 # Research notes
 
+## RTX flashlight shadows
+
+30 December 2026 UTC. The player light in `cl_remix_flashlight.lua` and the MMD key light in
+`cl_flashlight.lua` both submit shaped sphere lights. The renderer already tests occlusion.
+On Construct a citizen's wall shadow was hidden with a centred radius-4 source. With the radius
+at 20, moving it 22 right and 9 up gave a broad patch. Combining the two gave a clear silhouette.
+See [0670](decisions/0670-rtx-flashlight-shadows.md) and [the setup](TESTING.md#rtx-flashlight-shadows).
+
+On the second pass (`a66feac1b`, zero angle offsets, player cone 60 degrees and MMD FOV
+100 degrees), the mean 8-bit luma at 1280 by 720 changed as follows. Coordinates are measured
+from the top left. The right and bottom edges are excluded.
+
+| Wall patch | Player off | Player on | MMD off | MMD on |
+| --- | ---: | ---: | ---: | ---: |
+| Citizen (560,376) to (579,413) | 167.9 | 49.7 | 158.2 | 52.0 |
+| Drum (761,299) to (780,334) | 174.6 | 58.8 | 161.6 | 54.2 |
+| Unblocked (429,268) to (470,305) | 164.9 | 166.4 | 158.3 | 159.1 |
+
+These are JPEG measurements after tone mapping, for one view on the RTX test copy. The unblocked
+patch stayed within two levels while each shadow patch lost more than 100.
+
+A temporary observer recorded the position, radius and direction sent to `RemixLight.UpdateSphere`
+and forwarded each call unchanged. With the two models removed and the camera facing the wall,
+the perpendicular distance between the sight trace hit and the beam axis stayed below 0.001 units
+at 79.97, 259.97 and 499.97 units with both lights. At the original view, yaw +15 degrees and
+pitch -10 degrees separately changed each direction by 15 and 10 degrees within 0.01 degree.
+Turning Cast RTX shadows off moved both sources back onto the view axis and restored the radii
+from 4 to 20 and from 6 to 30. The observer was removed before quitting.
+
+In the PR #74 review, a forward offset of 60 moved both lamps beyond a prop 24 units
+ahead when the shoulder trace missed it. Clamping along the view alone still put the
+MMD lamp beyond the face at 10 degrees pitch and 30 degrees yaw. In the first correction,
+accounting for the surface normal put both lamps at X = 20 for this case.
+
+On the public build at `a1f95b232`, a wooden crate 24.25 units away showed a dark circle
+with the MMD light. Both light centres stopped four units from the face, head on and at
+an angle, but the MMD sphere had radius six. Its edge went into the crate. The harness now
+checks gaps of five and seven for radii four and six (`cl_light_gain.lua:150`).
+
+The dev build's missing trace case from `test_remix_light_limits.py:88` also reproduced
+with both brightness meters. The startup checks now simulate an unanswered trace and
+recovery (`flashlight_harness.lua` and `dance_light_harness.lua`).
+
 ## What Nova Defender finds of the map packs, 29 December 2026
 
 **Follow-up, 30 December 2026 UTC.** The guest case in `tools/tests/renderer_switch_harness.lua` ran the host's

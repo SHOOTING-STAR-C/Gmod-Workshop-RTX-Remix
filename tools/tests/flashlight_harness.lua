@@ -150,7 +150,12 @@ local function filtered(t, ent)
 end
 util = {AddNetworkString = function() end, CRC = function(text) return tostring(#text) end,
     TraceLine = function(t)
-        world.traces = world.traces + 1
+        -- Count the sight line separately from the shorter brightness samples.
+        if (t.endpos - t.start):Length() > 32000 then
+            world.sights = (world.sights or 0) + 1
+        else
+            world.traces = world.traces + 1
+        end
         local out = t.output or {}
         local s, e = t.start, t.endpos
         local hit, fraction = false, 1
@@ -162,6 +167,7 @@ util = {AddNetworkString = function() end, CRC = function(text) return tostring(
             local f = 12 / (e.x - s.x)
             if f < fraction then hit, fraction = true, f end
         end
+        out.HitNormal = hit and Vector(-1, 0, 0) or nil
         out.Hit, out.StartSolid, out.Fraction = hit or world.solid, world.solid, world.solid and 0 or fraction
         out.HitPos = world.solid and Vector(s.x, s.y, s.z)
             or Vector(s.x + (e.x - s.x) * fraction, s.y + (e.y - s.y) * fraction, s.z + (e.z - s.z) * fraction)
@@ -218,18 +224,27 @@ end
 
 local localPlayer = Player()
 function LocalPlayer() return localPlayer end
--- The Remix lights: each one's radiance and volumetric scale as last created or updated.
+-- Compare light at a distance using the equivalent radiance at the original radius.
+local fraction, last = 1, nil
+util.TraceHull = function(t) world.extent = t.maxs.x return { Fraction = fraction } end
+local function output(base, sphere)
+    local pos, dir = sphere.position, sphere.shaping.direction
+    last = { radius = sphere.radius, red = base.radiance.x, x = pos.x, y = pos.y, z = pos.z,
+             aim = Vector(dir.x, dir.y, dir.z) }
+    local area = (sphere.radius / convars.rtx_flashlight_radius:GetFloat()) ^ 2
+    return base.radiance.x * area, sphere.volumetricRadianceScale
+end
 local nextId, live, haze, destroyed = 0, {}, {}, 0
 RemixLight = {
     CreateSphere = function(base, sphere)
         nextId = nextId + 1
-        live[nextId], haze[nextId] = base.radiance.x, sphere.volumetricRadianceScale
+        live[nextId], haze[nextId] = output(base, sphere)
         return nextId
     end,
     DestroyLight = function(id) assert(live[id], "a live light") live[id] = nil destroyed = destroyed + 1 end,
     UpdateSphere = function(base, sphere, id)
         assert(live[id], "updates go to a live light")
-        live[id], haze[id] = base.radiance.x, sphere.volumetricRadianceScale
+        live[id], haze[id] = output(base, sphere)
     end,
 }
 local function lights() local n = 0 for _ in pairs(live) do n = n + 1 end return n end
@@ -238,7 +253,12 @@ dofile(path)
 if mode == "client" then
     local other = Player()
     -- F-03: the join-time sync repeats an "on" the broadcast already gave: the first light goes.
+    -- The dev branch can briefly have no trace result at map start.
+    local line, hull = util.TraceLine, util.TraceHull
+    util.TraceLine, util.TraceHull = function() end, function() end
     receive("rtx_flashlight_state", nil, other, true, 10, 20, 30)
+    assert(last.x == 0 and last.y == 0 and last.z == 64, "no clearance yet, stay at the eye")
+    util.TraceLine, util.TraceHull = line, hull
     receive("rtx_flashlight_state", nil, other, true, 10, 20, 30)
     assert(lights() == 1 and destroyed == 1, "a repeated on replaces the light")
     hooks.PreRender()
@@ -247,6 +267,77 @@ if mode == "client" then
     receive("rtx_flashlight_state", nil, localPlayer, true, 1, 2, 3)
     receive("rtx_flashlight_state", nil, localPlayer, true, 1, 2, 3)
     assert(lights() == 1, "the local player's light too")
+    assert(last.radius == 4 and last.y == 18 and last.z == 72, "small, off-axis light at creation")
+    assert(last.aim:Distance(Vector(1, 0, 0)) < 1e-8, "open sky: parallel to view")
+    for _, range in ipairs({50, 100, 160, 500, 2000}) do
+        world.wall = range
+        hooks.PreRender()
+        local hit = Vector(last.x, last.y, last.z) + last.aim * ((range - last.x) / last.aim.x)
+        assert(hit:Distance(Vector(range, 0, 64)) < 1e-7, "crosshair stays centred at " .. range)
+    end
+    -- A prop can be nearer than a positive forward offset. The shoulder path can
+    -- pass beside it even though the crosshair is on it.
+    world.wall = 24
+    convars.rtx_flashlight_offset_forward.value = "60"
+    advance(0.2) hooks.PreRender()
+    assert(last.x + last.radius < world.wall and last.aim.x > 0, "the complete sphere clears a close prop")
+    assert(world.extent == 5, "the player trace clears a focused radius of four")
+    local nearHit = Vector(last.x, last.y, last.z) + last.aim * ((world.wall - last.x) / last.aim.x)
+    assert(nearHit:Distance(Vector(world.wall, 0, 64)) < 1e-7, "the beam hits the close prop")
+    convars.rtx_flashlight_radius.value = "60"
+    advance(0.2) hooks.PreRender()
+    assert(world.extent == 13 and last.x + last.radius < world.wall, "changing the radius changes the clearance")
+    convars.rtx_flashlight_radius.value = "20"
+    advance(0.2)
+    util.TraceLine = function() end
+    hooks.PreRender()
+    assert(last.x == 60 and last.aim.x == 1, "a missing sight trace cannot reuse the last hit")
+    util.TraceLine = line
+    convars.rtx_flashlight_offset_forward.value = "-5"
+    advance(0.2)
+    world.wall = nil
+    hooks.PreRender()
+    assert(last.radius == 4 and last.y == 18 and last.z == 72, "same source on update")
+    fraction = 0.25
+    hooks.PreRender()
+    assert(last.y == 4.5 and last.z == 66, "camera side of a wall")
+    convars.rtx_flashlight_offset_right.value = "-9"
+    advance(0.2) hooks.PreRender()
+    assert(last.y == -9 and last.z == 64 and last.aim.y == 0, "custom position and aim preserved")
+    convars.rtx_flashlight_shadow_focus.value = "0"
+    hooks.PreRender()
+    assert(last.radius == 20 and last.y == -9, "original emitter available")
+    convars.rtx_flashlight_angle_yaw.value = "15"
+    convars.rtx_flashlight_angle_pitch.value = "-10"
+    hooks.PreRender()
+    assert(math.abs(math.deg(math.atan2(last.aim.y, last.aim.x)) - 15) < 1e-7, "yaw to the right")
+    assert(math.abs(math.deg(math.asin(last.aim.z)) + 10) < 1e-7, "pitch down")
+    assert(math.abs(last.aim:Length() - 1) < 1e-8, "unit beam direction")
+    -- The yellow debug beam should match what Remix received, even with the
+    -- shoulder offset and both angle controls active. Drawing it needs no trace.
+    convars.rtx_flashlight_debug.value = "1"
+    convars.rtx_flashlight_shadow_focus.value = "1"
+    convars.rtx_flashlight_offset_right.value = "0"
+    world.wall, fraction = 160, 1
+    advance(0.2) hooks.PreRender()
+    local from, tip, marker
+    function Material(name) return name end
+    render = {
+        SetMaterial = function() end,
+        DrawBeam = function(a, b) from, tip = a, b end,
+        DrawWireframeSphere = function(at, r) marker = marker or {at, r} end,
+    }
+    local sights = world.sights
+    hooks.PostDrawTranslucentRenderables(false, false)
+    assert(from:Distance(Vector(last.x, last.y, last.z)) < 1e-7, "debug starts at the emitted light")
+    assert(tip:Distance(from + last.aim * 512) < 1e-7, "debug follows both angles")
+    assert(marker[1]:Distance(from) < 1e-7 and math.abs(marker[2] - last.radius * 0.1) < 1e-7, "focused marker")
+    assert(world.sights == sights, "debug does not trace again")
+    NativeLoaderRasterActive, from = true, nil
+    hooks.PostDrawTranslucentRenderables(false, false)
+    assert(from == nil, "no RTX debug beam in Source")
+    NativeLoaderRasterActive = false
+    convars.rtx_flashlight_debug.value = "0"
     commands.rtx_flashlight_reload()
     advance(0.2)
     assert(lights() == 1, "reload keeps one light")
@@ -368,10 +459,10 @@ world.solid = false
 convars.rtx_flashlight_auto.value = "0"
 world.wall = 30
 step(7)
-assert(live[id] == 255, "rtx_flashlight_auto 0 is the fixed brightness: radiance " .. tostring(live[id]))
+near(live[id], 255, 1e-10, "rtx_flashlight_auto 0 is the fixed brightness")
 local before = world.traces
 step(10)
-assert(world.traces == before, "and no traces at all")
+assert(world.traces == before, "and no brightness traces")
 
 -- On again: the measurement starts over at the new gain, without easing from the old one.
 convars.rtx_flashlight_auto.value = "1"
@@ -474,6 +565,7 @@ builder(panel)
 local found = {}
 for _, c in ipairs(controls) do if c[3] and type(c[3]) == "string" then found[c[3]] = c end end
 assert(found.rtx_flashlight_auto and found.rtx_flashlight_auto[1] == "checkbox", "the switch")
+assert(found.rtx_flashlight_shadow_focus[1] == "checkbox", "shadow focus control")
 assert(found.rtx_flashlight_auto_strength and found.rtx_flashlight_auto_strength[5] == 1, "Strength, 0-1")
 assert(found.rtx_flashlight_auto_distance and found.rtx_flashlight_auto_max, "Normal Distance and Max Boost")
 local reset
@@ -482,6 +574,9 @@ commandsRun = {}
 reset.DoClick()
 local set = {}
 for _, c in ipairs(commandsRun) do set[c[1]] = c[2] end
+assert(set.rtx_flashlight_shadow_focus == "1", "Reset restores shadow focus")
+assert(set.rtx_flashlight_angle_yaw == "0" and set.rtx_flashlight_angle_pitch == "0", "Reset aims forward")
+assert(found.rtx_flashlight_angle_yaw and found.rtx_flashlight_angle_pitch, "both aim sliders")
 assert(set.rtx_flashlight_auto == "1" and set.rtx_flashlight_auto_strength == "0.8"
     and set.rtx_flashlight_auto_distance == "256" and set.rtx_flashlight_auto_max == "8", "Reset restores the defaults")
 io.write("PASS flashlight auto: comes on at its gain, dims fast, brightens gently up to Max Boost, holds in a solid, " ..

@@ -1,5 +1,25 @@
 # Testing
 
+## RTX flashlight shadows
+
+On the isolated RTX copy, load `gm_construct` in single-player with `-noworkshop`. At 1280 by 720
+place the player at (1536, -320, -143), eye angles (8, 0, 0). Face a stationary male_07 citizen
+at (1656, -316, -143.95) toward the player and freeze an oil drum at (1690, -370, -120).
+Use one light at a time. Use player radius 20, cone 60, forward -20, brightness 1000 and auto gain,
+then MMD radius 30, FOV 100, forward -30, brightness 0.38 and uniform lighting. Set both side and height
+offsets to zero. Leave two seconds after changing **Cast RTX shadows** before capturing the
+same view. Expect head, arm and drum silhouettes to the left and a steady unblocked wall.
+See the [measurements](RESEARCH.md#rtx-flashlight-shadows). Repeat with manual offsets, character
+aim and the Source renderer in the Lua harnesses in `test_flashlight.py` and `test_lights.py`.
+Remove both models. At zero angles face along positive X from player positions (1712, -320, -143),
+(1532, -320, -143) and (1292, -320, -143). Check that the wall hit by a trace from the eye
+stays on the beam axis as the distance changes.
+Check positive yaw for right and negative pitch for down with each light, then reset to zero.
+Try a forward offset of 60 while facing a prop closer than that. The focused emitter should
+leave the whole emitting sphere on the visible side. Check the face of a wooden crate head on
+and at 30 degrees yaw. There should be no dark circle in the light. With `rtx_flashlight_debug 1`, compare the yellow beam with the
+position and direction passed to Remix. Switch to Source and check that the beam disappears.
+
 ## A map pack on a server with Nova Defender, 29 December 2026
 
 [ADR 0660](decisions/0660-a-map-packs-reload-command-stays-off-servers.md).

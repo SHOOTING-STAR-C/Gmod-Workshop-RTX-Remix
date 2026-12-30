@@ -6,6 +6,20 @@ Read the newest entry for your task first. When handing work over, add an entry 
 task and branch or commit. Say what changed and where, which checks ran and what they showed, and what the next
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
+
+- **2026-12-30 UTC · Codex · [PR #74 review](../decisions/0670-rtx-flashlight-shadows.md)** on
+  `codex/flashlight-shadows` after `f85123f92`. Kept the documentation from both merged PRs
+  and moved the proposed flashlight decision to 0670. The close prop, debug beam and missing
+  trace tests failed before the fixes and now pass. A live close-up at `a1f95b232` showed a
+  dark circle on a crate with the MMD light. Both lights now allow for the focused radius.
+  Evidence is under `out/review74`.
+  Leave the merge to the owner.
+
+- **2026-12-30 UTC · OpenAI Codex · [RTX flashlight shadows](../decisions/0670-rtx-flashlight-shadows.md)**
+  on `codex/flashlight-shadows`. Both lights tested on the hidden RTX copy with a spawned citizen and drum.
+  [Measurements](../RESEARCH.md#rtx-flashlight-shadows) and captures in the main checkout's
+  `out/flashlight-shadows`. PR #74 adds per-light toggles and camera-relative angles. Review the translated labels before landing. No upload.
+
 - **2026-12-30 UTC · Codex · [PR #73 review](../decisions/0664-one-map-reload-per-click.md)** on
   `claude/map-pack-reload-commands` after `7eed16097`. Reproduced the early Source switch before
   `3f52a846e`. The guest now keeps its callback and cooldown across a menu rebuild. Reloads wait

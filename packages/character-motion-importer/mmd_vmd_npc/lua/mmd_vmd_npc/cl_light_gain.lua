@@ -128,4 +128,58 @@ function Gain.Kelvin(kelvin)
     return r / luminance, g / luminance, b / luminance
 end
 
+-- Apply offsets in the camera's orientation, including camera roll. Rebuild
+-- the two axes perpendicular to the corrected aim so each setting is in degrees.
+local function dot(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
+function Gain.AngleOffset(dir, right, up, yaw, pitch)
+    if yaw == 0 and pitch == 0 then return dir end
+    local side = right - dir * dot(right, dir)
+    if side:Length() < 0.0001 then return dir end
+    side = side * (1 / side:Length())
+    local vertical = up - dir * dot(up, dir) - side * dot(up, side)
+    if vertical:Length() < 0.0001 then return dir end
+    vertical = vertical * (1 / vertical:Length())
+    local y, p = rad(clamp(yaw, -45, 45)), rad(clamp(pitch, -45, 45))
+    return (dir * cos(y) + side * sin(y)) * cos(p) + vertical * sin(p)
+end
+
+-- A broad light on the viewing axis fills in its own penumbra and puts the darkest
+-- part behind the subject. Move a centred beam to the shoulder, keeping its aim.
+-- The caller supplies the collision test and the camera axes. A hand-placed lamp
+-- keeps its position and direction. Decrease parallax for narrow cones.
+function Gain.ShadowBeam(eye, origin, dir, right, up, halfAngle, radius, peak, clearance, target, normal)
+    if radius <= 0 then return origin, dir, radius, 1 end
+    -- Preserve radiance * area (and hence light at a distance). Keep at least
+    -- one unit of radius and leave room in a half-float for bright boosted beams.
+    local factor = math.max(1, math.min(25, radius * radius, 60000 / math.max(1, peak)))
+    local focusedRadius = radius / math.sqrt(factor)
+    if right then
+        local shift = (right * 18 + up * 8) * clamp(halfAngle / 25, 0, 1)
+        local delta = origin + shift - eye
+        -- The emitting sphere leaves a dark disc wherever it crosses a surface.
+        -- Keep the whole sphere clear, with one unit to spare for the trace.
+        local gap = math.max(4, focusedRadius + 1)
+        local fraction = clearance(eye, eye + delta, gap)
+        -- The shoulder trace can pass beside a prop in the crosshair. Also
+        -- stop short of the hit along the view and on the lit side of a slope.
+        if target and normal then
+            local sight = target - eye
+            local advance, into = dot(delta, dir), -dot(delta, normal)
+            if advance > 0 then fraction = math.min(fraction, (dot(sight, dir) - gap) / advance) end
+            if into > 0 then fraction = math.min(fraction, (-dot(sight, normal) - gap) / into) end
+            fraction = math.max(0, fraction)
+        end
+        local source = eye + delta * fraction
+        -- Only converge on a real surface ahead of the source. Open sky
+        -- keeps the view direction, even when the flashlight is off-axis.
+        if target then
+            local to = target - source
+            if dot(to, dir) > 0.01 then dir = to * (1 / to:Length()) end
+        end
+        origin = source
+    end
+
+    return origin, dir, focusedRadius, factor
+end
+
 return Gain

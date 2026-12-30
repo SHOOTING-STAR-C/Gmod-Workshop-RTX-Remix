@@ -1,5 +1,5 @@
 -- The character motion importer's dance light (lua/mmd_vmd_npc/cl_flashlight.lua) under a fake GMod API, no
--- game (ADR 0209): the light as it was with the defaults, uniform lighting, its subject, aim, colour
+-- game (ADR 0209): startup, focused and original profiles, uniform lighting, its subject, aim, colour
 -- temperature, the rim light, presets and the vanilla projected texture.
 --   luajit dance_light_harness.lua <add-on lua/mmd_vmd_npc folder> <scenario>
 local dir, scenario = arg[1], arg[2]
@@ -142,7 +142,10 @@ end
 local lights, created, destroyed = {}, 0, 0
 local function copyLight(base, sphere)
     local s = sphere.shaping
-    return { hash = base.hash, r = base.radiance.x, g = base.radiance.y, b = base.radiance.z,
+    -- Compare output at the configured radius across emitter sizes, including the rim.
+    local area = (sphere.radius / tonumber(convars.mmd_vmd_npc_flashlight_rtx_radius)) ^ 2
+    return { hash = base.hash, r = base.radiance.x * area, g = base.radiance.y * area, b = base.radiance.z * area,
+             red = base.radiance.x,
              pos = Vector(sphere.position.x, sphere.position.y, sphere.position.z),
              dir = Vector(s.direction.x, s.direction.y, s.direction.z), cone = s.coneAngleDegrees,
              softness = s.coneSoftness, radius = sphere.radius, volumetric = sphere.volumetricRadianceScale }
@@ -181,8 +184,14 @@ local function filtered(t, ent)
 end
 util = {
     CRC = function(text) local h = 0 for i = 1, #text do h = (h * 31 + text:byte(i)) % 4294967296 end return tostring(h) end,
+    TraceHull = function(t) world.extent = t.maxs.x return { Fraction = 1 } end,
     TraceLine = function(t)
-        world.traces = world.traces + 1
+        -- Count the sight line separately from the shorter brightness samples.
+        if (t.endpos - t.start):Length() > 32000 then
+            world.sights = (world.sights or 0) + 1
+        else
+            world.traces = world.traces + 1
+        end
         local out, s, e = t.output, t.start, t.endpos
         local fraction, hit = 1, false
         if world.wall and e.x > s.x and s.x < world.wall then
@@ -193,6 +202,7 @@ util = {
             local f = 12 / (e.x - s.x)
             if f < fraction then fraction, hit = f, true end
         end
+        out.HitNormal = hit and Vector(-1, 0, 0) or nil
         out.Hit, out.StartSolid, out.Fraction = hit, false, fraction
         out.HitPos = s + (e - s) * fraction
         return out
@@ -252,15 +262,54 @@ local function uniformRadiance(e, origin, d, opts)
     return BASE * math.Clamp(gain, 1 / 64, opts.max or 16), distance
 end
 
-if scenario == "defaults" then
-    -- The light as it was: the same place, direction, radiance and shaping, and no traces or looks for dancers.
+if scenario == "startup" then
+    classic()
+    local line, hull = util.TraceLine, util.TraceHull
+    util.TraceLine, util.TraceHull = function() end, function() end
+    convars.mmd_vmd_npc_flashlight_uniform = "1"
+    step()
+    near(key().pos:Distance(player.eye), 0, 1e-9, "no clearance yet, stay at the eye")
+    util.TraceLine, util.TraceHull = line, hull
+    world.wall = 150
+    step()
+    near(key().pos.x, -45, 1e-9, "restore the offset when traces resume")
+    near(key().pos.y, -18, 1e-9, "restore the shoulder shift too")
+    util.TraceLine = function() end
+    step()
+    near(key().dir:Distance(player.eyeAng:Forward()), 0, 1e-9, "never aim at a stale hit")
+
+elseif scenario == "defaults" then
+    -- Test the focused light first, then the original profile and the vanilla path.
     classic()
     player.eyeAng = Angle(10, 30, 0)
     step()
     local l = key()
     check(l and count() == 1, "one light")
     local forward = player.eyeAng:Forward()
-    near((l.pos - (player.eye + forward * -45)):Length(), 0, 1e-9, "45 units behind the eyes")
+    local centered = player.eye + forward * -45
+    local shifted = centered + player.eyeAng:Right() * 18 + player.eyeAng:Up() * 8
+    near((l.pos - shifted):Length(), 0, 1e-9, "source clears the camera axis")
+    near((l.dir - forward):Length(), 0, 1e-9, "parallel to the view over empty space")
+    world.wall = 300
+    step()
+    local target = player.eye + forward * (world.wall / forward.x)
+    near((key().dir - (target - shifted):GetNormalized()):Length(), 0, 1e-8, "wall under the crosshair")
+    convars.mmd_vmd_npc_flashlight_offset_forward = "60"
+    world.wall = 24
+    step()
+    local nearTarget = player.eye + forward * (world.wall / forward.x)
+    check(world.wall - key().pos.x > key().radius, "the focused sphere must clear the angled face")
+    near(world.extent, 7, 1e-8, "the wall trace includes the MMD sphere and one unit of clearance")
+    near(key().pos.x, world.wall - world.extent, 1e-8, "the surface in the crosshair has the same clearance")
+    near((key().dir - (nearTarget - key().pos):GetNormalized()):Length(), 0, 1e-8, "aim at the close prop")
+    convars.mmd_vmd_npc_flashlight_offset_forward = "-45"
+    world.wall = nil
+    check(l.radius == 6 and l.volumetric == 1, "focused source with original haze multiplier")
+    near(l.red * l.radius ^ 2, BASE * 30 ^ 2, 1e-9, "preserve light at a distance")
+    convars.mmd_vmd_npc_flashlight_shadow_focus = "0"
+    step()
+    l = key()
+    near((l.pos - centered):Length(), 0, 1e-9, "45 units behind the eyes")
     near((l.dir - forward):Length(), 0, 1e-12, "straight along the view")
     near(l.r, BASE, 1e-12, "radiance 255 * 0.28 / 4") near(l.g, BASE, 1e-12) near(l.b, BASE, 1e-12)
     check(l.cone == 50 and l.softness == 0.45 and l.radius == 30 and l.volumetric == 1, "the shaping as set")
@@ -530,19 +579,29 @@ elseif scenario == "aim" then
     local origin = cam + forward * -45
     local _, pelvis, head = body(dancer)
     local point = nearestBySearch(pelvis, head, cam, forward)
-    near((key().dir - (point - origin):GetNormalized()):Length(), 0, 1e-4, "at the body where the view's axis passes")
-    check(world.traces == 0, "no traces")
+    near((key().dir - (point - key().pos):GetNormalized()):Length(), 0, 1e-4, "at the body where the view's axis passes")
+    check(world.traces == 0 and not world.sights, "tracking uses the dancer directly")
+    local onTarget = key().dir
+    convars.mmd_vmd_npc_flashlight_angle_yaw = "12"
+    step()
+    near(onTarget:Dot(key().dir), math.cos(math.rad(12)), 1e-9, "offset relative to tracked point")
+    convars.mmd_vmd_npc_flashlight_angle_yaw = "0"
     -- Looking at the feet: the pelvis, never lower.
     cameraPath(dancer, cam, Vector(500, 0, 2))
     step()
-    local down = cam + MMDVMDNPC.CameraAnimViewAngles:Forward() * -45
+    local down = key().pos
     near((key().dir - (pelvis - down):GetNormalized()):Length(), 0, 1e-9, "at most down to the pelvis")
     -- Without a character in view it points along the view as before.
     MMDVMDNPC.CameraAnimActive = false
     dancer.nw2.MMDVMDNPCDancing = false
     player.eyeAng = Angle(0, -40, 0)
     step()
-    near((key().dir - player.eyeAng:Forward()):Length(), 0, 1e-12, "no character: along the view")
+    near((key().dir - player.eyeAng:Forward()):Length(), 0, 1e-12, "open sky: along the view")
+    convars.mmd_vmd_npc_flashlight_angle_yaw = "-15"
+    convars.mmd_vmd_npc_flashlight_angle_pitch = "10"
+    step()
+    local expected = Angle(-10, -25, 0):Forward()
+    near((key().dir - expected):Length(), 0, 1e-9, "camera-relative left and up")
     -- The vanilla projected texture turns the same way.
     RemixLight = nil
     dancer.nw2.MMDVMDNPCDancing = true
@@ -598,7 +657,7 @@ elseif scenario == "rim" then
     near((r.dir - (head - pos):GetNormalized()):Length(), 0, 1e-9, "aimed at the head")
     near(r.r, BASE * 0.8 * (pos:Distance(chest) / 150) ^ 2, 1e-9, "0.8 of the main light at the normal distance")
     check(r.cone == 35 and r.softness == 0.5 and r.radius == 30 and r.volumetric == 0, "its shaping, without haze")
-    check(key().r == BASE, "the main light as set")
+    near(key().r, BASE, 1e-10, "the main light as set")
     -- Straight above: behind the character's own back.
     dancer.ang = Angle(0, 90, 0)
     cameraPath(dancer, Vector(500, 0, 400), chest)
@@ -691,7 +750,9 @@ elseif scenario == "renderer" then
     check(#pts == 2 and mirrored == 0, "and two of the game's own lights are there, without a Remix light beside them")
     check(pts[1].Brightness == 0.28 and pts[1].FOV == 100 and pts[1].EnableShadows == true
         and pts[1].Texture == "effects/flashlight001" and pts[2].EnableShadows == false, "the light as set, with its shadows")
-    near((pts[1].Pos - before.pos):Length(), 0, 1e-9, "in the same place")
+    local source = MMDVMDNPC.CameraAnimViewOrigin - MMDVMDNPC.CameraAnimViewAngles:Forward() * 45
+    near((pts[1].Pos - source):Length(), 0, 1e-9, "Source still uses the original offset")
+    check(before.pos:Distance(source) > 18, "only Remix moves the source aside")
     step(5)
     check(#projected == 2 and pts[1].updates == 1, "a still light is left alone")
     convars.mmd_vmd_npc_flashlight_enabled = "0"

@@ -20,7 +20,8 @@ fine search along it, not the file's algebra.
 
 | Scenario | What it checks |
 |---|---|
-| `defaults` | With the new options off, the light is as it was: 45 units behind the eyes, along the view, radiance 255 x 0.28 / 4, cone 50, softness, radius and haze as set; no traces and no looks for dancers; it follows the camera path; no view, no light; a Lua refresh reclaims the old light; without Remix one projected texture with the settings as before, updated only when something changes |
+| `startup` | The light stays at the eye until a hull trace answers, then moves to the shoulder. A missing sight trace clears the earlier aim. |
+| `defaults` | Check the focused position, aim and output at a distance. With focus off, the light is as it was: 45 units behind the eyes, along the view, radiance 255 x 0.28 / 4, cone 50, softness, radius and haze as set; no traces and no looks for dancers; it follows the camera path; no view, no light; a Lua refresh reclaims the old light; without Remix one projected texture with the settings as before, updated only when something changes |
 | `uniform` | On the camera path's dancer (another dancer nearer on the axis is not the subject), a cut to 60, 150, 400 and 1200 units gives that distance's light in the same frame; radiance / d^2 is constant within the clamps; Max boost 16 far away; Brightness applies at the normal distance; the haze stays at its set level under a boost; a smooth dolly-in stays within 15 % of its target and settles; a face close-up measures to the face; strength 0.5, the normal distance and Max boost; off is the set brightness exactly; on again starts at its target |
 | `subject` | In first person, the dancing character whose body passes nearest the light's axis, not a nearer one off the axis, one behind the light or one that is not dancing; looks into the beam four times a second; then the one off the axis, found by that look; no dancer: the wall's distance from seven traces (a quarter of the cone, at most 15 degrees, the axis counting twice), the car the player sits in left out; nothing hit: the gain holds; the third-person self view's dancer |
 | `aim` | Aim at the character: the light points at the body where the view's axis passes it, at most down to the pelvis; no traces; no character: along the view; the projected texture turns the same way |
@@ -28,7 +29,11 @@ fine search along it, not the file's algebra.
 | `rim` | The rim light: 80 units behind the chest as the camera sees it and 40 above, aimed at the head, 0.8 of the main light at the normal distance, cone 35, softness 0.5, no haze; straight above, behind the character's own back; rim 0, no character, a refresh and switching off remove it; without Remix a second projected texture without shadows |
 | `presets` | Each of the four presets (camera, uniform, spot, stage, in that order) sets five or more existing settings and never brightness, colour or offsets; the stage is uniform, aimed, with a rim light; the camera light is as it was; an unknown preset does nothing |
 | `vanilla_uniform` | Without Remix, uniform lighting makes up the projected texture's 100 / d fade beyond 100 units |
-| `renderer` | A change of renderer in a running game (`NativeLoaderRasterActive`): in Source both Remix lights go and the game's own projected textures stand in the same places, made with the game's function and not with the RTX fixes' wrapper; off, on and the rim work there; after the return there is one Remix light of each again, as before, and no projected texture |
+| `renderer` | A change of renderer in a running game (`NativeLoaderRasterActive`): in Source both Remix lights go and the game's own projected textures use their original offsets, made with the game's function and not with the RTX fixes' wrapper; off, on and the rim work there; after the return there is one Remix light of each again, as before, and no projected texture |
 
 Writes nothing, sends nothing, renders nothing. Prints `PASS dance light <scenario>` and exits 0, or fails with
 `FAIL <scenario>: <what>` (non-zero exit). Run by [test_lights.py](test_lights.py.md).
+
+The aiming checks cover a wall and the clearance of a radius-six emitter at an angled prop with a
+forward offset of 60. They also cover open sky, a 12-degree offset from a tracked character and camera-relative
+yaw and pitch. The Source test leaves both angle settings nonzero to detect any change to projected textures.

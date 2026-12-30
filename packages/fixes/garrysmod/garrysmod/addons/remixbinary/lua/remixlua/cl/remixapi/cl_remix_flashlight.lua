@@ -37,6 +37,62 @@ local cv_auto_max = CreateClientConVar("rtx_flashlight_auto_max", "8", true, fal
 local LightGain = include("remixlua/cl/remixapi/cl_remix_light_gain.lua")
 if not istable(LightGain) then LightGain = nil end
 
+local cv_shadow_focus = CreateClientConVar("rtx_flashlight_shadow_focus", "1", true, false,
+    "Focus the RTX flashlight for visible shadows. Zero restores the wide source at the original position.")
+
+local cv_yaw = CreateClientConVar("rtx_flashlight_angle_yaw", "0", true, false, "RTX beam angle in degrees, positive to the right", -45, 45)
+local cv_pitch = CreateClientConVar("rtx_flashlight_angle_pitch", "0", true, false, "RTX beam angle in degrees, positive up", -45, 45)
+
+-- Aiming has its own trace because brightness metering may be disabled or
+-- stop at a shorter distance. Keep the occupied vehicle out of the way.
+local aimResult, aimFilter = {}, {}
+local aimTrace = { mask = MASK_OPAQUE_AND_NPCS, filter = aimFilter, output = aimResult }
+local function sightPoint(eye, dir, ply)
+    aimFilter[1], aimFilter[2], aimFilter[3] = ply, nil, nil
+    if IsValid(ply) and ply.InVehicle and ply:InVehicle() then
+        local vehicle = ply:GetVehicle()
+        if IsValid(vehicle) then
+            aimFilter[2] = vehicle
+            local parent = vehicle:GetParent()
+            if IsValid(parent) then aimFilter[3] = parent end
+        end
+    end
+    aimTrace.start, aimTrace.endpos = eye, eye + dir * 32768
+    -- A trace can give no answer during map startup. Discard any previous hit.
+    aimResult.Hit = false
+    util.TraceLine(aimTrace)
+    if aimResult.Hit and not aimResult.StartSolid and not aimResult.HitSky then return aimResult.HitPos, aimResult.HitNormal end
+end
+
+-- Keep a shoulder light on the camera's side of nearby walls. Trace only the
+-- short displacement, independently of the brightness and subject samples.
+local shadowHull = { mins = Vector(), maxs = Vector(), mask = MASK_SOLID_BRUSHONLY }
+local function shadowClearance(eye, point, gap)
+    local lo, hi = shadowHull.mins, shadowHull.maxs
+    lo.x, lo.y, lo.z = -gap, -gap, -gap
+    hi.x, hi.y, hi.z = gap, gap, gap
+    shadowHull.start, shadowHull.endpos = eye, point
+    local tr = util.TraceHull(shadowHull)
+    return tr and not tr.StartSolid and tr.Fraction or 0
+end
+
+-- Apply the same emitter on creation and update, after the original metering.
+local function shadowBeam(ply, eye, pos, dir, right, up, cone, radius, side, height, r, g, b)
+    if not LightGain or math.max(r, g, b) <= 0 then return pos, dir, radius, r, g, b end
+    local boost = 1
+    if LightGain.ShadowBeam and cv_shadow_focus:GetBool() then
+        local centered = side == 0 and height == 0
+        local target, normal
+        if centered then target, normal = sightPoint(eye, dir, ply) end
+        pos, dir, radius, boost = LightGain.ShadowBeam(eye, pos, dir, centered and right, up,
+            cone, radius, math.max(r, g, b), shadowClearance, target, normal)
+    end
+    if LightGain.AngleOffset then
+        dir = LightGain.AngleOffset(dir, right, up, cv_yaw:GetFloat(), cv_pitch:GetFloat())
+    end
+    return pos, dir, radius, r * boost, g * boost, b * boost
+end
+
 -- State tracking
 local flashlightActive = false
 local flashlightLightId = nil
@@ -126,6 +182,10 @@ local function CreateFlashlight(ply, colorOverride)
         b = math.Clamp(cv_color_b:GetInt(), 0, 255) * scale
     end
     
+    local radius
+    offsetPos, forward, radius, r, g, b = shadowBeam(ply, eyePos, offsetPos, forward, right, up,
+        cv_cone_angle:GetFloat(), cv_radius:GetFloat(), cv_offset_right:GetFloat(), cv_offset_up:GetFloat(), r, g, b)
+
     -- Create light definition
     local hash = tonumber(util.CRC("rtx_flashlight_" .. ply:EntIndex())) or 99999
     local base = {
@@ -137,7 +197,7 @@ local function CreateFlashlight(ply, colorOverride)
     
     local sphere = {
         position = vec3(offsetPos.x, offsetPos.y, offsetPos.z),
-        radius = cv_radius:GetFloat(),
+        radius = radius,
         shaping = {
             direction = vec3(forward.x, forward.y, forward.z),
             coneAngleDegrees = cv_cone_angle:GetFloat(),
@@ -275,9 +335,11 @@ MeasureAutoGain = function(ply, eyePos, origin, forward, right, up)
         _auto_side:Set(right) _auto_side:Mul(c[2]) _auto_dir:Add(_auto_side)
         _auto_side:Set(up) _auto_side:Mul(c[3]) _auto_dir:Add(_auto_side)
         _auto_end:Set(_auto_dir) _auto_end:Mul(reach) _auto_end:Add(eyePos)
+        _auto_out.HitPos = nil
         util.TraceLine(_auto_trace)
-        -- A trace that starts inside something (noclip in a wall) tells nothing about the beam.
-        _auto_samples[i] = not _auto_out.StartSolid and _auto_out.HitPos:Distance(origin) or false
+        -- Ignore missing samples and traces that start inside a wall.
+        local hit = _auto_out.HitPos
+        _auto_samples[i] = hit and not _auto_out.StartSolid and hit:Distance(origin) or false
     end
     local distance = LightGain.EffectiveDistance(_auto_samples, #_auto_ring, AUTO_WEIGHTS, 2, near, reach)
     if not distance then return nil end
@@ -391,6 +453,17 @@ local function UpdateFlashlight(ply, posOverride, angOverride)
     local g = playerColor.g * scale
     local b = playerColor.b * scale
     
+    local debugBeam = ply == LocalPlayer() and cv_debug:GetBool()
+    if debugBeam then
+        flashData.meterPoint = flashData.distance and offsetPos + forward * flashData.distance
+    end
+    local radius
+    offsetPos, forward, radius, r, g, b = shadowBeam(ply, eyePos, offsetPos, forward, right, up,
+        cachedSettings.coneAngle, cachedSettings.radius, cachedSettings.offsetRight, cachedSettings.offsetUp, r, g, b)
+    if debugBeam then
+        flashData.beamOrigin, flashData.beamDir, flashData.beamRadius = offsetPos, forward, radius
+    end
+
     -- Update reusable tables
     _vec_rad.x = r
     _vec_rad.y = g
@@ -412,7 +485,7 @@ local function UpdateFlashlight(ply, posOverride, angOverride)
     _shaping.coneSoftness = cachedSettings.coneSoftness
     -- _shaping.direction is already _vec_dir
     
-    _sphere.radius = cachedSettings.radius
+    _sphere.radius = radius
     -- A boost lights far surfaces, not the haze beside the player: the haze stays at its set level
     -- (ADR 0208). Dimming dims it too.
     _sphere.volumetricRadianceScale = hidden and 0 or cachedSettings.volumetric / math.max(1, gain)
@@ -599,34 +672,16 @@ end, nil, "Reload the flashlight")
 
 -- Debug visualization
 hook.Add("PostDrawTranslucentRenderables", "RTXFlashlight_Debug", function(depth, sky)
-    if not cv_debug:GetBool() then return end
-    if not flashlightActive then return end
-    
-    local ply = LocalPlayer()
-    if not IsValid(ply) then return end
-    
-    local eyePos = ply:EyePos()
-    local eyeAngles = ply:EyeAngles()
-    local forward = eyeAngles:Forward()
-    local right = eyeAngles:Right()
-    local up = eyeAngles:Up()
-    
-    local offsetPos = eyePos
-        + forward * cv_offset_forward:GetFloat()
-        + right * cv_offset_right:GetFloat()
-        + up * cv_offset_up:GetFloat()
-    
-    -- Draw debug beam
-    render.SetMaterial(Material("cable/physbeam"))
-    render.DrawBeam(offsetPos, offsetPos + forward * 512, 2, 0, 1, Color(255, 255, 0, 200))
-    
-    -- Draw position marker
-    render.DrawWireframeSphere(offsetPos, cv_radius:GetFloat() * 0.1, 8, 8, Color(255, 255, 0, 150))
+    if not cv_debug:GetBool() or NativeLoaderRasterActive == true then return end
+    local data = playerFlashlights[LocalPlayer()]
+    if not data or not data.beamOrigin then return end
 
-    -- Where automatic brightness found the beam to land (ADR 0208)
-    local flashData = playerFlashlights[ply]
-    if flashData and flashData.distance then
-        render.DrawWireframeSphere(offsetPos + forward * flashData.distance, 6, 8, 8, Color(0, 255, 255, 200))
+    -- Use the submitted light, including clearance and both angle controls.
+    render.SetMaterial(Material("cable/physbeam"))
+    render.DrawBeam(data.beamOrigin, data.beamOrigin + data.beamDir * 512, 2, 0, 1, Color(255, 255, 0, 200))
+    render.DrawWireframeSphere(data.beamOrigin, data.beamRadius * 0.1, 8, 8, Color(255, 255, 0, 150))
+    if data.meterPoint then
+        render.DrawWireframeSphere(data.meterPoint, 6, 8, 8, Color(0, 255, 255, 200))
     end
 end)
 
@@ -638,6 +693,10 @@ hook.Add("PopulateToolMenu", "RTXFlashlight_Menu", function()
         panel:Help(NL("Light Properties"))
         panel:NumSlider(NL("Brightness"), "rtx_flashlight_brightness", 0, 100000, 1)
         panel:NumSlider(NL("Radius"), "rtx_flashlight_radius", 1, 200, 0)
+        panel:CheckBox(NL("Cast RTX shadows"), "rtx_flashlight_shadow_focus")
+        panel:ControlHelp(NL("Off restores the original soft light. Set both angles to zero to follow your aim."))
+        panel:NumSlider(NL("Aim right (degrees)"), "rtx_flashlight_angle_yaw", -45, 45, 1)
+        panel:NumSlider(NL("Aim up (degrees)"), "rtx_flashlight_angle_pitch", -45, 45, 1)
         panel:NumSlider(NL("Cone Angle"), "rtx_flashlight_cone_angle", 5, 90, 0)
         panel:NumSlider(NL("Cone Softness"), "rtx_flashlight_cone_softness", 0, 1, 2)
         panel:NumSlider(NL("Volumetric Scale"), "rtx_flashlight_volumetric", 0, 5, 1)
@@ -681,6 +740,9 @@ hook.Add("PopulateToolMenu", "RTXFlashlight_Menu", function()
         btnReset.DoClick = function()
             RunConsoleCommand("rtx_flashlight_brightness", "1000")
             RunConsoleCommand("rtx_flashlight_radius", "20")
+            RunConsoleCommand("rtx_flashlight_shadow_focus", "1")
+            RunConsoleCommand("rtx_flashlight_angle_yaw", "0")
+            RunConsoleCommand("rtx_flashlight_angle_pitch", "0")
             RunConsoleCommand("rtx_flashlight_cone_angle", "25")
             RunConsoleCommand("rtx_flashlight_cone_softness", "0.45")
             RunConsoleCommand("rtx_flashlight_color_r", "255")
