@@ -121,9 +121,12 @@ item on its page. Tell the user.
   `python -I -c "import ctypes; f = ctypes.CDLL(r'bin\win64\steam_api64.dll').SteamAPI_IsSteamRunning; f.restype = ctypes.c_bool; print(f())"`
   prints `False` while `steam.exe` runs. When Steam is really closed gmpublish says the same: then ask the user to start
   it.
-- **Do.** Stop, tell the user what it is and ask, **each time**: a choice they made on an earlier occasion does not
-  carry over. Never write Steam's registry, and never patch or copy gmpublish, unasked. Do not ask for a Steam restart.
-  `publish_workshop.py`'s reviewed fallback (ADR 0058) is for the RTX package's item only.
+- **Do.** Nothing by hand: [pack_publish.py](../scripts/pack_publish.py.md) retries with the reviewed publisher copy
+  that `publish_workshop.py` uses for the RTX item (ADR 0058). Since the user's word of 2026-12-29 that is the only route
+  ("Update the procedure, don't rely on a registry value. If I restart I have to set it everytime", ADR 0657): never
+  write Steam's registry and never ask the user to set the value, which a restart makes stale again. When the script
+  refuses the copy (an unreviewed `gmpublish.exe` or `steam_api64.dll` after a game update, or Steam's API does not
+  start), stop and tell the user. Do not ask for a Steam restart.
 
 ### 14. A pack that needs the allowlist
 
