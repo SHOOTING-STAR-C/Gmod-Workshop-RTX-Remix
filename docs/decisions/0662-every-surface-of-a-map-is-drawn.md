@@ -1,4 +1,4 @@
-# 0657. Every surface of a map is drawn, however many share a material
+# 0662. Every surface of a map is drawn, however many share a material
 
 29 December 2026 UTC. GitHub issue 67.
 

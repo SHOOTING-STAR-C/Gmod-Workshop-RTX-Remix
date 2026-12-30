@@ -17711,7 +17711,7 @@ Session names are those of the round's lab. "Offline" means outside the game; "t
 - **The engine drops a player for whom more than 256 kB of reliable messages wait**: what a joining player is told
   goes out in portions of 8 kB. 900 saved characters had been 320 kB in one tick.
 
-## What one group of a map's surfaces may hold (2026-12-29, Claude; GitHub issue 67, [ADR 0657](decisions/0657-every-surface-of-a-map-is-drawn.md))
+## What one group of a map's surfaces may hold (2026-12-29, Claude; GitHub issue 67, [ADR 0662](decisions/0662-every-surface-of-a-map-is-drawn.md))
 
 Read in `engine.dll` of the public, dev and x86-64 builds, and from map files; nothing of it needs a running game.
 

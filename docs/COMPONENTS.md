@@ -9,7 +9,7 @@ Every part of the switch is in [the table below](#the-live-renderer-switch-2026-
 
 The compatibility round of 2026-12-29 (GitHub issues 65, 67, 68 and 71) adds
 [`engine_guard/world_batches.*`](../engine_guard/README.md) (a map's surfaces in as many parts as the engine's index buffer
-needs, [ADR 0657](decisions/0657-every-surface-of-a-map-is-drawn.md)), `engine_guard/source_material.*` with
+needs, [ADR 0662](decisions/0662-every-surface-of-a-map-is-drawn.md)), `engine_guard/source_material.*` with
 `rtxmaterial_api.h` (what a material says about its tint and a pupil,
 [ADR 0658](decisions/0658-the-material-says-what-a-tint-is-for.md)), the
 [runtime patches 0252 and 0253](../runtime/README.md) (the asking side of it, the size of irises, and when a frame's first

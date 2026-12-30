@@ -52,7 +52,7 @@
 // materials and adds the live switch where it can (material_mode.h). The menu realm alone has
 // nlengineguard.SourceStateV1() -> state, reason, which says how that went ("switchable", "fixed" or "refused"), and
 // nlengineguard.RasterReadV1() -> flags, the runtime's renderer flags as a number (raster_mode.h; read only).
-// ADR 0657 (GitHub issue 67; Remix starts): a map's surfaces of one material are drawn in as many parts as the engine's
+// ADR 0662 (GitHub issue 67; Remix starts): a map's surfaces of one material are drawn in as many parts as the engine's
 // index buffer needs (world_batches.h). nlengineguard.world_batches says how that went and nlengineguard.WorldBatches() ->
 // divided counts the groups drawn in parts (read only).
 // ADR 0658 (GitHub issue 68; Remix starts): the runtime asks which texels a draw's tint belongs to and how wide an eye's
@@ -268,7 +268,7 @@ LUA_FUNCTION_STATIC(EyeAlias) {
   return 1;
 }
 
-// nlengineguard.WorldBatches() -> divided: the groups of a map's surfaces that were drawn in parts so far (ADR 0657). Read
+// nlengineguard.WorldBatches() -> divided: the groups of a map's surfaces that were drawn in parts so far (ADR 0662). Read
 // only, every realm.
 LUA_FUNCTION_STATIC(WorldBatches) {
   LUA->PushNumber(static_cast<double>(nl::engine_guard::world_batches::status().divided));

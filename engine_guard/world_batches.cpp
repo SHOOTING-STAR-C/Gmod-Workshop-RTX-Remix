@@ -259,7 +259,7 @@ void hook(void* list, int sort_group, int depth_mode, void* material) {
   const auto tier0 = GetModuleHandleW(L"tier0.dll");
   if (const auto msg = tier0 ? reinterpret_cast<Msg>(GetProcAddress(tier0, "Msg")) : nullptr)
     msg("[NativeLoader] This map has more surfaces of one material than the game draws at once. They are drawn in parts "
-        "(engine guard, ADR 0657).\n");
+        "(engine guard, ADR 0662).\n");
 }
 
 HMODULE module_at(const void* address, DWORD flag) noexcept {

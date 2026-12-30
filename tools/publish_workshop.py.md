@@ -261,8 +261,13 @@ Steam's originals, registry, settings and running processes are never changed.
 Another vendor build fails closed until its exact code is reviewed and these guards are updated.
 That review is the user's call ([ADR 0058](../docs/decisions/0058-gmpublish-preflight-fallback-recorded.md)):
 when a GMod update changes `gmpublish.exe` or `steam_api64.dll` and the fallback refuses, report it to
-the user (or ask them to restart Steam, which clears the stale process id) instead of pinning the new
-hashes or offset yourself.
+the user instead of pinning the new hashes or offset yourself. A Steam restart does not clear the
+stale process id, and nobody writes it ([ADR 0657](../docs/decisions/0657-content-packs-upload-through-the-reviewed-publisher-and-test-on-the-default-branch.md)).
+
+`run_gmpublish(tool, arguments, log)` holds the call and this fallback and returns `gmpublish`'s exit
+code and output. `upload()` passes it the item's `update`. The content packs'
+[`pack_publish.py`](../skills/workshop-content-pack/scripts/pack_publish.py.md) passes `create` or
+`update` (ADR 0657), so no upload depends on Steam's registry value.
 
 ## Hooks (`--install-hooks`)
 

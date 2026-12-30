@@ -672,20 +672,20 @@
    "git": {
     "repository": "<repo>/out/worktrees/g71",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "03bf7d26003dd65f5e61761960c582c4098070f1",
+    "commit": "db9e73be86c9eb8b083dead502a577aa2c127513",
     "dirty": false
    },
-   "imported": "2026-12-29T22:47:33+00:00"
+   "imported": "2026-12-30T01:14:15+00:00"
   },
   "modules/gmsv_nlengineguard_win64.dll": {
    "source": "<repo>\\out\\worktrees\\g71\\out\\build\\win64-release\\engine_guard\\gmsv_nlengineguard_win64.dll",
    "git": {
     "repository": "<repo>/out/worktrees/g71",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "03bf7d26003dd65f5e61761960c582c4098070f1",
+    "commit": "db9e73be86c9eb8b083dead502a577aa2c127513",
     "dirty": false
    },
-   "imported": "2026-12-29T22:47:36+00:00"
+   "imported": "2026-12-30T01:14:17+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/patcher/addons/cl_arc9.lua": {
    "source": "<repo>\\out\\tmp\\import\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\patcher\\addons\\cl_arc9.lua",
@@ -5740,11 +5740,11 @@
   },
   "modules/gmcl_nlengineguard_win64.dll": {
    "size": 744448,
-   "sha256": "a602521caa7ad4111ce87ef337d37461a0cacc643fa790f5fbfda124291ab17d",
-   "mtime_ns": 1798584449860339200,
+   "sha256": "280d00ab53516d006b38b94f2f1a49c85426a2f02edae75b0cf6a69ea204712c",
+   "mtime_ns": 1798593254432450000,
    "stored": "xz",
-   "stored_size": 251244,
-   "stored_sha256": "6dca37ffc8656bbc2aa0e902555c10b9460b29f41eaee6f786b74331000529a4"
+   "stored_size": 251276,
+   "stored_sha256": "55579f5998fdbe20bd95de2961a1e1771dd039c0c49b91f8561434e60dc8402b"
   },
   "modules/gmcl_rtxdebug_win64.dll": {
    "size": 449024,
@@ -5796,11 +5796,11 @@
   },
   "modules/gmsv_nlengineguard_win64.dll": {
    "size": 922112,
-   "sha256": "eaee8aa39782013c1ded34ebd50402fea968d0b5b12bb21cde5b98b9bfdbca47",
-   "mtime_ns": 1798584450017754700,
+   "sha256": "8453e738db078660739563d3003750b6e0ed52dc63c8c128b5598067756206ee",
+   "mtime_ns": 1798593254475533000,
    "stored": "xz",
-   "stored_size": 316064,
-   "stored_sha256": "e8fef0cb06c1c6dcb593fb7675ca26b67df0d7cd1920c8550efc088a4473e89a"
+   "stored_size": 316176,
+   "stored_sha256": "327f33a5d7fe31d95c2b264b16c58aca02635c589037bea06d102cab3ff1114c"
   },
   "modules/gmsv_nlrtxclient_win64.dll": {
    "size": 1609216,
