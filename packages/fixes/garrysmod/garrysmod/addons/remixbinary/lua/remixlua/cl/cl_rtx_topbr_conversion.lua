@@ -1,456 +1,303 @@
--- RTX Remix ToPBR Material Converter
--- Automatically converts Source Engine material properties to PBR materials in RTX Remix.
+-- Surface materials (PBR): the client driver of MaterialPipeline.ToPBR.
 --
--- This module uses MaterialPipeline.ToPBR C++ module to:
--- - Read VTF texture files from Source Engine filesystem
--- - Extract pixel data and convert to Remix-compatible format
--- - Upload textures via RemixAPI CreateTexture
--- - Create PBR materials with proper roughness/metallic values
+-- The native module converts the game's own textures into normal, roughness and metal maps on its own threads. It reads
+-- the player's rtx_pbr settings itself, reads the map's own list of materials and models itself, and publishes. This
+-- file only names what the module cannot know (the entities in the game), and shows what came of it. The second half
+-- is for imported characters that bring PBR maps from their game.
 --
--- Console Commands:
--- - rtx_topbr_process - Process all tracked materials
--- - rtx_topbr_inspect <material> - Inspect a material's PBR properties
--- - rtx_topbr_stats - Show conversion statistics
--- - rtx_topbr_clear - Clear conversion cache
--- - rtx_topbr_debug <0/1> - Enable debug output
--- - rtx_topbr_help - Show help
+-- Console commands: rtx_pbr_stats, rtx_pbr_look [material], rtx_pbr_choose <texture> <surface|auto>, rtx_pbr_free,
+-- rtx_topbr_clear (drop what was converted and name everything again), rtx_topbr_game_editor.
 
 if SERVER then return end
 
 if not (jit.arch == "x64") then return end
 
--- ConVars for configuration
--- NOTE: Material discovery is handled by RTXMaterialPipeline. ToPBR only processes individual materials.
-CreateClientConVar("rtx_topbr_enabled", "0", true, false, "Enable ToPBR conversion stage")
--- The user's request of 2026-11-16 (the native loader's ADR 0229): what ToPBR converts. The native converter reads it
--- itself; while it is 0 or 1 it takes only the materials this file names (see "The player's range" below).
-CreateClientConVar("rtx_topbr_scope", "0", true, false, "What ToPBR converts: 0 the map's own surfaces (default), 1 the map's surfaces and props, 2 everything it can convert")
-CreateClientConVar("rtx_topbr_debug", "0", true, false, "Enable debug output")
-CreateClientConVar("rtx_topbr_metallic", "0", true, false, "Compatibility flag; metallic comes only from authored maps or unmasked chrome")
-CreateClientConVar("rtx_topbr_autodiscover", "1", true, false, "Auto-discover companion textures (_normal, _mask, _spec) not explicitly referenced in VMT")
-CreateClientConVar("rtx_topbr_parse_commented_properties", "0", true, false, "Parse commented-out VMT properties (e.g., //$envmap) - useful for maps where they were disabled for vanilla Source")
-
--- Module table
 RTXToPBR = RTXToPBR or {}
 
--- Initialization state
-local isInitialized = false
+-- Every setting: name, default, lowest, highest, help. The menu's "Back to defaults" uses this table.
+RTXToPBR.Settings = {
+    {"rtx_pbr", "1", 0, 1, "Give the game's own textures relief, shine and metal"},
+    {"rtx_pbr_map", "1", 0, 1, "Surface materials for the map"},
+    {"rtx_pbr_props", "1", 0, 1, "Surface materials for props"},
+    {"rtx_pbr_weapons", "1", 0, 1, "Surface materials for weapons"},
+    {"rtx_pbr_hands", "1", 0, 1, "Surface materials for first-person hands"},
+    {"rtx_pbr_characters", "1", 0, 1, "Surface materials for NPCs, players and ragdolls"},
+    {"rtx_pbr_vehicles", "1", 0, 1, "Surface materials for vehicles"},
+    {"rtx_pbr_other", "1", 0, 1, "Surface materials for everything else"},
+    {"rtx_pbr_relief", "1", 0, 2, "Strength of the relief (0 to 2)"},
+    {"rtx_pbr_shine", "0", -1, 1, "Duller (-1) or glossier (1)"},
+    {"rtx_pbr_metal", "1", 0, 1, "How metallic metal is (0 to 1)"},
+    {"rtx_pbr_detail", "1", 0, 2, "Map size: 0 low, 1 standard, 2 high"},
+    {"rtx_pbr_disk", "512", 64, 8192, "Disk limit for the maps in MiB"},
+}
+for _, setting in ipairs(RTXToPBR.Settings) do
+    CreateClientConVar(setting[1], setting[2], true, false, setting[5], setting[3], setting[4])
+end
+CreateClientConVar("rtx_topbr_debug", "0", true, false, "Enable debug output")
 
---[[
-    Safe ConVar access helpers
-]]--
+local function GetProcessor()
+    return MaterialPipeline and MaterialPipeline.ToPBR
+end
 local function GetConVarBoolSafe(name, default)
     local cv = GetConVar(name)
     if cv then return cv:GetBool() end
     return default or false
 end
+local function Say(text) print("[RTX PBR] " .. text) end
 
-local function GetConVarFloatSafe(name, default)
-    local cv = GetConVar(name)
-    if cv then return cv:GetFloat() end
-    return default or 0
+-- =============================================================================
+-- What the module is told about
+-- =============================================================================
+-- Kinds are the module's bits.
+local MAP, PROPS, WEAPONS, HANDS, CHARACTERS, VEHICLES, OTHER = 1, 2, 4, 8, 16, 32, 64
+local KINDS = {MAP, PROPS, WEAPONS, HANDS, CHARACTERS, VEHICLES, OTHER}
+local PER_FRAME, ROUND, MOST = 48, 3, 4096
+
+-- In a table: no local a server's Lua could swap (test_lua_open_locals).
+local state = {startedMap = false}
+local born, ready = {}, {}
+local index, roundStart, nextSend = 1, -ROUND, 0
+local initDone, worldDone = false, false
+
+-- Names everything again (at load, and after the converted files were dropped).
+local function Forget()
+    state.offered, state.pending = {models = {}, materials = {}}, {models = {}, materials = {}}
+    for _, kind in ipairs(KINDS) do
+        state.offered.models[kind], state.offered.materials[kind] = {}, {}
+        state.pending.models[kind], state.pending.materials[kind] = {}, {}
+    end
+    state.seenModel = setmetatable({}, {__mode = "k"})
+    state.seenSkin = setmetatable({}, {__mode = "k"})
+    state.seenKind = setmetatable({}, {__mode = "k"})
+    state.seenSubs = setmetatable({}, {__mode = "k"})
+    state.sweep, index, roundStart, worldDone = {}, 1, -ROUND, false
+end
+Forget()
+
+local function OfferModel(model, kind)
+    if not isstring(model) or state.offered.models[kind][model] ~= nil then return end
+    state.offered.models[kind][model] = true
+    if not string.find(model, "%.[mM][dD][lL]$") then return end
+    local waiting = state.pending.models[kind]
+    waiting[#waiting + 1] = model
 end
 
---[[
-    Debug print helper
-]]--
-local function DebugPrint(...)
-    if GetConVarBoolSafe("rtx_topbr_debug", false) then
-        MsgC(Color(200, 200, 255), "[RTX ToPBR] ", Color(255, 255, 255), ...)
-        MsgC(Color(255, 255, 255), "\n")
-    end
+-- "!name" is a material made in Lua (no file); mmd/ belongs to imported characters.
+local function OfferMaterial(name, kind)
+    if not isstring(name) or name == "" or state.offered.materials[kind][name] ~= nil then return end
+    state.offered.materials[kind][name] = true
+    if string.find(name, "^!") or string.find(name, "^[mM][mM][dD][/\\]") then return end
+    local waiting = state.pending.materials[kind]
+    waiting[#waiting + 1] = name
 end
 
---[[
-    Initialize the MaterialPipeline.ToPBR C++ module
-]]--
-function RTXToPBR.Initialize()
-    if isInitialized then
-        return true
+local function KindOf(ent)
+    if ent:IsWeapon() then return WEAPONS end
+    local class = ent:GetClass()
+    if class == "gmod_hands" then return HANDS end
+    if class == "viewmodel" then return WEAPONS end
+    if ent:IsPlayer() or ent:IsNPC() or ent:IsNextBot() or ent:IsRagdoll() or class == "prop_ragdoll"
+        or class == "class C_ClientRagdoll" or class == "class C_HL2MPRagdoll" then
+        return CHARACTERS
     end
-    
-    -- Check if MaterialPipeline.ToPBR is available (from C++ module)
-    local processor = MaterialPipeline and MaterialPipeline.ToPBR
-    if not processor then
-        MsgC(Color(255, 100, 100), "[RTX ToPBR] MaterialPipeline.ToPBR not available - C++ module not loaded\n")
-        return false
-    end
-    
-    -- Helper to sync all ConVars to C++
-    local function SyncConVarsToProcessor()
-        if processor.SetEnabled then
-            processor.SetEnabled(GetConVarBoolSafe("rtx_topbr_enabled", false))
-        end
-        processor.SetDebugOutput(GetConVarBoolSafe("rtx_topbr_debug", false))
-        if processor.SetMetallicGeneration then
-            processor.SetMetallicGeneration(GetConVarBoolSafe("rtx_topbr_metallic", false))
-        end
-        if processor.SetAutoDiscover then
-            processor.SetAutoDiscover(GetConVarBoolSafe("rtx_topbr_autodiscover", true))
-        end
-        if processor.SetParseCommentedProperties then
-            processor.SetParseCommentedProperties(GetConVarBoolSafe("rtx_topbr_parse_commented_properties", false))
-        end
-    end
-    
-    -- Check if already initialized by C++ (during RemixAPI init)
-    if processor.IsInitialized and processor.IsInitialized() then
-        isInitialized = true
-        MsgC(Color(100, 255, 100), "[RTX ToPBR] MaterialPipeline.ToPBR already initialized by C++\n")
-        SyncConVarsToProcessor()
-        return true
-    end
-    
-    -- Initialize the C++ converter (fallback if not already done)
-    local success = processor.Initialize()
-    if not success then
-        MsgC(Color(255, 100, 100), "[RTX ToPBR] Failed to initialize MaterialPipeline.ToPBR\n")
-        return false
-    end
-    
-    SyncConVarsToProcessor()
-    
-    isInitialized = true
-    MsgC(Color(100, 255, 100), "[RTX ToPBR] Initialized successfully\n")
-    return true
+    if ent:IsVehicle() or ent.LVS or ent.IsSimfphyscar or ent.IsGlideVehicle then return VEHICLES end
+    if string.find(class, "^prop_") then return PROPS end
+    return OTHER
 end
 
--- Helper to get the processor (MaterialPipeline.ToPBR)
-local function GetProcessor()
-    return MaterialPipeline and MaterialPipeline.ToPBR
-end
-
--- NOTE: Material discovery and continuous processing is handled by RTXMaterialPipeline.
--- ToPBR only provides ProcessMaterial(name) for the pipeline to call.
--- The functions below are utilities for inspection and configuration.
-
---[[
-    Get material from what the player is looking at (trace)
-]]--
-function RTXToPBR.GetMaterialFromTrace()
-    local ply = LocalPlayer()
-    if not IsValid(ply) then return nil, nil end
-    
-    local tr = ply:GetEyeTrace()
-    if not tr.Hit then return nil, nil end
-    
-    -- Try to get material from entity first (models)
-    if IsValid(tr.Entity) and tr.Entity:GetClass() ~= "worldspawn" then
-        local ent = tr.Entity
+-- A new or changed model or skin reads the model's materials; the overrides are looked at each time.
+local function Inspect(ent)
+    if not IsValid(ent) then return end
+    local model = ent:GetModel()
+    if not model then return end
+    local skin = ent:GetSkin() or 0
+    if state.seenModel[ent] ~= model or state.seenSkin[ent] ~= skin then
+        state.seenModel[ent], state.seenSkin[ent] = model, skin
+        if not string.find(model, "%.[mM][dD][lL]$") then
+            state.seenKind[ent] = false -- brush models ("*12") and sprites
+            return
+        end
+        local kind = KindOf(ent)
+        state.seenKind[ent] = kind
+        OfferModel(model, kind)
         local materials = ent:GetMaterials()
-        if materials and #materials > 0 then
-            -- Return first material and entity info
-            return materials[1], {
-                type = "entity",
-                entity = ent,
-                class = ent:GetClass(),
-                model = ent:GetModel(),
-                allMaterials = materials
-            }
+        state.seenSubs[ent] = materials and math.min(#materials, 32) or 0
+        for i = 1, materials and #materials or 0 do OfferMaterial(materials[i], kind) end
+        if ent:IsWeapon() then
+            if ent.GetWeaponViewModel then OfferModel(ent:GetWeaponViewModel(), WEAPONS) end
+            if ent.GetWeaponWorldModel then OfferModel(ent:GetWeaponWorldModel(), WEAPONS) end
         end
     end
-    
-    -- Fall back to brush/world material
-    if tr.HitTexture and tr.HitTexture ~= "" and tr.HitTexture ~= "**empty**" then
-        return tr.HitTexture, {
-            type = "brush",
-            hitPos = tr.HitPos,
-            hitNormal = tr.HitNormal
-        }
-    end
-    
-    return nil, nil
+    local kind = state.seenKind[ent]
+    if not kind then return end
+    OfferMaterial(ent:GetMaterial(), kind)
+    for i = 0, state.seenSubs[ent] - 1 do OfferMaterial(ent:GetSubMaterial(i), kind) end
 end
 
---[[
-    Inspect a specific material's PBR properties
-]]--
-function RTXToPBR.InspectMaterial(materialName)
-    if not materialName or materialName == "" then
-        MsgC(Color(255, 200, 100), "Usage: RTXToPBR.InspectMaterial(materialName)\n")
-        return nil
-    end
-    
-    if not RTXToPBR.Initialize() then
-        return nil
-    end
-    
-    local processor = GetProcessor()
-    local props = processor.InspectMaterial(materialName)
-    
-    MsgC(Color(100, 200, 255), string.format("\n[RTX ToPBR] Material: %s\n", materialName))
-    MsgC(Color(100, 200, 255), string.rep("=", 70) .. "\n")
-    
-    if not props then
-        MsgC(Color(255, 100, 100), "  Failed to load material\n")
-        return nil
-    end
-    
-    -- =========================================================================
-    -- Detected Format (most important info first!)
-    -- =========================================================================
-    local formatColor = Color(200, 200, 200)
-    local formatStr = props.detectedFormat or "Source Engine (Standard)"
-    
-    if props.isExoPBR then
-        formatColor = Color(100, 255, 200)
-    elseif props.isGPBR then
-        formatColor = Color(200, 100, 255)
-    elseif props.isMWBPBR then
-        formatColor = Color(150, 255, 150)
-        formatStr = "MWB PBR Gen (Modern Warfare Base)"
-    elseif props.isBFTPseudoPBR then
-        formatColor = Color(255, 200, 100)
-    end
-    
-    MsgC(formatColor, string.format("  ★ Detected Format: %s\n", formatStr))
-    MsgC(Color(150, 150, 150), string.format("  Shader: %s\n", props.shaderName or "(unknown)"))
-    
-    -- =========================================================================
-    -- Base Textures
-    -- =========================================================================
-    MsgC(Color(100, 200, 255), "\n  --- Textures ---\n")
-    MsgC(Color(200, 200, 200), string.format("  Base Texture: %s\n", props.baseTexture or "(none)"))
-    
-    -- Bumpmap/Normal
-    if props.hasBumpMap then
-        local ssbumpStr = ""
-        if props.isSSBump then
-            ssbumpStr = " [SSBump→Normal]"
-        end
-        MsgC(Color(100, 255, 100), string.format("  ✓ Bumpmap: %s%s\n", props.bumpMap, ssbumpStr))
+local function Send(call, waiting, kind)
+    local count = #waiting
+    if count == 0 then return end
+    if count <= MOST then
+        call(waiting, kind)
     else
-        MsgC(Color(255, 200, 100), "  ✗ Bumpmap: (none)\n")
-    end
-    
-    -- Phong exponent texture
-    if props.hasPhongExponentTexture then
-        MsgC(Color(100, 255, 100), string.format("  ✓ Phong Exponent Texture: %s\n", props.phongExponentTexture))
-    end
-    
-    -- Envmap mask
-    if props.hasEnvMapMask then
-        MsgC(Color(100, 255, 100), string.format("  ✓ Envmap Mask: %s\n", props.envMapMask))
-    end
-    
-    -- =========================================================================
-    -- Format-specific info
-    -- =========================================================================
-    if props.isExoPBR then
-        MsgC(Color(100, 255, 200), "\n  --- ExoPBR Format ---\n")
-        if props.hasARMTexture then
-            MsgC(Color(100, 255, 100), string.format("  ✓ ARM Texture: %s\n", props.armTexture))
-        end
-        if props.hasExoNormal then
-            MsgC(Color(100, 255, 100), string.format("  ✓ ExoPBR Normal: %s\n", props.exoNormal))
-        end
-        if props.hasEmissionTexture then
-            MsgC(Color(100, 255, 100), string.format("  ✓ Emission: %s\n", props.emissionTexture))
+        for first = 1, count, MOST do
+            local part = {}
+            for i = first, math.min(first + MOST - 1, count) do part[#part + 1] = waiting[i] end
+            call(part, kind)
         end
     end
-    
-    if props.isGPBR then
-        MsgC(Color(200, 100, 255), "\n  --- GPBR (Strata) Format ---\n")
-        if props.hasMRAOTexture then
-            MsgC(Color(100, 255, 100), string.format("  ✓ MRAO Texture: %s\n", props.mraoTexture))
-        end
-        if props.hasGPBREmission then
-            MsgC(Color(100, 255, 100), string.format("  ✓ Emission: %s\n", props.gpbrEmission))
+    for i = count, 1, -1 do waiting[i] = nil end
+end
+
+local function Start()
+    local p = GetProcessor()
+    if not (p and p.StartMap) then return end
+    local map = game.GetMap()
+    if isstring(map) and map ~= "" and p.StartMap(map) then state.startedMap = map end
+end
+
+local function Offer()
+    local p = GetProcessor()
+    if not (p and p.OfferModels and p.OfferMaterials) or not GetConVarBoolSafe("rtx_pbr", false) then return end
+    -- The world's own list, for a map whose file the module cannot read.
+    if initDone and not worldDone then
+        worldDone = true
+        local world = game.GetWorld()
+        local materials = world and world:GetMaterials()
+        for i = 1, materials and #materials or 0 do OfferMaterial(materials[i], MAP) end
+    end
+    local budget = PER_FRAME
+    -- Entities created before the last frame have their model by now.
+    while budget > 0 and #ready > 0 do
+        Inspect(table.remove(ready))
+        budget = budget - 1
+    end
+    if #ready == 0 then ready, born = born, ready end
+    local now = RealTime()
+    if index > #state.sweep and now >= roundStart + ROUND then
+        state.sweep, index, roundStart = ents.GetAll(), 1, now
+        local ply = LocalPlayer()
+        if IsValid(ply) then
+            Inspect(ply:GetViewModel())
+            Inspect(ply:GetHands())
         end
     end
-    
-    if props.isMWBPBR then
-        MsgC(Color(150, 255, 150), "\n  --- MWB PBR Gen Format ---\n")
-        MsgC(Color(200, 200, 200), "  MWB encoding uses $phongexponenttexture for PBR data:\n")
-        if props.hasBFTExponentTexture then
-            MsgC(Color(100, 255, 100), string.format("  ✓ Exponent Texture: %s\n", props.bftExponentTexture))
-            MsgC(Color(150, 150, 150), "    Red channel: pow(gloss, 4.0) → roughness via pow^0.25\n")
-            MsgC(Color(150, 150, 150), "    Green channel: metallic value (direct)\n")
-            MsgC(Color(150, 150, 150), "    Alpha channel: roughness for rimlight\n")
-        end
-        if props.hasBaseTexture then
-            MsgC(Color(150, 150, 150), "  Base texture alpha may contain metallic mask\n")
-        end
-        MsgC(Color(200, 200, 200), "  Note: MWB converts PBR textures to Source Engine phong workflow\n")
+    while budget > 0 and index <= #state.sweep do
+        Inspect(state.sweep[index])
+        index, budget = index + 1, budget - 1
     end
-    
-    if props.isBFTPseudoPBR then
-        MsgC(Color(255, 200, 100), "\n  --- PseudoPBR (BlueFlyTrap/MWB) ---\n")
-        if props.hasBFTExponentTexture then
-            MsgC(Color(100, 255, 100), string.format("  ✓ Exponent Texture (roughness): %s\n", props.bftExponentTexture))
-        end
-        if props.isBFTMetallicLayer then
-            MsgC(Color(255, 200, 100), "  ! Metallic Layer ($translucent + $phongalbedotint)\n")
-        end
-        if props.isBFTDiffuseLayer then
-            MsgC(Color(255, 200, 100), "  ! Diffuse Layer (uses $blendTintByBaseAlpha)\n")
-        end
-        if props.hasBFTBlendTintByBaseAlpha then
-            MsgC(Color(255, 150, 100), "  ! $blendTintByBaseAlpha detected (alpha = metallic mask)\n")
-        end
-        if props.hasBFTColor2 and props.bftColor2 then
-            MsgC(Color(200, 200, 200), string.format("  $color2: [%.2f %.2f %.2f]\n", 
-                props.bftColor2.r or 0, props.bftColor2.g or 0, props.bftColor2.b or 0))
+    if now >= nextSend then
+        nextSend = now + 1
+        for _, kind in ipairs(KINDS) do
+            Send(p.OfferModels, state.pending.models[kind], kind)
+            Send(p.OfferMaterials, state.pending.materials[kind], kind)
         end
     end
-    
-    -- =========================================================================
-    -- Auto-discovered textures
-    -- =========================================================================
-    local hasDiscovered = props.hasDiscoveredNormal or props.hasDiscoveredHeight or 
-                          props.hasDiscoveredMask or props.hasDiscoveredAO
-    if hasDiscovered then
-        MsgC(Color(100, 200, 255), "\n  --- Auto-Discovered Textures ---\n")
-        if props.hasDiscoveredNormal then
-            MsgC(Color(100, 255, 100), string.format("  ✓ Normal: %s\n", props.discoveredNormal))
-        end
-        if props.hasDiscoveredHeight then
-            MsgC(Color(100, 255, 100), string.format("  ✓ Height: %s\n", props.discoveredHeight))
-        end
-        if props.hasDiscoveredMask then
-            MsgC(Color(100, 255, 100), string.format("  ✓ Mask/Spec: %s\n", props.discoveredMask))
-        end
-        if props.hasDiscoveredAO then
-            MsgC(Color(100, 255, 100), string.format("  ✓ AO: %s\n", props.discoveredAO))
-        end
-    end
-    
-    -- =========================================================================
-    -- Roughness Sources
-    -- =========================================================================
-    MsgC(Color(100, 200, 255), "\n  --- Roughness Sources ---\n")
-    local roughnessSource = "Default (0.5)"
-    
-    if props.hasPhongExponentTexture then
-        roughnessSource = "Phong Exponent Texture (best)"
-    elseif props.normalMapAlphaEnvMapMask and props.hasBumpMap then
-        roughnessSource = "Normal Map Alpha ($normalmapalphaenvmapmask)"
-    elseif props.hasBaseAlphaEnvMapMask then
-        roughnessSource = "Base Texture Alpha ($basealphaenvmapmask)"
-    elseif props.hasBaseMapAlphaPhongMask then
-        roughnessSource = "Base Texture Alpha ($basemapalphaphongmask)"
-    elseif props.hasEnvMapMask then
-        roughnessSource = "Envmap Mask Texture"
-    elseif props.hasDiscoveredMask then
-        roughnessSource = "Auto-discovered Mask/Spec"
-    elseif props.hasPhong then
-        roughnessSource = string.format("Phong Exponent (%.1f)", props.phongExponent or 0)
-    end
-    
-    MsgC(Color(200, 200, 200), string.format("  Source: %s\n", roughnessSource))
-    
-    -- =========================================================================
-    -- Calculated PBR Values
-    -- =========================================================================
-    MsgC(Color(100, 200, 255), "\n  --- Calculated PBR Values ---\n")
-    MsgC(Color(200, 200, 200), string.format("  Roughness: %.2f\n", props.roughness or 0.5))
-    MsgC(Color(200, 200, 200), string.format("  Metallic: %.2f\n", props.metallic or 0))
-    
-    if props.hasBaseTextureBrightness then
-        MsgC(Color(150, 150, 150), string.format("  Base Texture Brightness: %.2f\n", props.baseTextureBrightness or 0))
-    end
-    
-    -- =========================================================================
-    -- Envmap Properties
-    -- =========================================================================
-    if props.hasEnvMap or props.hasEnvMapTint then
-        MsgC(Color(100, 200, 255), "\n  --- Environment Map ---\n")
-        if props.hasEnvMap then
-            MsgC(Color(100, 255, 100), "  ✓ Has Envmap\n")
-        end
-        if props.hasEnvMapTint and props.envMapTint then
-            MsgC(Color(200, 200, 200), string.format("  $envmaptint: [%.2f %.2f %.2f]\n", 
-                props.envMapTint.r or 0, props.envMapTint.g or 0, props.envMapTint.b or 0))
-        end
-        if props.hasEnvMapContrast then
-            MsgC(Color(200, 200, 200), string.format("  $envmapcontrast: %.2f\n", props.envMapContrast or 1))
-        end
-        if props.hasEnvMapSaturation then
-            MsgC(Color(200, 200, 200), string.format("  $envmapsaturation: %.2f\n", props.envMapSaturation or 1))
+end
+
+hook.Add("OnEntityCreated", "RTXToPBR_Born", function(ent)
+    if GetConVarBoolSafe("rtx_pbr", false) then born[#born + 1] = ent end
+end)
+hook.Add("Think", "RTXToPBR_Offer", Offer)
+hook.Add("InitPostEntity", "RTXToPBR_Start", function()
+    initDone, worldDone = true, false
+    Start()
+end)
+-- The module reads the settings itself, four times a second, from this.
+hook.Add("Think", "RTXToPBR_Snapshots", function()
+    local p = GetProcessor()
+    if not p then return end
+    if not state.startedMap then Start() end
+    if p.PumpSnapshots then p.PumpSnapshots() end
+end)
+
+-- =============================================================================
+-- What the player sees and chooses
+-- =============================================================================
+-- The materials drawn where the crosshair is: all of an entity's, else the surface's own.
+function RTXToPBR.LookedAt()
+    local names, seen = {}, {}
+    local function add(name)
+        if isstring(name) and name ~= "" and not seen[name] and not string.find(name, "^%*%*") then
+            seen[name] = true
+            names[#names + 1] = name
         end
     end
-    
-    -- =========================================================================
-    -- Phong Properties
-    -- =========================================================================
-    if props.hasPhong or props.hasPhongFresnelRanges or props.hasRimLight then
-        MsgC(Color(100, 200, 255), "\n  --- Phong/Specular ---\n")
-        if props.hasPhong then
-            MsgC(Color(200, 200, 200), string.format("  Exponent: %.1f\n", props.phongExponent or 0))
-        end
-        if props.phongBoost and props.phongBoost > 0 then
-            MsgC(Color(200, 200, 200), string.format("  Boost: %.2f\n", props.phongBoost))
-        end
-        if props.hasPhongFresnelRanges and props.phongFresnelRanges then
-            MsgC(Color(200, 200, 200), string.format("  Fresnel: [%.2f %.2f %.2f]\n", 
-                props.phongFresnelRanges[1] or 0, props.phongFresnelRanges[2] or 0, props.phongFresnelRanges[3] or 0))
-        end
-        if props.hasRimLight then
-            MsgC(Color(200, 200, 200), string.format("  Rim Light: exp=%.1f boost=%.2f\n", 
-                props.rimLightExponent or 0, props.rimLightBoost or 0))
-        end
-    end
-    
-    -- =========================================================================
-    -- Material Flags
-    -- =========================================================================
-    local hasFlags = props.isSelfIllum or props.isTranslucent or props.isGlass
-    if hasFlags then
-        MsgC(Color(100, 200, 255), "\n  --- Flags ---\n")
-        if props.isSelfIllum then
-            MsgC(Color(255, 200, 100), "  ! Self-illuminated (emissive)\n")
-            if props.hasSelfIllumMask then
-                MsgC(Color(150, 150, 150), string.format("    Mask: %s\n", props.selfIllumMask))
+    local ply = LocalPlayer()
+    if not IsValid(ply) then return names end
+    local trace = ply.GetEyeTraceNoCursor and ply:GetEyeTraceNoCursor() or ply:GetEyeTrace()
+    if not trace or not trace.Hit then return names end
+    local ent = trace.Entity
+    local model = IsValid(ent) and not ent:IsWorld() and ent:GetModel() or nil
+    if model and not string.find(model, "^%*") then
+        local whole = ent:GetMaterial()
+        if isstring(whole) and whole ~= "" then
+            add(whole)
+        else
+            for i, name in ipairs(ent:GetMaterials() or {}) do
+                local sub = ent:GetSubMaterial(i - 1)
+                add(isstring(sub) and sub ~= "" and sub or name)
             end
         end
-        if props.isTranslucent then
-            MsgC(Color(255, 200, 100), "  ! Translucent material\n")
-        end
-        if props.isGlass then
-            MsgC(Color(100, 200, 255), "  ✓ GLASS MATERIAL (RTX Translucent shader, IOR 1.5)\n")
-        end
     end
-    
-    -- =========================================================================
-    -- Surface Properties
-    -- =========================================================================
-    if props.surfaceProp and props.surfaceProp ~= "" then
-        MsgC(Color(100, 200, 255), "\n  --- Surface ---\n")
-        MsgC(Color(150, 150, 150), string.format("  Surface Prop: %s\n", props.surfaceProp))
-    end
-    
-    -- Parallax
-    if props.hasParallaxMap then
-        MsgC(Color(100, 200, 255), "\n  --- Parallax ---\n")
-        MsgC(Color(100, 255, 100), string.format("  ✓ Parallax Map: %s\n", props.parallaxMap))
-    end
-    
-    MsgC(Color(100, 200, 255), string.rep("=", 70) .. "\n\n")
-    
-    return props
+    if #names == 0 then add(trace.HitTexture) end
+    return names
 end
 
---[[
-    Get conversion statistics
-]]--
-function RTXToPBR.GetStats()
-    local processor = GetProcessor()
-    if not processor then
-        return {
-            materialsProcessed = 0,
-            texturesUploaded = 0,
-            materialsWithNormals = 0,
-            materialsWithRoughness = 0,
-            failedConversions = 0
-        }
-    end
-    
-    return processor.GetStats()
-end
+concommand.Add("rtx_pbr_stats", function()
+    local p = GetProcessor()
+    local stats = p and p.SurfaceStats and p.SurfaceStats()
+    if not stats then Say("The RTX module is not loaded.") return end
+    Say(string.format("converted %d, reused %d, left %d, other %d, failed %d, waiting %d",
+        stats.converted or 0, stats.reused or 0, stats.left or 0, stats.other or 0, stats.failed or 0, stats.waiting or 0))
+    Say(string.format("maps %.1f MiB, on disk %.1f MiB, map ready after %.1f s, worker busy %.1f s, picture judge %s",
+        (stats.mapBytes or 0) / 1048576, (stats.diskBytes or 0) / 1048576, stats.mapSeconds or 0, stats.busySeconds or 0,
+        tostring(stats.network or 0)))
+    local kinds = stats.kinds or {}
+    Say(string.format("by kind: map %d, props %d, weapons %d, hands %d, characters %d, vehicles %d, other %d",
+        kinds[MAP] or 0, kinds[PROPS] or 0, kinds[WEAPONS] or 0, kinds[HANDS] or 0, kinds[CHARACTERS] or 0,
+        kinds[VEHICLES] or 0, kinds[OTHER] or 0))
+end, nil, "What the surface materials cover on this map")
 
---[[
-    Clear conversion cache
-]]--
+concommand.Add("rtx_pbr_look", function(_, _, args)
+    local p = GetProcessor()
+    if not (p and p.LookSurface) then Say("The RTX module is not loaded.") return end
+    local names = args[1] and {args[1]} or RTXToPBR.LookedAt()
+    if #names == 0 then Say("Look at a surface, or name a material: rtx_pbr_look <material>") return end
+    for _, name in ipairs(names) do
+        local v = p.LookSurface(name) or {}
+        Say(string.format("%s: %s, texture %s, taken for %s (%s%s%s), sure %d %%, metal %.2f, bump map %s, mask %s", name,
+            tostring(v.state), tostring(v.texture), tostring(v.surface), tostring(v.because),
+            isstring(v.word) and v.word ~= "" and (" " .. v.word) or "", v.chosen and ", chosen by you" or "",
+            math.floor((v.sure or 0) * 100 + .5), v.metal or 0, v.bump and "yes" or "no", v.mask and "yes" or "no"))
+    end
+end, nil, "What a material is taken for: rtx_pbr_look [material]")
+
+concommand.Add("rtx_pbr_choose", function(_, _, args)
+    local p = GetProcessor()
+    if not (p and p.ChooseSurface and p.SurfaceNames) then Say("The RTX module is not loaded.") return end
+    local texture = args[1]
+    local surface = table.concat(args, " ", 2)
+    local known = surface == "auto"
+    for _, name in ipairs(p.SurfaceNames()) do known = known or name == surface end
+    if not texture or not known then
+        Say("rtx_pbr_choose <texture> <surface|auto>. Surfaces: " .. table.concat(p.SurfaceNames(), ", "))
+        return
+    end
+    p.ChooseSurface(texture, surface == "auto" and "" or surface)
+    Say(texture .. ": " .. surface)
+end, nil, "Choose what a texture is: rtx_pbr_choose <texture> <surface|auto>")
+
+concommand.Add("rtx_pbr_free", function()
+    local p = GetProcessor()
+    if p and p.FreeSurfaces then p.FreeSurfaces() Say("Deleting the files other maps left.") end
+end, nil, "Delete the converted files other maps left")
+
+cvars.AddChangeCallback("rtx_topbr_debug", function(_, _, value)
+    local p = GetProcessor()
+    if p and p.SetDebugOutput then p.SetDebugOutput(tobool(value)) end
+end, "RTXToPBR_rtx_topbr_debug")
+
 local gameAssets, gameKey, gameParts, gameSlot, gameSubmitted, gameNext = nil, nil, nil, 1, {}, 0
 -- R23: submitted materials whose native view still says "waiting", and how many this batch had.
 local gamePending, gamePendingCount, gameBatchTotal = {}, 0, 0
@@ -461,333 +308,23 @@ function RTXToPBR.ClearCache()
     end
     gameAssets, gameKey, gameParts, gameSlot, gameSubmitted, gameNext = nil, nil, nil, 1, {}, 0
     gamePending, gamePendingCount, gameBatchTotal = {}, 0, 0
-    MsgC(Color(100, 255, 100), "[RTX ToPBR] Cache cleared\n")
+    Forget()
+    Say("Cache cleared")
 end
-
---[[
-    Set debug output
-]]--
-function RTXToPBR.SetDebugOutput(enabled)
-    local processor = GetProcessor()
-    if processor then
-        processor.SetDebugOutput(enabled)
-    end
-end
-
--- NOTE: Continuous processing (StartContinuousProcessing, StopContinuousProcessing, IsContinuousProcessing)
--- has been REMOVED. All material discovery and continuous processing is now handled by RTXMaterialPipeline.
--- Use rtx_mat_continuous and rtx_mat_continuous_interval convars to control pipeline processing.
-
--- Console Commands
-concommand.Add("rtx_topbr_inspect", function(ply, cmd, args)
-    if not args[1] or args[1] == "" then
-        -- No material specified - try to get from what player is looking at
-        local matName, traceInfo = RTXToPBR.GetMaterialFromTrace()
-        
-        if not matName then
-            MsgC(Color(255, 200, 100), "Usage: rtx_topbr_inspect [material_name]\n")
-            MsgC(Color(255, 200, 100), "  If no material specified, looks at what you're aiming at.\n")
-            MsgC(Color(255, 200, 100), "Example: rtx_topbr_inspect concrete/concretefloor001a\n")
-            return
-        end
-        
-        -- Show trace info
-        if traceInfo then
-            if traceInfo.type == "entity" then
-                MsgC(Color(100, 200, 255), string.format("[RTX ToPBR] Looking at entity: %s\n", traceInfo.class or "unknown"))
-                if traceInfo.model then
-                    MsgC(Color(150, 150, 150), string.format("  Model: %s\n", traceInfo.model))
-                end
-                if traceInfo.allMaterials and #traceInfo.allMaterials > 1 then
-                    MsgC(Color(150, 150, 150), string.format("  Entity has %d materials. Showing first one.\n", #traceInfo.allMaterials))
-                    MsgC(Color(150, 150, 150), "  All materials:\n")
-                    for i, mat in ipairs(traceInfo.allMaterials) do
-                        MsgC(Color(120, 120, 120), string.format("    [%d] %s\n", i, mat))
-                    end
-                end
-            elseif traceInfo.type == "brush" then
-                MsgC(Color(100, 200, 255), "[RTX ToPBR] Looking at brush/world surface\n")
-            end
-        end
-        
-        RTXToPBR.InspectMaterial(matName)
-    else
-        RTXToPBR.InspectMaterial(args[1])
-    end
-end, nil, "Inspect a material's PBR properties. If no material specified, inspects what you're looking at.")
-
-concommand.Add("rtx_topbr_stats", function()
-    local stats = RTXToPBR.GetStats()
-    MsgC(Color(100, 200, 255), "[RTX ToPBR] Conversion Statistics:\n")
-    MsgC(Color(200, 200, 200), string.format("  Materials processed: %d\n", stats.materialsProcessed or 0))
-    MsgC(Color(200, 200, 200), string.format("  Textures uploaded: %d\n", stats.texturesUploaded or 0))
-    MsgC(Color(200, 200, 200), string.format("  Materials with normals: %d\n", stats.materialsWithNormals or 0))
-    MsgC(Color(200, 200, 200), string.format("  Materials with roughness: %d\n", stats.materialsWithRoughness or 0))
-    MsgC(Color(200, 200, 200), string.format("  Failed conversions: %d\n", stats.failedConversions or 0))
-    
-    print(string.format("[RTX ToPBR] max client snapshot %.3f ms, max worker job %.3f ms", stats.snapshotMaxMs or 0, stats.decodeMaxMs or 0))
-
-    -- ADR 0229: the player's range and how many material names the native converter holds for it.
-    local scopeProcessor = GetProcessor()
-    if scopeProcessor and scopeProcessor.GetScope then
-        local restricted, held, setting = scopeProcessor.GetScope()
-        local ranges = {[0] = "the map's own surfaces", [1] = "the map's surfaces and props", [2] = "everything"}
-        print(string.format("[RTX ToPBR] range: rtx_topbr_scope %d (%s), %s, %d material names held",
-            setting or 0, ranges[setting or 0] or "the map's own surfaces", restricted and "restricted" or "unrestricted", held or 0))
-    end
-
-    -- Background processing status
-    local p = GetProcessor()
-    local isProcessing = p and p.IsProcessingInBackground and p.IsProcessingInBackground() or false
-    local queuedCount = p and p.GetQueuedMaterialCount and p.GetQueuedMaterialCount() or 0
-    local lastProcessed = p and p.GetLastProcessedCount and p.GetLastProcessedCount() or 0
-    
-    MsgC(Color(100, 200, 255), "\n  Background Processing:\n")
-    if isProcessing then
-        MsgC(Color(100, 255, 100), string.format("  ✓ ACTIVE - %d materials in queue, %d processed this run\n", queuedCount, lastProcessed))
-    else
-        MsgC(Color(200, 200, 200), string.format("  Idle - %d processed in last run\n", lastProcessed))
-    end
-    
-
-end, nil, "Show PBR conversion statistics")
 
 concommand.Add("rtx_topbr_clear", function()
     RTXToPBR.ClearCache()
 end, nil, "Clear PBR conversion cache")
 
--- These are convars, not commands with the same name (Source refuses duplicates).
-for _, pair in ipairs({{"rtx_topbr_debug", "SetDebugOutput"},
-    {"rtx_topbr_metallic", "SetMetallicGeneration"},
-    {"rtx_topbr_autodiscover", "SetAutoDiscover"},
-    {"rtx_topbr_parse_commented_properties", "SetParseCommentedProperties"}}) do
-    cvars.AddChangeCallback(pair[1], function(_, _, value)
-        local p = GetProcessor()
-        if p and p[pair[2]] then p[pair[2]](tobool(value)) end
-    end, "RTXToPBR_" .. pair[1])
-end
-
-hook.Add("Think", "RTXToPBR_Snapshots", function()
+do
     local p = GetProcessor()
-    if p and p.PumpSnapshots then p.PumpSnapshots() end
-end)
-
-concommand.Add("rtx_topbr_process", function()
-    local p = GetProcessor()
-    if RTXToPBR.EnsureScope then RTXToPBR.EnsureScope() end
-    if p and p.QueueMaterialsForProcessing then p.QueueMaterialsForProcessing() end
-end)
-
-concommand.Add("rtx_topbr_help", function()
-    MsgC(Color(100, 200, 255), "\n[RTX ToPBR] Runtime PBR Material Converter\n")
-    MsgC(Color(100, 200, 255), string.rep("=", 70) .. "\n")
-    MsgC(Color(255, 255, 255), [[
-This module converts Source Engine materials to PBR materials in RTX Remix.
-It is experimental and off by default: rtx_topbr_enabled 1 (Map and prop PBR
-in the RTX Remix menu) turns it on. It writes rtx-remix/mods/~gmod_topbr,
-which Remix ranks after every other mod, so a real PBR mod for a texture
-always wins over it. Characters imported with the Model Hotloader use
-Imported game PBR (rtx_topbr_game_maps) instead.
-
-What it converts is rtx_topbr_scope: 0 the map's own surfaces (walls,
-floors, ceilings, displacements, brush entities; the default), 1 also the
-map's props, 2 everything it can convert.
-
-Materials are found by RTXMaterialPipeline (cl_material_pipeline.lua) as
-they are drawn; turning ToPBR on also queues the materials already drawn.
-The console line "Published N fallback materials" says how many show.
-
-ToPBR Configuration Commands:
-  rtx_topbr_inspect [material] - Inspect material's PBR properties
-                                 (no argument = look at what you're aiming at)
-  rtx_topbr_stats             - Show conversion statistics and the range
-  rtx_topbr_scope 0/1/2       - Map surfaces / with props / everything
-  rtx_topbr_clear             - Clear conversion cache
-  rtx_topbr_debug 1/0         - Enable/disable debug output
-  rtx_topbr_metallic 1/0      - Compatibility flag (darkness inference removed)
-  rtx_topbr_autodiscover 1/0  - Enable/disable auto-discovery of 
-                                companion textures (_normal, _mask, _spec)
-  rtx_topbr_parse_commented_properties 1/0
-                              - Enable/disable parsing of commented-out
-                                VMT properties (e.g., //"$envmap")
-  rtx_topbr_help              - Show this help
-
-SUPPORTED PBR FORMATS:
-- ExoPBR (screenspace_general_8tex shader with ARM textures)
-- GPBR/Strata ("PBR" shader with MRAO textures)
-- PseudoPBR (BlueFlyTrap/MWB phong-based PBR encoding)
-- Standard Source Engine materials (phong, envmap, etc.)
-
-Roughness Priority (phong materials are handled first):
-1. $phongexponenttexture (best quality)
-2. $basemapalphaphongmask / $normalmapalphaenvmapmask
-3. $envmapmask texture
-4. Auto-discovered _mask/_spec textures
-5. Base texture alpha with envmap
-
-Note: Dark envmap materials (chrome balls, etc.) use low roughness
-for reflections by default. Darkness alone no longer makes a material metallic. Explicit community
-PBR channels and unmasked chrome remain supported.
-
-]])
-    MsgC(Color(100, 200, 255), string.rep("=", 60) .. "\n\n")
-end, nil, "Show ToPBR help information")
-
--- =============================================================================
--- The player's range (the user's request of 2026-11-16, the native loader's ADR 0229)
--- =============================================================================
--- rtx_topbr_scope 0 (default): the map's own surfaces, every material its BSP names (world brushes, displacements,
--- brush entities, overlays). 1: also the map's props (its static props' models, and the physics, dynamic and door
--- props there are). 2: everything the converter can convert, as before. The native converter reads the setting and,
--- for 0 and 1, takes only the names sent here; a narrower range clears the cache, so what a wider one converted
--- leaves the published layer.
-local SCOPE_PROP_CLASSES = {"prop_physics*", "prop_dynamic*", "prop_door*"}
-local scopeMap, scopeModels, scopeEntities, scopeNextScan = nil, {}, setmetatable({}, {__mode = "k"}), 0
-
-local function ScopeSetting()
-    local cv = GetConVar("rtx_topbr_scope")
-    local value = cv and cv:GetInt() or 0
-    if value == 1 or value == 2 then return value end
-    return 0
+    if p then
+        -- The module usually initialises itself with the Remix API; this is for when it has not.
+        if p.IsInitialized and not p.IsInitialized() and p.Initialize then p.Initialize() end
+        if p.SetDebugOutput then p.SetDebugOutput(GetConVarBoolSafe("rtx_topbr_debug", false)) end
+    end
+    Start()
 end
-RTXToPBR.ScopeSetting = ScopeSetting
-
-local function MapSurfaceNames(add)
-    local world = game.GetWorld()
-    if IsValid(world) then
-        for _, name in ipairs(world:GetMaterials() or {}) do add(name) end
-    end
-    -- The BSP's whole texture list also has the brush entities' and overlays' materials.
-    if RTXMap and RTXMap.Ready() then
-        local ok, textures = pcall(RTXMap.MaterialNames)
-        if ok and istable(textures) then
-            for _, name in ipairs(textures) do add(name) end
-        end
-    end
-end
-
-local function ModelNames(model, add)
-    if not isstring(model) or model == "" or scopeModels[model] then return end
-    scopeModels[model] = true
-    local names = RTXMaterialPipeline and RTXMaterialPipeline.ModelMaterialNames and RTXMaterialPipeline.ModelMaterialNames(model)
-    for _, name in ipairs(names or {}) do add(name) end
-end
-
--- Props: each static prop model once, each prop entity when first seen or when its model changed.
-local function PropNames(add)
-    if RTXMap and RTXMap.Ready() then
-        local ok, models = pcall(RTXMap.StaticPropModels)
-        if ok and istable(models) then
-            for _, model in ipairs(models) do ModelNames(model, add) end
-        end
-    end
-    for _, pattern in ipairs(SCOPE_PROP_CLASSES) do
-        for _, ent in ipairs(ents.FindByClass(pattern)) do
-            local model = IsValid(ent) and ent:GetModel() or nil
-            if model and scopeEntities[ent] ~= model then
-                scopeEntities[ent] = model
-                for _, name in ipairs(ent:GetMaterials() or {}) do add(name) end
-                for index = 0, 31 do
-                    local sub = ent:GetSubMaterial(index)
-                    if sub and sub ~= "" then add(sub) end
-                end
-            end
-        end
-    end
-end
-
--- Sends the names the range takes (fresh: the native list is emptied first). Returns how many names were sent.
-local function SendScope(fresh)
-    local p = GetProcessor()
-    if not (p and p.AllowScopeMaterials and p.ClearScope) then return 0 end
-    if fresh then
-        p.ClearScope()
-        scopeModels, scopeEntities = {}, setmetatable({}, {__mode = "k"})
-        scopeMap = game.GetMap()
-    end
-    local setting = ScopeSetting()
-    if setting == 2 then return 0 end -- every material; the names wait for a narrower range
-    local names, seen = {}, {}
-    local function add(name)
-        if isstring(name) and name ~= "" and not seen[name] then
-            seen[name] = true
-            names[#names + 1] = name
-        end
-    end
-    if fresh then MapSurfaceNames(add) end
-    if setting == 1 then PropNames(add) end
-    if #names > 0 then p.AllowScopeMaterials(names) end
-    return #names
-end
-
-local function QueueIfEnabled()
-    local p = GetProcessor()
-    if p and p.QueueMaterialsForProcessing and GetConVarBoolSafe("rtx_topbr_enabled", false) then
-        p.QueueMaterialsForProcessing()
-    end
-end
-
--- The map's names once per map, before anything is queued.
-local function EnsureScope()
-    if scopeMap ~= game.GetMap() then SendScope(true) end
-end
-RTXToPBR.EnsureScope = EnsureScope
-
-hook.Add("InitPostEntity", "RTXToPBR_Scope", function()
-    SendScope(true)
-    QueueIfEnabled()
-    -- The map may not be readable in the first frame; a second pass then completes the map's names.
-    timer.Simple(10, function()
-        if SendScope(true) > 0 then QueueIfEnabled() end
-    end)
-end)
-
--- With props in range, new props are named every two seconds.
-hook.Add("Think", "RTXToPBR_ScopeProps", function()
-    if ScopeSetting() ~= 1 or RealTime() < scopeNextScan then return end
-    scopeNextScan = RealTime() + 2
-    if scopeMap ~= game.GetMap() then return end
-    if SendScope(false) > 0 then QueueIfEnabled() end
-end)
-
-cvars.AddChangeCallback("rtx_topbr_scope", function(_, old)
-    local before, after = math.Clamp(math.floor(tonumber(old) or 0), 0, 2), ScopeSetting()
-    if after < before then RTXToPBR.ClearCache() end
-    SendScope(true)
-    QueueIfEnabled()
-end, "RTXToPBRScope")
-
--- Sync rtx_topbr_enabled ConVar to C++ when changed at runtime
-cvars.AddChangeCallback("rtx_topbr_enabled", function(_, _, new)
-    local processor = GetProcessor()
-    if processor and processor.SetEnabled then
-        processor.SetEnabled(tobool(new))
-        -- Issue 6 (ADR 0212): the materials already drawn convert now; no map reload needed.
-        if tobool(new) and processor.QueueMaterialsForProcessing then
-            EnsureScope()
-            processor.QueueMaterialsForProcessing()
-        end
-    end
-end, "RTXToPBREnabled")
-
--- NOTE: Auto-processing and continuous processing hooks have been REMOVED.
--- All material discovery and processing timing is now handled by RTXMaterialPipeline.
--- ToPBR is called as Stage 3 of the unified pipeline.
-
--- Startup message
-MsgC(Color(100, 255, 100), "[RTX ToPBR] Runtime PBR Converter loaded.\n")
-MsgC(Color(200, 200, 200), "  Processing controlled by RTXMaterialPipeline.\n")
-if MaterialPipeline and MaterialPipeline.ToPBR then
-    MsgC(Color(200, 200, 200), "  C++ MaterialPipeline.ToPBR module available.\n")
-    -- Sync enabled state immediately at load time so a saved rtx_topbr_enabled=0
-    -- takes effect before the C++ worker thread processes any queued materials
-    if MaterialPipeline.ToPBR.SetEnabled then
-        MaterialPipeline.ToPBR.SetEnabled(GetConVarBoolSafe("rtx_topbr_enabled", false))
-    end
-else
-    MsgC(Color(255, 200, 100), "  C++ MaterialPipeline.ToPBR module not loaded - waiting for binary module.\n")
-end
-MsgC(Color(200, 200, 200), "  Use 'rtx_topbr_help' for usage information.\n")
 
 
 -- The source path is local-only hotloader data; no network or importer hook is needed.
@@ -949,7 +486,7 @@ local i18n = file.Exists("nativeloader/i18n.lua", "LUA") and include("nativeload
 -- New panel phrases live in the GPL part; use the bundle catalog first.
 local panelPhrases = {
     ["zh-CN"] = {
-        ["For characters imported with the Model Hotloader: uses the PBR maps their game shipped beside the model. For maps and props, see Map and prop PBR (ToPBR)."] = "用于通过 Model Hotloader 导入的角色：使用其游戏随模型附带的 PBR 贴图。地图和道具请见“地图和道具 PBR（ToPBR）”。",
+        ["For characters imported with the Model Hotloader: uses the PBR maps their game shipped beside the model. For maps and props, see Surface materials (PBR)."] = "用于通过 Model Hotloader 导入的角色：使用其游戏随模型附带的 PBR 贴图。地图和道具请见“表面材质 (PBR)”。",
         ["Character"] = "角色",
         ["Selected maps use another game layout."] = "所选贴图使用另一种游戏格式。",
         ["Imported game PBR"] = "导入的游戏 PBR",
@@ -992,7 +529,7 @@ local panelPhrases = {
         ["emission"] = "自发光",
     },
     ["zh-TW"] = {
-        ["For characters imported with the Model Hotloader: uses the PBR maps their game shipped beside the model. For maps and props, see Map and prop PBR (ToPBR)."] = "用於透過 Model Hotloader 匯入的角色：使用其遊戲隨模型附帶的 PBR 貼圖。地圖和道具請見「地圖和道具 PBR（ToPBR）」。",
+        ["For characters imported with the Model Hotloader: uses the PBR maps their game shipped beside the model. For maps and props, see Surface materials (PBR)."] = "用於透過 Model Hotloader 匯入的角色：使用其遊戲隨模型附帶的 PBR 貼圖。地圖和道具請見「表面材質 (PBR)」。",
         ["Character"] = "角色",
         ["Selected maps use another game layout."] = "所選貼圖使用另一種遊戲格式。",
         ["Imported game PBR"] = "匯入的遊戲 PBR",
@@ -1035,7 +572,7 @@ local panelPhrases = {
         ["emission"] = "自發光",
     },
     ["ja"] = {
-        ["For characters imported with the Model Hotloader: uses the PBR maps their game shipped beside the model. For maps and props, see Map and prop PBR (ToPBR)."] = "Model Hotloader で取り込んだキャラクター用：そのゲームがモデルと一緒に収録している PBR マップを使います。マップとプロップは「マップとプロップの PBR (ToPBR)」を参照してください。",
+        ["For characters imported with the Model Hotloader: uses the PBR maps their game shipped beside the model. For maps and props, see Surface materials (PBR)."] = "Model Hotloader で取り込んだキャラクター用：そのゲームがモデルと一緒に収録している PBR マップを使います。マップとプロップは「表面の質感 (PBR)」を参照してください。",
         ["Character"] = "キャラクター",
         ["Selected maps use another game layout."] = "選択したマップは別のゲーム形式です。",
         ["Imported game PBR"] = "インポートしたゲームの PBR",
@@ -1078,7 +615,7 @@ local panelPhrases = {
         ["emission"] = "発光",
     },
     ["ko"] = {
-        ["For characters imported with the Model Hotloader: uses the PBR maps their game shipped beside the model. For maps and props, see Map and prop PBR (ToPBR)."] = "Model Hotloader로 가져온 캐릭터용: 게임이 모델 옆에 함께 제공한 PBR 맵을 사용합니다. 맵과 프롭은 '맵과 프롭 PBR (ToPBR)'을 참고하세요.",
+        ["For characters imported with the Model Hotloader: uses the PBR maps their game shipped beside the model. For maps and props, see Surface materials (PBR)."] = "Model Hotloader로 가져온 캐릭터용: 게임이 모델 옆에 함께 제공한 PBR 맵을 사용합니다. 맵과 프롭은 '표면 재질 (PBR)'을 참고하세요.",
         ["Character"] = "캐릭터",
         ["Selected maps use another game layout."] = "선택한 맵은 다른 게임 형식입니다.",
         ["Imported game PBR"] = "가져온 게임 PBR",
@@ -1121,7 +658,7 @@ local panelPhrases = {
         ["emission"] = "발광",
     },
     ["fr"] = {
-        ["For characters imported with the Model Hotloader: uses the PBR maps their game shipped beside the model. For maps and props, see Map and prop PBR (ToPBR)."] = "Pour les personnages importés avec Model Hotloader : utilise les textures PBR que leur jeu fournit à côté du modèle. Pour les cartes et objets, voir PBR des cartes et objets (ToPBR).",
+        ["For characters imported with the Model Hotloader: uses the PBR maps their game shipped beside the model. For maps and props, see Surface materials (PBR)."] = "Pour les personnages importés avec Model Hotloader : utilise les textures PBR que leur jeu fournit à côté du modèle. Pour les cartes et objets, voir Matériaux des surfaces (PBR).",
         ["Character"] = "Personnage",
         ["Selected maps use another game layout."] = "Ces cartes utilisent un autre format de jeu.",
         ["Imported game PBR"] = "PBR des jeux importés",
@@ -1164,7 +701,7 @@ local panelPhrases = {
         ["emission"] = "émission",
     },
     ["ru"] = {
-        ["For characters imported with the Model Hotloader: uses the PBR maps their game shipped beside the model. For maps and props, see Map and prop PBR (ToPBR)."] = "Для персонажей, импортированных через Model Hotloader: использует PBR-текстуры, которые их игра поставляет рядом с моделью. Для карт и объектов см. «PBR карт и объектов (ToPBR)».",
+        ["For characters imported with the Model Hotloader: uses the PBR maps their game shipped beside the model. For maps and props, see Surface materials (PBR)."] = "Для персонажей, импортированных через Model Hotloader: использует PBR-текстуры, которые их игра поставляет рядом с моделью. Для карт и объектов см. «Материалы поверхностей (PBR)».",
         ["Character"] = "Персонаж",
         ["Selected maps use another game layout."] = "Выбранные карты используют другой формат игры.",
         ["Imported game PBR"] = "PBR импортированных игр",
@@ -1347,7 +884,7 @@ function P.Build(panel)
     panel:Clear()
     panel:CheckBox(L("Imported game PBR"), "rtx_topbr_game_maps")
     -- Issue 6 (ADR 0212): which of the two PBR pages is which.
-    panel:Help(L("For characters imported with the Model Hotloader: uses the PBR maps their game shipped beside the model. For maps and props, see Map and prop PBR (ToPBR)."))
+    panel:Help(L("For characters imported with the Model Hotloader: uses the PBR maps their game shipped beside the model. For maps and props, see Surface materials (PBR)."))
     panel:Help(L("Look at a character, then list its materials. Choices apply to every character sharing the same texture."))
     panel:Help(L("Authored Remix replacements take priority. Face and eye protection stays active."))
     panel:Help(L("Each material shows the PBR Remix draws for it: a Remix mod such as a character's PBR pack, an Advanced Material Editor profile, or the game maps set up here."))

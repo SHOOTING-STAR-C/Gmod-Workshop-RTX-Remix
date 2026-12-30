@@ -345,6 +345,14 @@ character whose PBR comes from a Remix mod. Imported with `inputs.py --file`; ev
   character when the eyes are on none; the status resets when its character goes. Seventeen new texts in the page's
   own six translations.
 
+## Surface materials (PBR) replace ToPBR's range (2026-12-30)
+
+The converter makes normal, roughness and metal maps from the game's own textures, on by default
+(`rtx_pbr`, where with `rtx_pbr_map` to `rtx_pbr_other`, how with `rtx_pbr_relief`, `_shine`, `_metal`, `_detail`,
+`_disk`). `cl_rtx_topbr_conversion.lua` names the entities' models and materials to it; `cl_rtx_settings.lua` has the
+page **Surface materials (PBR)**. `rtx_topbr_enabled` and `rtx_topbr_scope` are gone; the two 2026-11 sections about
+them below are history.
+
 ## ToPBR takes the map's own surfaces unless the player widens it (2026-11-16)
 
 The user's request ([ADR 0229](../../docs/decisions/0229-topbr-takes-the-maps-own-surfaces-unless-the-player-widens-it.md)):

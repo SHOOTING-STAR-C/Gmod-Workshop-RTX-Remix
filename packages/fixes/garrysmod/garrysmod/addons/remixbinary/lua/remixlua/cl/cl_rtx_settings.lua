@@ -362,69 +362,274 @@ hook.Add("InitPostEntity", "RTX_ApplyLightupdaterState", function()
     end)
 end)
 
--- ToPBR Conversion Settings (Only show for 64-bit client)
+-- Surface materials (PBR): the page of cl_rtx_topbr_conversion.lua's settings (64-bit only).
 if jit.arch == "x64" then
-    hook.Add( "PopulateToolMenu", "RTXOptionsClient_ToPBR", function()
-        -- Issue 6 (ADR 0212): what ToPBR does, next to Imported game PBR. Its metallic switch is gone from the page:
-        -- since R11 darkness never makes a material metal, so rtx_topbr_metallic changes nothing.
-        -- The user's request of 2026-11-16 (ADR 0229): ToPBR is marked experimental in the menu, and what it converts
-        -- is a choice that starts at the map's own surfaces (rtx_topbr_scope, read by the native converter).
-        spawnmenu.AddToolMenuOption( "Utilities", "RTX Remix", "RTX_Client_ToPBR", NL("Map and prop PBR (ToPBR, experimental)"), "", "", function( panel )
-            panel:ClearControls()
-            local experimental = panel:Help(NL("Experimental feature."))
-            if experimental and experimental.SetTextColor then experimental:SetTextColor(Color(230, 140, 30)) end
-            -- Master toggle
-            local enabledCheckbox = panel:CheckBox(NL("Enable ToPBR (experimental)"), "rtx_topbr_enabled")
-            panel:ControlHelp(NL("Builds PBR materials from what Source materials already have: bump and normal maps, Phong and envmap masks, and community PBR shaders."))
-            panel:ControlHelp(NL("Off by default. A real PBR mod for a texture always wins over it. Imported characters use Imported game PBR instead."))
-            panel:ControlHelp(NL("Conversion is experimental and cannot reproduce every material exactly."))
-            panel:ControlHelp(NL("It writes textures into rtx-remix/mods/~gmod_topbr, which takes disk space and video memory. Materials appear a few seconds after they are first drawn."))
+    -- The module's names for what a surface is made of, as the page shows them.
+    local SURFACES = {
+        ["generic"] = NN("Plain surface"), ["concrete"] = NN("Concrete"), ["asphalt"] = NN("Asphalt"), ["brick"] = NN("Brick"),
+        ["rock"] = NN("Rock"), ["ground"] = NN("Earth, sand or grass"), ["plaster"] = NN("Plaster"),
+        ["ceiling tile"] = NN("Ceiling tile"), ["wallpaper"] = NN("Wallpaper"), ["carpet"] = NN("Carpet"),
+        ["fabric"] = NN("Fabric"), ["leather"] = NN("Leather"), ["paper"] = NN("Paper or cardboard"), ["sign"] = NN("Sign"),
+        ["wood"] = NN("Wood"), ["wood floor"] = NN("Wooden floor"), ["tile"] = NN("Tiles"), ["ceramic"] = NN("Ceramic"),
+        ["marble"] = NN("Marble"), ["metal"] = NN("Bare metal"), ["painted metal"] = NN("Painted metal"),
+        ["chrome"] = NN("Chrome"), ["plastic"] = NN("Plastic"), ["rubber"] = NN("Rubber"), ["foliage"] = NN("Leaves and plants"),
+        ["bark"] = NN("Tree bark"), ["snow"] = NN("Snow"), ["ice"] = NN("Ice"), ["skin"] = NN("Skin"), ["hair"] = NN("Hair"),
+        ["clothing"] = NN("Clothing"), ["gear"] = NN("Weapons and gear"), ["vehicle"] = NN("Vehicle"),
+        ["painted glass"] = NN("Painted glass"), ["lamp"] = NN("Lamp"), ["picture"] = NN("Picture or screen"),
+        ["none"] = NN("Leave it as it is"),
+    }
+    local BECAUSE = {
+        nothing = NN("nothing says what it is"), place = NN("the folder it is in"), substance = NN("its name"),
+        folder = NN("its folder"), surfaceprop = NN("what the game says it is made of"),
+        modelprop = NN("what the game says the model is made of"), object = NN("the object it belongs to"),
+        shader = NN("the way the game draws it"), picture = NN("what the picture looks like"),
+    }
+    local STATES = {
+        converted = NN("Improved."), waiting = NN("Still working on it."),
+        left = NN("Left as it is: see-through, or not a solid surface."),
+        other = NN("A Remix mod or another feature already takes care of it."),
+        missing = NN("Its picture could not be read."),
+        unknown = NN("Not looked at yet. Check that its kind is ticked under Where."),
+    }
+    local WHERE = {
+        {"rtx_pbr_map", 1, NN("Map"), NN("Walls, floors and everything built into the map.")},
+        {"rtx_pbr_props", 2, NN("Props"), NN("Furniture, crates and other objects.")},
+        {"rtx_pbr_weapons", 4, NN("Weapons"), NN("Weapons in your hands and in the world.")},
+        {"rtx_pbr_hands", 8, NN("Your hands"), NN("The arms you see in first person.")},
+        {"rtx_pbr_characters", 16, NN("Characters"), NN("NPCs, players and ragdolls.")},
+        {"rtx_pbr_vehicles", 32, NN("Vehicles"), NN("Cars and other things you can drive.")},
+        {"rtx_pbr_other", 64, NN("Other things"), NN("Any other object with a model.")},
+    }
+    -- {setting, label, help, lowest, highest, percent of the setting's value}
+    local LOOK = {
+        {"rtx_pbr_relief", NN("Relief (%)"), NN("How deep grooves and bumps look."), 0, 200},
+        {"rtx_pbr_shine", NN("Shine"), NN("Left is duller, right is glossier."), -100, 100},
+        {"rtx_pbr_metal", NN("Metal (%)"), NN("How much metal things look like metal."), 0, 100},
+    }
 
-            -- What it converts
-            local range = panel:ComboBox(NL("Apply to"))
-            if range then
-                if range.SetSortItems then range:SetSortItems(false) end
-                range:AddChoice(NL("Map surfaces (default)"), 0)
-                range:AddChoice(NL("The map's surfaces and props"), 1)
-                range:AddChoice(NL("Everything ToPBR can convert"), 2)
-                local scope = GetConVar("rtx_topbr_scope")
-                local current = scope and scope:GetInt() or 0
-                range:ChooseOptionID((current == 1 or current == 2) and current + 1 or 1)
-                range.OnSelect = function(_, _, _, value)
-                    RunConsoleCommand("rtx_topbr_scope", tostring(value or 0))
+    local function Module() return MaterialPipeline and MaterialPipeline.ToPBR end
+    local function Value(name, fallback)
+        local cv = GetConVar(name)
+        return cv and cv:GetFloat() or fallback
+    end
+    local function Megabytes(bytes) return string.format("%d", math.floor((bytes or 0) / 1048576 + .5)) end
+
+    local function Status(stats)
+        if not stats then return NL("Not available: the RTX module is not loaded.") end
+        if Value("rtx_pbr", 0) == 0 then return NL("Off: the game's textures are shown as they are.") end
+        local any = false
+        for _, where in ipairs(WHERE) do any = any or Value(where[1], 0) ~= 0 end
+        if not any then return NL("Nothing happens: every box under Where is off.") end
+        local done, waiting = (stats.converted or 0) + (stats.reused or 0), stats.waiting or 0
+        local text
+        if waiting > 0 then
+            text = string.format(NL("Improved surfaces on this map: %s. Their maps use %s MB. Still working on %s."),
+                done, Megabytes(stats.mapBytes), waiting)
+        elseif done > 0 then
+            text = string.format(NL("Improved surfaces on this map: %s. Their maps use %s MB. Ready after %s seconds."),
+                done, Megabytes(stats.mapBytes), math.ceil(stats.mapSeconds or 0))
+        else
+            text = NL("No surface has needed it on this map so far.")
+        end
+        if (stats.failed or 0) > 0 then
+            text = text .. "\n" .. string.format(NL("Pictures that could not be read: %s."), stats.failed)
+        end
+        return text
+    end
+
+    local function Build(panel)
+        panel:ClearControls()
+        local shows, greyed, boxes = {}, {}, {}
+        local function Control(control)
+            greyed[#greyed + 1] = control
+            return control
+        end
+        local function Heading(text)
+            local label = panel:Help(text)
+            if label and label.SetFont then label:SetFont("DermaDefaultBold") end
+        end
+
+        panel:Help(NL("Gives the game's own textures relief, shine and metal, judged from each picture and its name. A Remix mod made for a texture always wins."))
+        local status = panel:Help("")
+        local master = panel:CheckBox(NL("Surface materials (PBR)"), "rtx_pbr")
+        panel:ControlHelp(NL("Turns the whole feature on or off."))
+
+        Heading(NL("Where"))
+        for _, where in ipairs(WHERE) do
+            local box = Control(panel:CheckBox(NL(where[3]), where[1]))
+            boxes[#boxes + 1] = {box = box, kind = where[2], name = NL(where[3])}
+            shows[where[1]] = function(value) box:SetChecked(value ~= 0) end
+            panel:ControlHelp(NL(where[4]))
+        end
+
+        Heading(NL("Look"))
+        for _, look in ipairs(LOOK) do
+            local name, slider = look[1], Control(panel:NumSlider(NL(look[2]), nil, look[4], look[5], 0))
+            shows[name] = function(value) slider:SetValue(math.floor(value * 100 + .5)) end
+            shows[name](Value(name, 0))
+            slider.OnValueChanged = function(_, value)
+                RunConsoleCommand(name, tostring(math.floor(value + .5) / 100))
+            end
+            panel:ControlHelp(NL(look[3]))
+        end
+        local detail = Control(panel:ComboBox(NL("Detail")))
+        if detail.SetSortItems then detail:SetSortItems(false) end
+        detail:AddChoice(NL("Low"), 0)
+        detail:AddChoice(NL("Standard"), 1)
+        detail:AddChoice(NL("High"), 2)
+        shows.rtx_pbr_detail = function(value) detail:ChooseOptionID(math.floor(value) + 1) end
+        shows.rtx_pbr_detail(Value("rtx_pbr_detail", 1))
+        detail.OnSelect = function(_, _, _, value) RunConsoleCommand("rtx_pbr_detail", tostring(value)) end
+        panel:ControlHelp(NL("Higher is sharper and uses more video memory."))
+
+        Heading(NL("Disk"))
+        local limit = Control(panel:NumSlider(NL("Limit (MB)"), "rtx_pbr_disk", 64, 8192, 0))
+        shows.rtx_pbr_disk = function(value) limit:SetValue(value) end
+        local used = panel:Help("")
+        local free = Control(panel:Button(NL("Delete what other maps left")))
+        free.DoClick = function()
+            local p = Module()
+            if p and p.FreeSurfaces then p.FreeSurfaces() end
+        end
+        panel:ControlHelp(NL("Frees disk space. Another map makes its files again when you play it."))
+
+        Heading(NL("The surface you look at"))
+        local take = Control(panel:Button(NL("Take what I am looking at")))
+        panel:ControlHelp(NL("Aim at a surface or object first."))
+        local materials = Control(panel:ComboBox(NL("Material")))
+        local picture = vgui.Create("DImage", panel)
+        picture:SetTall(128)
+        picture:SetKeepAspect(true)
+        picture:SetVisible(false)
+        panel:AddItem(picture)
+        local about = panel:Help("")
+        local really = Control(panel:ComboBox(NL("It is really")))
+        if really.SetSortItems then really:SetSortItems(false) end
+        panel:ControlHelp(NL("Correct it here if it was taken for the wrong thing."))
+
+        local material, texture, filling = nil, nil, false
+        local image = {} -- which texture the picture shows
+        local function Describe()
+            local p = Module()
+            if not material or not p or not p.LookSurface then return end
+            local view = p.LookSurface(material) or {}
+            texture = isstring(view.texture) and view.texture ~= "" and view.texture or nil
+            local lines = {texture or material, NL(STATES[view.state] or STATES.unknown)}
+            if texture and isstring(view.surface) and view.surface ~= "" then
+                lines[#lines + 1] = string.format(NL("Taken for: %s"), NL(SURFACES[view.surface] or view.surface))
+                if view.chosen then
+                    lines[#lines + 1] = NL("Why: you chose it.")
+                else
+                    local because = NL(BECAUSE[view.because] or BECAUSE.nothing)
+                    if isstring(view.word) and view.word ~= "" then because = because .. " (" .. view.word .. ")" end
+                    lines[#lines + 1] = string.format(NL("Why: %s"), because)
+                    lines[#lines + 1] = string.format(NL("How sure: %s%%"), math.floor((view.sure or 0) * 100 + .5))
                 end
             end
-            panel:ControlHelp(NL("By default only the map's own surfaces are converted: walls, floors, ceilings, displacements and brush entities. Props, weapons, characters and effects keep their materials unless you widen the range."))
-            panel:ControlHelp(NL("A narrower range removes what a wider one converted."))
-
-            -- Debug output toggle
-            panel:CheckBox(NL("Debug Output"), "rtx_topbr_debug")
-            panel:ControlHelp(NL("Shows debug messages in console for troubleshooting."))
-
-            -- Clear cache button
-            local clearButton = panel:Button(NL("Clear Cache"))
-            clearButton.DoClick = function()
-                RunConsoleCommand("rtx_topbr_clear")
+            about:SetText(table.concat(lines, "\n"))
+            if texture ~= image.shown then
+                shown = texture
+                picture:SetVisible(texture ~= nil)
+                if texture then
+                    picture:SetMaterial(CreateMaterial("rtx_pbr_look_" .. util.CRC(texture), "UnlitGeneric",
+                        {["$basetexture"] = texture}))
+                end
+                panel:InvalidateLayout()
             end
-            panel:ControlHelp(NL("Clear the conversion cache (useful after changing settings)."))
-
-            -- Update controls based on enabled state
-            local function UpdateControls()
-                local enabled = GetConVar("rtx_topbr_enabled"):GetBool()
-                if clearButton then clearButton:SetEnabled(enabled) end
+            local key = (texture or "") .. "|" .. (view.chosen and view.surface or "")
+            if really.rtxKey == key then return end
+            really.rtxKey = key
+            filling = true
+            really:Clear()
+            if texture then
+                really:AddChoice(NL("Automatic"), "")
+                local chosen = 1
+                for i, name in ipairs(p.SurfaceNames and p.SurfaceNames() or {}) do
+                    really:AddChoice(NL(SURFACES[name] or name), name)
+                    if view.chosen and name == view.surface then chosen = i + 1 end
+                end
+                really:ChooseOptionID(chosen)
             end
+            filling = false
+        end
+        materials.OnSelect = function(_, _, _, name)
+            material = name
+            Describe()
+        end
+        really.OnSelect = function(_, _, _, surface)
+            local p = Module()
+            if filling or not texture or not p or not p.ChooseSurface then return end
+            p.ChooseSurface(texture, surface)
+        end
+        take.DoClick = function()
+            local names = RTXToPBR and RTXToPBR.LookedAt() or {}
+            materials:Clear()
+            material = nil
+            for _, name in ipairs(names) do materials:AddChoice(name, name) end
+            if #names > 0 then
+                materials:ChooseOptionID(1)
+            else
+                picture:SetVisible(false)
+                really:Clear()
+                image.shown, texture, really.rtxKey = nil, nil, nil
+                about:SetText(NL("Nothing there to read. Aim at a wall or an object."))
+            end
+        end
 
-            -- Set initial state
-            UpdateControls()
+        local defaults = Control(panel:Button(NL("Back to defaults")))
+        defaults.DoClick = function()
+            for _, setting in ipairs(RTXToPBR and RTXToPBR.Settings or {}) do
+                RunConsoleCommand(setting[1], setting[2])
+                if shows[setting[1]] then shows[setting[1]](tonumber(setting[2])) end
+            end
+        end
 
-            -- Update when master checkbox changes
-            if enabledCheckbox then
-                enabledCheckbox.OnChange = function(self, value)
-                    UpdateControls()
+        local enabled
+        local function Refresh()
+            local on = Value("rtx_pbr", 0) ~= 0
+            if on ~= enabled then
+                enabled = on
+                for _, control in ipairs(greyed) do
+                    control:SetEnabled(on)
+                    if control.SetAlpha then control:SetAlpha(on and 255 or 110) end
                 end
             end
-        end )
-    end )
+            local p = Module()
+            local stats = p and p.SurfaceStats and p.SurfaceStats() or nil
+            status:SetText(Status(stats))
+            for _, entry in ipairs(boxes) do
+                local count = stats and stats.kinds and stats.kinds[entry.kind] or 0
+                local text = entry.name .. " (" .. count .. ")"
+                if entry.text ~= text then
+                    entry.text = text
+                    entry.box:SetText(text)
+                    if entry.box.SizeToContents then entry.box:SizeToContents() end
+                end
+            end
+            used:SetText(string.format(NL("In use: %s of %s MB."), Megabytes(stats and stats.diskBytes),
+                math.floor(Value("rtx_pbr_disk", 512))))
+            Describe()
+        end
+        master.OnChange = function() timer.Simple(0, Refresh) end
+
+        -- Only while the page is on screen: an invisible panel does not think.
+        local nextRefresh = 0
+        if not panel.RTXSurfaceThinkInstalled then
+            panel.RTXSurfaceThinkInstalled = true
+            panel.RTXSurfaceBaseThink = panel.Think
+        end
+        panel.Think = function(self)
+            if self.RTXSurfaceBaseThink then self:RTXSurfaceBaseThink() end
+            if RealTime() < nextRefresh then return end
+            nextRefresh = RealTime() + .5
+            Refresh()
+        end
+        Refresh()
+    end
+
+    hook.Add("PopulateToolMenu", "RTXOptionsClient_ToPBR", function()
+        spawnmenu.AddToolMenuOption("Utilities", "RTX Remix", "RTX_Client_ToPBR", NL("Surface materials (PBR)"), "", "", Build)
+    end)
 end
 
 -- Auto-Categorization Settings (Only show for 64-bit client)

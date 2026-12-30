@@ -218,14 +218,14 @@
    "imported": "2026-12-27T02:22:57+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua": {
-   "source": "<repo>\\out\\tmp\\import\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\cl_rtx_settings.lua",
+   "source": "<repo>\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\cl_rtx_settings.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "d7f70b3f812a8486fc26630e854268b33d2bd0a2",
-    "dirty": false
+    "commit": "d35c76c45b31a3204364cd7e4166c54b65aed3bd",
+    "dirty": true
    },
-   "imported": "2026-12-25T06:23:17+00:00"
+   "imported": "2026-12-30T09:02:39+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/customrender/cl_build_progress.lua": {
    "source": "<repo>\\out\\tmp\\import\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\customrender\\cl_build_progress.lua",
@@ -643,14 +643,14 @@
    "imported": "2026-11-01T04:27:28+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_topbr_conversion.lua": {
-   "source": "<repo>\\out\\tmp\\import\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\cl_rtx_topbr_conversion.lua",
+   "source": "<repo>\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\cl_rtx_topbr_conversion.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "75657c582457da8c6e5e37c7f4bd807a1581b176",
-    "dirty": false
+    "commit": "d35c76c45b31a3204364cd7e4166c54b65aed3bd",
+    "dirty": true
    },
-   "imported": "2026-12-25T04:25:38+00:00"
+   "imported": "2026-12-30T09:02:39+00:00"
   },
   "modules/gmcl_rtxwater_win64.dll": {
    "source": "<local>\\gmcl_rtxwater_win64.dll",
@@ -788,14 +788,14 @@
    "imported": "2026-12-30T04:50:33+00:00"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_material_pipeline.lua": {
-   "source": "<repo>\\out\\tmp\\import\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\cl_material_pipeline.lua",
+   "source": "<repo>\\packages\\fixes\\garrysmod\\garrysmod\\addons\\remixbinary\\lua\\remixlua\\cl\\cl_material_pipeline.lua",
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "17f07b29e302c6135867f785fdbb6c810088a9aa",
-    "dirty": false
+    "commit": "d35c76c45b31a3204364cd7e4166c54b65aed3bd",
+    "dirty": true
    },
-   "imported": "2026-12-29T10:36:14+00:00"
+   "imported": "2026-12-30T09:02:39+00:00"
   },
   "garrysmod/garrysmod/addons/GMod-Seamless-Portals-Remix/lua/entities/seamless_portal/init.lua": {
    "source": "<repo>\\out\\wtr\\import\\fixes\\garrysmod\\garrysmod\\addons\\GMod-Seamless-Portals-Remix\\lua\\entities\\seamless_portal\\init.lua",
@@ -3051,9 +3051,9 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_material_pipeline.lua": {
-   "size": 27656,
-   "sha256": "a02606b4eca21cf63926fd3a4d82e2ca4d8419e4f293e4dc4181749e9886cd6c",
-   "mtime_ns": 1798517433230639000,
+   "size": 26272,
+   "sha256": "8613e6596260cd71b0d8dcf21fc0b5c9e62d20ffa828401cb275ebd9d87d4132",
+   "mtime_ns": 1798621132252502100,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_material_pipeline.lua.md": {
@@ -3111,15 +3111,15 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua": {
-   "size": 24718,
-   "sha256": "f1d829b4ac109eecece72e83524aa8f948b3898bd24b0ff1a31974ea8d1d393c",
-   "mtime_ns": 1798179796062287000,
+   "size": 35032,
+   "sha256": "62f0a3fc19b535ab3c156091496b7a0c66393c67f5b4c04667e951745e758aff",
+   "mtime_ns": 1798621333455184900,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_topbr_conversion.lua": {
-   "size": 79616,
-   "sha256": "aa6c53e30602fc54f10f4656dd11bd8d8404b6c784b83311bd0ddb76ead39c6b",
-   "mtime_ns": 1798172737142918500,
+   "size": 58119,
+   "sha256": "1195a4d343f477e47bdd89e4b3205d0f5293353ae4e513f3e0e9b5e7452c0e48",
+   "mtime_ns": 1798621333455184900,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_viewmodel_materials.lua": {

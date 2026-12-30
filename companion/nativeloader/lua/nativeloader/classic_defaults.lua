@@ -170,10 +170,6 @@ return {
     rtx_spr_mesh_combining = "0",
     rtx_spr_pvs_safety_distance = "0",
     rtx_spr_use_pvs = "1",
-    rtx_topbr_autodiscover = "1",
-    rtx_topbr_enabled = "0",
-    rtx_topbr_metallic = "0",
-    rtx_topbr_parse_commented_properties = "0",
   },
   server = {
     rtx_allowrtxflashlight = "1",

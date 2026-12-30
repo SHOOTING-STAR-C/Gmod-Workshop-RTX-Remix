@@ -3528,7 +3528,7 @@ msgid "Performance: draws the map faster. Mesh replacements stop working while P
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:208
-msgid "Map and prop PBR (ToPBR, experimental): builds PBR materials from what Source materials already have, for the map's own surfaces unless you widen its range to props or everything. Off by default; it uses disk space and VRAM."
+msgid "Surface materials (PBR): gives the game's own textures relief, shine and metal, on the map, props, weapons, hands, characters and vehicles. On by default. A Remix mod made for a texture always wins."
 msgstr ""
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:209

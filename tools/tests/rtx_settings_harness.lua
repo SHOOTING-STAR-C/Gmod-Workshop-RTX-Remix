@@ -46,29 +46,10 @@ local function Has(items, kind, field, text)
     for _, item in ipairs(items) do if item.kind == kind and item[field] and item[field]:find(text, 1, true) then return item end end
 end
 
-local title, items = Build("RTX_Client_ToPBR")
--- The user's request of 2026-11-16 (ADR 0229): marked experimental, the map's own surfaces by default.
-assert(title == "Map and prop PBR (ToPBR, experimental)", title)
-assert(items[1].kind == "help" and items[1].text == "Experimental feature.", "the page opens with the experimental note")
-local enable = assert(Has(items, "check", "label", "Enable ToPBR (experimental)"))
-assert(enable.convar == "rtx_topbr_enabled")
-local range = assert(Has(items, "combo", "label", "Apply to"))
-assert(range.sorted == false, "the ranges keep their order")
-assert(#range.choices == 3 and range.choices[1].data == 0 and range.choices[2].data == 1 and range.choices[3].data == 2)
-assert(range.choices[1].text == "Map surfaces (default)" and range.chosen == 1, "the map's own surfaces by default")
-range.OnSelect(range, 2, range.choices[2].text, range.choices[2].data)
-assert(commands[#commands][1] == "rtx_topbr_scope" and commands[#commands][2] == "1", "a choice sets rtx_topbr_scope")
-assert(Has(items, "help", "text", "By default only the map's own surfaces are converted"))
-assert(Has(items, "help", "text", "A narrower range removes what a wider one converted."))
-for _, item in ipairs(items) do
-    assert(item.convar ~= "rtx_topbr_metallic", "the metallic switch changes nothing since R11 and is not on the page")
-    assert(not (item.text or ""):find("map reload", 1, true), "enabling needs no map reload")
-end
-assert(Has(items, "help", "text", "Imported characters use Imported game PBR instead."))
-assert(Has(items, "help", "text", "A real PBR mod for a texture always wins over it."))
-assert(Has(items, "help", "text", "rtx-remix/mods/~gmod_topbr"))
-assert(Has(items, "check", "label", "Debug Output") and Has(items, "button", "label", "Clear Cache"))
+-- The surface materials page itself runs in surface_driver_harness.lua.
+assert(pages.RTX_Client_ToPBR.title == "Surface materials (PBR)", pages.RTX_Client_ToPBR.title)
 
+local title, items
 title, items = Build("RTX_Client_AutoCategorization")
 assert(title == "Auto-Categorization", title)
 local world = assert(Has(items, "check", "label", "World Geometry"))
@@ -106,4 +87,4 @@ sent = PublicBranch(false, false)
 assert(sent == "rtx_lightupdater_branch_reset=1", sent)
 sent = PublicBranch(true, true)
 assert(sent == "", "after the reset the player's choice stays: " .. sent)
-io.write("PASS RTX settings pages: ToPBR is marked experimental, its range starts at the map's own surfaces, names Imported game PBR, no dead metallic switch, no map reload; World Geometry help and the rtx.conf rule; on the public branch the pages, and the forced light updaters reset once\n")
+io.write("PASS RTX settings pages: the surface materials page is registered; World Geometry help and the rtx.conf rule; on the public branch the pages, and the forced light updaters reset once\n")

@@ -110,7 +110,7 @@ slider); what does not fit is a help line below the control (an option's sixth f
 - **One tab.** The RTX add-ons register their panels under four Utilities categories: "RTX",
   "RTX Remix", "RTX Remix - API Lights" and "Glass Rewrite Remixed". A wrapper around
   `spawnmenu.AddToolMenuOption` moves them, unchanged, into the tab under these categories:
-  - "Rendering": Base Options, Performance, ToPBR, Auto-Categorization;
+  - "Rendering": Base Options, Performance, Surface materials (PBR), Auto-Categorization;
   - "Lights": Flashlight, Map, the wrappers, Entity Light HUD;
   - "Water and glass": RTX Water, Glass settings.
 
