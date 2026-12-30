@@ -6,12 +6,15 @@ Trains the small network that says what a game texture is made of
 ## Order
 
 1. [`scans.py`](scans.py.md): fetch the CC0 material scans (about 13 minutes).
-2. [`teach.py`](teach.py.md): train the teacher and let it judge the game pictures (about 16 minutes).
-3. [`student.py`](student.py.md): train the small network (about 30 minutes).
-4. [`export.py`](export.py.md): write `rtx_surface_net.dat`.
-5. [`judge.py`](judge.py.md): export and see what the exported network says of the reviewed textures.
+2. [`teach.py`](teach.py.md): train two teachers with other models and seeds, and let them judge the game pictures (20 minutes each).
+3. [`merge.py`](merge.py.md): one judgement out of the two.
+4. [`student.py`](student.py.md): train the small network (about 40 minutes).
+5. [`export.py`](export.py.md): write `rtx_surface_net.dat`.
+6. [`judge.py`](judge.py.md): export and see what the exported network says of the reviewed textures.
+7. [`weigh.py`](weigh.py.md): fit how much the picture counts against the names, and copy the constants to the converter.
 
-[`common.py`](common.py.md) holds what steps 2 and 3 share. It runs on Google Colab; a T4 is enough. The default
+[`common.py`](common.py.md) holds what the steps share. It wants a graphics card with 32 GB (an A100: the times above);
+with smaller batches 15 GB are enough. It runs on a rented machine or on Google Colab, never needs the game, and its default
 paths are under `/content`. Keep the scripts together in one folder.
 
 ## The picture archives

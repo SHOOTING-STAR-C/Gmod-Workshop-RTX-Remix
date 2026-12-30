@@ -1,6 +1,6 @@
 """A strong teacher for the small network of the surface converter.
 
-DINOv2 ViT-B/14 (Apache-2.0, Meta; from torch.hub) sees the texture at 448x448; its last blocks and small heads learn
+DINOv2 (ViT-L/14, Apache-2.0, Meta; from torch.hub) sees the texture at 448x448; its last blocks and small heads learn
 the family, metal and roughness from CC0 scans (measured) and from the reviewed game textures (family), a little from
 stock textures whose names are plain. Then it judges every texture we have.
 """
@@ -42,12 +42,12 @@ def pictures(path, keep):
 
 
 class Scans:
-    """The scans, read from the disk as they are asked for: the machine has 12 GB."""
+    """The scans, read from the disk as they are asked for: all of them are 5 GB."""
 
     def __init__(s, folder, names):
         s.folder = folder
         s.n = names
-        s.ex = ThreadPoolExecutor(4)
+        s.ex = ThreadPoolExecutor(16)
 
     def __len__(s):
         return len(s.n)
@@ -88,7 +88,7 @@ def data(scan_dir, scan_list, reviewed, stock):
 
 class Teacher(nn.Module):
 
-    def __init__(s, name='dinov2_vitb14'):
+    def __init__(s, name):
         super().__init__()
         s.name = name
         s.v = torch.hub.load('facebookresearch/dinov2', name)
@@ -109,15 +109,16 @@ class Teacher(nn.Module):
         return p[:, :K], p[:, K], p[:, K + 1], p[:, K + 2], s.c(torch.cat([g, t.mean(1)], 1))
 
 
-def main(minutes, out, soft_path, paths):
+def main(minutes, out, soft_path, paths, model, N, NG, tuned, seed):
+    """N scans and NG game pictures a step; the last `tuned` blocks of the model learn too."""
     X, fam, hasM, hold, Y, yf, wt, te, nrev = data(*paths)
     print('scans', len(X), 'game pictures', len(Y), 'with a label', int((yf >= 0).sum()),
           'held out', int(te.sum()), flush=True)
-    net = Teacher().to(dev)
+    net = Teacher(model).to(dev)
     blocks = len(net.v.blocks)
     for p in net.v.parameters():
         p.requires_grad = False
-    slow = [p for b in net.v.blocks[blocks - 5:] for p in b.parameters()] + list(net.v.norm.parameters())
+    slow = [p for b in net.v.blocks[blocks - tuned:] for p in b.parameters()] + list(net.v.norm.parameters())
     for p in slow:
         p.requires_grad = True
     opt = torch.optim.AdamW([dict(params=slow, lr=2.5e-5, base=2.5e-5),
@@ -132,11 +133,11 @@ def main(minutes, out, soft_path, paths):
     gt = torch.nonzero(~te & (yf >= 0))[:, 0]
     gc = torch.bincount(yf[gt], minlength=K).float().clamp_min(8)
     gw = gc[yf[gt]]**-.5 * wt[gt]
-    g = random.Random(5)
+    torch.manual_seed(seed)
+    g = random.Random(seed)
     t0 = time.time()
     it = 0
     last = t0
-    N, NG = 10, 22
 
     def judge(ids):
         r = []
@@ -286,5 +287,11 @@ if __name__ == '__main__':
     parser.add_argument('--reviewed', default='/content/corpus256.zip', help='archive of reviewed textures')
     parser.add_argument('--stock', default='/content/stock256.zip', help='archive of stock textures')
     parser.add_argument('--soft', default='/content/soft.pt', help="the teacher's judgement, written")
+    parser.add_argument('--model', default='dinov2_vitl14', help="dinov2_vitl14, dinov2_vitl14_reg or a smaller one of torch.hub's")
+    parser.add_argument('--batch-scans', type=int, default=24)
+    parser.add_argument('--batch-pictures', type=int, default=56)
+    parser.add_argument('--blocks', type=int, default=8, help='how many of the last blocks learn')
+    parser.add_argument('--seed', type=int, default=5)
     args = parser.parse_args()
-    main(args.minutes, args.out, args.soft, (args.scans, args.scan_list, args.reviewed, args.stock))
+    main(args.minutes, args.out, args.soft, (args.scans, args.scan_list, args.reviewed, args.stock), args.model,
+         args.batch_scans, args.batch_pictures, args.blocks, args.seed)

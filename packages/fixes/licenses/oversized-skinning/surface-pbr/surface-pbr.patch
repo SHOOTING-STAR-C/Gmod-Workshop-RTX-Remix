@@ -442,10 +442,10 @@ index 0000000000000000000000000000000000000000..d275fc960d52de5277a4c47f1312b658
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_converter.cpp b/source/material_pipeline/to_pbr/surface_converter.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..b98852f043fda98b848a8812443adfc37e526076
+index 0000000000000000000000000000000000000000..4d7fc54f1c76b1b0b0876f2623c5008b1cd33d39
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_converter.cpp
-@@ -0,0 +1,743 @@
+@@ -0,0 +1,749 @@
 +// GPL-2.0. See surface_converter.h.
 +
 +#include "surface_converter.h"
@@ -708,10 +708,16 @@ index 0000000000000000000000000000000000000000..b98852f043fda98b848a8812443adfc3
 +
 +bool Converter::Take(Task& task) {
 +    std::unique_lock<std::mutex> lock(m_mutex);
-+    m_wake.wait(lock, [this] {
++    const auto something = [this] {
 +        // Several at once only while the map's own list is open, which is while the map loads; one at a time in the game.
 +        return m_stop || (!m_tasks.empty() && (m_settings.kinds || m_tasks.front().what == Task::What::Free) && (m_mapOpen || m_active == 0));
-+    });
++    };
++    if (!m_wake.wait_for(lock, std::chrono::seconds(20), something)) {
++        lock.unlock();
++        Net::Rest(); // Nothing new for a while: the network's working memory goes back.
++        lock.lock();
++        m_wake.wait(lock, something);
++    }
 +    if (m_stop) return false;
 +    task = std::move(m_tasks.front());
 +    m_tasks.pop_front();
@@ -1789,10 +1795,10 @@ index 0000000000000000000000000000000000000000..daa6e24058b12114c489f2845b0a1eba
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_maps.h b/source/material_pipeline/to_pbr/surface_maps.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..4fd833d2f585dff9bec52e4e883b768d292a8f32
+index 0000000000000000000000000000000000000000..207da168ff169bfeef93168c256e95100119c14d
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_maps.h
-@@ -0,0 +1,355 @@
+@@ -0,0 +1,358 @@
 +#pragma once
 +
 +// GPL-2.0. Relief, roughness and metal of a surface from its colours (the native loader's ADR 0672).
@@ -1824,6 +1830,9 @@ index 0000000000000000000000000000000000000000..4fd833d2f585dff9bec52e4e883b768d
 +namespace ToPBR {
 +namespace Surface {
 +
++// Whether the picture alone may find metal on a sheet of many substances (a gun, a machine, a vehicle). The network has learned metal from tiling
++// materials so far: on real weapon textures only a third of what it took for metal was, mostly dark plastic was not. There a mask of the author's decides.
++constexpr bool MetalFromPicture = false;
 +constexpr float NeutralRoughness = 0.7f; // rtx.legacyMaterial.roughnessConstant of the package's defaults.
 +
 +// One channel of floats.
@@ -2102,9 +2111,9 @@ index 0000000000000000000000000000000000000000..4fd833d2f585dff9bec52e4e883b768d
 +            // Bare metal is grey; what has a colour on a metal sheet is rust, paint or dirt.
 +            const float grey = 1 - Smooth(softChroma.v[i], .24f, .50f), lit = Smooth(g14.v[i], .05f, .13f);
 +            metal = recipe.metal * grey;
-+            if (recipe.metalNeedsMask) metal *= maskSays ? Smooth(mask, .35f, .7f) : metalSeen ? 1.f : 0.f;
++            if (recipe.metalNeedsMask) metal *= maskSays ? Smooth(mask, .35f, .7f) : MetalFromPicture && metalSeen ? Smooth(seen.metal.v[i], .75f, .95f) : 0.f;
 +            else { metal *= lit; rough += ((std::max)(rough, .62f) - rough) * (1 - grey) * .8f; }
-+            if (metalSeen) metal *= recipe.metalNeedsMask && !maskSays ? Smooth(seen.metal.v[i], .75f, .95f) : Smooth(seen.metal.v[i], .10f, .45f);
++            if (metalSeen && (maskSays || !recipe.metalNeedsMask)) metal *= Smooth(seen.metal.v[i], .10f, .45f); // What the picture says is no metal is none.
 +        }
 +        if (maskSays) rough = rough * (1 - recipe.mask * .45f * mask) + recipe.mask * .10f * (1 - mask);
 +        if (looked) { // Where the network is sure, half the way to what it saw; never shinier than this kind of surface gets.
@@ -2150,10 +2159,10 @@ index 0000000000000000000000000000000000000000..4fd833d2f585dff9bec52e4e883b768d
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_net.cpp b/source/material_pipeline/to_pbr/surface_net.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..26d0f5ac2ef5ade036dbadb2117e7ccefd381a8e
+index 0000000000000000000000000000000000000000..7dcc75457de22de64653524e573e024356b0ad79
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_net.cpp
-@@ -0,0 +1,435 @@
+@@ -0,0 +1,676 @@
 +// GPL-2.0. See surface_net.h. The layers here are those of tools/surface_net/train.py's Net, in the same order.
 +
 +#include "surface_net.h"
@@ -2167,9 +2176,7 @@ index 0000000000000000000000000000000000000000..26d0f5ac2ef5ade036dbadb2117e7cce
 +#include <vector>
 +
 +#include <immintrin.h>
-+#ifdef _MSC_VER
 +#include <intrin.h>
-+#endif
 +
 +namespace MaterialPipeline {
 +namespace ToPBR {
@@ -2179,70 +2186,92 @@ index 0000000000000000000000000000000000000000..26d0f5ac2ef5ade036dbadb2117e7cce
 +
 +constexpr int In = 256, Out = 128, OutPlanes = int(Families) + 3;
 +
-+// Feature maps with a border of one texel, which repeats the edge.
-+struct Feature {
-+    int c = 0, n = 0, stride = 0; // Channels, side, floats a row.
-+    std::vector<float> v;
-+    Feature() = default;
-+    Feature(int channels, int side) : c(channels), n(side), stride(side + 2), v(std::size_t(channels) * (side + 2) * (side + 2)) {}
-+    float* row(int channel, int y) { return v.data() + (std::size_t(channel) * (n + 2) + std::size_t(y + 1)) * stride + 1; }
-+    const float* row(int channel, int y) const { return const_cast<Feature*>(this)->row(channel, y); }
-+    void Edges() {
-+        for (int k = 0; k < c; ++k) {
-+            for (int y = 0; y < n; ++y) { float* r = row(k, y); r[-1] = r[0]; r[n] = r[n - 1]; }
-+            std::memcpy(row(k, -1) - 1, row(k, 0) - 1, sizeof(float) * stride);
-+            std::memcpy(row(k, n) - 1, row(k, n - 1) - 1, sizeof(float) * stride);
-+        }
++// Channels are padded to whole blocks: 16 floats are two registers of AVX2 or four of SSE.
++constexpr std::size_t Block = 16;
++constexpr std::size_t Padded(int channels) { return (std::size_t(channels) + Block - 1) / Block * Block; }
++
++// What one thread works with, kept from layer to layer and from texture to texture: new memory costs more than the sums.
++struct Room {
++    std::vector<float> in, out;
++    std::vector<std::vector<float>> spare;
++    std::vector<float> Take(std::size_t size) {
++        std::size_t best = spare.size();
++        for (std::size_t i = 0; i < spare.size(); ++i) if (spare[i].size() >= size && (best == spare.size() || spare[i].size() < spare[best].size())) best = i;
++        if (best == spare.size() || spare[best].size() > size * 2) return std::vector<float>(size);
++        std::swap(spare[best], spare.back());
++        std::vector<float> v = std::move(spare.back());
++        spare.pop_back();
++        return v;
 +    }
 +};
 +
-+struct Conv { int in = 0, out = 0, step = 1; std::vector<float> w, b; }; // w: out x in x 9
++// Feature maps, all channels of a texel side by side, with a border of one texel that repeats the edge.
++struct Feature {
++    int c = 0, n = 0;    // Channels, side.
++    std::size_t s = 0;   // Floats a texel.
++    Room* room;
++    std::vector<float> v; // Holds anything until it is written.
++    Feature(Room& r, int channels, int side) : c(channels), n(side), s(Padded(channels)), room(&r), v(r.Take(s * (side + 2) * (side + 2))) {}
++    Feature(Feature&& o) noexcept : c(o.c), n(o.n), s(o.s), room(o.room), v(std::move(o.v)) { o.room = nullptr; }
++    Feature& operator=(Feature&& o) noexcept { std::swap(c, o.c); std::swap(n, o.n); std::swap(s, o.s); std::swap(room, o.room); std::swap(v, o.v); return *this; }
++    ~Feature() { if (room) try { room->spare.push_back(std::move(v)); } catch (const std::bad_alloc&) {} }
++    float* at(int y, int x) { return v.data() + (std::size_t(y + 1) * (n + 2) + std::size_t(x + 1)) * s; }
++    const float* at(int y, int x) const { return const_cast<Feature*>(this)->at(y, x); }
++    void Edges() {
++        for (int y = 0; y < n; ++y) { std::memcpy(at(y, -1), at(y, 0), s * 4); std::memcpy(at(y, n), at(y, n - 1), s * 4); }
++        std::memcpy(at(-1, -1), at(0, -1), s * 4 * (n + 2));
++        std::memcpy(at(n, -1), at(n - 1, -1), s * 4 * (n + 2));
++    }
++};
++
++struct Conv {
++    int in = 0, out = 0, step = 1;
++    bool more = false;               // Adds its input to what it finds.
++    std::vector<int8_t> w, mid;      // As in the file: out x in x 9; and what comes on top of the middle one, out x in, or nothing.
++    std::vector<float> scale, midScale, same, b; // For each output; same: its own input as it is.
++    std::vector<float> ready;        // As the sums want it; only in the copy that works.
++};
 +
 +struct Weights {
-+    Conv a, b1, c1, d1, e1, ud, d3, uc, c3, ub, b3;
++    Conv a, c1, d1, e1, ud, d3, uc, c3, ub, b3;
 +    std::array<std::vector<Conv>, 4> deep; // The convolutions that follow at each size, on the way down.
 +    std::vector<float> g, gb, o, ob, k, kb; // Linear layers and the last 1x1 convolution.
 +    uint32_t number = 0;
 +    std::array<float, Families> golden{};
++    template <class F> void Each(F&& f) {
++        for (Conv* c : {&a, &c1, &d1, &e1, &ud, &d3, &uc, &c3, &ub, &b3}) f(*c);
++        for (auto& level : deep) for (Conv& c : level) f(c);
++    }
 +};
 +
-+// o[x] += sum of nine rows, each times its weight.
-+using AddRows = void (*)(float* o, const float* const* r, const float* k, int n);
-+
-+void AddRowsSse(float* o, const float* const* r, const float* k, int n) {
-+    __m128 w[9];
-+    for (int j = 0; j < 9; ++j) w[j] = _mm_set1_ps(k[j]);
-+    int x = 0;
-+    for (; x + 4 <= n; x += 4) {
-+        __m128 s = _mm_loadu_ps(o + x);
-+        for (int j = 0; j < 9; ++j) s = _mm_add_ps(s, _mm_mul_ps(w[j], _mm_loadu_ps(r[j] + x)));
-+        _mm_storeu_ps(o + x, s);
-+    }
-+    for (; x < n; ++x) for (int j = 0; j < 9; ++j) o[x] += k[j] * r[j][x];
-+}
-+
-+#if defined(__GNUC__) && !defined(__clang__)
-+__attribute__((target("avx2,fma")))
-+#endif
-+void AddRowsAvx(float* o, const float* const* r, const float* k, int n) {
-+    const __m256 a = _mm256_set1_ps(k[0]), b = _mm256_set1_ps(k[1]), c = _mm256_set1_ps(k[2]), d = _mm256_set1_ps(k[3]), e = _mm256_set1_ps(k[4]),
-+                 f = _mm256_set1_ps(k[5]), g = _mm256_set1_ps(k[6]), h = _mm256_set1_ps(k[7]), i = _mm256_set1_ps(k[8]);
-+    int x = 0;
-+    for (; x + 8 <= n; x += 8) {
-+        __m256 s = _mm256_loadu_ps(o + x);
-+        __m256 t = _mm256_mul_ps(a, _mm256_loadu_ps(r[0] + x));
-+        s = _mm256_fmadd_ps(b, _mm256_loadu_ps(r[1] + x), s); t = _mm256_fmadd_ps(c, _mm256_loadu_ps(r[2] + x), t);
-+        s = _mm256_fmadd_ps(d, _mm256_loadu_ps(r[3] + x), s); t = _mm256_fmadd_ps(e, _mm256_loadu_ps(r[4] + x), t);
-+        s = _mm256_fmadd_ps(f, _mm256_loadu_ps(r[5] + x), s); t = _mm256_fmadd_ps(g, _mm256_loadu_ps(r[6] + x), t);
-+        s = _mm256_fmadd_ps(h, _mm256_loadu_ps(r[7] + x), s); t = _mm256_fmadd_ps(i, _mm256_loadu_ps(r[8] + x), t);
-+        _mm256_storeu_ps(o + x, _mm256_add_ps(s, t));
-+    }
-+    _mm256_zeroupper();
-+    for (; x < n; ++x) for (int j = 0; j < 9; ++j) o[x] += k[j] * r[j][x];
-+}
++struct Sse {
++    using T = __m128;
++    static constexpr std::size_t N = 4;
++    static __forceinline T Load(const float* p) { return _mm_loadu_ps(p); }
++    static __forceinline void Store(float* p, T v) { _mm_storeu_ps(p, v); }
++    static __forceinline T Set(float v) { return _mm_set1_ps(v); }
++    static __forceinline T Add(T a, T b) { return _mm_add_ps(a, b); }
++    static __forceinline T Sub(T a, T b) { return _mm_sub_ps(a, b); }
++    static __forceinline T Mul(T a, T b) { return _mm_mul_ps(a, b); }
++    static __forceinline T MulAdd(T a, T b, T c) { return _mm_add_ps(_mm_mul_ps(a, b), c); }
++    static __forceinline T Max(T a, T b) { return _mm_max_ps(a, b); }
++    static __forceinline void Done() {}
++};
++struct Avx {
++    using T = __m256;
++    static constexpr std::size_t N = 8;
++    static __forceinline T Load(const float* p) { return _mm256_loadu_ps(p); }
++    static __forceinline void Store(float* p, T v) { _mm256_storeu_ps(p, v); }
++    static __forceinline T Set(float v) { return _mm256_set1_ps(v); }
++    static __forceinline T Add(T a, T b) { return _mm256_add_ps(a, b); }
++    static __forceinline T Sub(T a, T b) { return _mm256_sub_ps(a, b); }
++    static __forceinline T Mul(T a, T b) { return _mm256_mul_ps(a, b); }
++    static __forceinline T MulAdd(T a, T b, T c) { return _mm256_fmadd_ps(a, b, c); }
++    static __forceinline T Max(T a, T b) { return _mm256_max_ps(a, b); }
++    static __forceinline void Done() { _mm256_zeroupper(); }
++};
 +
 +bool HasAvx2() {
-+#ifdef _MSC_VER
 +    int r[4];
 +    __cpuid(r, 0);
 +    if (r[0] < 7) return false;
@@ -2251,57 +2280,204 @@ index 0000000000000000000000000000000000000000..26d0f5ac2ef5ade036dbadb2117e7cce
 +    if ((_xgetbv(0) & 6) != 6) return false;
 +    __cpuidex(r, 7, 0);
 +    return (r[1] & (1 << 5)) != 0;
-+#else
-+    return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
-+#endif
 +}
 +
-+Feature Run(const Conv& conv, const Feature& in, AddRows add) {
-+    const int n = in.n / conv.step;
-+    Feature out(conv.out, n);
-+    // A step of two reads every other texel: laid out once for each input row, so that the sum runs over whole vectors.
-+    std::vector<float> apart;
-+    if (conv.step == 2) {
-+        apart.resize(std::size_t(in.c) * (in.n + 2) * n * 3);
-+        for (int i = 0; i < in.c; ++i)
-+            for (int y = -1; y <= in.n; ++y) {
-+                const float* s = in.row(i, y);
-+                float* d = apart.data() + (std::size_t(i) * (in.n + 2) + std::size_t(y + 1)) * n * 3;
-+                for (int x = 0; x < n; ++x) { d[x] = s[2 * x - 1]; d[n + x] = s[2 * x]; d[2 * n + x] = s[2 * x + 1]; }
-+            }
++// R rows of a, k long, times two registers' width of b: the sums stay in registers for the whole of k.
++template <class V, int R>
++void Kernel(const float* a, std::size_t lda, std::size_t k, const float* b, float* c, std::size_t ldc) {
++    typename V::T c0 = V::Set(0), d0 = c0, c1 = c0, d1 = c0, c2 = c0, d2 = c0, c3 = c0, d3 = c0, c4 = c0, d4 = c0, c5 = c0, d5 = c0;
++    for (std::size_t p = 0; p < k; ++p, b += Block) {
++        const typename V::T x = V::Load(b), y = V::Load(b + V::N);
++        { const typename V::T v = V::Set(a[p]); c0 = V::MulAdd(v, x, c0); d0 = V::MulAdd(v, y, d0); }
++        if constexpr (R > 1) { const typename V::T v = V::Set(a[lda + p]); c1 = V::MulAdd(v, x, c1); d1 = V::MulAdd(v, y, d1); }
++        if constexpr (R > 2) { const typename V::T v = V::Set(a[lda * 2 + p]); c2 = V::MulAdd(v, x, c2); d2 = V::MulAdd(v, y, d2); }
++        if constexpr (R > 3) { const typename V::T v = V::Set(a[lda * 3 + p]); c3 = V::MulAdd(v, x, c3); d3 = V::MulAdd(v, y, d3); }
++        if constexpr (R > 4) { const typename V::T v = V::Set(a[lda * 4 + p]); c4 = V::MulAdd(v, x, c4); d4 = V::MulAdd(v, y, d4); }
++        if constexpr (R > 5) { const typename V::T v = V::Set(a[lda * 5 + p]); c5 = V::MulAdd(v, x, c5); d5 = V::MulAdd(v, y, d5); }
 +    }
-+    const float* rows[9];
-+    for (int o = 0; o < conv.out; ++o) {
-+        for (int y = 0; y < n; ++y) std::fill_n(out.row(o, y), n, conv.b[std::size_t(o)]);
-+        for (int i = 0; i < in.c; ++i) {
-+            const float* k = conv.w.data() + (std::size_t(o) * in.c + i) * 9;
-+            for (int y = 0; y < n; ++y) {
-+                for (int j = 0; j < 3; ++j) {
-+                    if (conv.step == 1) { const float* r = in.row(i, y + j - 1); rows[j * 3] = r - 1; rows[j * 3 + 1] = r; rows[j * 3 + 2] = r + 1; }
-+                    else { const float* r = apart.data() + (std::size_t(i) * (in.n + 2) + std::size_t(2 * y + j)) * n * 3; rows[j * 3] = r; rows[j * 3 + 1] = r + n; rows[j * 3 + 2] = r + 2 * n; }
++    V::Store(c, c0); V::Store(c + V::N, d0);
++    if constexpr (R > 1) { V::Store(c + ldc, c1); V::Store(c + ldc + V::N, d1); }
++    if constexpr (R > 2) { V::Store(c + ldc * 2, c2); V::Store(c + ldc * 2 + V::N, d2); }
++    if constexpr (R > 3) { V::Store(c + ldc * 3, c3); V::Store(c + ldc * 3 + V::N, d3); }
++    if constexpr (R > 4) { V::Store(c + ldc * 4, c4); V::Store(c + ldc * 4 + V::N, d4); }
++    if constexpr (R > 5) { V::Store(c + ldc * 5, c5); V::Store(c + ldc * 5 + V::N, d5); }
++}
++
++// c = a x b: a is m rows of k (lda apart), b lies in columns of a block's width, c is m rows of padded `outs`.
++template <class V>
++void Multiply(const float* a, std::size_t lda, std::size_t m, std::size_t k, const float* b, std::size_t outs, float* c, std::size_t ldc) {
++    for (std::size_t j = 0; j < outs; j += Block, b += k * Block)
++        for (std::size_t h = 0; h < Block; h += V::N * 2)
++            for (std::size_t i = 0; i < m;) {
++                const float* x = a + i * lda;
++                float* y = c + i * ldc + j + h;
++                switch (m - i) {
++                case 1: Kernel<V, 1>(x, lda, k, b + h, y, ldc); i += 1; break;
++                case 2: Kernel<V, 2>(x, lda, k, b + h, y, ldc); i += 2; break;
++                case 3: Kernel<V, 3>(x, lda, k, b + h, y, ldc); i += 3; break;
++                case 4: Kernel<V, 4>(x, lda, k, b + h, y, ldc); i += 4; break;
++                case 5: Kernel<V, 5>(x, lda, k, b + h, y, ldc); i += 5; break;
++                default: Kernel<V, 6>(x, lda, k, b + h, y, ldc); i += 6; break;
 +                }
-+                add(out.row(o, y), rows, k, n);
++            }
++    V::Done();
++}
++
++// Where a weight lies for Multiply: output o, input i of k.
++constexpr std::size_t Place(std::size_t o, std::size_t i, std::size_t k) { return o / Block * Block * k + i * Block + o % Block; }
++
++// The convolutions of step 1 are done on tiles of 4 x 4 texels after Winograd (Lavin and Gray 2016): 36 products where the plain sum has 144.
++constexpr int Tile = 4, Side = 6, Spots = Side * Side;
++
++void Prepare(Conv& c) {
++    const std::size_t in = std::size_t(c.in), out = std::size_t(c.out), wide = Padded(c.out);
++    const auto nine = [&c, in](std::size_t o, std::size_t i, float (&w)[9]) {
++        const int8_t* q = c.w.data() + (o * in + i) * 9;
++        for (int j = 0; j < 9; ++j) w[j] = q[j] * c.scale[o];
++        if (!c.mid.empty()) w[4] += c.mid[o * in + i] * c.midScale[o] + (o == i ? c.same[o] : 0);
++    };
++    float w[9];
++    if (c.step == 2) {
++        c.ready.assign(wide * in * 9, 0);
++        for (std::size_t o = 0; o < out; ++o)
++            for (std::size_t i = 0; i < in; ++i)
++            {
++                nine(o, i, w);
++                for (std::size_t j = 0; j < 9; ++j) c.ready[Place(o, j * in + i, in * 9)] = w[j];
++            }
++        return;
++    }
++    static constexpr float G[Side][3] = {{1 / 4.f, 0, 0}, {-1 / 6.f, -1 / 6.f, -1 / 6.f}, {-1 / 6.f, 1 / 6.f, -1 / 6.f}, {1 / 24.f, 1 / 12.f, 1 / 6.f}, {1 / 24.f, -1 / 12.f, 1 / 6.f}, {0, 0, 1}};
++    const std::size_t each = wide * in;
++    c.ready.assign(each * Spots, 0);
++    for (std::size_t o = 0; o < out; ++o)
++        for (std::size_t i = 0; i < in; ++i) {
++            nine(o, i, w);
++            float half[Side][3];
++            for (int u = 0; u < Side; ++u) for (int x = 0; x < 3; ++x) half[u][x] = G[u][0] * w[x] + G[u][1] * w[3 + x] + G[u][2] * w[6 + x];
++            const std::size_t at = Place(o, i, in);
++            for (int u = 0; u < Side; ++u) for (int v = 0; v < Side; ++v)
++                c.ready[std::size_t(u * Side + v) * each + at] = half[u][0] * G[v][0] + half[u][1] * G[v][1] + half[u][2] * G[v][2];
++        }
++}
++
++// Six values of a line into Winograd's six, and back into four.
++template <class V>
++__forceinline void Into(const typename V::T (&d)[Side], typename V::T (&r)[Side]) {
++    using T = typename V::T;
++    const T four = V::Set(4), five = V::Set(5), two = V::Set(2);
++    const T a = V::Sub(d[4], V::Mul(four, d[2])), b = V::Sub(d[3], V::Mul(four, d[1])), c = V::Sub(d[4], d[2]), e = V::Mul(two, V::Sub(d[3], d[1]));
++    r[0] = V::Add(V::Sub(V::Mul(four, d[0]), V::Mul(five, d[2])), d[4]);
++    r[1] = V::Add(a, b); r[2] = V::Sub(a, b);
++    r[3] = V::Add(c, e); r[4] = V::Sub(c, e);
++    r[5] = V::Add(V::Sub(V::Mul(four, d[1]), V::Mul(five, d[3])), d[5]);
++}
++template <class V>
++__forceinline void Back(const typename V::T (&m)[Side], typename V::T (&r)[Tile]) {
++    using T = typename V::T;
++    const T a = V::Add(m[1], m[2]), b = V::Sub(m[1], m[2]), c = V::Add(m[3], m[4]), d = V::Sub(m[3], m[4]);
++    r[0] = V::Add(V::Add(m[0], a), c);
++    r[1] = V::Add(b, V::Mul(V::Set(2), d));
++    r[2] = V::Add(a, V::Mul(V::Set(4), c));
++    r[3] = V::Add(V::Add(b, V::Mul(V::Set(8), d)), m[5]);
++}
++
++template <class V>
++Feature Tiled(const Conv& conv, const Feature& in, Room& room) {
++    using T = typename V::T;
++    Feature out(room, conv.out, in.n);
++    const int across = in.n / Tile;
++    const int most = (std::max)(1, 96 / across); // Rows of tiles at once, so that they stay in the processor's near memory.
++    const std::size_t cap = std::size_t(most) * across;
++    if (room.in.size() < cap * in.s * Spots) room.in.resize(cap * in.s * Spots);
++    if (room.out.size() < cap * out.s * Spots) room.out.resize(cap * out.s * Spots);
++    const std::size_t each = out.s * std::size_t(in.c);
++    const bool more = conv.more;
++    std::vector<float> bias(out.s);
++    std::copy(conv.b.begin(), conv.b.end(), bias.begin());
++    for (int first = 0; first < across; first += most) {
++        const int rows = (std::min)(most, across - first);
++        const std::size_t tiles = std::size_t(rows) * across;
++        for (std::size_t t = 0; t < tiles; ++t) {
++            const int y0 = (first + int(t) / across) * Tile - 1, x0 = int(t) % across * Tile - 1;
++            for (std::size_t c = 0; c < in.s; c += V::N) {
++                T m[Side][Side];
++                for (int y = 0; y < Side; ++y) {
++                    const float* p = in.at(y0 + y, x0) + c;
++                    T d[Side];
++                    for (int x = 0; x < Side; ++x) d[x] = V::Load(p + std::size_t(x) * in.s);
++                    Into<V>(d, m[y]);
++                }
++                for (int x = 0; x < Side; ++x) {
++                    T d[Side], r[Side];
++                    for (int y = 0; y < Side; ++y) d[y] = m[y][x];
++                    Into<V>(d, r);
++                    for (int y = 0; y < Side; ++y) V::Store(room.in.data() + (std::size_t(y * Side + x) * tiles + t) * in.s + c, r[y]);
++                }
 +            }
 +        }
-+        const bool more = conv.step == 1 && conv.in == conv.out;
-+        for (int y = 0; y < n; ++y) {
-+            float* r = out.row(o, y);
-+            if (more) { const float* s = in.row(o, y); for (int x = 0; x < n; ++x) r[x] = (std::max)(r[x], 0.f) + s[x]; }
-+            else for (int x = 0; x < n; ++x) r[x] = (std::max)(r[x], 0.f);
++        for (std::size_t f = 0; f < Spots; ++f)
++            Multiply<V>(room.in.data() + f * tiles * in.s, in.s, tiles, std::size_t(in.c), conv.ready.data() + f * each, out.s, room.out.data() + f * tiles * out.s, out.s);
++        const T zero = V::Set(0);
++        for (std::size_t t = 0; t < tiles; ++t) {
++            const int y0 = (first + int(t) / across) * Tile, x0 = int(t) % across * Tile;
++            for (std::size_t c = 0; c < out.s; c += V::N) {
++                T m[Tile][Side];
++                for (int x = 0; x < Side; ++x) {
++                    T d[Side], r[Tile];
++                    for (int y = 0; y < Side; ++y) d[y] = V::Load(room.out.data() + (std::size_t(y * Side + x) * tiles + t) * out.s + c);
++                    Back<V>(d, r);
++                    for (int y = 0; y < Tile; ++y) m[y][x] = r[y];
++                }
++                const T b = V::Load(bias.data() + c);
++                for (int y = 0; y < Tile; ++y) {
++                    T r[Tile];
++                    Back<V>(m[y], r);
++                    for (int x = 0; x < Tile; ++x) {
++                        const T v = V::Max(V::Add(r[x], b), zero);
++                        V::Store(out.at(y0 + y, x0 + x) + c, more ? V::Add(v, V::Load(in.at(y0 + y, x0 + x) + c)) : v);
++                    }
++                }
++            }
 +        }
++        V::Done();
 +    }
 +    out.Edges();
 +    return out;
 +}
 +
++// Step 2: the nine texels of every output laid side by side, then one product.
++template <class V>
++Feature Halved(const Conv& conv, const Feature& in, Room& room) {
++    const int n = in.n / 2;
++    Feature out(room, conv.out, n);
++    const std::size_t c = std::size_t(in.c), k = c * 9;
++    if (room.in.size() < k * n) room.in.resize(k * n);
++    for (int y = 0; y < n; ++y) {
++        float* to = room.in.data();
++        for (int x = 0; x < n; ++x)
++            for (int j = 0; j < 3; ++j) {
++                const float* from = in.at(2 * y - 1 + j, 2 * x - 1);
++                for (int i = 0; i < 3; ++i, to += c, from += in.s) std::memcpy(to, from, c * 4);
++            }
++        Multiply<V>(room.in.data(), k, std::size_t(n), k, conv.ready.data(), out.s, out.at(y, 0), out.s);
++        for (int x = 0; x < n; ++x) { float* r = out.at(y, x); for (std::size_t o = 0; o < std::size_t(out.c); ++o) r[o] = (std::max)(r[o] + conv.b[o], 0.f); }
++    }
++    out.Edges();
++    return out;
++}
++
++template <class V>
++Feature Run(const Conv& conv, const Feature& in, Room& room) { return conv.step == 2 ? Halved<V>(conv, in, room) : Tiled<V>(conv, in, room); }
++
 +// Twice the size by repeating texels, plus the feature map of the way down.
 +Feature UpAdd(const Feature& small, const Feature& large) {
-+    Feature out(large.c, large.n);
-+    for (int c = 0; c < large.c; ++c)
-+        for (int y = 0; y < large.n; ++y) {
-+            const float *s = small.row(c, y / 2), *l = large.row(c, y);
-+            float* o = out.row(c, y);
-+            for (int x = 0; x < large.n; ++x) o[x] = s[x >> 1] + l[x];
++    Feature out(*large.room, large.c, large.n);
++    for (int y = 0; y < large.n; ++y)
++        for (int x = 0; x < large.n; ++x) {
++            const float *s = small.at(y / 2, x / 2), *l = large.at(y, x);
++            float* o = out.at(y, x);
++            for (std::size_t c = 0; c < out.s; c += 4) _mm_storeu_ps(o + c, _mm_add_ps(_mm_loadu_ps(s + c), _mm_loadu_ps(l + c)));
 +        }
 +    out.Edges();
 +    return out;
@@ -2335,7 +2511,28 @@ index 0000000000000000000000000000000000000000..26d0f5ac2ef5ade036dbadb2117e7cce
 +        m_at += need;
 +        return true;
 +    }
-+    bool Layer(Conv& c, int in, int out, int step) { c.in = in; c.out = out; c.step = step; return Tensor(std::size_t(out), std::size_t(in) * 9, c.w, c.b); }
++    // `branches`: what a folded layer of three branches needs, 8 bits being too few for their sum: a scale of the middle's extras, its own input's share,
++    // and those extras after the weights.
++    bool Layer(Conv& c, int in, int out, int step, bool branches) {
++        c.in = in; c.out = out; c.step = step;
++        c.more = !branches && step == 1 && in == out;
++        const std::size_t outputs = std::size_t(out), each = std::size_t(in) * 9, numbers = branches ? 4 : 2, mids = branches ? std::size_t(in) : 0;
++        if (m_at + outputs * (numbers * 4 + each + mids) > End()) return false;
++        c.scale.resize(outputs); c.b.resize(outputs);
++        if (branches) { c.midScale.resize(outputs); c.same.resize(outputs); }
++        for (std::size_t o = 0; o < outputs; ++o) {
++            float v[4]{};
++            std::memcpy(v, m_bytes.data() + m_at + o * numbers * 4, numbers * 4);
++            for (const float x : v) if (!std::isfinite(x)) return false;
++            c.scale[o] = v[0]; c.b[o] = v[1];
++            if (branches) { c.midScale[o] = v[2]; c.same[o] = v[3]; }
++        }
++        const int8_t* q = reinterpret_cast<const int8_t*>(m_bytes.data() + m_at + outputs * numbers * 4);
++        c.w.assign(q, q + outputs * each);
++        c.mid.assign(q + outputs * each, q + outputs * (each + mids));
++        m_at += outputs * (numbers * 4 + each + mids);
++        return true;
++    }
 +    bool Done() const { return m_at == End(); }
 +    std::size_t End() const { return m_bytes.size() < 4 ? 0 : m_bytes.size() - 4; }
 +
@@ -2354,6 +2551,21 @@ index 0000000000000000000000000000000000000000..26d0f5ac2ef5ade036dbadb2117e7cce
 +std::shared_ptr<const Weights> g_weights; // Read with atomic_load by every thread, set once.
 +
 +std::shared_ptr<const Weights> Loaded() { return std::atomic_load(&g_weights); }
++
++// The weights as the sums want them are sixteen times as large as in the file: made when a texture comes, let go when there are none (Rest).
++std::mutex g_preparing;
++thread_local std::unique_ptr<Room> t_room;
++std::shared_ptr<const Weights> g_ready;
++
++std::shared_ptr<const Weights> Ready() {
++    std::lock_guard<std::mutex> lock(g_preparing);
++    if (!g_ready) if (const auto held = Loaded()) {
++        auto made = std::make_shared<Weights>(*held);
++        made->Each([](Conv& c) { Prepare(c); c.w = {}; c.mid = {}; });
++        g_ready = std::move(made);
++    }
++    return g_ready;
++}
 +
 +float Sigmoid(float x) { return 1 / (1 + std::exp(-(std::min)((std::max)(x, -30.f), 30.f))); }
 +
@@ -2374,21 +2586,27 @@ index 0000000000000000000000000000000000000000..26d0f5ac2ef5ade036dbadb2117e7cce
 +    Weights& w = *made;
 +    Reader r(file);
 +    uint32_t mark = 0, layout = 0;
-+    std::array<uint16_t, 5> n{};
++    if (!r.Get(mark) || mark != 0x4E534C4Eu || !r.Get(layout) || (layout != 1 && layout != 2)) return false;
++    const bool branches = layout == 2;
++    std::array<uint16_t, 5> n{}; // Channels at the five sizes; layout 2 has no second one for the largest.
 +    std::array<uint16_t, 4> many{};
-+    if (!r.Get(mark) || mark != 0x4E534C4Eu || !r.Get(layout) || layout != 1 || !r.Get(n) || !r.Get(many) || !r.Get(w.golden)) return false;
++    if (!r.Get(n) || !r.Get(many) || !r.Get(w.golden)) return false;
 +    for (const uint16_t width : n) if (width < 8 || width > 512) return false;
-+    for (const uint16_t count : many) if (count > 16) return false;
++    for (const uint16_t count : many) if (count > 24) return false;
 +    const int A = n[0], B = n[1], C = n[2], D = n[3], E = n[4];
++    if (branches && (A != B || many[0])) return false;
++    const auto layer = [&](Conv& c, int in, int out, int step) { return r.Layer(c, in, out, step, branches); };
 +    const auto deep = [&](std::size_t level, int width) {
-+        w.deep[level].resize(many[level]);
-+        for (Conv& c : w.deep[level]) if (!r.Layer(c, width, width, 1)) return false;
++        const std::size_t before = w.deep[level].size();
++        w.deep[level].resize(before + many[level]);
++        for (std::size_t k = before; k < w.deep[level].size(); ++k) if (!layer(w.deep[level][k], width, width, 1)) return false;
 +        return true;
 +    };
-+    if (!(r.Layer(w.a, 5, A, 2) && r.Layer(w.b1, A, B, 1) && deep(0, B) && r.Layer(w.c1, B, C, 2) && deep(1, C) &&
-+          r.Layer(w.d1, C, D, 2) && deep(2, D) && r.Layer(w.e1, D, E, 2) && deep(3, E) &&
-+          r.Tensor(std::size_t(E), std::size_t(E) * 2, w.g, w.gb) && r.Layer(w.ud, E, D, 1) && r.Layer(w.d3, D, D, 1) && r.Layer(w.uc, D, C, 1) &&
-+          r.Layer(w.c3, C, C, 1) && r.Layer(w.ub, C, B, 1) && r.Layer(w.b3, B, B, 1) && r.Tensor(std::size_t(OutPlanes), std::size_t(B), w.o, w.ob) &&
++    if (!layer(w.a, 5, A, 2)) return false;
++    if (!branches) { w.deep[0].resize(1); if (!layer(w.deep[0][0], A, B, 1)) return false; }
++    if (!(deep(0, B) && layer(w.c1, B, C, 2) && deep(1, C) && layer(w.d1, C, D, 2) && deep(2, D) && layer(w.e1, D, E, 2) && deep(3, E) &&
++          r.Tensor(std::size_t(E), std::size_t(E) * 2, w.g, w.gb) && layer(w.ud, E, D, 1) && layer(w.d3, D, D, 1) && layer(w.uc, D, C, 1) &&
++          layer(w.c3, C, C, 1) && layer(w.ub, C, B, 1) && layer(w.b3, B, B, 1) && r.Tensor(std::size_t(OutPlanes), std::size_t(B), w.o, w.ob) &&
 +          r.Tensor(Families, std::size_t(E), w.k, w.kb) && r.Done())) return false;
 +    w.number = crc | 1;
 +    std::atomic_store(&g_weights, std::shared_ptr<const Weights>(std::move(made)));
@@ -2402,55 +2620,74 @@ index 0000000000000000000000000000000000000000..26d0f5ac2ef5ade036dbadb2117e7cce
 +    return true;
 +}
 +
++void Rest() {
++    t_room.reset();
++    std::lock_guard<std::mutex> lock(g_preparing);
++    g_ready.reset();
++}
++
++template <class V>
++void Sums(const Weights& w, const Feature& x, Room& room, std::vector<float>& planes, std::vector<float>& whole) {
++    const auto run = [&](const Conv& c, const Feature& f) { return Run<V>(c, f, room); };
++    const auto deep = [&](std::size_t level, Feature f) { for (const Conv& c : w.deep[level]) f = run(c, f); return f; };
++    const Feature b = deep(0, run(w.a, x)), c = deep(1, run(w.c1, b)), d = deep(2, run(w.d1, c));
++    Feature e = deep(3, run(w.e1, d));
++    const std::size_t width = std::size_t(e.c);
++    std::vector<float> pooled(width * 2, 0), g(width);
++    std::copy(e.at(0, 0), e.at(0, 0) + width, pooled.begin() + std::ptrdiff_t(width));
++    for (int y = 0; y < e.n; ++y)
++        for (int i = 0; i < e.n; ++i) {
++            const float* v = e.at(y, i);
++            for (std::size_t k = 0; k < width; ++k) { pooled[k] += v[k]; pooled[width + k] = (std::max)(pooled[width + k], v[k]); }
++        }
++    for (std::size_t k = 0; k < width; ++k) pooled[k] /= float(e.n * e.n);
++    for (std::size_t o = 0; o < width; ++o) {
++        float v = w.gb[o];
++        for (std::size_t i = 0; i < width * 2; ++i) v += w.g[o * width * 2 + i] * pooled[i];
++        g[o] = (std::max)(v, 0.f);
++    }
++    for (int y = 0; y < e.n; ++y) for (int i = 0; i < e.n; ++i) { float* v = e.at(y, i); for (std::size_t k = 0; k < width; ++k) v[k] += g[k]; }
++    e.Edges();
++    const Feature yd = run(w.d3, UpAdd(run(w.ud, e), d)), yc = run(w.c3, UpAdd(run(w.uc, yd), c)), yb = run(w.b3, UpAdd(run(w.ub, yc), b));
++    planes.assign(std::size_t(OutPlanes) * Out * Out, 0);
++    const std::size_t in = std::size_t(yb.c), wide = Padded(OutPlanes);
++    std::vector<float> last(wide * in), line(wide * Out);
++    for (std::size_t o = 0; o < std::size_t(OutPlanes); ++o) for (std::size_t k = 0; k < in; ++k) last[Place(o, k, in)] = w.o[o * in + k];
++    for (int y = 0; y < Out; ++y) {
++        Multiply<V>(yb.at(y, 0), yb.s, Out, in, last.data(), wide, line.data(), wide);
++        for (std::size_t o = 0; o < std::size_t(OutPlanes); ++o) {
++            float* r = planes.data() + (o * Out + std::size_t(y)) * Out;
++            for (std::size_t i = 0; i < std::size_t(Out); ++i) r[i] = line[i * wide + o] + w.ob[o];
++        }
++    }
++    whole.assign(Families, 0);
++    for (std::size_t o = 0; o < Families; ++o) { whole[o] = w.kb[o]; for (std::size_t i = 0; i < width; ++i) whole[o] += w.k[o * width + i] * g[i]; }
++}
++
 +bool Raw(const Image& picture, std::vector<float>& planes, std::vector<float>& whole, bool simple) {
-+    const auto held = Loaded();
-+    if (!held || picture.empty()) return false;
-+    const Weights& w = *held;
++    if (picture.empty()) return false;
++    const auto held = Ready();
++    if (!held) return false;
 +    static const bool fast = HasAvx2();
-+    const AddRows add = fast && !simple ? AddRowsAvx : AddRowsSse;
 +    const Image small = Resize(picture, uint32_t(In), uint32_t(In));
-+    Feature x(5, In);
++    if (!t_room) t_room = std::make_unique<Room>();
++    Feature x(*t_room, 5, In);
 +    double sum = 0, squares = 0;
 +    for (int y = 0; y < In; ++y)
 +        for (int i = 0; i < In; ++i) {
 +            const uint8_t* p = small.rgba.data() + (std::size_t(y) * In + i) * 4;
++            float* v = x.at(y, i);
 +            const float r = p[0] / 255.f, g = p[1] / 255.f, b = p[2] / 255.f, l = r * .299f + g * .587f + b * .114f;
-+            x.row(0, y)[i] = (r - .45f) * 2; x.row(1, y)[i] = (g - .45f) * 2; x.row(2, y)[i] = (b - .45f) * 2; x.row(3, y)[i] = l;
-+            x.row(4, y)[i] = ((std::max)({r, g, b}) - (std::min)({r, g, b})) * 3 - .5f;
++            v[0] = (r - .45f) * 2; v[1] = (g - .45f) * 2; v[2] = (b - .45f) * 2; v[3] = l;
++            v[4] = ((std::max)({r, g, b}) - (std::min)({r, g, b})) * 3 - .5f;
 +            sum += l; squares += double(l) * l;
 +        }
 +    const double n = double(In) * In, mean = sum / n, spread = std::sqrt((std::max)(0., (squares - sum * mean) / (n - 1)));
 +    const float scale = .5f / (std::max)(float(spread), .04f);
-+    for (int y = 0; y < In; ++y) for (int i = 0; i < In; ++i) x.row(3, y)[i] = (x.row(3, y)[i] - float(mean)) * scale;
++    for (int y = 0; y < In; ++y) for (int i = 0; i < In; ++i) { float& l = x.at(y, i)[3]; l = (l - float(mean)) * scale; }
 +    x.Edges();
-+
-+    const auto deep = [&](std::size_t level, Feature f) { for (const Conv& c : w.deep[level]) f = Run(c, f, add); return f; };
-+    const Feature b = deep(0, Run(w.b1, Run(w.a, x, add), add)), c = deep(1, Run(w.c1, b, add)), d = deep(2, Run(w.d1, c, add));
-+    Feature e = deep(3, Run(w.e1, d, add));
-+    std::vector<float> pooled(std::size_t(e.c) * 2), g(std::size_t(e.c));
-+    for (int k = 0; k < e.c; ++k) {
-+        float total = 0, most = e.row(k, 0)[0];
-+        for (int y = 0; y < e.n; ++y) for (int i = 0; i < e.n; ++i) { const float v = e.row(k, y)[i]; total += v; most = (std::max)(most, v); }
-+        pooled[std::size_t(k)] = total / (e.n * e.n);
-+        pooled[std::size_t(e.c + k)] = most;
-+    }
-+    for (std::size_t o = 0; o < g.size(); ++o) {
-+        float v = w.gb[o];
-+        for (std::size_t i = 0; i < pooled.size(); ++i) v += w.g[o * pooled.size() + i] * pooled[i];
-+        g[o] = (std::max)(v, 0.f);
-+        for (int y = 0; y < e.n; ++y) { float* r = e.row(int(o), y); for (int i = 0; i < e.n; ++i) r[i] += g[o]; }
-+    }
-+    e.Edges();
-+    const Feature yd = Run(w.d3, UpAdd(Run(w.ud, e, add), d), add), yc = Run(w.c3, UpAdd(Run(w.uc, yd, add), c), add), yb = Run(w.b3, UpAdd(Run(w.ub, yc, add), b), add);
-+    planes.assign(std::size_t(OutPlanes) * Out * Out, 0);
-+    for (int o = 0; o < OutPlanes; ++o)
-+        for (int y = 0; y < Out; ++y) {
-+            float* r = planes.data() + (std::size_t(o) * Out + y) * Out;
-+            std::fill_n(r, Out, w.ob[std::size_t(o)]);
-+            for (int k = 0; k < yb.c; ++k) { const float v = w.o[std::size_t(o) * yb.c + k]; const float* s = yb.row(k, y); for (int i = 0; i < Out; ++i) r[i] += v * s[i]; }
-+        }
-+    whole.assign(Families, 0);
-+    for (std::size_t o = 0; o < Families; ++o) { whole[o] = w.kb[o]; for (std::size_t i = 0; i < g.size(); ++i) whole[o] += w.k[o * g.size() + i] * g[i]; }
++    if (fast && !simple) Sums<Avx>(*held, x, *t_room, planes, whole);
++    else Sums<Sse>(*held, x, *t_room, planes, whole);
 +    return true;
 +}
 +
@@ -2529,61 +2766,74 @@ index 0000000000000000000000000000000000000000..26d0f5ac2ef5ade036dbadb2117e7cce
 +    }
 +}
 +
++namespace {
++
++// How names and picture are weighed. Fitted to the reviewed remasters (tools/surface_net/weigh.py), mostly to the maps the network never
++// saw, with a wrong claim dearer than silence and a wrong claim of metal, tile or marble dearest.
++constexpr float Of_Place = .71f, Of_Substance = .94f, Of_Folder = .94f, Of_Object = .88f, Of_SurfaceProp = .81f, Of_ModelProp = .82f; // How often each kind of word is right.
++constexpr float Weight = 1.2f, Chance = .205f;      // The picture's say, and the agreement that changes nothing.
++constexpr float Enough = .59f;                      // Less sure than this: nothing is claimed.
++constexpr float Contradicted = .123f;               // Less agreement than this contradicts a word ..
++constexpr float Dull = .90f, Shiny = .88f;          // .. and the picture's own claim takes a weak word's place from here on;
++constexpr float Silences = .83f;                    // a strong word it only silences.
++constexpr float AloneDull = .59f, AloneShiny = .85f; // Where there is no word at all.
++
++// Families that look alike enough for one to be taken for the other without harm.
++float Near(Family a, Family b) {
++    if (a == b) return 1;
++    static constexpr Family alike[][2] = {{Family::Concrete, Family::Plaster}, {Family::Concrete, Family::Asphalt}, {Family::Concrete, Family::Stone}, {Family::Brick, Family::Stone},
++        {Family::Stone, Family::Ground}, {Family::Asphalt, Family::Ground}, {Family::Fabric, Family::Paper}, {Family::Painted, Family::Plastic}, {Family::Metal, Family::Painted},
++        {Family::Tile, Family::Marble}, {Family::Plaster, Family::Paper}, {Family::Asphalt, Family::Stone}};
++    for (const auto& pair : alike) if ((a == pair[0] && b == pair[1]) || (a == pair[1] && b == pair[0])) return .6f;
++    return 0;
++}
++bool Shines(Family f) { return f == Family::Metal || f == Family::Tile || f == Family::Marble; }
++
++} // namespace
++
 +Decision Decide(const Result& words, const NetFamilies* picture) {
 +    Decision d;
 +    d.c = words.c;
 +    d.from = words.from;
-+    // How often each kind of evidence was right on the reviewed textures.
 +    float trust = 0;
 +    switch (words.from) {
-+    case From::Place: trust = .90f; break;
-+    case From::Substance: trust = .94f; break;
-+    case From::Folder: trust = .88f; break;
-+    case From::SurfaceProp: trust = .74f; break;
-+    case From::Object: trust = .84f; break;
-+    case From::ModelProp: trust = .70f; break;
++    case From::Place: trust = Of_Place; break;
++    case From::Substance: trust = Of_Substance; break;
++    case From::Folder: trust = Of_Folder; break;
++    case From::Object: trust = Of_Object; break;
++    case From::SurfaceProp: trust = Of_SurfaceProp; break;
++    case From::ModelProp: trust = Of_ModelProp; break;
 +    default: break;
 +    }
++    const auto nothing = [&d] { d.c = Class::Generic; d.sure = .30f; return d; };
 +    const Family told = FamilyOf(words.c);
 +    if (!picture) { d.sure = words.from == From::Nothing ? .35f : trust; return d; }
 +    if (words.from != From::Nothing && told == Family::Other) { d.sure = trust; return d; }
 +
-+    // Families that look alike enough for one to be taken for the other without harm.
-+    const auto near = [](Family a, Family b) {
-+        if (a == b) return 1.f;
-+        const auto pair = [&](Family x, Family y) { return (a == x && b == y) || (a == y && b == x); };
-+        if (pair(Family::Concrete, Family::Plaster) || pair(Family::Concrete, Family::Asphalt) || pair(Family::Concrete, Family::Stone) || pair(Family::Brick, Family::Stone) ||
-+            pair(Family::Stone, Family::Ground) || pair(Family::Asphalt, Family::Ground) || pair(Family::Fabric, Family::Paper) || pair(Family::Painted, Family::Plastic) ||
-+            pair(Family::Metal, Family::Painted) || pair(Family::Tile, Family::Marble) || pair(Family::Plaster, Family::Paper) || pair(Family::Asphalt, Family::Stone)) return .6f;
-+        return 0.f;
-+    };
-+    // Shiny claims need more: a dull floor that shines is the worst mistake there is.
-+    const auto needs = [](Family f) { return f == Family::Metal ? .90f : f == Family::Tile || f == Family::Marble ? .85f : f == Family::Leather || f == Family::Painted ? .80f : .70f; };
 +    std::size_t best = 0;
 +    for (std::size_t f = 1; f < Families; ++f) if (picture->p[f] > picture->p[best]) best = f;
 +    const Family seen = Family(best);
++    const Class claim = ClassOf(seen);
++    const float p = picture->p[best];
 +    if (words.from == From::Nothing) {
-+        const Class c = ClassOf(seen);
-+        const float p = picture->p[best];
-+        if (c == Class::Generic || p < needs(seen)) { d.c = Class::Generic; d.sure = .30f; return d; }
-+        d.c = c;
++        const float need = Shines(seen) ? AloneShiny : AloneDull;
++        if (claim == Class::Generic || p < need) return nothing();
++        d.c = claim;
 +        d.from = From::Picture;
-+        d.sure = .45f + .45f * (p - needs(seen)) / (1 - needs(seen));
++        d.sure = .45f + .45f * (p - need) / (1 - need);
 +        return d;
 +    }
 +    float agree = 0;
-+    for (std::size_t f = 0; f < Families; ++f) agree += picture->p[f] * near(told, Family(f));
-+    // Odds: the words' own, times how much likelier the picture finds what they say than chance does.
-+    const float odds = trust / (1 - trust) * std::pow((std::max)(agree, .01f) / .22f, .55f);
-+    d.sure = (std::min)(odds / (1 + odds), .97f);
-+    const bool weak = words.from == From::SurfaceProp || words.from == From::ModelProp || words.from == From::Object;
-+    if (weak && agree < .08f && picture->p[best] >= needs(seen) && ClassOf(seen) != Class::Generic) {
-+        d.c = ClassOf(seen); // The picture contradicts a weak word outright.
-+        d.from = From::Picture;
-+        d.sure = .5f;
++    for (std::size_t f = 0; f < Families; ++f) agree += picture->p[f] * Near(told, Family(f));
++    if (agree < Contradicted && claim != Class::Generic) {
++        const bool weak = words.from == From::SurfaceProp || words.from == From::ModelProp || words.from == From::Object;
++        if (weak && p >= (Shines(seen) ? Shiny : Dull)) { d.c = claim; d.from = From::Picture; d.sure = .5f; return d; }
++        if (!weak && p >= Silences) return nothing();
 +    }
-+    if (d.sure < .5f) { d.c = Class::Generic; d.sure = .30f; }
-+    return d;
++    // The words' own odds, times how much likelier the picture finds what they say than chance does.
++    const float odds = trust / (1 - trust) * std::pow((std::max)(agree, .01f) / Chance, Weight);
++    d.sure = (std::min)(odds / (1 + odds), .97f);
++    return d.sure < Enough ? nothing() : d;
 +}
 +
 +} // namespace Surface
@@ -2591,19 +2841,19 @@ index 0000000000000000000000000000000000000000..26d0f5ac2ef5ade036dbadb2117e7cce
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_net.h b/source/material_pipeline/to_pbr/surface_net.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..2a83941f4cf343a8ec4fae88d5fd60d401dcd60e
+index 0000000000000000000000000000000000000000..8e9bab77fe26827d2b2ebde30544bd6acad7ba13
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_net.h
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,67 @@
 +#pragma once
 +
 +// GPL-2.0. The small network that looks at a texture and says what it is made of (the native loader's ADR 0673).
 +//
 +// It sees the texture at 256 x 256 and answers at 128 x 128: how likely each of 18 families of substance is, how metallic
-+// and how rough each spot is, and how sure it is of that. It was trained on Google Colab: a large vision model (DINOv2)
-+// learned the task from about 3,400 CC0 material scans (ambientCG, Poly Haven), whose roughness and metal were measured, and
-+// from the families of the project's reviewed remasters; this small one learned from the scans and from that teacher's
-+// judgement of game textures (tools/surface_net in the loader's repository has the scripts and the numbers). Its weights,
++// and how rough each spot is, and how sure it is of that. Two large vision models (DINOv2) learned the task from about 3,400
++// CC0 material scans (ambientCG, Poly Haven), whose roughness and metal were measured, and from the families of the project's
++// reviewed remasters; this small one learned from the scans and from their mean judgement of game textures
++// (tools/surface_net in the loader's repository has the scripts and the numbers). Its weights,
 +// in 8 bits, are a file of the package, data_static/rtx_surface_net.dat; without it the names decide alone.
 +//
 +// It does not decide alone. Decide() weighs its word against what the names and $surfaceprop say; where both leave a
@@ -2650,6 +2900,8 @@ index 0000000000000000000000000000000000000000..2a83941f4cf343a8ec4fae88d5fd60d4
 +bool Load(const std::vector<uint8_t>& file);
 +// The number of the weights in use, part of every file's name; 0 without weights.
 +uint32_t Version();
++// Lets go of the working copy of the weights (some 30 MB) and of what this thread worked with (some 15) until the next texture comes.
++void Rest();
 +// Fills `seen` at the picture's size and, if asked, the families of the whole picture. False without weights.
 +bool Look(const Image& picture, Seen& seen, NetFamilies* families);
 +// For the tests: the plain outputs, 128 x 128 each: families, metal, roughness (as logits) and log variance.
@@ -3838,10 +4090,10 @@ index f4f4c57f8121b59d5f9bee0a0c86fdcce5e07375..4f20b6a2c5f36102358ac8a5d6780d7a
  // @param stream - Output stream
 diff --git a/tests/surface_pbr_test.cpp b/tests/surface_pbr_test.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..11e5c18ca2933eeeb69008062013834e87af7605
+index 0000000000000000000000000000000000000000..140e6d1f8e0b6ad2b769fc37e1cb391c6efc6507
 --- /dev/null
 +++ b/tests/surface_pbr_test.cpp
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,251 @@
 +// GPL-2.0. The surface converter (the native loader's ADR 0672) without the game: texture hashes, names, material files,
 +// maps that claim nothing without evidence, and the converter on a small game made up in memory.
 +// cl /std:c++17 /EHsc /W4 /WX /DNOMINMAX tests\surface_pbr_test.cpp source\material_pipeline\to_pbr\surface_converter.cpp
@@ -3969,6 +4221,10 @@ index 0000000000000000000000000000000000000000..11e5c18ca2933eeeb69008062013834e
 +        const Maps m = Make(p, c, 1, {}, shiny, {}, true);
 +        for (std::size_t i = 0; i < m.rough.v.size(); i += 53) CHECK(m.rough.v[i] > RecipeOf(c).roughLow - .02f && m.metal.v[i] == 0);
 +    }
++    for (std::size_t c = 0; c < std::size_t(Class::Count); ++c) if (RecipeOf(Class(c)).metalNeedsMask && !MetalFromPicture) {
++        const Maps m = Make(p, Class(c), 1, {}, shiny, {}, true); // Without a mask of its author's a gun has no metal, whatever the network sees.
++        for (std::size_t i = 0; i < m.metal.v.size(); i += 53) CHECK(m.metal.v[i] == 0);
++    }
 +    const Files f = Pack(tile);
 +    CHECK(f.normal.size() == 148 + 64 * 64 + 32 * 32 + 16 * 16 + 8 * 8 + 16 + 16 + 16 && f.rough.size() * 2 == f.normal.size() + 148);
 +}
@@ -3998,14 +4254,22 @@ index 0000000000000000000000000000000000000000..11e5c18ca2933eeeb69008062013834e
 +    for (int y = 0; y < 256; ++y) for (int x = 0; x < 256; ++x) { uint8_t* t = p.rgba.data() + (y * 256 + x) * 4; t[0] = uint8_t(x * 7); t[1] = uint8_t(y * 5); t[2] = uint8_t(x + y); t[3] = 255; }
 +    std::vector<float> a, b, wa, wb, golden;
 +    CHECK(Net::Raw(p, b, wb, true));
-+    const auto from = std::chrono::steady_clock::now();
-+    CHECK(Net::Raw(p, a, wa, false) && a.size() == b.size() && Net::Golden(golden));
-+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
++    Net::Rest();
++    double took[4]{};
++    for (double& ms : took) { // The first one makes the weights ready.
++        const auto from = std::chrono::steady_clock::now();
++        CHECK(Net::Raw(p, a, wa, false) && a.size() == b.size() && Net::Golden(golden));
++        ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
++    }
 +    float apart = 0, off = 0;
 +    for (std::size_t i = 0; i < a.size(); ++i) apart = (std::max)(apart, std::fabs(a[i] - b[i]));
 +    for (std::size_t i = 0; i < Families; ++i) off = (std::max)(off, std::fabs(wa[i] - golden[i]));
-+    std::printf("network: AVX2 against SSE %.5f, against the trainer %.5f, %.1f ms a texture\n", apart, off, ms);
-+    CHECK(apart < .02f && off < .02f);
++    std::printf("network: AVX2 against SSE %.7f, against the trainer %.7f, %.1f ms a texture, the first %.1f\n", apart, off, (std::min)({took[1], took[2], took[3]}), took[0]);
++    float low = 1e30f, high = -1e30f; // The check has something to compare: the answers differ from family to family and from spot to spot.
++    for (const float v : golden) { low = (std::min)(low, v); high = (std::max)(high, v); }
++    const auto ends = std::minmax_element(a.begin(), a.end());
++    std::printf("  whole %.2f to %.2f, spots %.2f to %.2f\n", low, high, *ends.first, *ends.second);
++    CHECK(apart < .02f && off < .02f && high - low > .5f && *ends.second - *ends.first > .5f);
 +}
 +
 +struct Game {

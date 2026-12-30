@@ -14,7 +14,8 @@ from common import DOM, DT, FAM, K, SC, Net, crop, degrade, dev, feat, rects
 from teach import data
 
 
-def main(minutes, out, w, soft_path, paths, deep=(1, 2, 3, 4)):
+def main(minutes, out, w, soft_path, paths, deep, N, NG, rate, seed):
+    """w and deep: channels and blocks of the levels; N scans and NG game pictures a step."""
     S, fam, hasM, hold, Y, yf, wt, te, nrev = data(*paths)
     X = torch.empty((len(S), 512, 512, 7), dtype=torch.uint8, device=dev)
     for i in range(0, len(S), 64):
@@ -42,11 +43,11 @@ def main(minutes, out, w, soft_path, paths, deep=(1, 2, 3, 4)):
     nod = [p for p in net.parameters() if p.ndim <= 1]
     opt = torch.optim.AdamW([dict(params=dec, weight_decay=2e-2), dict(params=nod, weight_decay=0)], 3e-3)
     print(sum(p.numel() for p in net.parameters()), 'weights', flush=True)
-    g = random.Random(6)
+    torch.manual_seed(seed)
+    g = random.Random(seed)
     t0 = time.time()
     it = 0
     last = t0
-    N, NG = 28, 56
     yy, xx = torch.meshgrid(torch.arange(256, device=dev), torch.arange(256, device=dev), indexing='ij')
 
     def test(sd, full=False):
@@ -117,7 +118,7 @@ def main(minutes, out, w, soft_path, paths, deep=(1, 2, 3, 4)):
         if q >= 1:
             break
         for pg in opt.param_groups:
-            pg['lr'] = 3.5e-3 * min(1, it / 300) * (.5 + .5 * math.cos(math.pi * q)) + 1e-5
+            pg['lr'] = rate * min(1, it / 300) * (.5 + .5 * math.cos(math.pi * q)) + 1e-5
 
         # scans: the first half of the batch becomes sheets of several pieces
         ids = tr[torch.multinomial(pw, N, True)]
@@ -223,7 +224,13 @@ if __name__ == '__main__':
     parser.add_argument('--scan-list', default='/content/cc0.json')
     parser.add_argument('--reviewed', default='/content/corpus256.zip', help='archive of reviewed textures')
     parser.add_argument('--stock', default='/content/stock256.zip', help='archive of stock textures')
-    parser.add_argument('--soft', default='/content/soft.pt', help="the teacher's judgement")
+    parser.add_argument('--soft', default='/content/soft.pt', help="the teachers' judgement")
+    parser.add_argument('--depths', default='1,2,3,4', help='blocks of the four lower levels')
+    parser.add_argument('--batch-scans', type=int, default=96)
+    parser.add_argument('--batch-pictures', type=int, default=160)
+    parser.add_argument('--rate', type=float, default=4e-3)
+    parser.add_argument('--seed', type=int, default=6)
     args = parser.parse_args()
     main(args.minutes, args.out, tuple(map(int, args.widths.split(','))), args.soft,
-         (args.scans, args.scan_list, args.reviewed, args.stock))
+         (args.scans, args.scan_list, args.reviewed, args.stock), tuple(map(int, args.depths.split(','))),
+         args.batch_scans, args.batch_pictures, args.rate, args.seed)
