@@ -38,8 +38,8 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 - The game's own textures now have relief, shine and metal in RTX: walls, floors, props, weapons, your hands, characters and
   vehicles. Glazed tiles reflect softly while their joints stay dull, corrugated steel and brick have depth, and what is unclear
-  stays exactly as the game shows it. It is on by default, needs no download, costs no measurable frame time or video memory, and
-  a map's surfaces are ready within a second or two while it loads.
+  stays exactly as the game shows it. It is on by default, needs no download and hardly any video memory, costs about
+  0.2 ms of a 10 ms frame at 4K (RTX 5090), and a map's surfaces are ready within a second or two while it loads.
 - New page **Surface materials (PBR)** under Utilities > RTX Remix: choose where it applies (map, props, weapons, hands,
   characters, vehicles, everything else), how strong relief, shine and metal are, the detail and a disk limit. Look at a surface
   to see what it was taken for, and correct it.
