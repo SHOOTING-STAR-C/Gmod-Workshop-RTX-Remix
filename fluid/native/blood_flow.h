@@ -75,7 +75,9 @@ class Flow {
   Mesh moving_, lying_;
   Report report_;
   std::vector<Order> orders_, taken_;
-  unsigned coming_ = 0;       // drops of hits that wait among the orders
+  // How many drops there are, for the game's thread, which asks at any time: the thread writes report_ meanwhile. Those of the picture before, those handed
+  // over since, and those of hits that wait among the orders.
+  unsigned drops_ = 0, coming_ = 0;
   float seconds_ = 0;
   Look look_;
   unsigned most_ = 0;

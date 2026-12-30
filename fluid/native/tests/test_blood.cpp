@@ -496,6 +496,23 @@ TEST_CASE("blood beside the game answers for each picture and is the same each t
   std::printf("blood beside the game: %u pictures, %zu landings\n", pictures, one.size() / 4);
 }
 
+TEST_CASE("what was just handed to the thread is counted, however far it is") {
+  for (int turn = 0; turn < 20; ++turn) {
+    Flow flow;
+    unsigned drops = 0, hits = 0;
+    while (const unsigned more = flow.hit(pistol(hits))) drops += more, ++hits;
+    CHECK(drops > kMostDrops * 9 / 10 && drops <= kMostDrops);
+    CHECK(!flow.fling({0, 0, 40}, {0, 0, 10}, .5f, 0) == (drops >= kMostDrops));
+    // The next picture takes all of it over. Whether its thread is through, half way or has not begun: there is no room.
+    flow.go(kFrame, Look{{-60, -90, 60}, 960}, 40);
+    CHECK(flow.hit(pistol(99)) == 0);
+    CHECK(flow.report().drops > kMostDrops / 2);
+    CHECK(flow.hit(pistol(99)) <= kMostDrops - flow.report().drops);
+    flow.clear();
+    CHECK(flow.hit(pistol(99)) == 147);
+  }
+}
+
 // ---- Lua ----
 
 using namespace nl::glass::test;

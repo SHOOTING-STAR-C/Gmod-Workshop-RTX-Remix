@@ -23,7 +23,8 @@ its light are.
 4. **Light both ways.** The scene's sun, sky and lamps light the smoke through the rays of the see-through particles' grid; the smoke shades itself;
    what glows is summed up into a few sphere lights that the path tracer samples like any lamp. A small lit copy of each box is met by shadow rays and
    mirrored rays, so that smoke throws shadows and mirrors show fire.
-5. **The eye's view is laid over the denoised picture's input, before the upscaler**, with the matter's own motion where it hides what is behind it.
+5. **The eye's view is laid over the denoised picture's input, before the upscaler**, with the matter's own motion where it hides what is behind it. Sparks are single
+   points on the processor. Each is drawn over that as its way within the picture, and adds to a pixel once, with all of its light.
 6. **Limits before beauty.** Memory has a fixed limit for each quality and later boxes are coarser before one is refused. The passes are timed; when they
    take more than `rtx.gmod.fluid.budget` for most of a second they do less, in three steps. Without matter nothing runs, and 8 s later the
    memory is given back.
@@ -84,6 +85,7 @@ game's clock changes cancels out. Mean frame time in ms / 99th percentile; "card
 - The second row runs at the last of the three steps. With a budget of 3 ms and 72 steps a second, as it was before, that row had 16.26 ms, 3.0 of them on the card. The first row
   is from that build; at its frame rate both make the same steps.
 - At 1920x1080, three fires at the same place, in turns within one session: 4.86 ms simulated and 4.82 with the game's own, the 99th percentile 6.6 and 6.5 ms.
+- The sparks of an explosion take 0.003 ms of the card at 1920x1080.
 - Not measured: any other card.
 - An earlier comparison turned the switch every few seconds. It showed no difference for blood (somebody shot ten times a second) at 1080p and 0.3 ms at 4K, but it hides
   what shaders cost that stay in use for half a minute, so it says little about fire and smoke.
