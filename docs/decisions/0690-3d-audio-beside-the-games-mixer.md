@@ -21,7 +21,7 @@
 4. **Loudness is the game's:** its distance rule, volumes, ducking and mix groups, without its own damping by walls. A wall takes 42 % of the decibels it would in reality, or a map would fall silent behind doors.
 5. **A module of our own** (MIT, no dependency) with rays against brushes and hulls, Maekawa's formula for edges, mirrored sources, and a feedback delay network. The heads are SADIE II's (Apache-2.0), evened over all
    directions the classic way; no patented colour correction.
-6. **On by default**, each kind of sound, rooms and walls adjustable, one switch for all of it.
+6. **On by default** (the user, 2026-12-30, after four recordings from the game were sent to them: "Yes, on by default"), each kind of sound, rooms and walls adjustable, one switch for all of it.
 
 ## Consequences
 
