@@ -1,6 +1,26 @@
 {
  "schema": 1,
  "part": "fluid",
- "origins": {},
- "files": {}
+ "origins": {
+  "bin/gmcl_nlfluid_win64.dll": {
+   "source": "<repo>\\out\\build\\win64-release\\fluid\\native\\gmcl_nlfluid_win64.dll",
+   "git": {
+    "repository": "<repo>",
+    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
+    "commit": "da516bdcdffbcbb6b6515b93a04578e246e2584f",
+    "dirty": false
+   },
+   "imported": "2026-12-30T17:37:50+00:00"
+  }
+ },
+ "files": {
+  "bin/gmcl_nlfluid_win64.dll": {
+   "size": 337920,
+   "sha256": "e3d29be1c7941f1165834b11fe861135aa1a9d64131f70fda8c889dee62758fe",
+   "mtime_ns": 1798652265890102100,
+   "stored": "xz",
+   "stored_size": 142716,
+   "stored_sha256": "438ead37c33b57027c6787d7312fc45944652c980e3fb1af387f73250e2c3da3"
+  }
+ }
 }
