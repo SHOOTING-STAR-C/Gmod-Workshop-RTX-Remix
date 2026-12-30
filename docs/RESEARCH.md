@@ -2,6 +2,12 @@
 
 ## What Nova Defender finds of the map packs, 29 December 2026
 
+**Follow-up, 30 December 2026 UTC.** The guest case in `tools/tests/renderer_switch_harness.lua` ran the host's
+controller and the local menu through `loader/client/bootstrap.lua`. At `7eed16097` Source started before the
+pack's three-second timer fired. At `3f52a846e` a rebuilt bar could still reload twice with no time between
+clicks. The new cases also reproduced an early switch while the PreRender hook was missing for 2.5 seconds
+and a reload after the runtime had accepted a switch. See [0664](decisions/0664-one-map-reload-per-click.md).
+
 For [ADR 0660](decisions/0660-a-map-packs-reload-command-stays-off-servers.md). Nova Defender 1.12.0, the public checkout.
 
 - **Which names.** Of 28 map packs with Lua on the Workshop, 26 register `<prefix>rtx_reload` (24 different names; A24

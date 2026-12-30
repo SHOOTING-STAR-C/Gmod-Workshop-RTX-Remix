@@ -22,7 +22,7 @@ msgstr ""
 "Le dernier lancement de Garry's Mod n'a pas dépassé le démarrage de Lua. Il s'est arrêté dans %s.\n"
 "Si cela se reproduit, désactivez cet addon."
 
-#: nativeloader/lua/autorun/!nativeloader_map_reload.lua:72
+#: nativeloader/lua/autorun/!nativeloader_map_reload.lua:76
 #, c-format
 msgid "Reload %s RTX"
 msgstr "Recharger %s RTX"

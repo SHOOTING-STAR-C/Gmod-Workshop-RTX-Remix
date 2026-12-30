@@ -12,26 +12,27 @@ Workshop items of their own. This file spares each of them an update, and covers
 
 | Where | What happens |
 |---|---|
-| Another player's server | The verified multiplayer initializer ([`bootstrap.lua`](../../../../loader/client/bootstrap.lua.md)) runs the packs' Lua in an environment of its own. This file runs there first and puts a command library of its own in front of the packs. A name with `x_reload` in it is kept here and goes no further: no command table, no `concommand.Add` that a server's Lua may have replaced, no engine command. Every other name is passed on as it is |
+| Another player's server | The verified multiplayer initializer ([`bootstrap.lua`](../../../../loader/client/bootstrap.lua.md)) runs the packs' Lua in an environment of its own. The companion keeps the pack's reload callback for the menu and passes other registrations to the game unchanged. |
 | The player's own server, or one that allows a player's Lua | The game runs the packs' autoruns itself. The command is taken out of the game's table when the spawn menu's bar is built, and once more a frame after the map's start. Nova Defender looks for the first time when the player is authenticated, which is later |
 | A server that has the pack too | The server's copy of the command leaves the table as soon as the package's Lua runs. The entry reloads the player's own copy of the pack, if there is one |
 | Single-player | The command stays, beside the menu entry |
 
-Only a command whose function comes from a pack's file is taken: `autorun/<name>_rtx.lua` or the folder `<name>_rtx`. Another
-add-on's command stays, whatever its name.
+On both loading paths the name must end in `rtx_reload` and the function must come from
+`autorun/<name>_rtx.lua` or a Lua file in the folder `<name>_rtx`. A similarly named tool keeps its command.
 
 **The menu entry** calls the function that the pack registered, as the console would. It answers again after five seconds, and
 for the first time five seconds after the map's start: most packs start three seconds after either, and another reload
-before that would do the same work twice. A map without a pack has no entry, and no menu for it.
+before that would do the same work twice. Rebuilding the menu keeps the guest's own handler and the original
+deadline even if the host's hook runs last. A map without a pack has no entry, and no menu for it.
 
 **Vanilla (Source).** While it draws, the packs rest and the entry is grey. A switch to it that is asked for in the middle of a
 reload waits until the pack has started, else the pack would start in Source. For that the entry leaves the end of its five
 seconds in the table of the controller in charge, `NativeLoaderRenderer.mapReloadEnds`
 ([`nativeloader_renderer.lua`](client/nativeloader_renderer.lua.md)). A guest of a host with this package may run the host's
-controller; its table is the one thing that both copies see.
+controller. Both copies can read that table. The action also checks the runtime's requested and current view
+to avoid starting a reload between a request for Source and its first frame.
 
-**Inputs and outputs.** Nothing to call and nothing to set. The parts of names are in `TAKEN_FOR_CHEATS`: add one when an
-anti-cheat takes offence at another name of a pack. The entry's text is translated
+**Inputs and outputs.** Nothing to call and nothing to set. The entry's text is translated
 ([`companion/i18n`](../../../i18n/README.md)). No exit code.
 
 **Side effects.** None on disk. In the server realm it only sends itself to the clients.

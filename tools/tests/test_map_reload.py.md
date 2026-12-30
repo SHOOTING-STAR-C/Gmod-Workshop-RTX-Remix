@@ -15,7 +15,8 @@ through the real `loader/client/bootstrap.lua`.
 | `test_a_pack_whose_own_folder_registers_it` | The same on all three routes for a pack like Cathedral of Mercury, whose `<name>_rtx/runtime.lua` registers the command |
 | `test_another_players_server_never_hears_of_it` | Neither the command table nor a replaced `concommand.Add` ever has the name, in any spelling; every other command arrives whole, also at a function that the server puts in place later; the game's library is untouched; one click reloads once, and none while the pack still starts; the renderer switch is told; two packs on one map share the entry; no entry without a pack; a game mode without a spawn menu |
 | `test_a_pack_that_registers_as_the_map_starts` | The same for a pack that registers in `InitPostEntity` |
-| `test_a_server_that_has_the_pack_too` | The server's own copy of the command goes when the package's Lua runs, the entry reloads the player's own copy if there is one, and a guest of a host with the package has one entry |
+| `test_a_server_that_has_the_pack_too` | One entry reloads the player's own pack when present. A new menu bar keeps the handler and the five-second wait. |
+| `test_other_verified_commands_do_not_become_menu_actions` | The command suffix and the callback's source must both match a map reload. |
 | `test_every_published_pack` | All 24 reload commands of the published packs |
 | `test_the_entry_rests_while_source_draws` | Grey and without effect in Vanilla (Source), back with path tracing |
 | `test_nothing_without_rtx_and_nothing_but_the_file_in_the_server_realm` | The RTX gate, and the server realm |

@@ -247,9 +247,12 @@ elseif scenario == "guest" then
     eq(NativeLoaderRenderer.mapReloadEnds, now + 5, "the host's renderer switch is told how long the pack may take")
     eq(RUN.controller.mapReloadEnds, nil)
     buildBar()
+    click()
+    eq(RUN.stops + RUN.serverStops, 1, "rebuilding the bar cannot shorten the reload delay")
     wait(5)
     click()
-    eq(RUN.stops + RUN.serverStops, 2, "one entry and one reload in a bar that was built again")
+    eq(RUN.stops, 2, "the rebuilt bar still reloads the guest's pack")
+    eq(RUN.serverStops, 0, "the host's copy stays put")
 elseif scenario == "guest_of_a_pack" or scenario == "guest_with_the_pack" then
     -- A server that has the pack alone sent and ran it before the verified files.
     local own = scenario == "guest_with_the_pack"
@@ -277,7 +280,8 @@ elseif scenario == "remote" then
     local later = {}
     concommand.Add = function(name) later[name] = true end
     RUN.library.Add("testrtx_sun", function() end)
-    RUN.library.Add("TESTRTX_RELOAD", function() RUN.stops = RUN.stops + 1 RUN.starts = RUN.starts + 1 end)
+    RUN.library.Add("TESTRTX_RELOAD", load("RUN.stops = RUN.stops + 1 RUN.starts = RUN.starts + 1",
+        "@lua/autorun/gm_test_rtx.lua"))
     eq(table.concat(sorted(later), ","), "testrtx_sun", "a function that the server puts in place later gets the rest, too")
     eq(entry().text, ENTRY, "the entry is added to the bar that is there")
     click()
@@ -299,6 +303,19 @@ elseif scenario == "remote" then
     wait(5)
     click()
     eq(ran(), "4/3", "a spawn menu that the server built again has the entry")
+elseif scenario == "remote_unrelated" then
+    buildBar()
+    serverRuns({
+        ["tools/autorun/tools.lua"] = OTHER .. [[
+            concommand.Add("toolrtx_reload", function() error("not a map pack") end)
+        ]],
+        ["pack/autorun/example_rtx.lua"] = [[
+            concommand.Add("examplertx_reload_settings", function() error("not a map reload") end)
+        ]],
+    })
+    assert(commands.fox_reload and commands.toolrtx_reload and commands.examplertx_reload_settings,
+        "unrelated callbacks belong to their add-ons")
+    eq(entry(), nil, "no menu entry for a command that only looks like a pack's")
 elseif scenario == "remote_two_packs" then
     buildBar()
     local scripts = pack()

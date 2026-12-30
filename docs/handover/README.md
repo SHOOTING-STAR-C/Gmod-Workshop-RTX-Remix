@@ -6,6 +6,11 @@ Read the newest entry for your task first. When handing work over, add an entry 
 task and branch or commit. Say what changed and where, which checks ran and what they showed, and what the next
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
+- **2026-12-30 UTC · Codex · [PR #73 review](../decisions/0664-one-map-reload-per-click.md)** on
+  `claude/map-pack-reload-commands` after `7eed16097`. Reproduced the early Source switch before
+  `3f52a846e`. The guest now keeps its callback and cooldown across a menu rebuild. Reloads wait
+  for the current view and leave other add-ons' commands alone. The focused menu and renderer tests
+  pass. Evidence is under `out/review7273`. Check the combined package with PR #72 before the owner's merge.
 
 - **2026-12-29 UTC · Claude · [Map packs on servers with Nova Defender](../decisions/0660-a-map-packs-reload-command-stays-off-servers.md)**
   on `claude/map-pack-reload-commands`, from `main` `03bf7d260`. 26 map packs on the Workshop register

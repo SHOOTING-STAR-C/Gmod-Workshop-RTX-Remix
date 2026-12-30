@@ -52,6 +52,9 @@ class MapReloadTests(unittest.TestCase):
         self.run_case('own_server_late')
         self.run_case('remote_late')
 
+    def test_other_verified_commands_do_not_become_menu_actions(self):
+        self.run_case('remote_unrelated')
+
     def test_a_server_that_has_the_pack_too(self):
         for scenario in ('guest', 'guest_of_a_pack', 'guest_with_the_pack'):
             with self.subTest(scenario=scenario):

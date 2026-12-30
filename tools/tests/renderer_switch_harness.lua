@@ -558,12 +558,19 @@ if scenario == "remaster-guest" then
     assert(done and NativeLoaderRenderer == hosts, "the host's controller is not the one in charge")
     step(130)
     assert(remaster.started and #entries == 1 and not commands.cfrtx_reload, "no entry for the host's pack")
+    -- Before the first acknowledgement the menu is still enabled, but the renderer has committed to Source.
+    native.requested = true
+    entries[1].DoClick()
+    assert(remaster.started and not hosts.mapReloadEnds, "reloaded during a pending Source change")
+    native.requested = false
     entries[1].DoClick()
     assert(remaster.started == false, "the entry did not reload the host's pack")
     step(20)
     variables.nativeloader_rtx:SetBool(false)
+    local untilTime = CurTime() + 5
     while not remaster.started do
         step(1)
+        assert(CurTime() < untilTime, "the host's pack never restarted")
         assert(remaster.started or not native.requested, "Source was drawn before the host's pack had started again")
     end
     step(40)
@@ -917,11 +924,15 @@ elseif mapCase then
     end
     if scenario == "remaster-early" then
         step(30)
-    elseif scenario == "remaster-reload" then
+    elseif scenario == "remaster-reload" or scenario == "remaster-reload-gap" then
         -- Reloaded from the spawn menu (!nativeloader_map_reload.lua) a second before the switch: that start comes first.
         step(80)
         checkMap("RTX start")
         remaster.started, NativeLoaderRenderer.mapReloadEnds = false, CurTime() + 5
+        if scenario == "remaster-reload-gap" then
+            hook.Remove("PreRender", "CFRTX_EngineSettings")
+            timer.Simple(2.5, function() hook.Add("PreRender", "CFRTX_EngineSettings", remaster.ApplyEngineSettings) end)
+        end
         timer.Simple(3, remaster.Start)
         step(20)
         switch()

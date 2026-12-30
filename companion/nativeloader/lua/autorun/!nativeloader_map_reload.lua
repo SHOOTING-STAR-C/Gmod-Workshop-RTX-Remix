@@ -6,17 +6,17 @@
 if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
 if SERVER then AddCSLuaFile() return end
 
-local TAKEN_FOR_CHEATS = {"x_reload"} -- parts of names, in lower case (tools/tests/test_map_reload.py)
 -- Most packs start three seconds after the map and after a reload. Another reload before that would do the work twice.
 local PAUSE = 5
 local reloads, ready, option = {}, 0
 
-local function takenForCheat(name)
-    name = string.lower(name)
-    for _, part in ipairs(TAKEN_FOR_CHEATS) do
-        if string.find(name, part, 1, true) then return true end
-    end
-    return false
+-- The verified environment also runs tools and other add-ons. Only a pack's actual reload belongs on this menu.
+local function mapReload(name, run)
+    if not isstring(name) or not string.find(string.lower(name), "rtx_reload$") or not isfunction(run) then return false end
+    local info = debug.getinfo(run, "S")
+    if not info or not isstring(info.source) then return false end
+    local source = string.gsub(string.lower(info.source), "\\", "/")
+    return string.find(source, "/autorun/[%w_]+_rtx%.lua$") or string.find(source, "/[%w_]+_rtx/[^/]+%.lua$")
 end
 
 -- Another player's server. The verified multiplayer initializer runs the packs' Lua in an environment of its own, in
@@ -24,7 +24,7 @@ end
 if NATIVELOADER_VERIFIED_MULTIPLAYER then
     local commands = concommand
     concommand = setmetatable({Add = function(name, run, ...)
-        if isstring(name) and isfunction(run) and takenForCheat(name) then
+        if mapReload(name, run) then
             reloads[string.lower(name)] = run
             return
         end
@@ -32,19 +32,14 @@ if NATIVELOADER_VERIFIED_MULTIPLAYER then
     end}, {__index = commands})
 end
 
--- A pack is autorun/<name>_rtx.lua and the folder <name>_rtx. Another add-on's command is not ours to take.
-local function fromMapPack(run)
-    local source = string.gsub(string.lower(debug.getinfo(run, "S").source), "\\", "/")
-    return string.find(source, "/autorun/[%w_]+_rtx%.lua$") or string.find(source, "/[%w_]+_rtx/[^/]+%.lua$")
-end
-
 -- Everywhere else the game has run the packs' Lua itself: in single-player, on the player's own server, on a server that
 -- allows a player's Lua or that has the pack too.
 local function collect()
     for name, run in pairs((concommand.GetTable())) do
-        if takenForCheat(name) and isfunction(run) and fromMapPack(run) then
+        if mapReload(name, run) then
             -- On another player's server this is the server's copy of a pack. The player's own goes first.
-            if not (NATIVELOADER_VERIFIED_MULTIPLAYER and reloads[name]) then reloads[name] = run end
+            local key = string.lower(name)
+            if not (NATIVELOADER_VERIFIED_MULTIPLAYER and reloads[key]) then reloads[key] = run end
             if not game.SinglePlayer() then concommand.Remove(name) end
         end
     end
@@ -54,9 +49,18 @@ end
 -- waits until the pack has started again. The controller in charge (client/nativeloader_renderer.lua) reads that in its
 -- own table: on the server of a host with this package it is the host's copy, which shares no other global with this one.
 local function reload()
-    if NativeLoaderRasterActive or CurTime() < ready then return end
-    ready = CurTime() + PAUSE
-    if NativeLoaderRenderer then NativeLoaderRenderer.mapReloadEnds = ready end
+    local controller, now = NativeLoaderRenderer, CurTime()
+    if NativeLoaderRasterActive or now < ready then return end
+    if controller then
+        if now < (controller.mapReloadEnds or 0) then return end
+        -- The menu stays enabled until the first frame acknowledges a pending switch.
+        if controller.status then
+            local active, requested = controller.status()
+            if active or requested then return end
+        end
+    end
+    ready = now + PAUSE
+    if controller then controller.mapReloadEnds = ready end
     collect()
     for name, run in SortedPairs(reloads) do run(LocalPlayer(), name, {}, "") end
 end
@@ -72,6 +76,9 @@ local function offer()
         option = menu:AddOption(string.format(L("Reload %s RTX"), game.GetMap()))
         menu.NativeLoaderMapReload = option
     end
+    -- A rebuilt bar calls the host and guest hooks in either order. Keep the guest's copy when it has a pack.
+    if option.NativeLoaderVerifiedReload and not NATIVELOADER_VERIFIED_MULTIPLAYER then return end
+    option.NativeLoaderVerifiedReload = NATIVELOADER_VERIFIED_MULTIPLAYER
     option.DoClick = reload
     option:SetEnabled(not NativeLoaderRasterActive)
 end

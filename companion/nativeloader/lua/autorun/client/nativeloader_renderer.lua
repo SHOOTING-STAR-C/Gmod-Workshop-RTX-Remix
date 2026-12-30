@@ -216,8 +216,11 @@ end
 -- reload from the spawn menu, which says until when that may take (!nativeloader_map_reload.lua).
 local function remasterStarts()
     local _, map = findRemaster()
-    return map ~= nil and not map.started and type(rawget(map, "Start")) == "function"
-        and CurTime() < math.max(ready + 3, NativeLoaderRenderer.mapReloadEnds or 0)
+    local deadline = NativeLoaderRenderer.mapReloadEnds or 0
+    -- A pack can remove its identifying hook between shutdown and start. A guest's hook can also be private.
+    if not map then return CurTime() < deadline end
+    return not map.started and type(rawget(map, "Start")) == "function"
+        and CurTime() < math.max(ready + 3, deadline)
 end
 local function run(state, name, on)
     local call = rawget(state.owner, name)

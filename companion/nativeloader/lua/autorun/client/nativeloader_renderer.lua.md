@@ -48,6 +48,9 @@ loads. The rest waits until the map is ready (2.75 seconds of game time after `I
 had its own start. Choosing RTX before that runs `NativeLoaderRendererChanged(true)` alone. A reload of a
 remaster from the spawn menu ([`!nativeloader_map_reload.lua`](../!nativeloader_map_reload.lua.md)) is such a start too: until
 `NativeLoaderRenderer.mapReloadEnds` at most, five seconds after the click, a visit waits for it.
+The active controller shares that deadline with the menu even when the two came from different copies of the
+package. If the map's identifying hook disappears during a reload, the controller keeps waiting until the hook
+returns with a started pack or the deadline expires.
 
 **For another script.** `NativeLoaderShaderChanged` runs after each time the engine has read the materials. What Lua had
 written on one with the `IMaterial` functions is back by then; what native code wrote is not. `NativeLoaderRendererChanged(true)`

@@ -10,7 +10,10 @@ written like the published ones, with GMod's hooks, console commands and spawn m
   client module gives it. `..._folder` is a pack whose own folder registers the command, `..._late` one that registers in
   `InitPostEntity`.
 - **`guest...`:** the same after a server that sent files of its own: the package and the pack (`guest`), or the pack alone, to
-  a player without it (`guest_of_a_pack`) and with it (`guest_with_the_pack`).
+  a player without it (`guest_of_a_pack`) and with it (`guest_with_the_pack`). Rebuilding the bar during a reload
+  must keep the same deadline and the guest's own callback.
+- `remote_unrelated` checks that a verified tool with a similar command and a pack's separate settings action
+  keep their original callbacks. Neither adds a reload entry.
 - **The anti-cheat** is a stand-in for Nova Defender 1.12.0: it replaces `concommand.Add` with a function that notes each
   name, and looks through `concommand.GetTable`.
 

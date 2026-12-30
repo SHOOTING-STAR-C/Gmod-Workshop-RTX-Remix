@@ -1,5 +1,9 @@
 # renderer_switch_harness.lua
 
+The reload scenarios cover both orders of a click and a renderer change. In `remaster-guest` the host's controller
+reads the guest menu's deadline, and a click after a request for Source has no effect. In `remaster-reload-gap` the
+pack removes its PreRender hook during the restart. The controller must wait even during that gap.
+
 The mocked game behind [test_renderer_switch.py](test_renderer_switch.py.md). It runs the real
 [renderer controller](../../companion/nativeloader/lua/autorun/client/nativeloader_renderer.lua.md) and plays one scenario.
 
