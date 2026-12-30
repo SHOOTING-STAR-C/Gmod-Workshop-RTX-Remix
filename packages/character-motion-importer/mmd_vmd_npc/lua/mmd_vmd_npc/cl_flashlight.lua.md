@@ -16,7 +16,7 @@ square: at the same Brightness the first is the darker one near by and the brigh
 Lights are removed when the light is off, when nothing is there to follow, on a Lua refresh and at the end of a map. Console
 command: `mmd_vmd_npc_flashlight_toggle`. No files, no exit code. Test: `tools/tests/test_lights.py`.
 
-**Cast RTX shadows** (`mmd_vmd_npc_flashlight_shadow_focus`, on by default) moves a centred beam 18 units right
+**Cast RTX shadows** (`mmd_vmd_npc_flashlight_shadow_focus`, off by default) moves a centred beam 18 units right
 and 8 up at a half-angle of 25 degrees or wider. A short hull trace limits the displacement at walls.
 A nonzero right or up offset places the light manually. The beam uses a smaller source with higher
 radiance for the same light at a distance. Switch this off to restore the wide light. The Source renderer

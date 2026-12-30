@@ -7,6 +7,11 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-30 UTC · Codex · [MMD flashlight default](../decisions/0671-mmd-flashlight-soft-by-default.md)**
+  on `codex/mmd-flashlight-default-off`. The Lua harness caught the old default and now checks
+  the soft beam before enabling **Cast RTX shadows**. The importer index verifies. No game test
+  was requested. PR ready for the owner's review after the repo checks.
+
 - **2026-12-30 UTC · Codex · [PR #74 review](../decisions/0670-rtx-flashlight-shadows.md)** on
   `codex/flashlight-shadows` after `f85123f92`. Kept the documentation from both merged PRs
   and moved the proposed flashlight decision to 0670. The close prop, debug beam and missing

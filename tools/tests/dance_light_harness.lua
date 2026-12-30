@@ -264,6 +264,7 @@ end
 
 if scenario == "startup" then
     classic()
+    convars.mmd_vmd_npc_flashlight_shadow_focus = "1"
     local line, hull = util.TraceLine, util.TraceHull
     util.TraceLine, util.TraceHull = function() end, function() end
     convars.mmd_vmd_npc_flashlight_uniform = "1"
@@ -279,7 +280,6 @@ if scenario == "startup" then
     near(key().dir:Distance(player.eyeAng:Forward()), 0, 1e-9, "never aim at a stale hit")
 
 elseif scenario == "defaults" then
-    -- Test the focused light first, then the original profile and the vanilla path.
     classic()
     player.eyeAng = Angle(10, 30, 0)
     step()
@@ -287,6 +287,11 @@ elseif scenario == "defaults" then
     check(l and count() == 1, "one light")
     local forward = player.eyeAng:Forward()
     local centered = player.eye + forward * -45
+    near((l.pos - centered):Length(), 0, 1e-9, "the default light stays on the camera axis")
+    check(l.radius == 30, "Cast RTX shadows defaults to off")
+    convars.mmd_vmd_npc_flashlight_shadow_focus = "1"
+    step()
+    l = key()
     local shifted = centered + player.eyeAng:Right() * 18 + player.eyeAng:Up() * 8
     near((l.pos - shifted):Length(), 0, 1e-9, "source clears the camera axis")
     near((l.dir - forward):Length(), 0, 1e-9, "parallel to the view over empty space")
@@ -569,6 +574,7 @@ elseif scenario == "another_camera" then
 elseif scenario == "aim" then
     -- Aim at the character: the light points at the part of the body the view is on, from the pelvis up.
     classic()
+    convars.mmd_vmd_npc_flashlight_shadow_focus = "1"
     convars.mmd_vmd_npc_flashlight_aim = "1"
     local dancer = Dancer(50, Vector(500, 0, 0), 72)
     local cam = Vector(300, 0, 50)
@@ -733,6 +739,7 @@ elseif scenario == "vanilla_uniform" then
 elseif scenario == "renderer" then
     -- The RTX package can change the renderer in a running game. While Source draws, a Remix light shines on nothing.
     classic()
+    convars.mmd_vmd_npc_flashlight_shadow_focus = "1"
     convars.mmd_vmd_npc_flashlight_rim = "0.8"
     local dancer = Dancer(50, Vector(500, 0, 0), 72)
     cameraPath(dancer, Vector(300, 100, 50), Vector(500, 0, 50))
