@@ -80,6 +80,22 @@ Versions follow the loader's CMake project version once it ships; until then eve
 - **Steadier speed at the water.** A lake at 4K no longer costs an extra 0.7 ms a frame in some versions of the renderer
   ([ADR 0682](docs/decisions/0682-the-g-buffer-passes-end-before-the-clouds-begin.md)).
 
+### Fire, smoke and blood under RTX (2026-12-30)
+
+- **Explosions, fire, smoke and steam are simulated under RTX.** Grenades, barrels, rockets, fires on the map, burning things and people,
+  chimneys, steam pipes, smoke grenades and rocket trails become matter that burns, rolls up, goes round walls and out through doors, is
+  pushed by people and by other blasts, and drifts away. Fire lights the room and makes shadows move, embers fly, smoke throws its own
+  shadow, and mirrors show all of it.
+- **Blood is a liquid under RTX.** A hit throws threads that stretch and tear into drops. Drops splash, run down walls, slow, stop and drip
+  from edges. The amount is the one you had.
+- New page **Fire, smoke and blood** in the RTX Remix tab, under **Water and glass**: a switch for explosions, fire, smoke and blood each,
+  how fine it is (by your graphics card, or low to ultra), how much, how long smoke stays, how bright flames are and how much light they
+  throw, and embers. The large switch is on **New effects** as well.
+- Switched off, or with Vanilla (Source), the game's own effects are back at once. It works on every server, because your computer simulates
+  it for you alone. Smoke hides things from your eyes only.
+- On a fast card (RTX 5090) at 4K a fire makes a frame 0.4 milliseconds longer than the game's own flat one does, and six fires with explosions all the
+  time make it 1.1 longer. When the simulation takes more than 2 milliseconds it does less by itself. It uses no memory while nothing burns.
+
 ### RTX map packs on servers with an anti-cheat (2026-12-29)
 
 - **You can reload your map's RTX lighting from the spawn menu.** Open **RTX Remix** in the

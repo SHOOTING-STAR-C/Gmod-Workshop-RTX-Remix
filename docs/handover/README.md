@@ -28,6 +28,15 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   duplicate, Source and back (video memory 3,692 MB, 2,746, 3,575), a map change; and a server with a second player. One body costs 0.2 to 0.4 ms.
   Next: a person plays with the tool, and looks at the spot of a ball from close by, where the cells still show faintly.
 
+- **2026-12-30 UTC · Claude · [Fire, smoke](../decisions/0700-fire-and-smoke-are-simulated-in-the-renderer.md) and
+  [blood](../decisions/0703-blood-is-a-liquid-beside-the-games-thread.md) under RTX** on `claude/fluid-effects`, on top of `claude/optics-caustics`; runtime
+  patches 0261 (the rays that ask for light, shared) and 0262 (the simulation). `fluid/` is the game's side: add-on, module, page in seven languages.
+  Three hidden starts on gm_construct showed fires, burning things and people, smoke, steam and explosions by day and night, blood on a wall, the switch off and on and
+  Vanilla (Source); [numbers](../decisions/0700-fire-and-smoke-are-simulated-in-the-renderer.md#measured) at 4K, with the shaders of each state ready. `rtx_fluid_check` passes on the public build. Found there and
+  repaired: three hashes of the game's pictures, flames lower than the map asks for, a light that reached into a wall, images kept after switching off, and no return after
+  Vanilla (Source), which is tested by a scenario and has not been seen in the game since. **Next:** that return in the game; the cost at 1080p; the slowest pictures with many fires; the probe on the dev and x86-64
+  branches; a server; an 8 GB card; the translations need a reader. Still the game's own: plasma, floating dust, hot air, and particle systems that Lua starts by itself.
+
 - **2026-12-30 UTC · Claude · Checks and packages that repeat no work**, on `claude/faster-checks` from `d35c76c45`
   ([0720](../decisions/0720-one-command-runs-what-a-branch-can-break.md) to [0723](../decisions/0723-a-packages-bytes-are-worked-on-once.md)).
   `tools\check.ps1` runs what a branch can break and remembers each pass by content for all worktrees, `tools\steam\overlay.py` tries

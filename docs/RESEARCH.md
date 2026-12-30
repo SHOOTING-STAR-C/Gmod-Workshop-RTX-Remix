@@ -18031,6 +18031,92 @@ a body and 5 ms a map in the mean. What helped, found by reading the list:
 - A pool for competitions has 3.4 million square units (52.5 units are a metre). gm_construct's lake has 21.9 million.
 - The 3D skybox has water faces of its own. What a trace from the map's `sky_camera` reaches is part of it.
 
+## Some builds of the renderer lose 0.8 ms at one place, and how to compare builds in the game (2026-12-30, Claude)
+
+gm_construct, the shore of the lake with surf (`rtx_water_waves swell`), 3840x2160, RTX 5090, the package's settings, nothing burning. Median of 5 s, 40 to 62 s after a
+fresh start:
+
+| Renderer | ms |
+|---|---|
+| light through glass, its first build; one of the fire builds | 10.11 to 10.29 (two starts each) |
+| the first fire build and two more of them; the third build of the glass | 10.90 to 11.11 (one or two starts each) |
+| one of the slow ones with a full barrier after the G-buffer passes | 10.22 to 10.28; without it in the same session 10.97 |
+
+- Each build is always the same. The changes between them were in code that did not run there. No pass is longer, the card is 98 % busy in both states, and
+  Reflex off changes nothing.
+- The Enhanced sky's clouds are recorded right behind the PSR pass, on purpose beside the path tracing (`rtx.overlapPasses`, ADR 0527). A wait after the G-buffer
+  passes or around the cloud pass ends it. One after the cloud pass, before the PSR pass, around the primary rays or around Ray Reconstruction does not.
+- Only a barrier of all stages and all accesses helps. Shader stages alone, all stages with shader accesses, shaders with transfers: no effect. What the driver
+  does there is not known. The runtime has that barrier since patch 0260; bit 8 of `rtx.overlapPasses` leaves it out.
+
+Traps on the way, each of which led to a wrong conclusion that day:
+
+- **The pass timer hides it** (`rtx.profiler.gpu.window`): with it the slow builds take 10.3 ms, because its marks keep the passes apart. Compare frame times with it off.
+- **The tailored shaders have to be ready** (`Compiled the current options into ...` in the renderer's log): 30 to 75 s after a change, less from the driver's cache. Until then every
+  pass runs its general shader, 0.6 to 1.2 ms slower.
+- **The game's clock runs.** Eight minutes after the start it is night, and other cloud passes run. Compare only the same age of a session.
+- **A build beside the game**, also at idle priority, or copying a large folder: 1 to 3 ms, and the card falls to 71 % busy.
+- **A switch that is turned every few seconds** does not show what a feature costs whose shaders stay in use for 30 s after it.
+- RTXDebug does not set an option to an empty text; the old value stays.
+- **The first picture of a session** (`gmod_screenshot`) showed a frame from a minute before, twice, with the hints of the start still in it. Take two.
+
+## What the client knows of fire, smoke and explosions, 30 December 2026 UTC
+
+For [`fluid/`](../fluid/README.md). Read statically from `client.dll`, `engine.dll` and `server.dll` of the public build 27128702 and
+the `client.dll` and `engine.dll` of the dev and x86-64 copies of that week; no game was started. Addresses are the public build's, relative to
+the DLL. All three builds are alike in everything below but some of the places in the objects, which is why those are read from the tables.
+
+- **Classes of the network.** `client.dll` has 253 `ClientClass` objects as constant data of 48 bytes: create, create event, name, receive table, next,
+  id. `next` is filled when the DLL loads. A receive table has 40 bytes, one of its properties 96: name 0, type 8, flags 12, proxy 48, table 64, offset 72.
+  276 tables, filled by code at load, so a file on disk shows them only through that code.
+- **Types.** 0 number, 1 fraction, 2 vector, 4 text, 5 list, 6 table, 7 GMod's own table. 3 is no `VectorXY` here but a time: its maker (0x23c040) is
+  called for `m_flNextAttack` and its like, and its proxy copies eight bytes. `gpGlobals->curtime` is a `double` in these builds.
+- **A number's size** stands nowhere in the table. `RecvPropInt` (0x23bf10) chooses one of three copy functions by it (0x23c090 four bytes, 0x23c0a0 two, 0x23c0b0 one).
+  Their code, that of the colour (0x2cd800) and that of the entity handle (0x2cd830) are byte for byte the same in the three builds. A handle comes
+  as 13 bits of index and 10 of serial and is kept with 14 bits of index.
+- **`CTEExplosion`** sends `m_vecOrigin[0..2]`, `m_fScale`, `m_nFlags`, `m_nRadius` and `m_nMagnitude`, and nothing else: GMod has dropped the SDK's normal,
+  material and model. Its event function (0x39d060) answers the address of the second table of functions of one static object. That table
+  (`IClientNetworkable`) has 13 functions, in Source SDK 2013's order, in every class looked at.
+- **What the engine does with it** (`engine.dll` 0xa0cc0, found once in each build): it calls the class's event function, then `PreDataUpdate(0)` and `GetDataTableBasePtr()` of
+  what that gives, decodes into the latter by the class's receive table, and calls `PostDataUpdate(0)`. Nothing else is called on the object, and it is not kept.
+- **In `PostDataUpdate`** (0x39c9c0) an explosion in water becomes the water's effect, and bit 0x40 of its flags leaves the fireball out, as in the SDK.
+- **Fires.** An `env_fire` hands its size (`firesize`, 64) to `_firesmoke` as both `m_flStartScale` and `m_flScale` (`server.dll` 0x3571b6), in units. Its own box is
+  half as wide as it is high (0x357210). The client picks `env_fire_tiny`, `_small`, `_medium` or `_large` by the size divided by 36, with `_smoke` when
+  bit 2 of `m_nFlags` is set (`client.dll` 0x1d3fc0). A burning thing has `CEntityFlame` with one variable, `m_hEntAttached`, and shows `burning_character`.
+- **Names of particle systems.** `CParticleSystem` sends `m_iEffectIndex`, a place in the string table `ParticleEffectNames`. The client asks the engine's
+  `VEngineClientStringTable001` for tables with its fourth function; a table's fourth function counts its texts and its tenth gives one.
+- **Entities.** `VClientEntityList003` is in all three. Its first function answers nothing for an index above 8191.
+- **Pictures.** The four particle files of fire, smoke and steam (`fire_01`, `burning_fx`, `train_steam`, `rocket_fx`) and the client's own effects draw 31
+  textures with 50 frames ([`tools/fluid_sprites.py`](../tools/fluid_sprites.py.md)). 23 of their hashes, worked out from the files, stand in the classic layer's `rtx.particleTextures`, which was read in the running game, and one more in another of its lists.
+
+**A texture's file can make the game begin with a smaller size.** Read in the running game on 30 December (texture detail High, `mat_picmip` 0) and compared with every
+size in the files: `particle/fire_burning_character/fire_burning_character` (2048 x 2048 in the file) is uploaded from its second size, hash `0x9EB2F7B527E7A646`; so are
+`particle/vistasmokev1/vistasmokev1` (1024 x 1024, `0xE4E8D8FF8C880BE5`) and `particle/smoke2/smoke2` (2048 x 1024, `0xE37C1917DBD03844`). `particle/smoke1/smoke1` and
+`particle/fire_particle_2/fire_particle_2` come whole. The classic layer's `rtx.particleTextures`, collected in running games, has both hashes of the second. A list of
+textures by hash needs the first sizes of each, not only the largest.
+
+## What `util.DecalEx` does with its direction (2026-12-30, Claude; liquid blood)
+
+Read from the client and the engine of the public build 261203, of dev 261211 and of x86-64 261203, all three alike.
+
+- **On the map and on brush entities the argument called `normal` is not the surface's normal but the direction of the decal's
+  width.** The client hands it to the engine (`CEngineClient::GMOD_PlaceDecalMaterial`), which keeps it as the decal's S axis and
+  sets the flag for one (0x80; public `engine.dll` + 0x13C170). The two sides of the decal are then worked out from the surface that it
+  lies on (+ 0xCF090, `R_DecalComputeBasis` in Valve's public code): T = S x N, S = N x T. So a direction along the surface
+  turns the decal, and the picture stays the right way round: seen from in front of the surface its u goes along that
+  direction, its v to the right of it.
+- With the surface's own normal, which everybody passes, the product is zero, and the engine takes its default: on a floor the
+  width goes along the map's x, on a wall (a normal less than 45 degrees from level) the height goes straight down.
+- **`w` and `h` divide the picture's scale along those two sides** (+ 0xCF9B0, the fields 0x74 and 0x78 of the decal's record); 0 or less leaves
+  the material's own. A mark that is long in the direction of a flight is that direction, a large `w` and a small `h`.
+- **On a model it is another thing:** entities that are no brushes, and the map's static props, get the decal along the
+  direction as the surface's normal. For a static prop the client first traces from 1 unit before the place against that direction to
+  10 behind it; with a direction along the surface that trace misses the prop. `TraceResult.HitTexture` is `**studio**` there.
+- **Blood Overhaul's patterns at the size of one drop's mark.** They are the spatter of whole wounds, 24 to 61 units wide. At 1.4
+  units, the mean of the marks that the sprites left, most of them are a few dots with next to no coverage. That is a likely reason why small
+  marks on a white floor could not be seen in the PoC (R21-A, above); the four with a core (`bo_blood8`, `dark_core_halo`, `heavy_splash`,
+  `impact_dense`) are for 42 to 55 % of their width blood. Not checked in the game.
+
 ## PR 72 native checks, 30 December 2026 UTC
 
 On the public, dev and x86-64 copies, `CMaterialVar::IsDefined` at slot 17 tests the low four bits

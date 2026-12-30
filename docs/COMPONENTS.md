@@ -484,6 +484,13 @@ script overlay under `native-loader/presentation`, served through exact read-onl
 redirects. The payload journal and the actual Workshop archives keep their existing roles. The
 proxy's `presentation.cpp` and fixture tests are listed in its component READMEs.
 
+Fire, smoke, steam, explosions and blood under RTX are the package's own system, `nlfluid` ([`fluid/addon`, `fluid/native`](../fluid/README.md);
+[ADR 0700](decisions/0700-fire-and-smoke-are-simulated-in-the-renderer.md) to [0703](decisions/0703-blood-is-a-liquid-beside-the-games-thread.md)).
+The renderer simulates fire and smoke (`rtxfluid_*`, runtime patches 0261 and 0262); the client module `gmcl_nlfluid_win64.dll` tells it what burns
+and simulates [blood](../fluid/native/BLOOD.md). [`tools/fluid_sprites.py`](../tools/fluid_sprites.py.md) lists the game's pictures that make room,
+[`tools/fluid_i18n.py`](../tools/fluid_i18n.py.md) writes the page's seven languages, [`tools/qa/fluid_probe.lua`](../tools/qa/fluid_probe.lua.md)
+sets up the scene for a check in the game. Shipped as part `fluid`.
+
 Map windows and spawned glass are the package's own system, `nlglass` ([`glass/addon`, `glass/native`](../glass/README.md);
 G1, [ADR 0070](decisions/0070-glass-overhaul.md)). `packages/fixes` still stores Glass-Rewrite-Remix, the GPL add-on it
 replaced ([ADR 0040](decisions/0040-native-map-glass-debris.md),

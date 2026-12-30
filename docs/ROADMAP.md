@@ -6,6 +6,10 @@ in the game without RTX. To do before it ships: listen to it, then a run with th
 **2026-12-30 UTC · [RTX flashlight shadows](decisions/0670-rtx-flashlight-shadows.md) tested.**
 Both flashlights cast visible shadows behind spawned models in the Construct test. PR #74 also covers close props and startup without trace results.
 
+**2026-12-30 UTC · Fire, smoke, explosions and blood are simulated under RTX, on `claude/fluid-effects`**
+([0700](decisions/0700-fire-and-smoke-are-simulated-in-the-renderer.md) to [0703](decisions/0703-blood-is-a-liquid-beside-the-games-thread.md)).
+Seen on gm_construct and measured there; open: servers, the other two branches of the game, an 8 GB card.
+
 **2026-12-29 UTC · GitHub issues 65, 67, 68 and 71 corrected on `codex/compat-65-71`.** With RTX, a map's surfaces are all
 drawn ([0662](decisions/0662-every-surface-of-a-map-is-drawn.md)), tints and irises follow the game's materials
 ([0658](decisions/0658-the-material-says-what-a-tint-is-for.md)), an add-on's own camera no longer makes the map pass for the
