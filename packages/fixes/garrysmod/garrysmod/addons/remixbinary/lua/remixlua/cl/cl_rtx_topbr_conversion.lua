@@ -149,16 +149,26 @@ local function Send(call, waiting, kind)
     for i = count, 1, -1 do waiting[i] = nil end
 end
 
+-- With RTX off the game draws with its own shaders and needs none of this.
+local function Pause(p)
+    local paused = NativeLoaderRasterActive == true or NativeLoaderDX9Active == true
+    if paused ~= state.paused and p.SetEnabled then
+        state.paused = paused
+        p.SetEnabled(not paused)
+    end
+end
+
 local function Start()
     local p = GetProcessor()
     if not (p and p.StartMap) then return end
+    Pause(p)
     local map = game.GetMap()
     if isstring(map) and map ~= "" and p.StartMap(map) then state.startedMap = map end
 end
 
 local function Offer()
     local p = GetProcessor()
-    if not (p and p.OfferModels and p.OfferMaterials) or not GetConVarBoolSafe("rtx_pbr", false) then return end
+    if not (p and p.OfferModels and p.OfferMaterials) or not GetConVarBoolSafe("rtx_pbr", false) or state.paused then return end
     -- The world's own list, for a map whose file the module cannot read.
     if initDone and not worldDone then
         worldDone = true
@@ -207,6 +217,7 @@ end)
 hook.Add("Think", "RTXToPBR_Snapshots", function()
     local p = GetProcessor()
     if not p then return end
+    Pause(p)
     if not state.startedMap then Start() end
     if p.PumpSnapshots then p.PumpSnapshots() end
 end)

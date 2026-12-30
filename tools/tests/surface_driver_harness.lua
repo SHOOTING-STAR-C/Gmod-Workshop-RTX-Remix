@@ -174,6 +174,16 @@ do
     assert(#RTXToPBR.LookedAt() == 0)
     ply.GetEyeTrace = before
 end
+-- RTX off and on again: the module is paused and goes on, each told once.
+do
+    local told = {}
+    MaterialPipeline.ToPBR.SetEnabled = function(on) told[#told + 1] = on end
+    local tick = hooks.RTXToPBR_Snapshots
+    tick() tick()
+    NativeLoaderRasterActive = true tick() tick()
+    NativeLoaderRasterActive = false tick() tick()
+    assert(#told == 3 and told[1] == true and told[2] == false and told[3] == true, table.concat({#told}, " "))
+end
 commands.rtx_pbr_stats()
 commands.rtx_pbr_look(nil, nil, {"models/alyx/face"})
 commands.rtx_pbr_choose(nil, nil, {"models/alyx/face", "painted", "metal"})
