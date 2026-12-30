@@ -244,7 +244,7 @@ assert(Text("In use: 9 of 512 MB."))
 stats.waiting, stats.mapSeconds, stats.kinds[2] = 0, 12.3, 8
 Refresh()
 assert(Find("check", "Props").text == "Props (8)", "the numbers update")
-assert(Text("Ready after 13 seconds."))
+assert(Text("Ready after 12.3 seconds."))
 assert(Find("slider", "Relief").value == 150, "the saved value in percent")
 Find("slider", "Shine"):SetValue(-40)
 assert(vars.rtx_pbr_shine.value == "-0.4", vars.rtx_pbr_shine.value)
