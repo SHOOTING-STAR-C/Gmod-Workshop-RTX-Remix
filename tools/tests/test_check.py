@@ -357,6 +357,24 @@ class NativeTests(Repository):
         finally:
             checks.memory.close()
 
+    def test_a_native_test_has_a_name_too(self):
+        class Build:
+            def __init__(self, *_):
+                pass
+
+            def tests(self):
+                return {'nl_tests': ['x'], 'nl_other': ['y']}
+        checks = check.Checks(self.root, self.cache, True, self.said.append)
+        checks.units, checks.remembered = [], []
+        try:
+            with mock.patch.object(native_checks, 'Native', Build), mock.patch.object(checks, 'compiler_environment', dict):
+                self.assertEqual(checks.unknown(['nl_tests']), ['nl_tests'])    # not asked for native tests
+                checks.plan_ctest('win64-debug', 2, ['nl_t*'])
+            self.assertEqual(checks.unknown(['nl_tests', 'nl_o*', 'nl_x']), ['nl_x'])
+            self.assertEqual(len(checks.units), 1)
+        finally:
+            checks.memory.close()
+
     def test_a_changed_cmake_file_brings_its_new_tests_and_a_skip_is_no_pass(self):
         said, kept = self.native({'new': ['x'], 'skips': ['y']}, {'new': (True, 0.1, '', 'run'), 'skips': (True, 0.0, '', 'notrun')})
         self.assertIn('native: 1 of 2 tests passed, 1 skipped: skips', said)
