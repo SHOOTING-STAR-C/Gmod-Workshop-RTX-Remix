@@ -37,6 +37,7 @@ OPTIONS = {
     'rtx.atmosphere.starMapTexture': ('std::string', None, 'rtx_atmosphere.h:534-536'),
     'rtx.atmosphere.starMapGalaxyTexture': ('std::string', None, 'rtx_atmosphere.h:537-539'),
     'rtx.atmosphere.starMapNebulaTexture': ('std::string', None, 'rtx_atmosphere.h:540-542'),
+    'rtx.gmod.fluid.quality': ('uint32_t', (0, 3), 'rtx_fork_fluid.h:61-65'),
 }
 
 # These are baseline layers, not R6 tiers. Preserve the classic layer's accepted high-tier bytes rather than

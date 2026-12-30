@@ -63,24 +63,14 @@
    "imported": "2026-12-17T22:11:23+00:00"
   },
   "layers/medium.conf": {
-   "source": "<repo>/out/worktrees/r6-t6-tiers/out/t6-fix-stage/layers/medium.conf",
-   "git": {
-    "repository": "<repo>/out/worktrees/r6-t6-tiers",
-    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "84e0f1a809454d30b436baf47727c6353ba306f8",
-    "dirty": false
-   },
-   "imported": "2026-10-31T23:44:37+00:00"
+   "source": "<local>\\medium.conf",
+   "git": null,
+   "imported": "2026-12-30T13:17:45+00:00"
   },
   "layers/low.conf": {
-   "source": "<repo>\\out\\review-swarm\\r2-fix\\layers\\low.conf",
-   "git": {
-    "repository": "<repo>",
-    "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "295c549570505a0b548a2411bd297f3484b7afc9",
-    "dirty": false
-   },
-   "imported": "2026-12-22T03:01:02+00:00"
+   "source": "<local>\\low.conf",
+   "git": null,
+   "imported": "2026-12-30T13:17:45+00:00"
   },
   "files/atmosphere/stars_4096.dds": {
    "source": "<repo>/out/worktrees/r6-t6-tiers/out/t6-stage/atmosphere/stars_4096.dds",
@@ -2745,15 +2735,15 @@
    "stored": "plain"
   },
   "layers/low.conf": {
-   "size": 1717,
-   "sha256": "98623e232c110c4d98a62d73f4b913875864afa3fe785c6dd852ad7c4eecd47d",
-   "mtime_ns": 1797908462587225800,
+   "size": 1880,
+   "sha256": "dfeeeb07da0a81173cc7d56733b31c4c4d58ac92db78deac6d845687f02c8b3c",
+   "mtime_ns": 1798636665619180400,
    "stored": "plain"
   },
   "layers/medium.conf": {
-   "size": 1167,
-   "sha256": "3c9fb6adfaf4e2d50a7457310759c98c1aed080d80d14899d9c9822bdd5103dd",
-   "mtime_ns": 1793490196603169100,
+   "size": 1331,
+   "sha256": "bada07042f133a0f67e590ccfa1499874b70e10ed563f43e06d2f3289ddb331c",
+   "mtime_ns": 1798636665619180400,
    "stored": "plain"
   }
  }
