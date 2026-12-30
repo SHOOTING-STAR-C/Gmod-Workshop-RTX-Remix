@@ -8,17 +8,26 @@ On Construct a citizen's wall shadow was hidden with a centred radius-4 source. 
 at 20, moving it 22 right and 9 up gave a broad patch. Combining the two gave a clear silhouette.
 See [0658](decisions/0658-rtx-flashlight-shadows.md) and [the setup](TESTING.md#rtx-flashlight-shadows).
 
-At 1280 by 720, mean 8-bit luma of the same wall pixels with focus off and on was as follows.
-Rectangles use top-left pixel coordinates and exclude their right and bottom edges.
+On the second pass (`a66feac1b`, zero angle offsets, player cone 60 degrees and MMD FOV
+100 degrees), the mean 8-bit luma at 1280 by 720 changed as follows. Coordinates are measured
+from the top left. The right and bottom edges are excluded.
 
 | Wall patch | Player off | Player on | MMD off | MMD on |
 | --- | ---: | ---: | ---: | ---: |
-| Citizen (560,376) to (579,413) | 166.2 | 62.9 | 156.0 | 45.4 |
-| Drum (761,299) to (780,334) | 174.8 | 74.4 | 161.2 | 50.2 |
-| Unblocked (429,268) to (470,305) | 162.9 | 163.4 | 156.9 | 159.8 |
+| Citizen (560,376) to (579,413) | 167.9 | 49.7 | 158.2 | 52.0 |
+| Drum (761,299) to (780,334) | 174.6 | 58.8 | 161.6 | 54.2 |
+| Unblocked (429,268) to (470,305) | 164.9 | 166.4 | 158.3 | 159.1 |
 
 These are JPEG measurements after tone mapping, for one view on the RTX test copy. The unblocked
-patch stayed within three levels while each shadow patch lost at least 100.
+patch stayed within two levels while each shadow patch lost more than 100.
+
+A temporary observer recorded the position, radius and direction sent to `RemixLight.UpdateSphere`
+and forwarded each call unchanged. With the two models removed and the camera facing the wall,
+the perpendicular distance between the sight trace hit and the beam axis stayed below 0.001 units
+at 79.97, 259.97 and 499.97 units with both lights. At the original view, yaw +15 degrees and
+pitch -10 degrees separately changed each direction by 15 and 10 degrees within 0.01 degree.
+Turning Cast RTX shadows off moved both sources back onto the view axis and restored the radii
+from 4 to 20 and from 6 to 30. The observer was removed before quitting.
 
 ## Independent renderer review, 29 December 2026 UTC
 
