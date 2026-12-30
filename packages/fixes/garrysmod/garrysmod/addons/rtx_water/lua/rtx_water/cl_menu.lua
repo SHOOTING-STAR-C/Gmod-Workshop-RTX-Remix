@@ -86,14 +86,15 @@ local function build(panel)
 	-- the renderer's part: an older one has none of it (not known yet: before the first water)
 	local lit = function() return effects() and (W.state == nil or W.knowsLight == true) end
 	-- which water of the map is what (cl_kinds.lua), and the player's word for the one they look at
-	local K, body, kindShown = W.Kinds, nil, nil
+	-- (in a table, not in locals of their own: LuaJIT may store into a local that is gone, see test_lua_open_locals)
+	local K, look = W.Kinds, {}
 	when(panel:CheckBox(NL("Pools stay calm"), "rtx_water_pools_calm"), function() return K.told ~= false end)
 	panel:ControlHelp(NL("Pools, fountains and tanks stay flat and keep no foam, whatever waves you choose. No wind blows under a roof."))
 	local found = panel:Help("")
-	local kind = when(panel:ComboBox(NL("The water you look at")), function() return body ~= nil and K.told ~= false end)
+	local kind = when(panel:ComboBox(NL("The water you look at")), function() return look.body ~= nil and K.told ~= false end)
 	kind:AddChoice(NL("Automatic"), "")
 	for _, id in ipairs(K.ORDER) do kind:AddChoice(NL(K.LABELS[id]), id) end
-	kind.OnSelect = function(_, _, _, id) if body then K.Choose(body, id) end end
+	kind.OnSelect = function(_, _, _, id) if look.body then K.Choose(look.body, id) end end
 	local MANY = { pool = NL("Pools"), lake = NL("Lakes"), river = NL("Rivers"), sea = NL("Seas") }
 	local function showKinds()
 		if not IsValid(found) then return end
@@ -101,11 +102,12 @@ local function build(panel)
 		for _, id in ipairs(K.ORDER) do if n[id] then parts[#parts + 1] = MANY[id] .. ": " .. n[id] end end
 		found:SetText(#parts > 0 and NL("On this map:") .. " " .. table.concat(parts, ", ") or "")
 		if kind:IsMenuOpen() then return end
-		body = K.seen
+		local body = K.seen
+		look.body = body
 		K.Ask()
 		local text = not body and NL("Look at some water") or (body.chosen and NL(K.LABELS[body.chosen]) or NL("Automatic") .. ": " .. NL(K.LABELS[K.Of(body)]))
-		if text ~= kindShown then
-			kindShown = text
+		if text ~= look.shown then
+			look.shown = text
 			kind:SetValue(text)
 		end
 	end
