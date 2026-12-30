@@ -491,7 +491,7 @@ void rebuild(void* self) {
       // The device stays, so its textures do too. What only one family uses is read when a material asks for it.
       const texture_keep::Held textures;
       // Every model's files are read again, which takes seconds where a map holds them packed.
-      const read_ahead::During files(fixed);
+      const read_ahead::During files;
       // Nor is there anything to tell other copies of the game, or to wait for from any window.
       const window_messages::Silent windows(g.broadcast);
       const ModelDecalsHeld model_marks;

@@ -15,9 +15,9 @@ namespace nl::engine_guard::read_ahead {
 // gm_frutiger_aero that is 650, 118 and 280 MB, and the game stood still for it.
 //
 // While a reload runs, the archive's read function goes through this module. It knows the order in which the engine asks
-// (models by their names, props from the last to the first, textures as in the last reload of the same kind) and has a few
-// threads read the same files a little ahead, through the file system's own functions. The engine then gets a copy. What
-// they hold is limited, and nothing of it stays when the reload is over.
+// (models by their names, props from the last to the first, textures of one sort together) and has a few threads read the
+// same files a little ahead, through the file system's own functions. The engine then gets a copy. What they hold is
+// limited, and nothing of it stays when the reload is over.
 
 // Looks for the archive's class in filesystem_stdio.dll and for the places its read function uses. Changes nothing.
 // Returns nullptr when all of it was recognised, or the reason. Without it a switch reads as before, only slower.
@@ -27,17 +27,17 @@ const char* prepare(HMODULE file_system) noexcept;
 // file system, so the threads end by themselves, soon after the last file that anybody asked for.
 class During {
  public:
-  explicit During(bool fixed) noexcept;  // which renderer's materials: each has textures of its own
+  During() noexcept;
   ~During();
   During(const During&) = delete;
   During& operator=(const During&) = delete;
 };
 
-// What the last reload got.
+// The engine's reads of packed files in the last reload.
 struct Counts {
-  unsigned ahead = 0;   // files that were ready, or nearly
-  unsigned asked = 0;   // packed files that the engine's own call unpacked
-  unsigned waited = 0;  // milliseconds that the engine waited for one of the threads
+  unsigned ahead = 0;   // of a file that was ready, or nearly
+  unsigned asked = 0;   // of one that was unpacked for it
+  unsigned waited = 0;  // milliseconds that it waited for one of the threads
 };
 Counts counts() noexcept;
 

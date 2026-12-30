@@ -45,56 +45,53 @@ struct Packed {
 };
 static_assert(sizeof(Packed) == 32);
 constexpr std::uint16_t kLzma = 14;
+bool same(const Packed& a, const Packed& b) noexcept { return !std::memcmp(&a, &b, sizeof(a)); }
 
-constexpr std::uint32_t kWorth = 64 << 10;             // a texture below this is not worth a thread
+// What may lie ready: a sixteenth of the free memory, within these.
+constexpr std::size_t kLeast = std::size_t{64} << 20, kMost = std::size_t{192} << 20;
+constexpr std::uint32_t kWorth = 64 << 10;  // a texture below this is not worth a thread
 constexpr auto kPatience = 10s;
 
 enum class Is : std::uint8_t { packed, in_work, ready, done };
 struct File {
   int at = 0;  // its place in the archive
-  std::uint32_t size = 0;
+  Packed packed{};
   int kind = 0;
   Is is = Is::packed;
   std::string name;
   Data data;
 };
-// Files that the engine reads in one go: vertices, each sort of mesh files, light with and without HDR, textures.
+// Files that the engine reads in one go: vertices, each sort of mesh files, light with and without HDR, and textures by
+// the end of their names. The first question for one of a kind makes the whole kind worth reading.
 struct Kind {
   std::string what;
   bool wanted = false;
 };
-struct Texture {
-  int at = 0;
-  std::uint32_t hash = 0;
-};
 
 struct State {
-  std::size_t hold = std::size_t{128} << 20;  // what may lie ready
-  Clock::duration linger = 1500ms;            // after the reload and the last question
   // Found once.
   Read* place = nullptr;  // the archive's read function in its table
   Read read = nullptr;
   Name name = nullptr;
   std::uint32_t base = 0, list = 0;  // offsets in the archive: where its files begin, and its list of them
-  void* files_of_game = nullptr;     // IBaseFileSystem
+  void* system = nullptr;            // IBaseFileSystem
 
-  // What the last reload of each renderer read, by which the next one is known better.
-  std::vector<Texture> textures[2];
-  std::vector<std::string> wanted;
+  std::size_t hold = 0, hold_for_test = 0;  // what may lie ready
+  Clock::duration linger = 1500ms;          // the threads stay after the reload and the last question
 
   std::mutex lock;
   std::condition_variable changed;
   bool running = false, over = false, stop = false;
-  bool fixed = false;
   DWORD owner = 0;
   void* archive = nullptr;
-  std::vector<File> files;  // in the order in which the engine is expected to ask
-  std::vector<int> index;   // for each file of the archive its place in `files`, or -1
+  // Models and the props' light in the order in which the engine asks. Then textures, whose order nobody knows.
+  std::vector<File> files;
+  std::size_t lights = 0, textures = 0;  // where these begin
+  std::vector<int> index;                // for each file of the archive its place in `files`, or -1
   std::vector<Kind> kinds;
-  std::vector<Texture> seen;
-  std::size_t lights = 0;            // where the light begins in `files`: another thread asks for it
-  std::size_t first[2]{}, held = 0;  // what can still be asked for, before `lights` and from there on
-  unsigned round = 0;                // a new one with each list of files
+  std::size_t first[2]{}, held = 0;  // which model and which light can still be asked for: two threads ask
+  bool models_begun = false;
+  unsigned round = 0;  // a new one with each list of files
   unsigned threads = 0;
   int part = -1;  // the last other file that was read in pieces
   Data part_data;
@@ -131,19 +128,15 @@ std::span<const Packed> list_of(void* archive) noexcept {
 int kind_of(std::string_view what) {
   const auto found = std::ranges::find(g.kinds, what, &Kind::what);
   if (found != g.kinds.end()) return static_cast<int>(found - g.kinds.begin());
-  g.kinds.push_back({std::string(what), std::ranges::find(g.wanted, what) != g.wanted.end()});
+  // The engine reads the vertices of every model, and the mesh files for DirectX 9 in both renderers.
+  g.kinds.push_back({std::string(what), what == "vvd"sv || what == "dx90.vtx"sv});
   return static_cast<int>(g.kinds.size()) - 1;
-}
-
-void add(int at, const Packed& file, int kind, std::string name) {
-  if (g.index[at] >= 0) return;
-  g.index[at] = static_cast<int>(g.files.size());
-  g.files.push_back({at, file.size, kind, Is::packed, std::move(name), nullptr});
 }
 
 // Everything in the archive that the reload can ask for, in the order in which it does. The model cache goes through its
 // dictionary, which is sorted by the models' names, and reads the vertices before the mesh. Props come from the last to
-// the first. Textures that were not here before are not known in advance.
+// the first. A reload also reads the textures that only this renderer uses. Which these are their names tell: when the
+// engine asks for one that ends with "_normal", it soon asks for others.
 void plan(void* archive, std::span<const Packed> all) {
   struct Found {
     int part, rank;
@@ -153,24 +146,11 @@ void plan(void* archive, std::span<const Packed> all) {
   std::vector<Found> found;
   g.archive = archive;
   g.index.assign(all.size(), -1);
-  const int vertices = kind_of("vvd"sv);
-  g.kinds[vertices].wanted = true;
   char text[1024];
-  const auto name_of = [&](std::size_t i) -> std::string {
-    text[0] = 0;
-    if (!g.name(archive, static_cast<int>(i), text, sizeof(text))) return {};
-    text[sizeof(text) - 1] = 0;
-    return text;
-  };
-  for (const auto& texture : g.textures[g.fixed]) {
-    const auto i = static_cast<std::size_t>(texture.at);
-    if (i >= all.size() || all[i].hash != texture.hash || all[i].method != kLzma) continue;
-    if (auto name = name_of(i); !name.empty()) add(texture.at, all[i], kind_of("texture"sv), std::move(name));
-  }
-  if (!g.files.empty()) g.kinds[kind_of("texture"sv)].wanted = true;
   for (std::size_t i = 0; i < all.size(); ++i) {
-    if (all[i].method != kLzma || g.index[i] >= 0) continue;
-    std::string name = name_of(i), low = name;
+    if (all[i].method != kLzma || !g.name(archive, static_cast<int>(i), text, sizeof(text))) continue;
+    text[sizeof(text) - 1] = 0;
+    std::string name = text, low = name;
     for (char& c : low) c = c == '\\' ? '/' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     const auto folder = low.rfind('/');
     const std::string_view file = std::string_view(low).substr(folder == low.npos ? 0 : folder + 1);
@@ -181,28 +161,33 @@ void plan(void* archive, std::span<const Packed> all) {
     if (ending == "vvd"sv || ending == "vtx"sv) {
       const bool mesh = ending == "vtx"sv;
       // "dx90.vtx", "sw.vtx" and others, or just "vtx".
-      if (const auto sort = mesh && dot ? file.rfind('.', dot - 1) : file.npos; sort != file.npos) ending = file.substr(sort + 1);
+      const auto sort = mesh && dot ? file.rfind('.', dot - 1) : file.npos;
+      if (sort != file.npos) ending = file.substr(sort + 1);
       found.push_back({0, mesh, low.substr(0, low.size() - ending.size()) + "mdl", std::move(name), at, kind_of(ending)});
     } else if (ending == "vhv"sv && file.starts_with("sp_"sv)) {
       const auto kind = file.starts_with("sp_hdr_"sv) ? "sp_hdr_"sv : "sp_"sv;
       int prop = -1;
       std::from_chars(file.data() + kind.size(), file.data() + dot, prop);
       if (prop >= 0) found.push_back({1, -prop, std::string(kind), std::move(name), at, kind_of(kind)});
+    } else if (const auto end = file.rfind('_'); ending == "vtf"sv && end != file.npos && all[i].size >= kWorth) {
+      found.push_back({2, 0, {}, std::move(name), at, kind_of(file.substr(end))});
     }
   }
-  std::ranges::sort(found, [](const Found& a, const Found& b) {
+  std::ranges::stable_sort(found, [](const Found& a, const Found& b) {
     return std::tie(a.part, a.order, a.rank) < std::tie(b.part, b.order, b.rank);
   });
-  const auto models = std::ranges::count(found, 0, &Found::part);
+  const auto count = [&](int part) { return static_cast<std::size_t>(std::ranges::count(found, part, &Found::part)); };
   g.first[0] = 0;
-  g.first[1] = g.lights = g.files.size() + static_cast<std::size_t>(models);
-  for (auto& item : found) add(item.at, all[item.at], item.kind, std::move(item.name));
-  // An archive can bring the meshes for several sorts of devices. With one there is no question which.
-  Kind* mesh = nullptr;
-  int meshes = 0;
-  for (auto& kind : g.kinds)
-    if (kind.what.ends_with("vtx"sv)) mesh = &kind, ++meshes;
-  if (meshes == 1) mesh->wanted = true;
+  g.first[1] = g.lights = count(0);
+  g.textures = g.lights + count(1);
+  g.models_begun = false;
+  for (auto& item : found) {
+    g.index[item.at] = static_cast<int>(g.files.size());
+    g.files.push_back({item.at, all[item.at], item.kind, Is::packed, std::move(item.name), nullptr});
+  }
+  // An archive can bring the mesh files for several sorts of devices. With one there is no question which.
+  const auto mesh = [](const Kind& kind) { return kind.what.ends_with("vtx"sv); };
+  if (std::ranges::count_if(g.kinds, mesh) == 1) std::ranges::find_if(g.kinds, mesh)->wanted = true;
 }
 
 // A copy of one whole file, read as the engine reads it. Nothing when the file system took it from another place: a loose
@@ -215,13 +200,17 @@ Data unpack(const std::string& name, std::uint32_t size, void* archive, int at) 
   } catch (...) {
     return nullptr;
   }
+  auto* const system = g.system;
+  const auto open = slot<void* (*)(void*, const char*, const char*, const char*)>(system, kOpen);
+  const auto size_of = slot<unsigned (*)(void*, void*)>(system, kSize);
+  const auto read_file = slot<int (*)(void*, void*, int, void*)>(system, kReadFile);
+  const auto close = slot<void (*)(void*, void*)>(system, kClose);
+  const int all = static_cast<int>(size);
   t_own = &own;
-  auto* const system = g.files_of_game;
-  if (void* const file = slot<void* (*)(void*, const char*, const char*, const char*)>(system, kOpen)(system, name.c_str(), "rb", "GAME")) {
-    const bool good = slot<unsigned (*)(void*, void*)>(system, kSize)(system, file) == size &&
-                      slot<int (*)(void*, void*, int, void*)>(system, kReadFile)(system, data.get(), static_cast<int>(size), file) ==
-                          static_cast<int>(size) && own.archive == archive && own.file == at;
-    slot<void (*)(void*, void*)>(system, kClose)(system, file);
+  if (void* const file = open(system, name.c_str(), "rb", "GAME")) {
+    const bool good = size_of(system, file) == size && read_file(system, data.get(), all, file) == all &&
+                      own.archive == archive && own.file == at;
+    close(system, file);
     if (!good) data = nullptr;
   } else {
     data = nullptr;
@@ -250,7 +239,7 @@ void finish() noexcept {
   g.kinds = {};
   g.part = -1;
   g.part_data = nullptr;
-  g.lights = g.first[0] = g.first[1] = g.held = 0;
+  g.lights = g.textures = g.first[0] = g.first[1] = g.held = 0;
   ++g.round;
   g.changed.notify_all();
 }
@@ -258,21 +247,25 @@ void finish() noexcept {
 void let_go(File& file) noexcept {
   if (file.is == Is::ready) {
     file.data = nullptr;
-    g.held -= file.size;
+    g.held -= file.packed.size;
   }
   file.is = Is::done;  // one in work goes as soon as its thread is through
 }
 
-// The next file worth a thread. Nothing while enough lies ready, but for one file that is larger than all that may.
+// The next file worth a thread. Nothing while enough lies ready, but for one file that is larger than all that may. As
+// long as the engine still makes materials the models leave half of the room to the textures.
 File* next() noexcept {
-  for (std::size_t i = g.first[0]; i < g.files.size(); ++i) {
-    if (i == g.lights) i = g.first[1];
-    if (i >= g.files.size()) break;
-    File& file = g.files[i];
-    if (file.is != Is::packed || !g.kinds[file.kind].wanted) continue;
-    return g.held && g.held + file.size > g.hold ? nullptr : &file;
-  }
-  return nullptr;
+  const auto find = [](std::size_t from, std::size_t to, std::size_t room) -> File* {
+    for (std::size_t i = from; i < to; ++i) {
+      File& file = g.files[i];
+      if (file.is != Is::packed || !g.kinds[file.kind].wanted) continue;
+      return g.held && g.held + file.packed.size > room ? nullptr : &file;
+    }
+    return nullptr;
+  };
+  if (File* const file = find(g.textures, g.files.size(), g.hold)) return file;
+  if (File* const file = find(g.first[0], g.lights, g.models_begun ? g.hold : g.hold / 2)) return file;
+  return find(g.first[1], g.textures, g.hold);
 }
 
 void work() noexcept {
@@ -284,17 +277,17 @@ void work() noexcept {
       continue;
     }
     file->is = Is::in_work;
-    g.held += file->size;
+    g.held += file->packed.size;
     void* const archive = g.archive;
     lock.unlock();
-    Data data = unpack(file->name, file->size, archive, file->at);
+    Data data = unpack(file->name, file->packed.size, archive, file->at);
     lock.lock();
     if (file->is == Is::in_work && data) {
       file->data = std::move(data);
       file->is = Is::ready;
     } else {
       file->is = Is::done;
-      g.held -= file->size;
+      g.held -= file->packed.size;
     }
     g.changed.notify_all();
   }
@@ -302,7 +295,8 @@ void work() noexcept {
 }
 
 void start_threads() {
-  const unsigned count = std::clamp(std::thread::hardware_concurrency() / 2, 2u, 8u);
+  // The engine waits for them, and the render thread rests, so half of the processors are free.
+  const unsigned count = std::clamp(std::thread::hardware_concurrency() / 2, 2u, 12u);
   for (unsigned i = 0; i < count; ++i) {
     ++g.threads;
     try {
@@ -318,8 +312,14 @@ void start_threads() {
 Data take(std::unique_lock<std::mutex>& lock, int index, bool last_piece) {
   File& file = g.files[index];
   g.kinds[file.kind].wanted = true;
-  std::size_t& first = g.first[static_cast<std::size_t>(index) >= g.lights];
-  for (; first + 1 < static_cast<std::size_t>(index); ++first) let_go(g.files[first]);
+  const auto place = static_cast<std::size_t>(index);
+  if (place < g.textures) {
+    for (auto& first = g.first[place >= g.lights]; first + 1 < place; ++first) let_go(g.files[first]);
+    if (place < g.lights && !g.models_begun) {
+      g.models_begun = true;  // the materials are made
+      for (std::size_t i = g.textures; i < g.files.size(); ++i) let_go(g.files[i]);
+    }
+  }
   if (file.is == Is::in_work) {
     const auto asked = Clock::now();
     const auto round = g.round;
@@ -365,20 +365,19 @@ bool serve(void* archive, int at, void* to, int room, int bytes, std::int64_t pl
   got = room < 0 ? bytes : (std::min)(bytes, room);
   if (from < 0 || !file.size || file.size > INT32_MAX || got > static_cast<std::int64_t>(file.size) - from) return false;
   const bool last_piece = from + got == file.size, whole = last_piece && !from;
-  const bool here = GetCurrentThreadId() == g.owner;
 
   std::unique_lock lock(g.lock);
+  const bool here = GetCurrentThreadId() == g.owner;
   if (!g.running) return false;
   if (!g.archive && !g.over) {
     plan(archive, all);
     start_threads();
   }
-  if (g.archive != archive) return false;
-  g.last = Clock::now();
+  if (g.archive != archive || static_cast<std::size_t>(at) >= g.index.size()) return false;
   const int index = g.index[at];
-  const bool other = index < 0 || g.kinds[g.files[index].kind].what == "texture"sv;
-  if (other && here && !g.over && file.size >= kWorth && std::ranges::find(g.seen, at, &Texture::at) == g.seen.end())
-    g.seen.push_back({at, file.hash});
+  // The next map's archive can lie where the last one's did, before the threads are through with that.
+  if (index >= 0 && !same(g.files[index].packed, file)) return false;
+  g.last = Clock::now();
   Data data = index < 0 ? nullptr : take(lock, index, last_piece);
   if (!data && !whole && here && !g.over && file.size >= kWorth) data = piece(lock, archive, at, file, last_piece);
   else if (!data) ++g.counts.asked;
@@ -462,12 +461,12 @@ const char* prepare(HMODULE module) noexcept {
   g.base = found.base;
   g.read = reinterpret_cast<Read>(table[kRead]);
   g.name = reinterpret_cast<Name>(table[kName]);
-  g.files_of_game = system;
+  g.system = system;
   g.place = reinterpret_cast<Read*>(const_cast<std::uintptr_t*>(table + kRead));
   return nullptr;
 }
 
-During::During(bool fixed) noexcept {
+During::During() noexcept {
   std::unique_lock lock(g.lock);
   if (!g.place) return;
   // The light of the last switch can still be on its way.
@@ -476,12 +475,13 @@ During::During(bool fixed) noexcept {
   g.changed.wait(lock, [] { return !g.threads; });
   if (g.running) finish();
   g.stop = g.over = false;
-  g.fixed = fixed;
   g.owner = GetCurrentThreadId();
   g.last = Clock::now();
   g.counts = {};
   g.waited = {};
-  g.seen.clear();
+  MEMORYSTATUSEX memory{sizeof(memory)};
+  const std::size_t room = GlobalMemoryStatusEx(&memory) ? static_cast<std::size_t>(memory.ullAvailPhys / 16) : 0;
+  g.hold = g.hold_for_test ? g.hold_for_test : std::clamp(room, kLeast, kMost);
   g.running = replace(g.read, &read);
 }
 
@@ -490,15 +490,6 @@ During::~During() {
   if (!g.running) return;
   g.over = true;
   g.last = Clock::now();
-  try {
-    if (g.archive) g.textures[g.fixed] = g.seen;
-    std::vector<std::string> wanted;
-    for (const auto& kind : g.kinds)
-      if (kind.wanted) wanted.push_back(kind.what);
-    if (!wanted.empty()) g.wanted = std::move(wanted);
-  } catch (...) {
-    // The next switch knows less.
-  }
   g.part = -1;
   g.part_data = nullptr;
   if (!g.threads) finish();
@@ -516,7 +507,7 @@ bool idle() noexcept {
 }
 void limits_for_test(std::size_t hold, unsigned linger) noexcept {
   const std::lock_guard lock(g.lock);
-  g.hold = hold;
+  g.hold_for_test = hold;
   g.linger = std::chrono::milliseconds(linger);
 }
 

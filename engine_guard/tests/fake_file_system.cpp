@@ -31,6 +31,7 @@ std::vector<Packed> g_list;
 std::deque<File> g_files;
 std::atomic<int> g_now{0}, g_most{0};
 unsigned g_pause = 0;
+thread_local int t_unpacked = 0;
 
 std::string plain(const char* name) {
   std::string text(name);
@@ -52,7 +53,8 @@ class CZipPackFile {
   virtual int read() { return 7; }  // nl_code takes this place
   virtual bool name(int file, char* to, int room) {
     if (file < 0 || static_cast<std::size_t>(file) >= g_files.size()) return false;
-    return !strncpy_s(to, static_cast<std::size_t>(room), g_files[static_cast<std::size_t>(file)].name.c_str(), _TRUNCATE);
+    const auto& name = g_files[static_cast<std::size_t>(file)].name;
+    return !strncpy_s(to, static_cast<std::size_t>(room), name.c_str(), _TRUNCATE);
   }
   virtual int f9() { return 9; }
   virtual int f10() { return 10; }
@@ -82,6 +84,7 @@ int read_archive(void*, int file, void* to, int room, int bytes, std::int64_t at
   if (entry.method == fake_files::kLzma) {
     for (int now = ++g_now, most = g_most; now > most && !g_most.compare_exchange_weak(most, now);) {}
     ++of.unpacked;
+    ++t_unpacked;
     std::vector<unsigned char> all(entry.size);
     for (unsigned i = 0; i < entry.size; ++i) all[i] = fake_files::byte_of(file, i);
     if (g_pause) Sleep(g_pause);
@@ -89,7 +92,8 @@ int read_archive(void*, int file, void* to, int room, int bytes, std::int64_t at
     if (of.broken) return 3;
     std::memcpy(to, all.data() + from, static_cast<std::size_t>(wanted));
   } else {
-    for (int i = 0; i < wanted; ++i) static_cast<unsigned char*>(to)[i] = fake_files::byte_of(file, from + static_cast<unsigned>(i));
+    auto* const out = static_cast<unsigned char*>(to);
+    for (int i = 0; i < wanted; ++i) out[i] = fake_files::byte_of(file, from + static_cast<unsigned>(i));
   }
   return wanted;
 }
@@ -126,7 +130,9 @@ class FileSystem {
   virtual void Seek(void* handle, int at, int) { static_cast<Handle*>(handle)->at = static_cast<unsigned>(at); }
   virtual unsigned Tell(void* handle) { return static_cast<Handle*>(handle)->at; }
   virtual unsigned SizeOfName(const char*, const char*) { return 0; }
-  virtual unsigned Size(void* handle) { return g_list[static_cast<std::size_t>(static_cast<Handle*>(handle)->file)].size; }
+  virtual unsigned Size(void* handle) {
+    return g_list[static_cast<std::size_t>(static_cast<Handle*>(handle)->file)].size;
+  }
 } g_system;
 }  // namespace
 
@@ -146,10 +152,11 @@ EXPORT void nl_layout(unsigned base, unsigned list) {
   std::memset(g_archive.fields, 0, sizeof(g_archive.fields));
   g_base = base;
   g_place = list;
-  const unsigned char first[] = {0x48, 0x2b, 0x69, static_cast<unsigned char>(base), 0x48, 0x83, 0xb9, 0xe0, 0, 0, 0, 0};
-  const unsigned char entry[] = {0x48, 0x8b, 0x86, static_cast<unsigned char>(list), 0, 0, 0, 0x49, 0x8b, 0xce, 0x48, 0xc1, 0xe1, 0x05,
-                                 0x66, 0x83, 0x7c, 0x01, 0x14, 0x0e, 0x0f, 0x85, 0x43, 0x01, 0, 0, 0x0f, 0x10, 0x0c, 0x01, 0x66, 0x48,
-                                 0x0f, 0x7e, 0xcb, 0x48, 0x8b, 0xcb, 0x48, 0xc1, 0xe9, 0x20};
+  const unsigned char first[] = {0x48, 0x2b, 0x69, static_cast<unsigned char>(base),
+                                 0x48, 0x83, 0xb9, 0xe0, 0, 0, 0, 0};
+  const unsigned char entry[] = {0x48, 0x8b, 0x86, static_cast<unsigned char>(list), 0, 0, 0, 0x49, 0x8b, 0xce,
+                                 0x48, 0xc1, 0xe1, 0x05, 0x66, 0x83, 0x7c, 0x01, 0x14, 0x0e, 0x0f, 0x85, 0x43, 0x01, 0, 0,
+                                 0x0f, 0x10, 0x0c, 0x01, 0x66, 0x48, 0x0f, 0x7e, 0xcb, 0x48, 0x8b, 0xcb, 0x48, 0xc1, 0xe9, 0x20};
   write(0x4b, first, sizeof(first));
   write(0x280, entry, sizeof(entry));
   tell();
@@ -172,17 +179,22 @@ EXPORT int nl_add(const char* name, unsigned size, int method) {
   return place;
 }
 EXPORT int nl_unpacked(int file) { return g_files[static_cast<std::size_t>(file)].unpacked; }
+EXPORT unsigned nl_size(int file) { return g_list[static_cast<std::size_t>(file)].size; }
 EXPORT int nl_elsewhere(int file) { return g_files[static_cast<std::size_t>(file)].elsewhere = true; }
 EXPORT int nl_broken(int file) { return g_files[static_cast<std::size_t>(file)].broken = true; }
 EXPORT int nl_at_once() { return g_most; }
+EXPORT int nl_here() { return t_unpacked; }
 EXPORT void nl_pause(unsigned milliseconds) { g_pause = milliseconds; }
-EXPORT void* CreateInterface(const char* name, int*) { return std::strcmp(name, "VBaseFileSystem011") ? nullptr : &g_system; }
+EXPORT void* CreateInterface(const char* name, int*) {
+  return std::strcmp(name, "VBaseFileSystem011") ? nullptr : &g_system;
+}
 
 BOOL WINAPI DllMain(HINSTANCE, DWORD reason, void*) {
   if (reason != DLL_PROCESS_ATTACH) return TRUE;
   DWORD old = 0;
   void** const table = nl_table();
-  if (!VirtualProtect(g_code, sizeof(g_code), PAGE_EXECUTE_READWRITE, &old) || !VirtualProtect(table, 12 * sizeof(void*), PAGE_READWRITE, &old))
+  if (!VirtualProtect(g_code, sizeof(g_code), PAGE_EXECUTE_READWRITE, &old) ||
+      !VirtualProtect(table, 12 * sizeof(void*), PAGE_READWRITE, &old))
     return FALSE;
   const auto to = &read_archive;
   write(6, &to, sizeof(to));
