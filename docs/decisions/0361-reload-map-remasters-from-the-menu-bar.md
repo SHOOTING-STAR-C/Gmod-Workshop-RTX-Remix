@@ -2,7 +2,8 @@
 
 - Status: Accepted, merged into `main` on 2026-12-06 with `codex/rtx-server-si` (`a8c4f92c`); proposed 2026-12-05 on
   `codex/rtx-nova-compatibility`.
-- Follows [ADR 0360](0360-rtx-debug-probes-are-single-player-only.md).
+- Follows [ADR 0360](0360-rtx-debug-probes-are-single-player-only.md). Extended to every map pack by
+  [ADR 0660](0660-a-map-packs-reload-command-stays-off-servers.md), which made the change to gm_construct RTX unnecessary.
 
 ## Context
 

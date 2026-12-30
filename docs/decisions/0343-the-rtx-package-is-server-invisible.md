@@ -8,6 +8,8 @@
   [ADR 0336](0336-rtx-packages-lua-and-debugging-in-multiplayer.md) and
   [ADR 0360](0360-rtx-debug-probes-are-single-player-only.md): neither `nativeloader_debug_report` nor
   `nativeloader_debug_run` is registered on another player's server.
+- **Amended by** [ADR 0660](0660-a-map-packs-reload-command-stays-off-servers.md) (2026-12-29), point 8: the package keeps
+  the reload commands of the map packs off servers itself.
 - **Confirms** [ADR 0246](0246-the-directx-level-servers-see.md): the DirectX level answer stays, including the
   readable `NativeLoaderDXLevel` table.
 - Package only. The Lua is in the companion (`nativeloader_debug.lua`) and the fixes part (the Poolrooms remaster,

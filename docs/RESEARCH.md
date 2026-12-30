@@ -1,5 +1,47 @@
 # Research notes
 
+## What Nova Defender finds of the map packs, 29 December 2026
+
+**Follow-up, 30 December 2026 UTC.** The guest case in `tools/tests/renderer_switch_harness.lua` ran the host's
+controller and the local menu through `loader/client/bootstrap.lua`. At `7eed16097` Source started before the
+pack's three-second timer fired. At `3f52a846e` a rebuilt bar could still reload twice with no time between
+clicks. The new cases also reproduced an early switch while the PreRender hook was missing for 2.5 seconds
+and a reload after the runtime had accepted a switch. See [0664](decisions/0664-one-map-reload-per-click.md).
+
+On Flatgrass with two private clients and `sv_allowcslua 0`, the guest kept the host's controller in both
+runs. With a local file, the guest used the host's menu. With subscribed item 3839342538, the verified
+handler owned the entry. In that run the pack started 3.04 game seconds after the click, before Source
+at 5.30 seconds, but `CFRTX.stock` was still false. The second copy of the pack replaced
+`ApplyEngineSettings` and the host's public hook no longer matched it. See
+[0666](decisions/0666-pause-the-guests-map-pack.md) and `out/review7273/peersc/guest-report.json`.
+The repeat with the private listener (`peersd/guest-report.json`) kept the host's controller and
+the guest's verified callback. It recorded stock mode during Source, rejected a click there and
+restored the map in RTX. Both clients quit normally.
+
+The `own_server_again` case of `tools/tests/map_reload_harness.lua` exercises a pack that registers
+its command again in the callback and one frame later. Only collecting at the start of the click
+misses both. [0667](decisions/0667-map-reload-callbacks.md) records the bounded follow-up.
+
+For [ADR 0660](decisions/0660-a-map-packs-reload-command-stays-off-servers.md). Nova Defender 1.12.0, the public checkout.
+
+- **Which names.** Of 28 map packs with Lua on the Workshop, 26 register `<prefix>rtx_reload` (24 different names; A24
+  Backrooms and Site 19 have none). `x_reload` is the only one of the 255 signatures (`nova_sh_init.lua`,
+  `NOVA_SHARED.ac_cc`) that any command of any pack meets. 24 packs register it in their autorun, Cathedral of Mercury and
+  Korolevskiy Theater in the runtime that it includes. None of them runs the command itself.
+- **How it looks.** `check_bad_concommands` reads `concommand.GetTable()` when the payload starts, right after the player is
+  authenticated, and then again and again at one interval, which the server draws once between 20 and 300 seconds. Its
+  own `concommand.Add` compares with a table that nothing defines (`bad_concommands`), so in 1.12.0 a registration
+  itself is never reported. A version that mends this would report what the filter of ADR 0364 does not hide: the calls.
+- **What a second reload does.** A pack's reload shuts down and includes its files again, which start it with
+  `timer.Simple(3, ...)`; Cathedral and Theater start at once. `Start` does not ask whether it runs, so two reloads within
+  three seconds run it twice, but it makes only the lights that are missing. In a simulation with the packs' own Lua the
+  count was the same after the map's start and after two reloads a second apart: gm_construct 108, Backrooms Complex
+  1,682, Garry's Mall 2 2,571, the GTA V apartment 267, Stelliferous 2,253.
+- **A reload just before a switch to Source.** The controller waited for a pack's start only in a map's first seconds. With
+  a reload up to 1.5 seconds before the switch, 24 of the 26 packs started in Source, and 17 left draw hooks there. Since
+  the menu entry tells the controller until when a reload may take, only Backrooms Complex does, which has no stock mode
+  and runs in Source at all times.
+
 ## Independent renderer review, 29 December 2026 UTC
 
 - On the two-client Construct test the server had no `GetPreventTransmit` method. Recording

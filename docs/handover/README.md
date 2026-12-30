@@ -6,6 +6,26 @@ Read the newest entry for your task first. When handing work over, add an entry 
 task and branch or commit. Say what changed and where, which checks ran and what they showed, and what the next
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
+- **2026-12-30 UTC · Codex · [PR #73 review](../decisions/0664-one-map-reload-per-click.md)** on
+  `claude/map-pack-reload-commands` after `7eed16097`. Reproduced the early Source switch before
+  `3f52a846e`. The guest now keeps its callback and cooldown across a menu rebuild. Reloads wait
+  for the current view and leave other add-ons' commands alone. With Flatgrass on both clients the
+  [guest's private hook](../decisions/0666-pause-the-guests-map-pack.md) also needs to pause the map.
+  The private host and subscribed guest passed on `4afe44c8c` with the renderer fixes in
+  `5b1741637`. The follow-up handles repeated registrations, pack errors, nested scripts and
+  the supplied menu bar. All 21 focused tests pass. Evidence is under `out/review7273`.
+  Keep the pull request open for the owner's merge.
+
+- **2026-12-29 UTC · Claude · [Map packs on servers with Nova Defender](../decisions/0660-a-map-packs-reload-command-stays-off-servers.md)**
+  on `claude/map-pack-reload-commands`, updated to `main` `c72c692e1`. 26 map packs on the Workshop register
+  `<prefix>rtx_reload`, which Nova Defender reports as a cheat's command. The RTX package now keeps it off servers and has
+  the action in the spawn menu's bar, so no pack needs an upload. One Lua file of the companion, no binary. Played with
+  gm_flatgrass RTX: on a dedicated server with Nova Defender 1.12.0 from the x86-64 branch and from the public build, each
+  with the published package and with this one, in single-player on the dev branch, and as the host of a game for four
+  ([how](../TESTING.md#a-map-pack-on-a-server-with-nova-defender-29-december-2026),
+  [facts](../RESEARCH.md#what-nova-defender-finds-of-the-map-packs-29-december-2026)). The same pull request holds the
+  user's new rule that [only a person merges to `main`](../decisions/0661-only-a-person-merges-to-main.md). Next: the
+  user's merge, which releases the package.
 
 - **2026-12-30 UTC · Codex · [PR #72 review](../decisions/0663-check-the-current-draw.md)** on
   `codex/compat-65-71` after `65ac49c7e`. Reproduced and fixed triangle overflow on many-sided

@@ -6,6 +6,27 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### RTX map packs on servers with an anti-cheat (2026-12-29)
+
+- **You can reload your map's RTX lighting from the spawn menu.** Open **RTX Remix** in the
+  menu bar and choose **Reload gm_construct RTX**, for example. In single-player the console
+  command still works.
+- On servers, the package removes the need for a reload command that Nova Defender could
+  mistake for a cheat. This covers all 26 affected map packs in one update
+  ([ADR 0660](docs/decisions/0660-a-map-packs-reload-command-stays-off-servers.md)).
+- Rebuilding the menu keeps your pack selected and preserves the five-second wait between
+  reloads. If you switch to Vanilla during a reload, the game waits for the pack to restart
+  ([ADR 0664](docs/decisions/0664-one-map-reload-per-click.md)).
+- When you and the host have the same map pack, its RTX settings pause in Vanilla and return
+  with path tracing ([ADR 0666](docs/decisions/0666-pause-the-guests-map-pack.md)).
+- If one pack fails to reload, the console names it and the other packs still reload.
+  Packs that register their action again keep it on the menu in multiplayer.
+
+### Every change is released by a person (2026-12-29)
+
+- **Changes are pull requests on GitHub now, and only a person merges them.** Until now an agent could send a change to
+  players by itself once the tests had passed ([ADR 0661](docs/decisions/0661-only-a-person-merges-to-main.md)).
+
 ### Vanilla (Source) with the game's own shaders
 
 - **With RTX path tracing off, the map now draws with the game's own DirectX 9 shaders:** normal

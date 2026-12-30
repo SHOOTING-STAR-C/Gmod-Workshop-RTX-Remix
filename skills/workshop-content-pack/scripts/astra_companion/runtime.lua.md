@@ -55,7 +55,7 @@ checks it).
 |---|---|
 | `<prefix>_status` | running or not; lights (failed, suns); options (refused ones by name); whose sky; tints, stand-ins, hash tags, materials not drawn yet, the shell (closed and how often drawn, or open); the mod's coverage: per material of `hashes.lua`, whether the texture hashes uploaded so far are the ones the mod replaces |
 | `<prefix>_enable 0/1` | archived; 0 stops everything and puts the tints back, 1 starts again |
-| `<prefix>_reload` | stop and start. With a prefix that ends in `x`, as both maps' do (`mercury_rtx`, `theater_rtx`), the name holds `x_reload`, which server anti-cheats report as a cheat ([pitfalls.md](../../references/pitfalls.md), 38) |
+| `<prefix>_reload` | stop and start. With a prefix that ends in `x`, as both maps' do (`mercury_rtx`, `theater_rtx`), the name holds `x_reload`, which server anti-cheats report as a cheat: the RTX package keeps it off servers ([pitfalls.md](../../references/pitfalls.md), 38) |
 
 A Lua reload of the file stops the old runtime and starts the new one at once.
 

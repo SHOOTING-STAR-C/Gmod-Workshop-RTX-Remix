@@ -1,5 +1,27 @@
 # Testing
 
+## A map pack on a server with Nova Defender, 29 December 2026
+
+[ADR 0660](decisions/0660-a-map-packs-reload-command-stays-off-servers.md).
+
+- **Offline:** [`test_map_reload.py`](../tools/tests/test_map_reload.py.md). For a new pack, or after a change of
+  `loader/client/bootstrap.lua`, also run the packs' own Lua through the bootstrap: unpack each pack's `lua` folder, make
+  it plain Lua (`glua_to_lua` in `tools/tests/test_glass_map.py`), let every name of the game that the harness lacks
+  answer with an object that can be called and indexed, and note each name that `concommand.Add` gets.
+- **On a server:** a dedicated server (`srcds_win64.exe`, in a console window of its own) with the public checkout of Nova
+  Defender, `sv_allowcslua 0`, on this computer's network address: a game does not reach a server on 127.0.0.1. The pack
+  of gm_flatgrass (3839342538) is the smallest whose map every install has: `poc_session.py ... install --allow-local
+  <package> --allow-workshop 3839342538`, then `run --addons --map= --extra=+connect --extra=<address>:<port>`.
+- **What makes the answer sure.** An add-on of the server's own registers `control_x_reload` on the client after half a
+  minute: Nova Defender has to report that one, else its look came too early. It draws the time between two looks once
+  per start, from 20 to 300 seconds; the test add-on's `math.random` answers 20 for that pair. The same add-on wraps
+  `concommand.Add` before the package's Lua runs and sends the server each name it hears.
+- **Run it on the x86-64 branch too.** The filter of what a server's Lua sees
+  ([ADR 0364](decisions/0364-the-server-view-is-a-live-window-on-the-game.md)) works on the public build only, and hides
+  what this test looks for.
+- **On this computer alone:** in single-player and as the host of a game for four, the command table, the entry, two clicks
+  in a row (one restart), and a click in Vanilla (nothing).
+
 ## Regressions from the independent PR 64 review, 29 December 2026 UTC
 
 Use a fresh isolated single-player Construct session. Take the shared game lock and run on
@@ -1074,7 +1096,7 @@ releasing the lock. Evidence belongs under the R20-A worktree's `out/r20a/`.
 **Release step:** CMake's version is the build version, not the announcement. Only after GitHub's
 `v<version>` release exists, edit `companion/nativeloader/resource/loader-release.json` to its version
 and exact `https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v<version>` URL, run
-the Release checks, commit and push main. Its Workshop build carries the new reminder. Do not
+the Release checks and open a pull request. The Workshop build after its merge carries the new reminder. Do not
 derive the record from CMake or bump it before publication; do not raise `requires_loader` for it.
 See [ADR 0115](decisions/0115-released-loader-record-and-reminders.md) and
 [ADR 0116](decisions/0116-multiplayer-entry-warning.md).

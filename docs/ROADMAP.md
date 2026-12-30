@@ -812,6 +812,10 @@ of the default branch's build, the x86-64 PoC unchanged; published as `0.0.0-dev
 
 **Model Hotloader character behavior** was accepted for distribution on 2026-12-05. The user selected native balance and leg contact, with the later floor reaction and character controls. [Decision](decisions/0342-active-ragdoll-balance-and-contact-ownership.md) and [verification](handover/active-ragdoll-accepted-report.md).
 
+**Every map pack since 2026-12-29** ([ADR 0660](decisions/0660-a-map-packs-reload-command-stays-off-servers.md)): the RTX
+package keeps the reload command of all map packs off servers and has the menu entry for each, so gm_construct RTX and the
+25 others need no upload of their own.
+
 **Reloading map remasters** has tested builds on `codex/rtx-nova-compatibility`. The main RTX package and
 the separate gm_construct RTX package move reloads to the RTX Remix menu bar. Stock Nova verified both map
 sessions without either command alert, and both menu actions rebuilt the map lights.
