@@ -27,7 +27,8 @@ COMPANION = ('Start here', 'New effects', 'Everything back to how it came', 'Sky
 ADDONS = ('RTX Water', 'Enable RTX Water', 'Water effects', 'Wet things', 'Foam, mist and bubbles', 'Sunlight in the water', 'Water type', 'Waves', 'Waves from players, NPCs and objects', 'Auto (map default)', 'Light in the water (%)', 'How lively the water is', 'Gentle',
           'Natural', 'Wild', 'Stand on the water', 'Stand and walk on the water yourself')
 GLASS = ('Glass settings', 'Glass left in the frame (%)', 'A touch knocks loose glass out', 'Map windows', 'Automatic', 'Spawned glass', 'Glass pane', 'Glass strength', 'Show cracks', 'Blasts break windows farther away',
-         'Shard size', 'Player break speed', 'Debris lifetime', 'Debris budget', 'Glass crumbs and glitter', 'Sounds of glass (%)', "The game's own windows", 'Clear broken glass')
+         'Shard size', 'Player break speed', 'Debris lifetime', 'Debris budget', 'Glass crumbs and glitter', 'Sounds of glass (%)', "The game's own windows", 'Clear broken glass',
+         'Glass & Optics', 'Magnifying glass')
 PHRASES = {
     'External Models': 'common.external_models', 'Import Character Models': 'ui.import_characters', 'Physics & Performance': 'ui.tab.physics',
     'Spawn Ragdoll': 'ui.spawn.ragdoll', 'Spawn Friendly NPC': 'ui.spawn.friendly_npc', 'Spawn Hostile NPC': 'ui.spawn.hostile_npc',
