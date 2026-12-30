@@ -6,6 +6,13 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Warm light in the shade (2026-12-30)
+
+- **The shade keeps the light that bounces into it.** With RTX on an NVIDIA card, walls, doorways and faces in the shade could turn
+  dark and blue when you were close to a character with see-through parts, such as fine hair, and stay so after a look around the map. The light that sunlit
+  ground and walls throw into the shade was lost. Now it stays
+  ([ADR 0730](docs/decisions/0730-the-radiance-cache-learns-the-light-itself.md)).
+
 ### Quicker work on the project (2026-12-30)
 
 - Repaired: a build without a given number of jobs took every processor, because the script that answers for the person at the computer

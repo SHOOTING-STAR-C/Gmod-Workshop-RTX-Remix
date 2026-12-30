@@ -1,5 +1,45 @@
 # Research notes
 
+## The radiance cache and the light that bounces into the shade, 30 December 2026
+
+Pictures at 1920 by 1080 in a test copy of the public build, runtime 0254, RTX 5090. [ADR 0730](decisions/0730-the-radiance-cache-learns-the-light-itself.md).
+
+- **The yardstick is the same view without a cache**, `rtx.integrateIndirectMode` 0, set in the running game with `RTXDebug.Remix.SetConfig`. Two such
+  pictures differ by 0.2 steps of 255. The first switch to it stops the picture for half a minute while the driver compiles that mode's pipelines.
+- **What breaks the cache:** NRC's quotient. With `learnIrradiance` its answer is multiplied by albedo plus base reflectivity (`NrcUpdateOnHit` in the
+  library's `Nrc.hlsli`), so what it learns is the light divided by them; the training itself is closed. Remix hands it both times the opacity (`calcBaseReflectivity` and `albedoToAdjustedAlbedo` in `utility/brdf.slangh`). `updateNrcOnHit` registers a see-through texel as a
+  vertex before the path may leave through `opaqueLobeTypeOpacityTransmission`, so the light from behind it is divided by next to nothing. Texels
+  count from `rtx.resolveTransparencyThreshold` (0.004) on.
+- **Evidence, the doorway of gm_construct with one imported character:** as shipped 7.6; with alpha-blended draws left out of the scene 0.9; with
+  `learnIrradiance` off 0.4. The empty lawn 0.4, a white plate 0.7, the G-Man 1.0 as shipped. Clamping the training light at 10 or 100: 7.7 and 7.5. At ten
+  other places the same character, two metres from the camera instead of 60 units, did no harm as shipped (scenery 0.6 off with either setting).
+- **Where it is worst:** gm_flatgrass in the sun, the character 60 units from the camera: 21 steps off as shipped, before and after a tour, her face dark
+  blue; 0.3 and 0.4 without the division.
+- **It is not** the average brightness (`adapted_yf` in the log is 0.2 to 0.5 in these scenes), not lamps or geometry (the picture without a cache has the
+  same of both), not the build of 28 December against today's, and not the start of the cache alone.
+- **Traps of such a test.** A character is drawn only while the player stands where the server sends it: a camera of `CalcView` alone shows an empty lawn.
+  Figures move between pictures, so blocks whose outlines differ have to be left out. A revolving billboard on gm_csgoagency changes its poster.
+- **An old picture's sun can be found from its shadows:** trace from the camera to points that are lit and points in the shade, and from there towards
+  every direction. 35 points and a second view left one: 48 degrees high at bearing 170.
+- **Where the division does not matter:** ten places on gm_construct and nine on gm_csgoagency without a character 0.86 and 2.63 with it, 0.85 and 2.59
+  without; four rooms 3.63 and 3.68. Rooms are a little brighter with the cache than without it in either case.
+- `learnIrradiance` is compiled into the ray tracing shaders (ADR 0527): the first switch in a session costs 7 s of compiling in the background, during
+  which the general shaders run. Timings need both sets made ready first.
+
+### A live change of the cache's quality preset loses the graphics device (not repaired)
+
+- `rtx.neuralRadianceCache.qualityPreset` changed in the running game (2 to 1): `Selected High preset mode`, a new network after 0.6 s, `EndFrame call failed.
+  Reason: Unexpected condition occured during processing`, and 0.3 s after the network `VK_ERROR_DEVICE_LOST`. `last_gpu_crash.json`: queue submission,
+  2.8 and 2.1 of 32.9 GB of video memory in use, no allocation failure. The machine was quiet, and Windows logged no reset of the driver.
+- **It is older than ADR 0730:** 5 of 5 tries at the first change, three of them with `learnIrradiance` as shipped: twice on the renderer 8b72b905
+  (runtime 0254) and once on dda7d1c5 (0260). Three of the five were on a quiet
+  machine and count: one as shipped on each renderer and one with the change. Beside the other two, programs were busy or could not be measured.
+- The preset sets the length of the training paths, the size of the smallest feature and the number of training rounds at once
+  (`onQualityPresetChanged`), so the library makes new buffers. A change of the resolution makes a whole new context for a related reason (`REMIX-3810` in
+  `onFrameBegin`); a change of the preset does not. The menu's graphics preset sets the cache's (`rtx_options.cpp`, `applyIndirectPreset`).
+- Started with a preset, as the loader's low and medium tiers do, the game runs. The fault of the see-through texels is small there: 1.0 and 0.7 off at the doorway as
+  shipped, 0.7 and 0.6 without the division.
+
 ## Where the time of checks and package builds went, 30 December 2026
 
 Measured on the main development machine (32 threads) beside other work, so times are upper bounds. ADRs 0720 to 0723.

@@ -6,6 +6,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0730](0730-the-radiance-cache-learns-the-light-itself.md) | NVIDIA's radiance cache learns the light itself, not the light divided by a surface's colour times its opacity, so characters with see-through hair no longer cost the shade around them its warm light | Proposed 2026-12-30 |
 | [0723](0723-a-packages-bytes-are-worked-on-once.md) | A package's bytes are worked on once: large inputs compressed in blocks side by side, stored content taken over, a finished package never built again from the same inputs | Proposed 2026-12-30 |
 | [0722](0722-changed-files-are-tried-over-the-deployed-package.md) | Changed files are tried over the deployed package of a test copy, with the hold a rollback leaves; no package build, no change to the loader | Proposed 2026-12-30 |
 | [0721](0721-a-new-renderer-tree-takes-over-shaders-that-would-come-out-the-same.md) | A new renderer tree takes over another tree's compiled shaders when every input is the same, never for a stored DLL | Proposed 2026-12-30 |
