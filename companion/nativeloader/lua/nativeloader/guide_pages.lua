@@ -144,6 +144,7 @@ local PAGES = {
         { "list",
             N("Water: RTX Remix tab > Water and glass > RTX Water. How lively the water is sets waves and splashes together."),
             N("Glass: RTX Remix tab > Water and glass > Glass settings."),
+            N("Explosions, fire, smoke and blood: RTX Remix tab > Water and glass > Fire, smoke and blood."),
             N("Characters: External Models > Physics & Performance > Life and Feelings. Bring characters to life turns all of it on or off; below it you set how strongly feelings show and how loud voices are."),
             N("Falling and getting up: External Models > Physics & Performance > Dynamic Active Ragdoll. Dynamic Ragdoll Collision Joint and Bullet holes are beside it.") },
         { "link", N("Water and glass: all settings"), "tab", "water" },

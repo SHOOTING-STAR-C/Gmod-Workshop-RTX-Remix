@@ -426,6 +426,22 @@
       }
     },
     {
+      "part": "fluid",
+      "path": "bin/gmcl_nlfluid_win64.dll",
+      "from": "out/build/win64-release/fluid/native/gmcl_nlfluid_win64.dll",
+      "target": "nl_fluid_client",
+      "sources": [
+        "CMakeLists.txt",
+        "CMakePresets.json",
+        "fluid/native",
+        "third_party/gmod",
+        "third_party/remix"
+      ],
+      "not_sources": [
+        "fluid/native/tests"
+      ]
+    },
+    {
       "part": "fixes",
       "path": "modules/gmcl_nlengineguard_win64.dll",
       "from": "out/build/win64-release/engine_guard/gmcl_nlengineguard_win64.dll",
