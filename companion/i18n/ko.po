@@ -713,7 +713,7 @@ msgstr "벽 뒤의 소리를 재질과 두께에 따라 얼마나 줄이는지�
 
 #: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
 msgid "Rays"
-msgstr "광선 수"
+msgstr "레이 수"
 
 #: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
 msgid "Few (slow processors)"

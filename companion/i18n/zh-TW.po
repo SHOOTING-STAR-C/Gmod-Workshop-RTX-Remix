@@ -669,7 +669,7 @@ msgstr "從正前方順時針繞頭一圈，然後從頭頂越過到後方。請
 
 #: nativeloader/lua/autorun/client/nativeloader_audio.lua:45
 msgid "You listen with"
-msgstr "你使用"
+msgstr "收聽裝置"
 
 #: nativeloader/lua/autorun/client/nativeloader_audio.lua:46
 msgid "Ears"
@@ -713,7 +713,7 @@ msgstr "牆壁按材料和厚度減弱其後聲音的程度。0：牆壁不減�
 
 #: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
 msgid "Rays"
-msgstr "光線數量"
+msgstr "射線數量"
 
 #: nativeloader/lua/autorun/client/nativeloader_audio.lua:53
 msgid "Few (slow processors)"
@@ -737,7 +737,7 @@ msgstr "武器和爆炸"
 
 #: nativeloader/lua/autorun/client/nativeloader_audio.lua:55
 msgid "Voices of characters"
-msgstr "角色的聲音"
+msgstr "角色語音"
 
 #: nativeloader/lua/autorun/client/nativeloader_audio.lua:55
 msgid "Footsteps and bodies"
