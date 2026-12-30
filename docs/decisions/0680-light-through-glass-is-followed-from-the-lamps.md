@@ -42,8 +42,13 @@ runs that it disturbed were repeated.
 | One glass ball, at rest | 9.39 ms | 9.43 ms | 9.60 / 11.44 ms | 9.53 / 10.83 ms |
 | Seven bodies, at rest | 9.94 ms | 10.65 ms (high 10.82) | 10.05 / 12.03 ms | 10.83 / 12.92 ms |
 
-The pass itself takes 0.17 to 0.27 ms for one body and 0.38 to 0.46 for seven. With a moving camera, in a test program of the renderer alone: one body 0.20 to
-0.39 ms of the frame, six 1.16. Video memory: 7, 14 or 26 MiB for low, medium and high. The game's own memory does not change measurably.
+The pass itself takes 0.17 to 0.27 ms for one body and 0.38 to 0.46 for seven. With a moving camera, in a test program of the renderer alone: 0.23 to
+0.28 ms for one body, 0.37 for six (low 0.26, high 0.48), at 1920 x 1080 the same; the whole frame changes by -0.1 to +0.3 ms, for the shadow rays
+through the glass that it replaces are no longer traced. Video memory: 7, 14 or 26 MiB for low, medium and high. The game's own memory does not change
+measurably.
+
+A still picture changes from frame to frame by at most one step of 255, as with the feature off, and with a moving camera the light on no part of
+the picture jumps more than without it.
 
 Against pictures made of up to 1.5 billion random photons with the same bodies: places, shapes and colours agree; the light behind a cube within 0.5 %, a
 lens 1 to 4 %, over a ball's spot 6 %, and a prism's patch within 1 % of direct sunlight on the same wall.
