@@ -373,9 +373,10 @@ local function bulged(id,s,around)
     local most=asin(min(1,a/radius))
     local low=id=="planoconvex" and -thick/2 or -edge/2 local high=low+edge
     hoop(out,a,low,around) hoop(out,a,high,around)
-    for _,k in ipairs({2/3,1/3}) do
-        local r,z=radius*sin(most*k),high+radius*(cos(most*k)-cos(most))
-        hoop(out,r,z,around/2) if id~="planoconvex" then hoop(out,r,-z,around/2) end
+    local steep=most>.8
+    for i,k in ipairs(steep and {3/4,1/2,1/4} or {2/3,1/3}) do
+        local r,z,corners=radius*sin(most*k),high+radius*(cos(most*k)-cos(most)),steep and around*(4-i)/3 or around/2
+        hoop(out,r,z,corners) if id~="planoconvex" then hoop(out,r,-z,corners) end
     end
     add(out,0,0,thick/2) if id~="planoconvex" then add(out,0,0,-thick/2) end
     return out
@@ -399,27 +400,36 @@ function O.Physics(id,s)
     if id=="cylinder" then hoop(out,s[1]/2,-s[2]/2,32) hoop(out,s[1]/2,s[2]/2,32) return {out} end
     if id=="biconvex" or id=="planoconvex" then return {bulged(id,s,24)} end
     if id=="biconcave" then
-        -- Hollow on both sides: a plate in the middle and two rings of blocks round it. A block's faces touch the glass's from within where the block is halfway out.
+        -- Hollow on both sides: a plate in the middle and two rings of blocks round it. A block's faces touch the glass's from within: those of the inner ring halfway
+        -- out, those of the outer one near the rim, for on that the lens lies.
         local a,radius,_,thick=O.Lens(id,s)
-        local function line(r0,r1)
-            local m=(r0+r1)/2 local fall=sqrt(radius*radius-m*m) local h,rise=thick/2+radius-fall,m/fall
+        local function line(r0,r1,at)
+            local m=r0+(r1-r0)*at local fall=sqrt(radius*radius-m*m) local h,rise=thick/2+radius-fall,m/fall
             return h+rise*(r0-m),h+rise*(r1-m)
         end
-        local inner,outer=a*.36,a*.7 -- (the corners of a block that is turned about the axis lie farther in than its middle: these leave room for that)
+        local inner,outer=a*.36,a*.8 -- (the corners of a block that is turned about the axis lie farther in than its middle: these leave room for that)
         hoop(out,inner,-thick/2,16) hoop(out,inner,thick/2,16)
         local parts={out}
-        for _,ring in ipairs({{inner,outer,8},{outer,a,16}}) do
-            local h0,h1=line(ring[1],ring[2])
+        for _,ring in ipairs({{inner,outer,8,.5},{outer,a,16,.75}}) do
+            local h0,h1=line(ring[1],ring[2],ring[4])
             for i=0,ring[3]-1 do parts[#parts+1]=wedge(2*pi*i/ring[3],2*pi*(i+1)/ring[3],ring[1],h0,ring[2],h1) end
         end
         return parts
     end
-    -- The magnifying glass: lens, rim and handle.
-    local m=holder(s) local parts={bulged(id,s,24)}
-    local w,h,around=m.w*.7,m.h*.7,16
-    for i=0,around-1 do parts[#parts+1]=wedge(2*pi*i/around,2*pi*(i+1)/around,(m.ring-w)/cos(pi/around),h,m.ring+w,h) end
-    local function bar(from,to,r) local b={} for _,x in ipairs({from,to}) do for i=0,7 do local a=2*pi*i/8 add(b,x,r*cos(a),r*sin(a)) end end parts[#parts+1]=b end
-    bar(m.from,m.grip+m.thick*.5,m.neck) bar(m.grip+m.thick*.5,m.to-m.thick*.5,m.thick*.7)
+    -- The magnifying glass: lens, rim and handle. It lies on its rim and on its grip: both are as high as one sees them.
+    local m=holder(s) local parts,around={bulged(id,s,24)},16
+    for i=0,around-1 do
+        local b={}
+        for j=i,i+1 do
+            local x,y=cos(2*pi*j/around),sin(2*pi*j/around)
+            for k=0,7 do local a=2*pi*k/8 local r=m.ring+m.w*cos(a) add(b,r*x,r*y,m.h*sin(a)) end
+        end
+        parts[#parts+1]=b
+    end
+    local function rod(rings) local b={} for _,p in ipairs(rings) do for i=0,7 do local a=2*pi*i/8 add(b,p[1],p[2]*cos(a),p[2]*sin(a)) end end parts[#parts+1]=b end
+    local t,l=m.thick,m.to-m.grip local round=min(t*.9,l*.25) -- (the outline of `grip`)
+    rod({{m.from,m.neck},{m.grip+t*.5,m.neck}})
+    rod({{m.grip+round*.29,t*.56},{m.grip+round,t*.8},{m.grip+l*.43,t},{m.to-round,t*.8},{m.to-round*.29,t*.56}})
     return parts
 end
 

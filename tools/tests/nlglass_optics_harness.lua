@@ -141,8 +141,12 @@ local function reaches(points,x,y,z) local most=-1e9 for i=1,#points,3 do most=m
 if mode=="physics" then
     local ways={} for i=0,3999 do local z=1-(2*i+1)/4000 local r,a=sqrt(1-z*z),i*2.39996323 ways[i+1]={r*cos(a),r*sin(a),z} end
     for _,shape in ipairs(O.Shapes) do
-        local id,sets=shape.id,{O.Defaults(shape.id),{},{}}
-        for i,d in ipairs(shape.sizes) do sets[2][i],sets[3][i]=d[3],d[4] end
+        -- The defaults, and every mixture of the smallest and the largest of each size, as Clean lets it through
+        local id,sets=shape.id,{O.Defaults(shape.id)}
+        for mix=0,2^#shape.sizes-1 do
+            local set={} for i,d in ipairs(shape.sizes) do set[i]=math.floor(mix/2^(i-1))%2==0 and d[3] or d[4] end
+            sets[#sets+1]=assert(O.Clean(id,set),id)
+        end
         for _,s in ipairs(sets) do
             local what,parts=id.." "..table.concat(s," "),O.Physics(id,s)
             assert(#parts<=32,what..": few parts")
@@ -158,7 +162,7 @@ if mode=="physics" then
             -- Together they reach as far as the body does, but for what a coarse round is short of, and nowhere beyond it.
             for i=1,#ways,8 do
                 local w=ways[i] local seen,felt=reaches(hull,w[1],w[2],w[3]),reaches(all,w[1],w[2],w[3])
-                assert(felt<=seen+.02+seen*.001 and felt>=seen*.93-.15,what..": reaches "..felt.." of "..seen)
+                assert(felt<=seen+.02+seen*.001 and felt>=seen*.95-.15,what..": reaches "..felt.." of "..seen)
             end
             -- A hollow lens is hollow for things, too: a small ball on its axis touches the glass, not a lid.
             if id=="biconcave" then
