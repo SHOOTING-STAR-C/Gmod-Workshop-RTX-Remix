@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 05:25:24 -0700
+Subject: [PATCH 259/259] Let rough glass blur what is behind it
+
+A rough face of an optical body is many small facets: each ray meets one of them.
+---
+ docs/fork-touchpoints.md                      |  2 ++
+ ...lucent_surface_material_interaction.slangh | 24 +++++++++++++++++++
+ 2 files changed, 26 insertions(+)
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index 4772e4b2d..f104c58ef 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -5266,6 +5266,8 @@ light from the lamps and stores it in the world, where the direct and the indire
+ - **`src/mdl/Base/AperturePBR_Translucent.mdl`**, **`rtx_material_data.h`**, **`rtx_materials.h`**, **`rtx_remix_api.cpp`**,
+   **`shared_constants.h`**, **`surface_material.h`**, **`translucent_surface_material.slangh`** — the inputs `optic_body`, `optic_dispersion` and
+   `optic_roughness`; the color of an optical body counts over its whole way.
++- **`src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh`** — **inline** after the shading normal: a rough
++  face of an optical body is many facets, and a ray meets one of them.
+ - **`src/dxvk/rtx_render/rtx_scene_manager.cpp`** — **inline** in `determineMaterialData` and `submitExternalDraw`: materials of the list.
+   **`rtx_instance_manager.cpp`**, **`rtx_accel_manager.cpp/.h`** — which surfaces throw light.
+ - **`src/dxvk/shaders/rtx/pass/raytrace_args.h`** — `RaytraceArgs::caustics`; **`src/dxvk/rtx_render/rtx_context.cpp`** — fills it, and runs the
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh b/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh
+index 19087653a..db306fc57 100644
+--- a/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh
++++ b/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh
+@@ -275,6 +275,30 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
+ 
+   translucentSurfaceMaterialInteraction.isAnimatedWater = surface.isAnimatedWater;
+   translucentSurfaceMaterialInteraction.shadingNormal = getBentNormal(surfaceInteraction.geometryNormal, normal, -minimalRayInteraction.viewDirection);
++  // NV-DXVK start (GMod): a rough face of an optical body is many small facets, and a ray meets one of them (rtx_fork_optics.h)
++  if (float(translucentSurfaceMaterial.roughness) > 0.02f)
++  {
++    const vec3 smoothNormal = vec3(translucentSurfaceMaterialInteraction.shadingNormal);
++    vec3 tangent;
++    vec3 bitangent;
++    calcOrthonormalBasis(smoothNormal, tangent, bitangent);
++    const vec3 view = vec3(minimalRayInteraction.viewDirection);
++    const vec3 localView = vec3(dot(view, tangent), dot(view, bitangent), dot(view, smoothNormal));
++    if (localView.z > 0.01f)
++    {
++      // The faces that a path meets one after the other are not alike.
++      const uint salt = asuint(surfaceInteraction.position.x) * 0x9e3779b1u ^ asuint(surfaceInteraction.position.y + surfaceInteraction.position.z) * 0x85ebca77u;
++      RNG rng = createRNGAnywhere(cb.frameIdx, 1049 + ((salt ^ (salt >> 15)) & 63u));
++      const vec2 u = vec2(getNextSampleBlueNoise(rng), getNextSampleBlueNoise(rng));
++      const vec3 facet = calcGGXVisibleNormalDistributionSample(vec2(square(float(translucentSurfaceMaterial.roughness))), localView, u);
++      const vec3 roughNormal = normalize(tangent * facet.x + bitangent * facet.y + smoothNormal * facet.z);
++      if (dot(roughNormal, view) > 0.01f)
++      {
++        translucentSurfaceMaterialInteraction.shadingNormal = roughNormal;
++      }
++    }
++  }
++  // NV-DXVK end
+   translucentSurfaceMaterialInteraction.normalDetail = float(1.0 - dot(float3(translucentSurfaceMaterialInteraction.shadingNormal), float3(surfaceInteraction.geometryNormal)));
+   translucentSurfaceMaterialInteraction.baseReflectivity = translucentSurfaceMaterial.baseReflectivity;
+   translucentSurfaceMaterialInteraction.refractiveIndex = translucentSurfaceMaterial.refractiveIndex;
