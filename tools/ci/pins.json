@@ -122,7 +122,8 @@
       "packages/fixes/licenses/oversized-skinning/raster-lighting/raster-lighting.patch",
       "packages/fixes/licenses/oversized-skinning/fsr-quality/fsr-quality.patch",
       "packages/fixes/licenses/oversized-skinning/renderer-change/renderer-change.patch",
-      "packages/fixes/licenses/oversized-skinning/surface-pbr/surface-pbr.patch"
+      "packages/fixes/licenses/oversized-skinning/surface-pbr/surface-pbr.patch",
+      "packages/fixes/licenses/oversized-skinning/water-kinds/water-kinds.patch"
     ],
     "patch_paths": [
       "source/*",
@@ -130,7 +131,7 @@
       "public/*"
     ],
     "patched_tree": {
-      "source": "bf9d87aca53445f94c7b5a1771e54722742b7fc4",
+      "source": "6eabdadd403108ab8f295bfffca3637231b7af9b",
       "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
       "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
     },
