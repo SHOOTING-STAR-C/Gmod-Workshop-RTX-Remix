@@ -70,9 +70,8 @@ function S.Body(ply,look,id,sizes,at,turned,frozen)
     end
     return ent
 end
-net.Receive("nlglass_optics",function(_,ply)
-    if (ply.NLGlassOpticsAsked or -9)>CurTime()-5 then return end
-    ply.NLGlassOpticsAsked=CurTime()
+-- All of them, for somebody who has just joined (they ask for the panes and for these with one word: server.lua).
+function S.Sync(ply)
     local all={} for ent,r in pairs(S.props) do if IsValid(ent) then all[#all+1]={ent:EntIndex(),r.text} end end
     for from=1,#all,S.PART do
         local last=math.min(#all,from+S.PART-1)
@@ -80,7 +79,7 @@ net.Receive("nlglass_optics",function(_,ply)
         for i=from,last do write(all[i][1],all[i][2]) end
         net.Send(ply)
     end
-end)
+end
 -- A saved game of the engine's brings back the entities and what Lua had noted on them, not this list.
 hook.Add("PostRestore","NLGlass.Optics",function()
     for _,ent in ipairs(ents.GetAll()) do

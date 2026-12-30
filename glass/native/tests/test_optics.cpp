@@ -44,7 +44,7 @@ TEST_CASE("the looks reach the renderer as they were written, by slot or by hash
   Client c(there);
   auto got=c.set(Value::array({row(num(5)),row(Value::text("0xFEDCBA9876543210"),RTXOPTICS_METAL|RTXOPTICS_NO_CAUSTICS,1.5,0,1,1,.35),row(Value::text("18364758544493064720"),0,2.417,.0255,1,1000,0,.25)}));
   CHECK(got.size()==1 && got[0].b);CHECK(calls==1u);CHECK(told.size()==std::size_t(3));
-  CHECK_EQ(told[0].structSize,std::uint32_t(sizeof(rtxoptics_Material)));CHECK(told[0].texture==nl::glass::optic_slot(5));CHECK(told[0].flags==0u);
+  CHECK(told[0].structSize==sizeof(rtxoptics_Material));CHECK(told[0].texture==nl::glass::optic_slot(5));CHECK(told[0].flags==0u);
   CHECK(told[0].refractiveIndex==1.517f && told[0].dispersion==.0081f && told[0].color[0]==.9f && told[0].color[1]==1 && told[0].color[2]==.5f && told[0].distance==200);
   CHECK(told[1].texture==0xFEDCBA9876543210ull);CHECK(told[1].flags==3u);CHECK(told[1].roughness==.35f);
   CHECK(told[2].texture==0xFEDCBA9876543210ull);CHECK(told[2].wall==.25f && told[2].refractiveIndex==2.417f);

@@ -17,7 +17,7 @@ O.Shapes={
         {"angle",60,20,120,1,N("Angle at its edge (degrees)"),N("60 fans the colours out best. Wider: more and more light is thrown back inside.")}}},
     {id="biconvex",name=N("Magnifying lens (bulges on both sides)"),sizes={{"diameter",64,8,256,nil,N("Diameter")},{"curvature",33,5,100,1,N("Curvature (%)"),CURVED},
         {"rim",2,.5,64,nil,N("Thickness at the rim")}}},
-    {id="biconcave",name=N("Spreading lens (hollow on both sides)"),sizes={{"diameter",64,8,256,nil,N("Diameter")},
+    {id="biconcave",name=N("Spreading lens (curves inwards on both sides)"),sizes={{"diameter",64,8,256,nil,N("Diameter")},
         {"curvature",33,5,90,1,N("Curvature (%)"),N("The rounder it is, the wider it spreads the light.")},{"middle",4,.5,64,nil,N("Thickness in the middle")}}},
     {id="planoconvex",name=N("Lens with a flat side"),sizes={{"diameter",64,8,256,nil,N("Diameter")},{"curvature",55,5,100,1,N("Curvature (%)"),CURVED},
         {"rim",2,.5,64,nil,N("Thickness at the rim")}}},
@@ -419,7 +419,7 @@ function O.Physics(id,s)
     local w,h,around=m.w*.7,m.h*.7,16
     for i=0,around-1 do parts[#parts+1]=wedge(2*pi*i/around,2*pi*(i+1)/around,(m.ring-w)/cos(pi/around),h,m.ring+w,h) end
     local function bar(from,to,r) local b={} for _,x in ipairs({from,to}) do for i=0,7 do local a=2*pi*i/8 add(b,x,r*cos(a),r*sin(a)) end end parts[#parts+1]=b end
-    bar(m.from,m.grip+m.thick*.5,m.neck) bar(m.grip+m.thick*.5,m.to-m.thick*.5,m.thick*.8)
+    bar(m.from,m.grip+m.thick*.5,m.neck) bar(m.grip+m.thick*.5,m.to-m.thick*.5,m.thick*.7)
     return parts
 end
 

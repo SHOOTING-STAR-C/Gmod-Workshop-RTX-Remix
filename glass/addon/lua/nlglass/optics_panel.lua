@@ -153,7 +153,6 @@ local function made(page,form)
 end
 local function shaped(page,form)
     local shape=O.ById[P.shape]
-    form:Help(L("Shape"))
     local box=form:ComboBox("")
     for _,s in ipairs(O.Shapes) do box:AddChoice(L(s.name),s.id,s.id==P.shape) end
     box.OnSelect=function(_,_,_,id)

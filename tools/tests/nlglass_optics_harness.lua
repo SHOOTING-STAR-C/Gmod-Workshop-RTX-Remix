@@ -1,5 +1,8 @@
 -- MIT. The bodies of the tool "Glass & Optics" (nlglass/optics_shapes.lua), checked without the game.
 -- luajit nlglass_optics_harness.lua <glass/addon/lua> shapes                      every body at its least, usual and largest numbers
+-- luajit nlglass_optics_harness.lua <glass/addon/lua> physics                     their collision: convex parts, inside and thick enough
+-- luajit nlglass_optics_harness.lua <glass/addon/lua> looks                       the text, nature's numbers, focal lengths, weights, slots, where a body stands
+-- luajit nlglass_optics_harness.lua <glass/addon/lua> engine                      tool, entity, server and a player's computer on a game of paper
 -- luajit nlglass_optics_harness.lua <glass/addon/lua> dump <shape> [numbers...]   its glass as text, a line a triangle: nine places, nine normals
 local root,mode=assert(arg[1],"the add-on's lua folder").."/nlglass/",assert(arg[2],"what to do")
 local O=dofile(root.."optics_shapes.lua")
@@ -131,4 +134,242 @@ if mode=="shapes" then
     end
     print("shapes OK") return
 end
-error("no such mode: "..mode)
+-- Convex: no place of a part lies beyond a plane through three others that has all the rest on one side. Asked the other way round: every corner is an outermost place in
+-- some direction, and no part reaches out of the body. (Directions: to the corner from the part's middle, and four thousand more, evenly spread.)
+local function reaches(points,x,y,z) local most=-1e9 for i=1,#points,3 do most=math.max(most,points[i]*x+points[i+1]*y+points[i+2]*z) end return most end
+if mode=="physics" then
+    local ways={} for i=0,3999 do local z=1-(2*i+1)/4000 local r,a=sqrt(1-z*z),i*2.39996323 ways[i+1]={r*cos(a),r*sin(a),z} end
+    for _,shape in ipairs(O.Shapes) do
+        local id,sets=shape.id,{O.Defaults(shape.id),{},{}}
+        for i,d in ipairs(shape.sizes) do sets[2][i],sets[3][i]=d[3],d[4] end
+        for _,s in ipairs(sets) do
+            local what,parts=id.." "..table.concat(s," "),O.Physics(id,s)
+            assert(#parts<=32,what..": few parts")
+            local hull,all={},{}
+            for _,p in ipairs(O.Build(id,s)) do for i=0,p[3]-8,8 do for k=1,3 do hull[#hull+1]=p[2][i+k] end end end
+            for _,part in ipairs(parts) do
+                assert(#part%3==0 and #part>=12 and #part<=3*200,what..": 4 to 200 corners")
+                local least=1e9
+                for i=1,#ways,16 do local w=ways[i] local wide=reaches(part,w[1],w[2],w[3])+reaches(part,-w[1],-w[2],-w[3]) least=math.min(least,wide) end
+                assert(least>=.33,what..": the engine refuses what is thinner than a third of a unit: "..least)
+                for _,v in ipairs(part) do assert(v==v and abs(v)<1e4) all[#all+1]=v end
+            end
+            -- Together they reach as far as the body does, but for what a coarse round is short of, and nowhere beyond it.
+            for i=1,#ways,8 do
+                local w=ways[i] local seen,felt=reaches(hull,w[1],w[2],w[3]),reaches(all,w[1],w[2],w[3])
+                assert(felt<=seen+.02+seen*.001 and felt>=seen*.93-.15,what..": reaches "..felt.." of "..seen)
+            end
+            -- A hollow lens is hollow for things, too: a small ball on its axis touches the glass, not a lid.
+            if id=="biconcave" then
+                local a,radius,_,thick=O.Lens(id,s)
+                for _,part in ipairs(parts) do for i=1,#part,3 do
+                    local r=sqrt(part[i]^2+part[i+1]^2) if r<=a+1e-9 then assert(abs(part[i+2])<=thick/2+radius-sqrt(radius*radius-math.min(r,a)^2)+1e-6,what..": inside the glass") end
+                end end
+            end
+        end
+    end
+    print("physics OK") return
+end
+NLGlass={OpticShapes=O}
+local X=dofile(root.."optics.lua") NLGlass.Optics=X
+local function near(a,b,by,what) assert(a and abs(a-b)<=by,(what or "").." "..tostring(a).." is not "..b) end
+if mode=="looks" then
+    -- The text: there and back, rounded and within limits, and nothing of what we did not write.
+    for _,p in ipairs(X.Looks) do
+        local look=X.Look(p.id)
+        if p.quiet then assert(X.CleanLook(look)==nil,"nobody chooses what holds a lens")
+        else
+            local text=X.Encode(look) local back,shape=X.Decode(text) assert(back and not shape and X.Encode(back)==text,text)
+            for _,s in ipairs(O.Shapes) do
+                local whole=X.Encode(look,s.id,O.Defaults(s.id)) local a,b,c=X.Decode(whole)
+                assert(#whole<=80 and b==s.id and X.Encode(a,b,c)==whole,whole)
+            end
+        end
+    end
+    local look,shape,sizes=X.Decode("1 crown 9 999 010203 1 100 0.3 prism 90.13 100000 7")
+    assert(look.index==3 and look.rainbow==500 and look.density==10 and look.r==1 and look.g==2 and look.b==3 and look.wall==.25 and shape=="prism")
+    assert(sizes[1]==90.25 and sizes[2]==256 and sizes[3]==20,"brought within the limits")
+    local good="1 crown 1.517 100 e8faf0 100 0 0"
+    assert(X.Decode(good) and X.Decode(good.." sphere 40"))
+    for _,bad in ipairs({"","1","2 crown 1.517 100 e8faf0 100 0 0","1 brass 1.5 100 ffffff 100 0 0","1 nothing 1.5 100 ffffff 100 0 0","1 crown nan 100 e8faf0 100 0 0","1 crown 1e3 100 e8faf0 100 0 0",
+        "1 crown -1 100 e8faf0 100 0 0","1 crown 0x2 100 e8faf0 100 0 0","1 crown 1.517 100 e8faf 100 0 0","1 crown 1.517 100 e8faf0 100 0",good.." sphere",good.." sphere 40 40",good.." nothing 1",
+        good.." prism 90 44",good.." sphere 1.2.3",good..";quit",good.."\n",good.." "..("9"):rep(200),good.." box 1 2 "..("9"):rep(13)}) do assert(X.Decode(bad)==nil,"refused: "..bad) end
+    for _,bad in ipairs({42,{},true}) do assert(X.Decode(bad)==nil) end assert(X.Decode(nil)==nil)
+    -- What the renderer is told: nature's numbers.
+    local flags,index,dispersion,r,_,_,distance,rough,wall=X.Numbers(X.Look("flint")) assert(flags==0 and index==1.755 and dispersion==.0274 and r==1 and distance==300 and rough==0 and wall==0)
+    look=X.Look("flint") look.rainbow,look.density=500,300 _,_,dispersion,_,_,_,distance=X.Numbers(look) near(dispersion,.137,1e-9) assert(distance==100,"three times as dense")
+    flags,_,dispersion,r,_,b=X.Numbers(X.Look("gold")) assert(flags==1 and dispersion==0 and r==1) near(b,((1.055*.344^(1/2.4)-.055)),.003,"sRGB of the linear .344")
+    assert(X.Numbers(X.Look("brass"))==3,"what holds a lens throws no light of its own")
+    -- Where the light meets, by the lensmaker's formula with thickness (worked by hand) and by following rays close to the axis.
+    local function traced(id,s,n) -- a ray that comes along the axis, a thousandth of the radius off it
+        local r1,r2,d if id=="sphere" then r1,r2,d=s[1]/2,-s[1]/2,s[1] else local _,radius,_,t=O.Lens(id,s) d=t r1=id=="biconcave" and -radius or radius r2=id=="biconcave" and radius or id=="planoconvex" and 1e12 or -radius end
+        local y,u=1e-3,0 u=(u-y*(n-1)/r1)/n y=y+u*d u=n*u-y*(1-n)/r2 return -y/u
+    end
+    for _,id in ipairs({"biconvex","biconcave","planoconvex","sphere"}) do for _,n in ipairs({1.309,1.517,1.755,2.417}) do near(O.Focus(id,O.Defaults(id),n),traced(id,O.Defaults(id),n),.02,id.." "..n) end end
+    local behind,focal=O.Focus("sphere",{40},1.5) near(focal,30,1e-9,"a ball: nR/2(n-1)") near(behind,10,1e-9)
+    behind,focal=O.Focus("biconvex",{64,32/96*100,2},1.517) near(focal,1/(.517*(2/96-.517*(2+2*(96-sqrt(96^2-32^2)))/(1.517*96*96))),.01)
+    assert(O.Focus("prism",{90,44,60},1.5)==nil and O.Focus("sphere",{40},1)==math.huge)
+    near(O.Turned(60,1.517),2*math.deg(asin(1.517/2))-60,1e-9) assert(O.Turned(60,2.417)==nil,"a diamond prism lets nothing out")
+    -- Weights: a glass ball a metre wide is 1.3 tons; hollow and metal ones are shells; nothing is lighter than a kilogram or heavier than the engine likes.
+    near(X.Weight(X.Look("crown"),pi*40^3/6,pi*40^2),2510*pi*40^3/6*.0254^3,1e-6) look=X.Look("crown") look.wall=.25 near(X.Weight(look,pi*40^3/6,pi*40^2),2510*pi*1600*.25*.0254^3,1e-6)
+    assert(X.Weight(X.Look("gold"),1e9,1e9)==5000 and X.Weight(X.Look("ice"),1,6)==1)
+    -- Slots: the same look the same one; a new one the one that has waited longest; never one that somebody sees; when all are seen, the nearest look.
+    local S=X.Slots(4)
+    local function one(id,now) return S.Take(id,X.Look(id),now) end
+    local a,new=one("crown",0) assert(new and a.number==0) S.changed=false local again,known=one("crown",1) assert(again==a and not known and not S.changed)
+    local red,green,mirror=one("red",1),one("green",2),one("mirror",3) assert(red.number==1 and green.number==2 and mirror.number==3)
+    local c,d=one("ice",2.9) assert(not d and c==a and a.look.id=="crown","all are in use: the nearest, whose meaning stays") assert(a.seen==2.9)
+    for t=4,9 do one("crown",t) one("green",t) end
+    c,d=one("water",9) assert(d and c==red and c.look.id=="water" and S.byKey.red==nil,"the one nobody has seen for longest") c,d=one("gold",9) assert(d and c==mirror)
+    c,d=one("blue",9.5) assert(not d and c.look.id~="gold","never glass for metal")
+    S.Clear() assert(select(2,one("crown",10)) and S.all[1].key=="crown")
+    -- Standing: the lowest place of each body is just above what it is put on, whichever way that looks, and its axes stay square to one another.
+    local function v(x,y,z) return {x=x,y=y,z=z} end
+    for _,s in ipairs(O.Shapes) do for pose=1,#O.Poses(s.id) do for _,n in ipairs({v(0,0,1),v(1,0,0),v(0,0,-1),v(.6,0,.8),v(0,-1,0)}) do for _,eye in ipairs({v(100,40,64),v(3,-2,900)}) do
+        local size=O.Defaults(s.id)
+        local x,y,z,fx,fy,fz,ux,uy,uz=O.Place(s.id,size,pose,v(5,6,7),n,eye)
+        near(fx*ux+fy*uy+fz*uz,0,1e-9) near(fx*fx+fy*fy+fz*fz,1,1e-9) near(ux*ux+uy*uy+uz*uz,1,1e-9)
+        local lx,ly,lz=uy*fz-uz*fy,uz*fx-ux*fz,ux*fy-uy*fx local low=1e9
+        for _,part in ipairs(O.Build(s.id,size)) do local o=part[2] for i=0,part[3]-8,8 do
+            local px,py,pz=x+fx*o[i+1]+lx*o[i+2]+ux*o[i+3],y+fy*o[i+1]+ly*o[i+2]+uy*o[i+3],z+fz*o[i+1]+lz*o[i+2]+uz*o[i+3]
+            low=math.min(low,(px-5)*n.x+(py-6)*n.y+(pz-7)*n.z)
+        end end
+        near(low,O.GAP,1e-6,s.id.." stands")
+    end end end end
+    print("looks OK") return
+end
+-- The tool, the entity, the server's list and a player's computer, on a game of paper.
+local V={} V.__index=V function Vector(x,y,z) return setmetatable({x=x or 0,y=y or 0,z=z or 0},V) end
+function V.__eq(a,b) return a.x==b.x and a.y==b.y and a.z==b.z end function V.__add(a,b) return Vector(a.x+b.x,a.y+b.y,a.z+b.z) end
+function V:AngleEx(up) return setmetatable({f=self,u=up},{__eq=function(a,b) return a.f==b.f and a.u==b.u end}) end
+local flat=Vector(1,0,0):AngleEx(Vector(0,0,1))
+local time,frames,late,hooks,sent,receive,convars,made,meshes=100,0,{},{},{},{},{},{},{}
+function CurTime() return time end RealTime,SysTime=CurTime,CurTime function FrameNumber() return frames end
+function math.Clamp(v,a_,b) return math.max(a_,math.min(b,v)) end
+function IsValid(v) return type(v)=="table" and v.valid==true end
+function Color(r,g,b) return {r=r,g=g,b=b,a=255} end
+SOLID_VPHYSICS,MOVETYPE_VPHYSICS,RENDERMODE_NONE,RENDERGROUP_TRANSLUCENT=6,6,10,8
+hook={Add=function(e,n,f) hooks[e]=hooks[e] or {} hooks[e][n]=f end,Remove=function(e,n) if hooks[e] then hooks[e][n]=nil end end}
+local function run(e,...) for _,f in pairs(hooks[e] or {}) do f(...) end end
+timer={Simple=function(_,f) late[#late+1]=f end} local function flush() local all=late late={} for _,f in ipairs(all) do f() end end
+cvars={AddChangeCallback=function() end}
+function CreateClientConVar(n,d) convars[n]=convars[n] or d local c={GetString=function() return convars[n] end,GetFloat=function() return tonumber(convars[n]) end,GetBool=function() return convars[n]~="0" end,GetInt=function() return tonumber(convars[n]) end} return c end
+CreateConVar=CreateClientConVar function GetConVar(n) return convars[n] and CreateClientConVar(n) end
+FCVAR_ARCHIVE,FCVAR_REPLICATED,FCVAR_NOTIFY=1,2,4
+local single=true game={SinglePlayer=function() return single end}
+list={Contains=function(_,v) return v=="models/shiny" end}
+util={AddNetworkString=function() end,NetworkStringToID=function() return 1 end,IsBinaryModuleInstalled=function() return true end}
+local writing,reading,to
+net={Start=function(n) writing={n} end,WriteUInt=function(v,bits) assert(v==math.floor(v) and v>=0 and v<2^bits) writing[#writing+1]=v end,WriteString=function(v) writing[#writing+1]=v end,
+    Broadcast=function() sent[#sent+1]=writing end,Send=function(p_) to=p_ sent[#sent+1]=writing end,Receive=function(n,f) receive[n]=receive[n] or f end,
+    ReadUInt=function() return table.remove(reading,1) end,ReadString=function() return table.remove(reading,1) end}
+local number=0
+local function thing(class,model)
+    number=number+1
+    local e={valid=true,class=class,index=number,material="",pos=Vector(),ang=flat,model=model or "models/props_c17/oildrum001.mdl"}
+    function e:GetClass() return self.class end function e:EntIndex() return self.index end function e:GetModel() return self.model end function e:SetModel(m) self.model=m end
+    function e:IsPlayer() return class=="player" end function e:IsNPC() return class=="npc_kleiner" end function e:IsWeapon() return false end
+    function e:GetMaterial() return self.material end function e:SetMaterial(m) self.material=m end
+    function e:GetPos() return self.pos end function e:SetPos(p_) self.pos=p_ end function e:GetAngles() return self.ang end function e:SetAngles(a_) self.ang=a_ end
+    function e:IsDormant() return self.dormant==true end function e:GetNoDraw() return false end function e:SetCreator(p_) self.creator=p_ end
+    function e:Remove() if self.valid then run("EntityRemoved",self) self.valid=false end end
+    for _,none in ipairs({"SetRenderMode","DrawShadow","EnableCustomCollisions","SetSolid","SetMoveType","Activate"}) do e[none]=function() end end
+    function e:PhysicsInitMultiConvex(parts) for _,p_ in ipairs(parts) do assert(#p_>=4 and p_[1].x) end self.parts=parts
+        self.phys={valid=true,moves=true,SetMass=function(p_,m) p_.mass=m end,SetMaterial=function(p_,m) p_.feel=m end,EnableMotion=function(p_,on) p_.moves=on end,Wake=function() end,Sleep=function() end,SetPos=function(p_,at) p_.at=at end,SetAngles=function() end} end
+    function e:GetPhysicsObject() return self.phys end
+    made[e.index]=e return e
+end
+function Entity(i) return made[i] end
+local ply=thing("player") function ply:EyePos() return Vector(0,-100,64) end ply.limit,ply.counted=true,0
+function ply:CheckLimit() return self.limit end function ply:AddCount() self.counted=self.counted+1 end function ply:AddFrozenPhysicsObject(e) self.held=e end function LocalPlayer() return ply end
+duplicator={mods={},RegisterEntityModifier=function(n,f) duplicator.mods[n]=f end,StoreEntityModifier=function(e,n,d) e.EntityMods=e.EntityMods or {} e.EntityMods[n]=d end,ClearEntityModifier=function(e,n) if e.EntityMods then e.EntityMods[n]=nil end end}
+local undone={} undo={Create=function() undone.now={} end,AddFunction=function(f,...) local t={...} undone.now.f=function() f(nil,unpack(t,1,2)) end end,AddEntity=function(e) undone.now.f=function() e:Remove() end end,SetPlayer=function() end,Finish=function() undone[#undone+1]=undone.now end}
+local function back() table.remove(undone).f() end cleanup={Add=function() end}
+function include(path) return dofile(arg[1].."/"..path) end
+NLGlass.Config=include("nlglass/config.lua")
+-- the server
+SERVER=true NLGlass.Server={MODEL="glass.mdl"}
+local S=include("nlglass/optics_server.lua") receive={}
+local classes={} AddCSLuaFile=function() end
+ENT={NetworkVar=function(self,_,_,name) self["Get"..name]=function(e) return e.dt or "" end self["Set"..name]=function(e,v) e.dt=v end end}
+do local real=include include=function(path) if path=="shared.lua" then return dofile(arg[1].."/entities/nlglass_optic/shared.lua") end return real(path) end dofile(arg[1].."/entities/nlglass_optic/init.lua") include=real end
+local base=ENT base:SetupDataTables()
+for _,s_ in ipairs(O.Shapes) do classes["nlglass_optic_"..s_.id]={NLGlassShape=s_.id} end
+scripted_ents={Get=function(c) return classes[c] end}
+ents={Create=function(class) local e=thing(class) for k,v in pairs(base) do e[k]=v end for k,v in pairs(classes[class] or {}) do e[k]=v end function e:Spawn() self:Initialize() end return e end,GetAll=function() local l={} for _,e in pairs(made) do if e.valid then l[#l+1]=e end end return l end}
+TOOL={} include("weapons/gmod_tool/stools/nlglass_optics.lua") local tool=TOOL
+local info={optic=tool.ClientConVar.optic,stands="1",frozen="1"}
+function tool:GetClientInfo(k) return info[k] end function tool:GetClientNumber(k) return tonumber(info[k]) end function tool:GetOwner() return ply end
+local function choose(id,shape,sizes) info.optic=X.Encode(X.Look(id),shape or "prism",sizes or O.Defaults(shape or "prism")) end
+local function at(ent) return {Entity=ent,Hit=true,HitPos=Vector(10,20,30),HitNormal=Vector(0,0,1)} end
+local drum=thing("prop_physics") drum.material="models/shiny"
+assert(tool:LeftClick(at(drum)) and drum.material=="models/props_combine/health_charger_glass","the game's own glass for whoever has none of ours")
+assert(#sent==1 and sent[1][1]=="nlglass_optic" and sent[1][2]==drum.index and sent[1][3]==X.Encode(X.Look("crown")) and drum.EntityMods.nlglass_optic.before=="models/shiny")
+choose("gold") assert(tool:LeftClick(at(drum)) and drum.material=="phoenix_storms/chrome") tool:LeftClick(at(drum)) assert(#undone==2,"the same again is nothing to undo")
+back() assert(S.Get(drum)==X.Encode(X.Look("crown")) and drum.material=="models/props_combine/health_charger_glass","undo: the look before") back()
+assert(S.Get(drum)==nil and drum.material=="models/shiny" and drum.EntityMods.nlglass_optic==nil and sent[#sent][3]=="" and S.count==0,"undo: what it was") assert(tool:Reload(at(drum))==false,"nothing to take back")
+tool:LeftClick(at(drum)) drum.material="another/paint" assert(tool:Reload(at(drum)) and drum.material=="another/paint","another tool's paint stays") back() assert(S.Get(drum)==X.Encode(X.Look("gold"))) S.Give(drum,nil)
+for _,class in ipairs({"player","npc_kleiner","nlglass_pane"}) do assert(tool:LeftClick(at(thing(class)))==false,class) end assert(tool:LeftClick(at(thing("func_physbox","*12")))==false,"no brush") assert(tool:LeftClick(at(nil))==false)
+local theirs=thing("prop_physics") theirs.CPPICanTool=function() return false end assert(tool:LeftClick(at(theirs))==false and tool:Reload(at(theirs))==false and theirs.material=="","another player's")
+info.optic="nonsense" assert(tool:LeftClick(at(drum))==false and tool:RightClick(at(nil))==false,"a text that is none")
+-- a duplicate: its text is read as strictly, and in multiplayer it may bring back only what the material tool allows
+single=false
+for before,after in pairs({["models/shiny"]="models/shiny",["evil/material"]=""}) do
+    local copy=thing("prop_physics") copy.material="models/props_combine/health_charger_glass"
+    duplicator.mods.nlglass_optic(ply,copy,{look=X.Encode(X.Look("ice")),before=before}) copy.material="painted later" flush()
+    assert(S.Get(copy)==X.Encode(X.Look("ice")) and copy.material==X.StandIn(X.Look("ice"))) S.Give(copy,nil) assert(copy.material==after,after)
+end
+duplicator.mods.nlglass_optic(ply,drum,{look="1 crown"}) duplicator.mods.nlglass_optic(ply,drum,42) flush() assert(S.count==0) single=true
+-- a body: where it stands, what it weighs, held, limited, undone
+choose("crystal","biconvex") ply.limit=false assert(tool:RightClick(at(nil))==false) ply.limit=true
+assert(tool:RightClick(at(nil)) and ply.counted==1) local lens=ply.held
+assert(lens.class=="nlglass_optic_biconvex" and lens:GetOptic()==info.optic and lens.phys.moves==false and lens.phys.feel=="glass" and #lens.parts==1) near(lens.phys.mass,X.Weight(X.Look("crystal"),O.Measure("biconvex",O.Defaults("biconvex"))),1e-6)
+near(lens.pos.z,30+32+O.GAP,1e-6,"on its rim") assert(lens.ang.f and lens.creator==ply)
+choose("copper") assert(tool:LeftClick(at(lens)) and select(2,X.Decode(lens:GetOptic()))=="biconvex" and lens.phys.feel=="metal") back() assert(X.Decode(lens:GetOptic()).id=="crystal")
+choose("ice") tool:LeftClick(at(lens)) tool:Reload(at(lens)) assert(X.Decode(lens:GetOptic()).id=="crystal","what it was made of")
+info.frozen="0" choose("gold","sphere") tool:RightClick(at(nil)) assert(ply.held==lens) back()
+local menu=base.SpawnFunction(classes.nlglass_optic_gem,ply,at(nil),"nlglass_optic_gem") assert(X.Decode(menu:GetOptic()).id=="diamond" and menu.phys.moves==false) menu:Remove()
+local bad=ents.Create("nlglass_optic_cone") bad:SetOptic("1 crown 1.5 100 ffffff 100 0 0 sphere 9999999999999") bad:Spawn() assert(select(2,X.Decode(bad:GetOptic()))=="cone") bad:Remove()
+-- who joins gets all of them once
+choose("water") tool:LeftClick(at(drum)) for _=1,100 do S.Give(thing("prop_dynamic"),X.Encode(X.Look("red"))) end local before=#sent
+S.Sync(ply) assert(#sent==before+3 and to==ply and sent[before+1][2]==48 and sent[before+3][2]==5)
+local list_={} for i=before+1,#sent do list_[#list_+1]=sent[i] end
+drum:Remove() assert(sent[#sent][2]==drum.index and sent[#sent][3]=="","who is gone leaves no look behind") drum.valid=true S.Give(drum,X.Encode(X.Look("water")))
+for e in pairs(S.props) do if e~=drum then e:Remove() end end assert(S.count==1)
+-- a player's computer
+SERVER=nil CLIENT=true hooks={} local told,answer,traced={},{true},true
+file={Exists=function() return true end} nlglass={SetOptics=function(rows) told[#told+1]=rows return unpack(answer,1,3) end}
+local bound,at_,log=nil,nil,{} function Matrix() return {SetTranslation=function(m,p_) m.p=p_ end,SetAngles=function() end} end
+function CreateMaterial(n,s_,t) return {name=n,shader=s_,t=t,SetVector=function() end,SetFloat=function() end} end function Material(n) return {name=n} end
+cam={PushModelMatrix=function(m) at_=m end,PopModelMatrix=function() at_=nil end} render={SetMaterial=function(m) bound=m end,SetColorModulation=function() end,SetBlend=function() end}
+function EyePos() return Vector(0,0,64) end function EyeVector() return Vector(1,0,0) end
+local Look={Traced=true,NEAR=1600,Pass=function() end,Place=function() end,Shine=function() end,Lit=function(f) log[#log+1]="lit" f(false) end,
+    Upload=function(o,n) local m={n=n,Draw=function(m) assert(not m.gone and at_) log[#log+1]=bound.name end,Destroy=function(m) assert(not m.gone) m.gone=true end} meshes[#meshes+1]=m return m end} NLGlass.Look=Look
+local C=include("nlglass/optics_client.lua")
+local function frame() time,frames,log=time+1/60,frames+1,{} run("Think") run("PostDrawTranslucentRenderables",false,false) flush() end
+local function idle() return next(hooks.Think or {})==nil and next(hooks.PostDrawTranslucentRenderables or {})==nil end
+local function hear(m) reading={unpack(m,2)} receive[m[1]]() end
+frame() assert(idle() and #told==0,"nothing is there: nothing runs") 
+for i=1,3 do hear(list_[i]) end assert(C.looks==101) for index in pairs(C.props) do if index~=drum.index then C.Prop(index,"") end end assert(C.looks==1)
+local stand=drum.material frame() assert(#told==1 and told[1][1][1]==0 and told[1][1][3]==1.333 and drum.material==stand,"the renderer first") frame() frame()
+assert(drum.material=="!nlglass_optic_prop_00","and then its slot's material: "..drum.material) frame() assert(#told==1,"told once")
+drum.dormant=true drum.material=stand frame() assert(drum.material==stand) drum.dormant=nil frame() assert(drum.material=="!nlglass_optic_prop_00","out of sight and back")
+drum.material="another/paint" frame() assert(drum.material=="another/paint","another tool's paint") drum.material=stand frame()
+hear({"nlglass_optic",drum.index,X.Encode(X.Look("gold"))}) frame() assert(drum.material=="!nlglass_optic_prop_00") drum.material=X.StandIn(X.Look("gold")) frame() frame() assert(drum.material=="!nlglass_optic_prop_01" and told[2][2][2]==1,"another look, another slot")
+for k,v in pairs({Enter=0}) do assert(C[k]) end C.Enter(lens) frame() frame() assert(#log==0) frame() assert(#log==1 and log[1]=="nlglass_optic_body_02" and #meshes==1 and lens.parts,"a body: drawn when its slot is known, and there for traces")
+local twin=ents.Create("nlglass_optic_biconvex") twin:SetOptic(lens:GetOptic()) C.Enter(twin) frame() assert(#log==2 and #meshes==1 and log[1]==log[2],"one mesh, one slot for both")
+twin.pos=Vector(500,0,0) frame() assert(twin.phys.at==twin.pos,"what traces meet goes with it") twin.pos=Vector(-9000,0,0) frame() assert(#log==1,"out of reach") twin.dormant=true frame() assert(#log==1) twin.dormant=nil twin.pos=Vector(-500,0,0) frame() assert(#log==2,"behind the eye: its light falls before it")
+-- Source draws the world: the game's glass in the look's colour, and back again only when the renderer knows it
+Look.source=true frame() assert(log[1]=="lit" and log[2]=="nlglass_optic_glass_02" and #log==2 and drum.material=="!nlglass_optic_metal_01",table.concat(log," ").." "..drum.material) Look.source=false
+local n=#told frame() assert(#log==0 and #told==n+1) frame() frame() assert(#log==2 and log[1]=="nlglass_optic_body_02") Look.raster=true frame() assert(log[1]=="models/props_combine/health_charger_glass" and drum.material=="phoenix_storms/chrome") Look.raster=nil for _=1,3 do frame() end
+-- what the tool is about to put down: a slot of its own that changes with each move of a slider, coarse at first
+local g=O.Defaults("sphere") local coarse for i=1,30 do local look=X.Look("crown") look.rainbow=i C.Ghost(look,"sphere",g,Vector(50,0,0),flat) frame() if i==5 then coarse=meshes[#meshes].n end end
+assert(log[#log]=="nlglass_optic_body_95" and C.slots.byKey[X.Encode(X.Look("crown"))]==nil) for _=1,3 do C.Ghost(X.Look("crown"),"sphere",g,Vector(50,0,0),flat) frame() end assert(meshes[#meshes].n>coarse*4 and meshes[#meshes-1].gone,"fine a moment later")
+for _=1,3 do frame() end assert(#log==2 and C.ghost.body==nil,"gone with the tool") local rows=told[#told] for _,r in ipairs(rows) do assert(r[1]~=95) end
+C.Ghost(X.Look("flint"),"magnifier",O.Defaults("magnifier"),Vector(60,0,0),flat) for _=1,4 do frame() C.Ghost(X.Look("flint"),"magnifier",O.Defaults("magnifier"),Vector(60,0,0),flat) end assert(#log==5,"glass, rim and grip: "..table.concat(log," "))
+-- an older renderer: the nearest of the glass add-on's own materials
+answer={nil,"the renderer is an older one",false} C.slots.changed=true for _=1,4 do frame() end assert(C.known==false and log[1]=="nlglass/clear" and drum.material=="phoenix_storms/chrome",log[1].." "..drum.material)
+answer={nil,"not yet",true} C.slots.changed=true frame() n=#told frame() assert(#told==n) time=time+1 answer={true} frame() assert(#told==n+1 and C.known,"asked again a second later")
+-- all is given back
+C.Leave(lens) C.Leave(twin) hear({"nlglass_optic",drum.index,""}) frame() frame() frame() assert(idle() and drum.material==X.StandIn(X.Look("gold")),"nothing runs any more") for _,m in ipairs(meshes) do assert(m.gone) end
+print("engine OK")

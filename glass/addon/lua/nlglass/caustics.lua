@@ -29,10 +29,12 @@ local function enable(row,able)
     if row.SetAlpha then row:SetAlpha(able and 255 or 110) end
 end
 function K.Rows(panel)
-    local form=vgui.Create("DForm",panel)
-    form:SetName(L("Light through glass"))
-    if NATIVELOADER_I18N then NATIVELOADER_I18N.PreparePanel(form) end
-    panel:AddItem(form)
+    local form=panel
+    if panel.AddItem then -- a group of its own
+        form=vgui.Create("DForm",panel) form:SetName(L("Light through glass"))
+        if NATIVELOADER_I18N then NATIVELOADER_I18N.PreparePanel(form) end
+        panel:AddItem(form)
+    end
     form:Help(L("Glass, lenses and mirrors bend light, gather it into bright lines and spots, and fan it out into rainbows: caustics. Make such things with the tool Glass & Optics."))
     form:Help(L("Quality"))
     local cv=GetConVar("rtx_glass_caustics")

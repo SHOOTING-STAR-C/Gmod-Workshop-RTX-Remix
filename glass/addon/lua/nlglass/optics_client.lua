@@ -2,8 +2,8 @@
 -- renderer that is told what they stand for; and three ways to draw: the path tracer's, with a slot's texture; Source's, with the game's own glass or metal in the look's
 -- colour; and plain glass for the moment in which one takes over from the other. Nothing of this runs while there is nothing to draw.
 local X,O,C,Look=NLGlass.Optics,NLGlass.OpticShapes,NLGlass.Config,NLGlass.Look
-local previous=NLGlass.OpticsClient
-if previous and previous.Clear then previous.Clear() end
+local previous,had=NLGlass.OpticsClient,{}
+if previous and previous.Clear then for index,r in pairs(previous.props) do had[index]=r.key end previous.Clear() end
 -- DISTANCE: how far a body is drawn; BEHIND: what lies behind the eye as well, for its light may fall before it. GHOST: the slot of what the tool is about to put down;
 -- it changes with every move of a slider, so nothing else has it. SOON: frames until a slot that got a new look is drawn with: the renderer takes the list with its next one.
 local V={bodies={},list={},count=0,props={},looks=0,meshes={},DISTANCE=8192,BEHIND=3000,GHOST=X.SLOTS-1,SOON=2,tags={},lit={},known=nil,again=0}
@@ -197,11 +197,8 @@ local function paint(r,now,frame,by)
     r.shows,r.given=want,ent:GetMaterial()
 end
 net.Receive("nlglass_optic",function() local index=net.ReadUInt(13) V.Prop(index,net.ReadString()) end)
+-- (all of them for whoever joins: client.lua asks for them together with the panes)
 net.Receive("nlglass_optics",function() for _=1,net.ReadUInt(8) do local index=net.ReadUInt(13) V.Prop(index,net.ReadString()) end end)
-local function ask()
-    if V.asked or util.NetworkStringToID and util.NetworkStringToID("nlglass_optics")==0 then return end -- (0: a server without this)
-    V.asked=true net.Start("nlglass_optics") net.SendToServer()
-end
 
 ---------------------------------------------------------------- what the tool is about to put down
 -- Told in every picture in which the tool is in the hand; gone two pictures after the last. A new shape is coarse at first: while a slider moves there is one in each picture.
@@ -245,8 +242,8 @@ local think=C.Hook("Think","NLGlass.Optics",function()
     end
     if ghost.body and ghost.at<frame-1 then forget() V.slots.changed=true V.Settle() end
     if ghost.body then for k=2,#ghost.body.parts do local kind=ghost.body.parts[k].kind ghost[kind]=take(HOLDERS[kind],kind,now) end end
-    if by==1 and (V.slots.changed or now>=V.again) then V.Tell() end
     for _,r in pairs(V.props) do paint(r,now,frame,by) end
+    if by==1 and (V.slots.changed or now>=V.again) then V.Tell() end -- (all slots of this picture have been given out)
 end)
 local shown={}
 local function gather(frame)
@@ -309,11 +306,10 @@ function V.Clear()
     for index in pairs(V.props) do V.Prop(index,"") end
     forget() V.slots.Clear() V.Stir()
 end
-hook.Add("InitPostEntity","NLGlass.OpticsAsk",ask)
 hook.Add("ShutDown","NLGlass.OpticsClear",V.Clear)
 hook.Add("EntityRemoved","NLGlass.OpticsProps",function(ent) -- (looked up again by its number if it comes back)
     local r=V.looks>0 and V.props[ent:EntIndex()]
     if r and r.ent==ent then r.ent,r.given,r.shows=nil,nil,nil end
 end)
-if previous then timer.Simple(0,ask) for _,ent in ipairs(ents.FindByClass("nlglass_optic*")) do V.Enter(ent) end end
+if previous then for index,text in pairs(had) do V.Prop(index,text) end for _,ent in ipairs(ents.FindByClass("nlglass_optic*")) do V.Enter(ent) end end
 return V
