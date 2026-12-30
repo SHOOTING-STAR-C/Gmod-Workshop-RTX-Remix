@@ -206,7 +206,7 @@ TEST_CASE("tap: the player's own sounds stay the game's and get a room; a kind t
   tap.options(o);
   g.start(1, "weapons/other.wav", {100, 0, 0}, 90, 7);
   g.run(5);
-  CHECK(tap.counts().kept == 1);
+  CHECK(tap.counts().kept == 2);  // this one, and the one that plays already
   CHECK(kind_of("npc/zombie/foot1.wav", 4) == kSteps && kind_of(")ambient/wind.wav", 6) == kAmbience && kind_of("vo/hi.wav", 0) == kVoicesKind);
 }
 
@@ -351,6 +351,46 @@ TEST_CASE("tap: a sound at three times its pitch reads nothing behind what the g
     return g.left;
   };
   CHECK(play(true) == play(false));
+}
+
+TEST_CASE("tap: a kind switched off or on while its sound plays changes hands at once") {
+  Game g;
+  Tap tap(false);
+  REQUIRE(install(tap, g));
+  Options o = headphones();
+  tap.options(o);
+  g.start(0, "ambient/a.wav", {0, 300, 0}, 80);
+  g.run(5);
+  CHECK(tap.counts().taken == 1 && g_mixed == 0);
+  o.kinds = kAllKinds & ~kAmbience;
+  tap.options(o);
+  g.run(5);
+  CHECK(tap.counts().kept == 1 && g_mixed == 5 * 2 * 2 && tap.playing().empty());
+  o.kinds = kAllKinds;
+  tap.options(o);
+  g_mixed = 0;
+  g.run(5);
+  CHECK(tap.counts().taken == 2 && g_mixed == 0);
+}
+
+TEST_CASE("tap: switched off and on again, nothing from before comes out") {
+  Game g;
+  Tap tap(false);
+  REQUIRE(install(tap, g));
+  tap.options(headphones());
+  auto scene = std::make_shared<Scene>();
+  rooms::room(*scene, {-600, -800, -60}, {600, 800, 300}, Matter::concrete);
+  scene->finish();
+  tap.acoustics().world(scene);
+  g.start(0, "ambient/a.wav", {0, 300, 0}, 80);
+  for (int i = 0; i < 40; ++i) g.run(1), tap.acoustics().round(.05f);
+  tap.options(headphones(false));
+  g.channel[0].sound = nullptr;
+  g.run(5);
+  tap.options(headphones());
+  g.left.clear(), g.right.clear();
+  g.run(10);
+  CHECK(power(g.left) == 0 && power(g.right) == 0);
 }
 
 // (Last of all: the sound device stays given away for the rest of the process.)

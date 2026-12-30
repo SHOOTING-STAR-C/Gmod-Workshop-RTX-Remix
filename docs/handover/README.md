@@ -22,8 +22,8 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   after `d35c76c45`. A client module (`audio/native`) takes the sounds with a place out of the game's mixer and renders them
   with rays against the map, measured heads or loudspeakers; page **RTX Remix > Sound > 3D audio**, on by default. A crash review found
   13 weak places, among them an entity without a position that would have silenced every 3D sound until the next map, and a
-  freeze at map starts with an unknown engine; all are repaired. The 22 module cases and the Lua test pass; three game runs
-  without RTX measured it (numbers in the record). Next: a person listens in the game; runs with the RTX package, on a server
+  freeze at map starts with an unknown engine; all are repaired, and so are the review's four on the pull request. The 26 module cases and the Lua test pass; three game runs
+  without RTX and one with the package measured it (numbers in the record). Next: a person listens in the game; runs on a server
   and on the dev branch; the translations need a reader.
 
 - **2026-12-30 UTC · Codex · [MMD flashlight default](../decisions/0671-mmd-flashlight-soft-by-default.md)**

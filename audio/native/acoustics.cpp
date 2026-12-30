@@ -437,11 +437,13 @@ void Acoustics::echoes(const World& world, V3 listener, Field& field, float seco
 
 void Acoustics::settle(Source& s, const World& world, V3 listener, unsigned& rays) {
   const V3 p = s.query.position;
-  if (s.settled && (p - s.settled_at).length() < 2) return;
+  if (s.settled && (p - s.settled_at).length() < 2 && (!s.inside || (listener - s.settled_for).length() < 32)) return;
   s.settled = true;
   s.settled_at = s.place = p;
+  s.settled_for = listener;
   const unsigned thing = s.query.thing;
-  if (world.inside(p)) {
+  s.inside = world.inside(p);
+  if (s.inside) {
     // It sits in a wall, as many sounds of a map do: heard from where the wall ends towards the listener.
     Crossing c[16];
     const V3 to = p - listener;

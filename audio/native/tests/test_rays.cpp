@@ -264,3 +264,13 @@ TEST_CASE("rays: the first answer comes at once and agrees with the later ones; 
   CHECK(std::abs(db(first.late[1]) - db(later.late[1])) < 5);
   std::printf("    32 sounds: %u rays, %.2f ms a round\n", out->rays, out->milliseconds);
 }
+
+TEST_CASE("rays: a sound inside a wall is heard on whichever side the listener is") {
+  auto scene = std::make_shared<Scene>();
+  scene->body(rooms::slab({-10, -4000, -4000}, {10, 4000, 4000}, Matter::concrete));
+  scene->finish();
+  Acoustics a;
+  a.world(scene);
+  const float here = settle(a, {300, 0, 64}, {0, 0, 64}, 10).direct[1], beyond = settle(a, {-300, 0, 64}, {0, 0, 64}, 10).direct[1];
+  CHECK(here > .9f && beyond > .9f);
+}

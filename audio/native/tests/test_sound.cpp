@@ -222,3 +222,17 @@ TEST_CASE("sound: the distance rule is the game's") {
   CHECK(std::abs(db(game_gain(m, 1200)) + 20.2f) < 1.2f);
   CHECK(std::abs(level_of(m) - 75) < .01f);
 }
+
+TEST_CASE("sound: after a leap from one side to the other the ears are as far apart as for a sound that was always there") {
+  const auto x = noise(30 * 256);
+  const auto from = [&](bool leap) {
+    Renderer r;
+    r.setup(Output::headphones, 0, 1);
+    return play(r, x, [&](float t, SoundState& s, SoundAnswer&, Listener&) { s.position = {0, leap && t < 10 * 256 / kRate - 1e-4f ? kFar : -kFar, 0}; }, 0, 256);
+  };
+  Ears leapt = from(true), there = from(false);
+  // (the end of both, long after the leap)
+  double apart = 0, whole = 0;
+  for (std::size_t i = x.size() - 1024; i < x.size(); ++i) apart += std::pow(leapt.left[i] - there.left[i], 2), whole += std::pow(there.left[i], 2);
+  CHECK(whole > 0 && apart < whole * 1e-4);
+}

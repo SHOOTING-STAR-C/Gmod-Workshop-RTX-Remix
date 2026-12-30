@@ -180,14 +180,17 @@ void Tap::forget() {
 }
 
 void Tap::options(const Options& options) {
-  const bool stopped = options_.on && !options.on;
+  const bool stopped = options_.on && !options.on, other_kinds = options_.kinds != options.kinds;
   options_ = options;
   acoustics_.settings({options.quality, options.walls, options.room});
   quality_ = options.quality;
   wanted_ = installed_ && options.on && !broken_;
   if (stopped) {
-    for (Track& t : tracks_) end(t);
-    test(false);
+    // Nothing moves on while we are off: what is still under way would come out when we are on again.
+    renderer_.clear();
+    forget();
+  } else if (other_kinds) {
+    for (Track& t : tracks_) end(t);  // the next samples of each are judged anew
   }
 }
 

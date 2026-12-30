@@ -36,7 +36,7 @@
 ## Measured (2026-12-30)
 
 Silent runs of a probe on gm_construct and gm_flatgrass, single player, without RTX: the public build 27128702, then the x86-64 branch with cheaper rays, then the public build again. The dev branch's engine was only checked as a file.
-**Not run: the RTX package, a server, the dev branch. Nobody has listened to it in the game yet.**
+**Not run: a server, the dev branch. Nobody has listened to it in the game yet.**
 
 - **Nothing lost.** On x86-64 all 16 checks passed: sounds of the server and of scripts, on things and at places, loops whose pitch and volume change and that are stopped, map ambience, a character, an explosion,
   a falling barrel, the player's gun, a menu sound, a second map. In the public run two of them had wrong expectations in the probe, so the barrel and the menu sound are proven on x86-64 only. Every sound was
@@ -46,5 +46,7 @@ Silent runs of a probe on gm_construct and gm_flatgrass, single player, without 
 - **Cost.** 0.02 to 0.53 ms for a block the game mixes. A round of rays takes 0.1 to 3.2 ms on a thread of its own, 20 times a second. With 22 to 30 sounds the median frame was 3.31 to 3.67 ms, without the
   feature 3.30 to 3.32 ms; 99 of 100 frames were under 5.7 to 8.1 ms and 4.3 to 5.9 ms. Memory 23 MB.
 - **The long frame at a map start is the game's.** One frame of 0.1 to 0.23 seconds comes within three seconds of the first map: of 234 ms the module took 0.03 and its script 0.001.
+- **With the RTX package** (x86-64, gm_mall, path tracing at 1080p, 18 of 24 looping sounds near enough to play, in turns): a frame took 7.49 and 6.33 ms with 3D audio, 7.44 and 6.02 ms without;
+  a block of sound 0.21 to 0.27 ms, at most 1.7 ms when all of them began; a round of rays 3.4 ms.
 - **After the crash review** (13 findings, all repaired, each that can be tried outside the game with a test that fails without its repair) a third run on the public build passed all 14 checks: 302 sounds, none lost
   or counted twice, no script error.

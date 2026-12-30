@@ -71,6 +71,7 @@ class Renderer {
     EarFilter filter;
     V3 direction;                 // the filter is for this one,
     float near = 0, spread = -1;  // and for this nearness
+    bool behind = false;          // its delay is still on the way there: it goes by steps
     alignas(32) float past[kTaps + kStep]{};
   };
   // One way a sound comes in by: straight, or round an edge.

@@ -100,8 +100,8 @@ class Acoustics {
     Random random;
     V3 place;                    // out of the wall it may sit in
     V3 ball[16];
-    bool settled = false;
-    V3 settled_at;
+    bool settled = false, inside = false;  // inside: it sits in a wall, and the place is the side towards the listener
+    V3 settled_at, settled_for;
     Bend bend;
     std::vector<V3> open;        // points it sees
     std::vector<Mirror> mirrors; // surfaces around it

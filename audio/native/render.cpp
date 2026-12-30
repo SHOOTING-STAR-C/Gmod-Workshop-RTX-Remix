@@ -240,7 +240,7 @@ void Renderer::way(Voice& v, Way& w, const Bands& gain, const Aim& target, int d
       Ear& ear = w.ear[e];
       EarFilter next;
       const bool first = ear.spread < 0;
-      const bool still = !first && target.direction[e].dot(ear.direction) > .999996f && std::abs(target.near[e] - ear.near) < .01f * ear.near &&
+      const bool still = !first && !ear.behind && target.direction[e].dot(ear.direction) > .999996f && std::abs(target.near[e] - ear.near) < .01f * ear.near &&
                          std::abs(target.spread - ear.spread) < .01f;
       if (!still) {
         heads_->ear(head_, e, target.direction[e], size_, next);
@@ -249,8 +249,10 @@ void Renderer::way(Voice& v, Way& w, const Bands& gain, const Aim& target, int d
         next.tap[0] += target.spread * level;
         next.delay *= 1 - target.spread;
         ear.direction = target.direction[e], ear.near = target.near[e], ear.spread = target.spread;
+        const float wanted = next.delay;
         if (first) ear.filter = next;
         else next.delay = std::clamp(next.delay, ear.filter.delay - 11, ear.filter.delay + 11);
+        ear.behind = next.delay != wanted;
       }
       const EarFilter& to = still ? ear.filter : next;
       const float late0 = kBase + ear.filter.delay, late1 = kBase + to.delay;
