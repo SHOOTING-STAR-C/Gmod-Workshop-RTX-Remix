@@ -429,8 +429,20 @@ def upload(config: dict, gma: Path, changes: str, log) -> str:
         raise PublishError(f'gmpublish not found: {tool}')
     if not steam_running():
         raise PublishError('Steam is not running; the next commit or push of main tries again')
+    returncode, output = run_gmpublish(tool, ['update', '-id', str(config['item']), '-addon', str(gma),
+                                              '-changes', changes], log)
+    if returncode or 'Success!' not in output:
+        raise PublishError(f'gmpublish failed (exit {returncode})')
+    return output
+
+
+def run_gmpublish(tool: Path, arguments: list[str], log) -> tuple[int, str]:
+    """Run gmpublish with `arguments` from its game root and return its exit code and output. When the only failure is
+    the reviewed build's obsolete process-presence check (Steam's stale ActiveProcess pid), retry once with the
+    reviewed publisher copy (ADR 0058), so no upload depends on that registry value. The RTX item's upload and the
+    content packs' pack_publish.py share it (ADR 0657)."""
     root = tool.parents[2] if tool.parent.name.lower() == 'win64' else tool.parents[1]
-    command = [str(tool), 'update', '-id', str(config['item']), '-addon', str(gma), '-changes', changes]
+    command = [str(tool), *arguments]
     log('uploading: ' + ' '.join(command[1:]))
     done = subprocess.run(command, cwd=root, capture_output=True, text=True, encoding='utf-8', errors='replace',
                           stdin=subprocess.DEVNULL, timeout=4 * 60 * 60)
@@ -460,9 +472,7 @@ def upload(config: dict, gma: Path, changes: str, log) -> str:
             log(output[-3000:])
         if Path(temporary).exists():
             log(f'{temporary} could not be removed yet; it is left in out/tmp')
-    if done.returncode or 'Success!' not in output:
-        raise PublishError(f'gmpublish failed (exit {done.returncode})')
-    return output
+    return done.returncode, output
 
 
 def same_inputs(commit: str, repo: Path = REPO) -> bool | None:

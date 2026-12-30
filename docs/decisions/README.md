@@ -6,6 +6,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0657](0657-content-packs-upload-through-the-reviewed-publisher-and-test-on-the-default-branch.md) | Content packs upload through the reviewed publisher copy (no Steam registry value) and are tested on the default branch only | Accepted 2026-12-29, the user's word |
 | [0656](0656-restore-the-private-listen-test-setting.md) | Restore the default client Lua setting after private listen tests when the user's file omits it | PR #64, 2026-12-29 |
 | [0655](0655-keep-model-decals-on-a-shader-change.md) | Hold the global model decal clear during a live shader change | PR #64, 2026-12-29 |
 | [0654](0654-mirrors-follow-each-viewer.md) | Apply the mirror filter per viewer and keep the guest cooldown | PR #64, 2026-12-29 |

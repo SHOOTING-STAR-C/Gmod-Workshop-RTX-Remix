@@ -62,10 +62,12 @@ One pack has one item. Look for it before any `create`:
   for a pack is its title.
 - **Each map's package stands alone** (2026-11-20): it holds every texture its materials name, also one another
   remaster ships, and needs no other remaster's item.
-- **Before every upload** (2026-12-14,
-  [ADR 0399](../../docs/decisions/0399-releases-checked-on-the-dev-branch-and-scanned-whole.md)) the package is started
-  on the dev branch's test copy, and Windows Defender scans the archive and its unpacked files (step 8). A break or a
-  detection goes to the user before anything is uploaded.
+- **Before every upload** the pack is started on the default branch (the PoC or a default-branch test copy) with the
+  RTX package players get now, and Windows Defender scans the archive and its unpacked files (step 8,
+  [ADR 0399](../../docs/decisions/0399-releases-checked-on-the-dev-branch-and-scanned-whole.md)). A break or a
+  detection goes to the user before anything is uploaded. **Never on the dev branch:** the user, 2026-12-29, "for
+  enhancement packages you only test on the default gmod branch"
+  ([ADR 0657](../../docs/decisions/0657-content-packs-upload-through-the-reviewed-publisher-and-test-on-the-default-branch.md)).
 - **What may be public.** R18 models (nude base bodies, explicit morphs) stay hidden, and no icon shows adult content,
   not even a hidden item's. Models whose terms restrict redistribution (禁止二配 and the like), game rips and textures
   made from another author's map are the user's call. Never upload someone else's map: it is a Required item.
@@ -241,9 +243,7 @@ checks with the build of the checkout it lies in, and `poc_session.py` installs 
      (pitfall 36); then `... run --name 01-pack --addons --map gm_construct --settle 40 --screenshots 1` with a `--lua`
      file that spawns a model: it shows its PBR. A local archive needs no subscription. Put the PoC's `config.json`
      back from the copy the install step names (`config_backup`).
-   - **On the dev branch's test copy:** the same session with `--root <dev copy>` and the RTX package as a second
-     `--allow-local`, then `uninstall` with the copy's `--manifest` files
-     ([docs/TESTING.md](../../docs/TESTING.md#before-an-upload-or-a-loader-release-the-dev-branch-and-windows-defender-2026-12-14)).
+   - **No dev-branch session** for a pack (the user, 2026-12-29; ADR 0657): the PoC run above is the default branch.
      It passes when the map loads, the game quits normally, RTX is active and there is no Lua error.
    - **Windows Defender:** `python -I $repo\tools\av_check.py --copy --wait 300 --remove-copies "$B\<n>-rtx.gma"`; exit
      0 is clean, exit 1 a detection: stop and tell the user.
@@ -252,21 +252,19 @@ checks with the build of the checkout it lies in, and `poc_session.py` installs 
    record (its existence is the lock) and remove only your own. Start every session through
    `python $repo\tools\lib\hidden_desktop.py -- python -I ...`.
 9. **Upload.** Before a `create`, make sure once more that the pack has no item and that the title is final. Steam runs,
-   signed in to the user's account. Use the reviewed `gmpublish.exe` that the main checkout's git-ignored
-   `out\workshop\local.json` names, from its own game root (which holds `steam_appid.txt`): the PoC follows the public
-   build, whose `gmpublish.exe` is another one, not tried with packs.
+   signed in to the user's account. [pack_publish.py](scripts/pack_publish.py.md) runs the reviewed `gmpublish.exe`
+   that the main checkout's git-ignored `out\workshop\local.json` names, from its own game root (which holds
+   `steam_appid.txt`): the PoC follows the public build, whose `gmpublish.exe` is another one, not tried with packs.
    ```powershell
-   $gmpublish = (Get-Content -Raw "$main\out\workshop\local.json" | ConvertFrom-Json).gmpublish
-   Push-Location (Split-Path (Split-Path (Split-Path $gmpublish)))
-   & $gmpublish create -addon "$B\<n>-rtx.gma" -icon "$B\icon.jpg" *> "$B\gmpublish-create.log"
-   "exit $LASTEXITCODE"
-   Pop-Location
-   Get-Content "$B\gmpublish-create.log" | Select-String 'Success|item ID|hidden|failed|Couldn'
+   python -E -s $K\pack_publish.py create --gma "$B\<n>-rtx.gma" --icon "$B\icon.jpg" --log "$B\gmpublish-create.log"
    ```
-   Expect `Success! Your new item ID is <id>!` and `currently marked as hidden`. The log is the record of the id: keep
-   it in `$B`. Its first lines carry the account's Steam ID: do not quote them. A `NativeCommandError` around
-   `Setting breakpad minidump AppID = 4000` is harmless. 0.5 GB took 23 s and 3.85 GB about a minute; give the call 10
-   minutes. `Couldn't initialize Steam!` while Steam runs: pitfall 13, ask the user.
+   It prints `created item <id>` and `marked as hidden`; exit 0 is success. The log is the record of the id: keep it in
+   `$B`. Its first lines carry the account's Steam ID: do not quote them. 0.5 GB took 23 s and 3.85 GB about a minute;
+   give the call 10 minutes. **No registry value is needed** (the user, 2026-12-29: "don't rely on a registry value"):
+   when Steam's stale ActiveProcess pid makes `gmpublish` say `Couldn't initialize Steam!` (pitfall 13), the script
+   retries with the reviewed publisher copy of ADR 0058 and says so; nothing of Steam's is written. Exit 1 with
+   `refused` means that copy could not be made (an unreviewed `gmpublish.exe` or `steam_api64.dll`, or Steam's API did
+   not start): tell the user, and never write Steam's registry.
 10. **After the upload.**
     - Steam's public lookup answers `result 9` for a hidden item (the command is under "Diagnosing").
     - Once the user subscribed: the download's SHA-256 equals the build's (`Get-FileHash`), and `& $nlctl plan $game`
@@ -315,9 +313,9 @@ addon file. Private test item.
 3. **Pass the item's own type and tags** to `package_content.py` (`--type`, at most two `--tag`): `gmpublish update`
    replaces the item's tags with the archive's. The earlier archive shows them
    (`python -I $repo\tools\gmapack\gmapack.py list -f <gma>`); if the user changed them on the page, ask.
-4. Every check of step 8, then from the same folder and with the same `gmpublish.exe` as in step 9:
-   `& $gmpublish update -id <id> -addon "$B\<n>-rtx.gma" [-icon "$B\icon.jpg"] -changes "<version>: <what changed>" *> "$B\gmpublish-update.log"`;
-   expect `Success!`. `-changes` is ASCII without double quotes, at most 8000 characters. The title and the description
+4. Every check of step 8, then with the same script as in step 9:
+   `python -E -s $K\pack_publish.py update --id <id> --gma "$B\<n>-rtx.gma" [--icon "$B\icon.jpg"] --changes "<version>: <what changed>" --log "$B\gmpublish-update.log"`;
+   exit 0 is success. `--changes` is ASCII without double quotes, at most 8000 characters. The title and the description
    stay as they are.
 5. **Subscribers stay subscribed.** The first start after Steam has downloaded the new archive deploys it. Steam may
    fetch it only while the game starts or runs: then it takes two starts. Model Hotloader puts a revised character in

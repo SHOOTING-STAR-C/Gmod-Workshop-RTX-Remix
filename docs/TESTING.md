@@ -867,6 +867,13 @@ content pack's upload too). Before the push, with the package built from the bra
    wait). A detection stops the upload: hold the item (`python tools\publish_workshop.py --hold "<reason>"`) and
    tell the user.
 
+**A content pack** (an enhancement package: a map remaster, a character pack; the user, 2026-12-29, "for enhancement
+packages you only test on the default gmod branch",
+[ADR 0657](decisions/0657-content-packs-upload-through-the-reviewed-publisher-and-test-on-the-default-branch.md)): its
+game run is on the default branch only (the PoC or a default-branch test copy) with the RTX package players get, and no
+session on the dev branch's copy. Step 3, Windows Defender, stays. It uploads through the skill's `pack_publish.py`,
+which needs no Steam registry value.
+
 **A loader release**: [docs/releases/README.md](releases/README.md): the bundle `.zip` with its unzipped files before the
 tag and after the release, and the published files started on the x86-64, default and dev branches' copies, a dev
 break reported the same way.
