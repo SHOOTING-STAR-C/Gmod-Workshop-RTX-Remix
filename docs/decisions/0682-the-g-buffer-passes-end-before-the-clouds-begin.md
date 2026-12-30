@@ -41,13 +41,16 @@ In another copy of the game, 6 seconds each, three pairs in turns, medians:
 Dry land scatters too much there, so a second start changed the option every three seconds, without, with, with, without, and so on. Each group of four gives one
 difference; the mean of the groups and its standard error:
 
-| 3840 x 2160 | without the barrier | with it | difference |
+| 3840 x 2160, unless said otherwise | without the barrier | with it | difference |
 |---|---|---|---|
 | The shore with surf, 4 groups | 10.42 ms | 10.19 ms | -0.24 +- 0.01 ms |
 | Mostly sky with clouds, 6 groups | 8.31 ms | 8.31 ms | 0.00 +- 0.01 ms |
 | Dry land, no water in view, 6 groups | 8.69 ms | 8.64 ms | -0.05 +- 0.04 ms |
+| 1920 x 1080: the shore, 4 groups | 4.67 ms | 4.50 ms | -0.17 +- 0.01 ms |
+| 1920 x 1080: mostly sky, 6 groups | 3.67 ms | 3.65 ms | -0.02 +- 0.01 ms |
+| 1920 x 1080: dry land, 6 groups | 3.85 ms | 3.80 ms | -0.05 +- 0.02 ms |
 
-On dry land the slow state came and went by itself: in the first three groups the frame took 0.15 ms more without the barrier, in the last three 0.04 ms less.
+On dry land at 4K the slow state came and went by itself: in the first three groups the frame took 0.15 ms more without the barrier, in the last three 0.04 ms less.
 
 Only the full barrier helps. Shader stages alone, all stages with shader accesses, and shaders with transfers stayed at 10.97 to 11.10 ms. A wait behind the cloud
 pass, before the PSR pass or around Ray Reconstruction did nothing, and neither did Reflex switched off. What the driver does at that place is not known.
