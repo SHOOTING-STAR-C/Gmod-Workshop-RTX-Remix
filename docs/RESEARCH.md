@@ -1,5 +1,43 @@
 # Research notes
 
+## The size of MMD's camera paths, 30 December 2026
+
+For [ADR 0742](decisions/0742-an-imported-camera-is-taken-as-large-as-the-dancer.md).
+
+- **The body.** In MMD's standard model (Miku Ver. 2, read from its file) the head bone is 16.80 units up, the eyes 17.86, the lowest point 0.03. The
+  importer makes 0.08 x 41.78 = 3.3424 Source units of one (`cl_import_bake.lua`, `CAMERA_POSITION_SCALE`), so the head bone is at 56.15. The model the
+  importer bakes dances on is taller, 18.38 units (61.4). A Half-Life 2 citizen's head bone is 64.14 over its soles in the reference pose, the bundled
+  imported character's 55.08.
+- **An imported character at another "Model size"** keeps `GetModelScale()` 1: each size has a compiled model of its own (55.08 at size 1, 110.19 at 2).
+  A dance is built once for all sizes and names the first model, so `start_local_playback` (`cl_menu.lua`) refuses it for the others, and the
+  player's own computer does not pose them. It shows the server's pose.
+- **Measured** in one game (public build 27128702, RTX, 1920 x 1080), four dancers with the bundled dance, some 200 moments in 40 seconds: how far the
+  head bone is from where the unchanged path has it on the bundled character, in half picture heights (median / 95 %), and how large the body is.
+
+  | Dancer, head over the soles | Before | Size before | Now | Size now |
+  |---|---|---:|---|---:|
+  | bundled character, 55.1 | 0.50 / 0.99 | 1.00 | 0.05 / 0.11 | 1.02 |
+  | the same at size 2, 110.2 | 0.53 / 1.15 | 2.04 | 0.05 / 0.16 | 1.02 |
+  | citizen, 64.1 | 0.34 / 0.76 | 1.17 | 0.04 / 0.17 | 1.03 |
+  | citizen with a model scale of 2, 128.3 | 0.19 / 1.70 | 2.39 | 0.04 / 0.18 | 1.03 |
+
+  The view moves as evenly as the path does (change of speed from picture to picture, 95 %: 0.18 units for both), also for the size that this computer
+  does not pose.
+
+## Map grass that only looks solid, 30 December 2026
+
+For [ADR 0743](decisions/0743-what-the-game-lets-through-holds-no-broken-glass.md), on the map `modern_house` at the place that issue 90 gives.
+
+- **The things there.** Four `prop_dynamic` with `models/props_park/grass01_patch01b.mdl`, `solid` 6 (by the model's shape). The model has no `.phy`. The
+  player's game says `GetSolid()` 6, `IsSolid()` true, no physics object. Hull traces and props go through them to the soil at 477; their box ends at 502.
+- **All 710 static props of the map say `solid` 6**, the ones without a shape as well. Those were never ground for broken glass: the engine gives no shape
+  for them (`world.lua`, `W.Collision`).
+- **Two panes broken over that grass:** before, 207 of 256 pieces lay higher than 485, half of them at 502.4 or over. Now none of 181 does, the
+  highest is at 478.3.
+- **Terrain patches.** `minTess` of a displacement (`ddispinfo_t`, offset 24) holds collision choices when its high bit is set: 2 "No Physics
+  Collision", 4 "No Hull Collision", 8 "No Ray Collision". Of 97 installed maps six have patches with the first two set, up to 164 of 239 in one: tarps,
+  posters, tree cards, cables, clouds.
+
 ## What a switch reads from a packed map, 30 December 2026
 
 For [ADR 0740](decisions/0740-a-packed-maps-files-are-unpacked-ahead-of-a-switch.md). Offsets in `filesystem_stdio.dll` of the

@@ -5,8 +5,15 @@ support in time-sliced jobs. The server sends the initiating player the same off
 it uses for the pose. Z offset override removes even intentional jumps and stage
 heights. A separate cache entry prevents one mode or an unfinished job replacing the
 other. The camera gets a single standing head height relative to the soles, the model
-scale, body frame rate and floor gap. A missing measurement uses 64 units. This file is
-included by the add-on and has no command or exit code.
+scale, body frame rate and floor gap. A missing measurement counts as the size of MMD's
+standard model. This file is included by the add-on and has no command or exit code.
+
+`Ground.CameraFit(ent, track, frame, auto, placeX, placeY)` tells the client's camera how
+many times as large to take an imported path, what to add to it, and what to lift the view
+by at the end ([ADR 0742](../../../../../docs/decisions/0742-an-imported-camera-is-taken-as-large-as-the-dancer.md)).
+The size is the standing head height divided by `Ground.CameraHead` (56.15 units). The
+dancer's way comes from the built dance, or from `placeX` and `placeY`, its place now, for
+a dancer that this client does not pose.
 
 Ground lock uses the full correction on the first measured frame so a raised
 stage cannot lift the dancer and camera during the ordinary easing period.

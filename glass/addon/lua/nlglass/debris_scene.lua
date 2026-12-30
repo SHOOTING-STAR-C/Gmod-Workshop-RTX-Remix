@@ -47,13 +47,30 @@ local function described(e)
     local d = plain[e]
     if d == nil then
         local class = e:GetClass()
-        d = not e:IsWorld() and not class:match("^nlglass_") and {class = class,
+        d = not e:IsWorld() and not class:match("^nlglass_") and {class = class, scripted = e.IsScripted ~= nil and e:IsScripted(),
             -- A thing that only stands there: no player, nobody who lives, no weapon, no ragdoll.
             thing = not e:IsPlayer() and not (e.IsNPC and e:IsNPC()) and not (e.IsNextBot and e:IsNextBot()) and
                 not (e.IsWeapon and e:IsWeapon()) and not (e.IsRagdoll and e:IsRagdoll()) and class ~= "phys_bone_follower" and not class:find("agdoll", 1, true)} or false
         plain[e] = d
     end
     return d
+end
+-- What nothing runs into: a light, a sprite, a sound, whatever the game says is not solid, and what is called solid by its model's shape while the model
+-- has none, such as the grass that a map puts there as a prop_dynamic. The game lets everything through that; its box is only how large it looks, and
+-- shards lay on it in the air (issue 90). A script's own entity may bring a shape that its model does not know of.
+local shapeless = {}
+local function air(e, what)
+    if (e.GetPhysicsObjectCount and e:GetPhysicsObjectCount() or 0) > 0 then return false end
+    local solid = e.GetSolid and e:GetSolid()
+    if solid == nil then return false end
+    if solid == SOLID_NONE or e.IsSolid and not e:IsSolid() then return true end
+    if solid ~= SOLID_VPHYSICS or not what or what.scripted then return false end
+    local model = e.GetModel and e:GetModel()
+    if type(model) ~= "string" or model:sub(-4):lower() ~= ".mdl" then return false end
+    if shapeless[model] == nil then
+        shapeless[model] = file ~= nil and file.Exists ~= nil and file.Exists(model, "GAME") and not file.Exists(model:sub(1, -5) .. ".phy", "GAME") or false
+    end
+    return shapeless[model]
 end
 -- Source vectors are engine objects: every component read calls into the engine. Each vector is
 -- read once and the region tests run on plain numbers. Discovery may test 512 bodies against 32
@@ -108,8 +125,7 @@ local function discover(api)
             if not things then return end
             local parent = e.GetParent and e:GetParent()
             if isPlayer(parent) and ghost(parent) then return end
-            -- (a light, a sprite, a sound: nothing to run into)
-            if e.GetSolid and e:GetSolid() == SOLID_NONE and (e.GetPhysicsObjectCount and e:GetPhysicsObjectCount() or 0) == 0 then return end
+            if air(e, what) then return end
             mine = true
         else
             -- Whoever lives goes through the pieces with their hull unless it is asked for, but their soles meet what lies.
@@ -296,7 +312,7 @@ end
 local function lost()
     local gone
     for number, e in pairs(S.things) do
-        if not IsValid(e) or e.GetSolid and e:GetSolid() == SOLID_NONE and (e.GetPhysicsObjectCount and e:GetPhysicsObjectCount() or 0) == 0 then
+        if not IsValid(e) or air(e, described(e)) then
             gone = gone or {}
             gone[#gone + 1], S.things[number], S.places[number] = number, nil, nil
             if #gone == 256 then break end

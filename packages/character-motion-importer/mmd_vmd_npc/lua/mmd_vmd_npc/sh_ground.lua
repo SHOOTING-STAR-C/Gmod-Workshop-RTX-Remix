@@ -36,6 +36,9 @@ Ground.MaxFloorGap, Ground.MaxFloorRise = 6, 4   -- how far under and over the o
 Ground.RampSeconds = 0.4                         -- heights that become ready during a dance are eased in
 Ground.HullInset = 0.21                          -- how far a Model Hotloader body shape stays inside the shoe
 Ground.CarrierSole = 2.4                         -- where a Model Hotloader NPC or player model has its soles when its rig is not here
+-- The head bone over the floor of the body camera paths are made round: 16.8 MMD units in MMD's standard model, and the
+-- importer makes 3.3424 units of one (cl_import_bake.lua).
+Ground.CameraHead = 16.8 * 3.3424
 
 local PREFIX = "ValveBiped.Bip01_"
 -- The body dances are made on: the importer's (cl_import_data.lua), much like MMD's standard model. How high its pelvis
@@ -641,20 +644,56 @@ if CLIENT then
         return Ground.Received[ent:EntIndex()]
     end
 
-    -- Sample the same vertical correction as the pose writer, in world units.
-    -- Camera motion can have a different sample rate from the body motion.
-    function Ground.CameraLift(ent, track, frame, auto)
-        if not IsValid(ent) or track.debug then return 0 end
+    -- The way of a dance that this client poses itself (sh_core.lua).
+    local function path_of(ent)
+        local playback = MMDVMDNPC.LocalPlaybacks and MMDVMDNPC.LocalPlaybacks[ent]
+        local bone = playback and ent.LookupBone and ent:LookupBone(PREFIX .. "Pelvis")
+        return bone and MMDVMDNPC.BuiltTravelPath(playback.built, bone) or nil
+    end
+
+    -- How the imported camera's path is taken for this dancer: how many times as large, what to add to it then, and what to
+    -- lift the view by in the end (world units, along the dance's axes).
+    -- A path is made round MMD's standard body. Taken as much larger or smaller as the dancer is, it shows every part of the
+    -- body where its author had it in the picture; to lift it by the difference of two heads is right for neither the feet
+    -- nor a close view, and leaves the distance as it was (issue 89). What the motion moves a body by does not grow with the
+    -- body, though: root motion moves every dancer alike, the pelvis bone as the entity's own scale has it. So the path is
+    -- taken round where the dancer is in this frame, and on a stage from the stage's floor.
+    -- With Z override the view gets the vertical correction of the pose writer as well, automatic or not.
+    -- placeX, placeY: where the dancer is now, for one that this client does not pose (another's dance, the countdown).
+    function Ground.CameraFit(ent, track, frame, auto, placeX, placeY)
+        if not IsValid(ent) or track.debug then return 1, 0, 0, 0, 0 end
         local g = Ground.ForEntity(ent)
-        if not g or not g.reference then return 0 end
-        local lift = auto and g.reference - 64 or 0
-        if not g.locked or not g.offsets or #g.offsets == 0 then return lift end
-        local index = math.Clamp(1 + (frame - (track.frameStart or 0)) * g.fps / max(1, track.fps or 30), 1, #g.offsets)
-        local a = floor(index)
-        local b = min(a + 1, #g.offsets)
-        -- A cut can move the whole set in one frame. Hold until the new key.
-        local t = abs(g.offsets[b] - g.offsets[a]) > 8 and 0 or index - a
-        return lift + g.gap + (Ground.Offset(g, nil, a, b, t, CurTime()) - g.base) * g.scale
+        if not g or not g.reference then return 1, 0, 0, 0, 0 end
+        local scale = g.scale or 1
+        local offsets = g.locked and g.offsets and #g.offsets > 0 and g.offsets or nil
+        local path = auto and path_of(ent) or nil
+        local count = offsets and #offsets or path and #path.x or 0
+        if path and #path.x ~= count then path = nil end
+        local lift = auto and Ground.Choices() and g.gap or 0
+        local a, b, t = 1, 1, 0
+        if count > 0 then
+            -- Camera motion can have a different sample rate from the body motion.
+            local index = math.Clamp(1 + (frame - (track.frameStart or 0)) * (g.fps or 30) / max(1, track.fps or 30), 1, count)
+            a = floor(index)
+            b = min(a + 1, count)
+            -- A cut can move the whole set in one frame. Hold until the new key.
+            local cut = offsets and abs(offsets[b] - offsets[a]) > 8 or path and path.cuts[path.first + b - 1]
+            t = cut and 0 or index - a
+        end
+        if offsets then lift = g.gap + (Ground.Offset(g, nil, a, b, t, CurTime()) - g.base) * scale end
+        if not auto then return 1, 0, 0, 0, lift end
+
+        local size = math.Clamp(g.reference / Ground.CameraHead, 0.05, 20)
+        local root = GetConVar("mmd_vmd_npc_root_motion_origin")
+        local moved = (not root or root:GetBool()) and 1 or scale
+        local x, y, z = (placeX or 0) / moved, (placeY or 0) / moved, 0
+        if path then
+            local height = offsets and path.z or path.level
+            x = path.x[a] + (path.x[b] - path.x[a]) * t
+            y = path.y[a] + (path.y[b] - path.y[a]) * t
+            z = height[a] + (height[b] - height[a]) * t
+        end
+        return size, (moved - size) * x, (moved - size) * y, (scale - size) * z, lift
     end
     return
 end
@@ -875,7 +914,7 @@ local function send(state)
             net.WriteData(data, #data)
         end
         net.WriteBool(ground.locked == true)
-        net.WriteFloat(ground.reference or 64)
+        net.WriteFloat(ground.reference or Ground.CameraHead)
         net.WriteFloat(ground.rest and ground.rest.scale or 1)
         net.WriteFloat(math.max(1, tonumber(state.built.fps) or 30))
         net.WriteFloat(ground.gap or 0)
@@ -937,7 +976,7 @@ local function read_body(state)
     -- would move the camera down with every bow, crouch and jump.
     local head = rest.bones[rest.ids.Head1]
     local reference = head and (head.z - body.sole) * rest.scale
-    ground.reference = reference and reference > 0 and reference < 1024 and reference or 64
+    ground.reference = reference and reference > 0 and reference < 1024 and reference or Ground.CameraHead
     ground.body, ground.rest, ground.base = body, rest, -body.sole + (ground.gap or 0) / rest.scale
     ground.offsets, ground.data, ground.job = nil, nil, nil
     return true

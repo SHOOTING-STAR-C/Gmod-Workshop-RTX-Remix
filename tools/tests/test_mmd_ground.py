@@ -90,6 +90,9 @@ class GroundTests(unittest.TestCase):
         # The slider was taken out of use once because they did not (cl_menu.lua, "bugged").
         self.run_lua('writers')
 
+    def test_the_camera_round_a_dancer_of_any_size(self):
+        self.run_lua('camera')
+
 
 class GroundSettingsTests(unittest.TestCase):
     def test_the_file_is_sent_and_included(self):

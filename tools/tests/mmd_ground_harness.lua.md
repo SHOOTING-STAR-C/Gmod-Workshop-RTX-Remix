@@ -38,13 +38,14 @@ was not good enough.
 | `capture` | The skeleton from an entity somewhere, turned and scaled; the floor under an entity whose box stands on an edge |
 | `choices` | The offset with the setting on and off, with a height, before the heights are there and while they ease in |
 | `writers` | `sv_commands.lua` and `cl_menu.lua` themselves, in two environments with the message between them: the reference pose, the blend, the dance with a jump, then the settings changed while it plays; both put the pelvis at the same height in every tick, and the soles are on the floor |
+| `camera` | An imported camera path round dancers of 0.5 to 4 times the size, with and without a scale of the entity's own, with root motion and without, walking, on a stage, posed here or by another: the picture is the author's to a millionth; MMD's own size, the setting turned off and a debug view leave the path alone |
 
 **Output:** `PASS <scenario>`, exit 0; a failed check raises `FAIL <scenario>: <why>` (exit 1).
 **Writes:** nothing on disk. Run by [test_mmd_ground.py](test_mmd_ground.py.md).
 
 The stage test pins raised and submerged platforms through the network encoding.
-The two-writer test switches mode during playback and checks camera height, cuts,
-scaling, different sample rates and the ordinary offset cache.
+The two-writer test switches mode during playback and checks the camera's size and lift,
+cuts, scaling, different sample rates and the ordinary offset cache.
 
 Both realms also run the head tracking math against a rotated attachment frame,
 a paused pose, an expired camera, disabled eyes and a competing writer.
