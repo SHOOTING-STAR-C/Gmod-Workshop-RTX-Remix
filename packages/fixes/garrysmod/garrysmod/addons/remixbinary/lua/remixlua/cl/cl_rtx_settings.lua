@@ -427,7 +427,7 @@ if jit.arch == "x64" then
                 done, Megabytes(stats.mapBytes), waiting)
         elseif done > 0 then
             text = string.format(NL("Improved surfaces on this map: %s. Their maps use %s MB. Ready after %s seconds."),
-                done, Megabytes(stats.mapBytes), math.ceil(stats.mapSeconds or 0))
+                done, Megabytes(stats.mapBytes), string.format("%.1f", stats.mapSeconds or 0))
         else
             text = NL("No surface has needed it on this map so far.")
         end

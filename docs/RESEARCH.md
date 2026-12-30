@@ -17948,3 +17948,25 @@ In the runtime fork, `src/dxvk/rtx_render/rtx_types.cpp` around line 482 rejects
 blended draws without depth writes and identity transforms. The caller also excludes ray-traced
 targets. The previous depth-clear check in `src/d3d9/d3d9_source_sky.h` missed the first two.
 The shared classification passed 2,502 checks in the dedicated unit build.
+
+## Surface PBR from names and pictures (2026-12-30, Claude; ADRs [0672](decisions/0672-surface-pbr-from-names-and-pictures.md), [0673](decisions/0673-a-small-network-judges-pictures.md))
+
+- **The hash Remix gives a Source texture** is XXH64 (seed 0) of the top mip as Source uploads it: BGR888 and RGB888 as BGRX with X = 0,
+  RGBA8888 as BGRA, BGRA8888 without alpha flags with alpha 0, DXT blocks as they are, and with a picture that is larger than the
+  engine takes (the VTF's LOD resource) the clamped mip. Computed from the files it matched 183 of 185 live hashes on gm_mall, so a
+  material can be replaced before its texture was ever drawn.
+- **Replacement maps without a colour texture stream** by the feedback of the first replaced texture; `preload_textures` is needed
+  only for translucent ones. With 124 surfaces converted on gm_mall (50.7 MiB of files) the process used 1.85 GB of video memory
+  with and without them, and a frame took 13.05 ms with and 13.31 ms without (1080p, two rounds each, inside the noise).
+- **The old conversion** on the same map: 55 of 223 drawn materials published, 13 with relief, 7 with a roughness texture, 83 MB of
+  BGRA8 files, one job up to 95 ms.
+- **The new one:** 110 surfaces in 0.6 s from the start of the load on four threads (2.8 s of processor time), 201 on slums_1 in
+  1.0 s, 0.0 s when they are on the disk. 16 ms a texture on one thread without the network.
+- **Relief from one picture:** the gradient of six brightness bands (blurs of 0.7 to 22.4 texels, weights .80, 2.28, .92, 1.83, 1.07,
+  2.43) correlates .706 with the normals of the published PBRify upscaler, mean error 3.53 degrees; a small network trained for it
+  .705 and 3.69. On painted and glazed surfaces faint slopes are colour, not relief: left in, a tiled floor's reflection ripples.
+- **PBRify's roughness is brightness** (correlation .948): bright things shine, dark ones do not, whatever they are made of.
+- **A changed layer is read again on another thread and only changed materials are replaced**, but every reload cleared all opacity
+  micromaps (`rtx_scene_manager.cpp`, `onFrameEnd`); runtime patch 0255 keeps them when no material that decides opacity changed.
+- **BlueFlyTrap's format is not `$blendtintbybasealpha` alone:** the game's own player sheets have it, with `$phongexponenttexture`.
+  It needs a dark `$color2` too.

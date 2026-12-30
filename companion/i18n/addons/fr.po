@@ -1010,7 +1010,7 @@ msgstr "Métal peint"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:375
 msgid "Chrome"
-msgstr "Chrome"
+msgstr "Chromé"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:375
 msgid "Plastic"
@@ -1187,7 +1187,7 @@ msgstr "Tout autre objet ayant un modèle."
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:405
 msgid "Relief (%)"
-msgstr "Relief (%)"
+msgstr "Relief (en %)"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:405
 msgid "How deep grooves and bumps look."

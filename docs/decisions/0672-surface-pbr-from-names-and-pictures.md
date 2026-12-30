@@ -1,0 +1,40 @@
+# 0672. Surface PBR from names and pictures, on by default
+
+Supersedes [ADR 0229](0229-topbr-takes-the-maps-own-surfaces-unless-the-player-widens-it.md) (ToPBR's range) and the world
+part of [ADR 0091](0091-automatic-pbr-fallbacks.md). The user, 2026-12-29: "Look into the current toPBR conversion heuristics …
+smartly improve the material quality, optimize the VRAM, RAM and disk usage, to a stage we can make it default on"; 2026-12-30:
+"a null assignment is better than incorrect assignment, avoid making everything look glossy".
+
+## What was wrong
+
+On gm_mall the old conversion published 55 of 223 drawn materials, 13 with relief and 7 with a roughness texture, 83 MB of
+uncompressed files, and the picture hardly changed: it looked only at materials with a bump map, phong or a reflection, wrote each
+file as BGRA8, kept every texture in memory at full size and started when a surface was first drawn.
+
+## Decision
+
+- **Every opaque surface is looked at.** What it is made of comes from its names first (the material's, its texture's, folders,
+  `$surfaceprop`, the model's), then from its picture ([ADR 0673](0673-a-small-network-judges-pictures.md)). 36 kinds of
+  surface each have a recipe: where roughness may lie, how strong the relief is, whether metal is possible at all.
+- **Doubt shrinks everything towards what the game shows** (roughness 0.7, no metal, flat). Metal and polish need strong
+  evidence; painted, dirty and mixed surfaces stay dull; metal inside a sheet of several substances only where the picture shows
+  it. A person's clothes and skin are taken only when their author supplied a normal map.
+- **Relief** is the gradient of six brightness bands of the texture, added to the author's bump map where there is one. Measured
+  against a published upscaler's normals it is as close as a trained small network (3.5 degrees), for 2 ms a texture.
+- **Texture hashes are computed** the way Remix computes them (XXH64 of the top mip as Source uploads it; 183 of 185 right on
+  gm_mall), so a map converts while it loads, from its own list of materials and models, and is finished before its first picture.
+- **Small and streamed:** BC5 and BC4 with mips, at most half the texture's size (512, or 1024 for large ones; 256 and 1024 to
+  choose), no preloading. The game's own colour texture is never copied. Files are named by everything they were made from and
+  used again on the next visit; a limit on the disk removes those of maps not visited lately.
+- **The player says where** (map surfaces, props, weapons, first-person hands, characters, vehicles, everything else) **and how
+  much** (relief, shine, metal, detail, disk), and can correct a surface by looking at it. The module reads these settings itself
+  (rule R19, [ADR 0112](0112-fixes-lua-apis-stay-in-the-game-and-follow-the-player.md)); a server's Lua can only name materials.
+- Community PBR materials (ExoPBR, GPBR, MWB PBR Gen, BlueFlyTrap) and see-through glass keep their own handlers. A Remix mod for a
+  texture always wins, as before ([ADR 0212](0212-topbr-kept-and-publishes-past-unreadable-mods.md)).
+- **On by default.** New names (`rtx_pbr...`), because the old switch is saved as off in every player's settings.
+- The renderer keeps its opacity micromaps when a reload changes no opacity (runtime patch 0255): adding a prop's maps while the
+  game runs no longer rebuilds them all.
+
+## Measured
+
+@@NUMBERS@@
