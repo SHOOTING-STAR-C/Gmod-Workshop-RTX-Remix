@@ -25,6 +25,9 @@ textures and nearly right for 8 %, say nothing for 28 % and are wrong for 10 %.
   is very sure, its own claim takes the word's place; a strong word it can only silence.
 - **It may not switch metal on by itself** on sheets of many substances: guns, machines, vehicles. Compared with the masks that some weapon add-ons
   bring, only a third of what the first network took for metal was, mostly dark plastic was not. There the author's mask decides, and the picture can only take away.
+- **Its numbers go with it.** How names and picture are weighed, from where on its roughness and metal count: twenty numbers that belong to
+  one network. The converter has the first one's; a later network brings its own at the end of its weights' file, so that a better one
+  needs no new module.
 - **It runs on the processor**, on the converter's threads, in our own code (AVX2 or SSE, no library): 17 ms a texture on one thread of a Ryzen 9 9950X3D, 23 to 35 beside other work. The weights
   are 8-bit numbers in `data_static/rtx_surface_net.dat` (checked by length and CRC); without the file the names decide alone.
 - The scripts are in `tools/surface_net/`; retraining needs the reviewed remasters, which only the maintainer has.

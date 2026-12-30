@@ -1891,10 +1891,10 @@ index 0000000000000000000000000000000000000000..daa6e24058b12114c489f2845b0a1eba
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_maps.h b/source/material_pipeline/to_pbr/surface_maps.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..207da168ff169bfeef93168c256e95100119c14d
+index 0000000000000000000000000000000000000000..11c3a95c5f7026912041f7d26340a1a9f824d034
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_maps.h
-@@ -0,0 +1,358 @@
+@@ -0,0 +1,359 @@
 +#pragma once
 +
 +// GPL-2.0. Relief, roughness and metal of a surface from its colours (the native loader's ADR 0672).
@@ -1926,9 +1926,6 @@ index 0000000000000000000000000000000000000000..207da168ff169bfeef93168c256e9510
 +namespace ToPBR {
 +namespace Surface {
 +
-+// Whether the picture alone may find metal on a sheet of many substances (a gun, a machine, a vehicle). The network has learned metal from tiling
-+// materials so far: on real weapon textures only a third of what it took for metal was, mostly dark plastic was not. There a mask of the author's decides.
-+constexpr bool MetalFromPicture = false;
 +constexpr float NeutralRoughness = 0.7f; // rtx.legacyMaterial.roughnessConstant of the package's defaults.
 +
 +// One channel of floats.
@@ -2113,6 +2110,10 @@ index 0000000000000000000000000000000000000000..207da168ff169bfeef93168c256e9510
 +// What the network said of the picture (surface_net.h), enlarged to the size of the result; all may be empty.
 +struct Seen {
 +    Plane metal, rough, sure; // Per texel: metal 0..1, roughness 0..1, how sure 0..1.
++    // From here on the picture alone finds metal on a sheet of many substances (a gun, a machine, a vehicle); above 1: never. The first network learned
++    // metal from tiling materials: on real weapon textures only a third of what it took for metal was. There a mask of the author's decides.
++    float metalFrom = 2;
++    float down = .3f, up = .5f; // How far the roughness goes to what it saw where it is sure: towards shine, and away from it.
 +};
 +
 +inline Maps Make(const Image& colour, Class cls, float sure, const Extras& extras, const Seen& seen, const Options& options, bool repeats) {
@@ -2207,14 +2208,14 @@ index 0000000000000000000000000000000000000000..207da168ff169bfeef93168c256e9510
 +            // Bare metal is grey; what has a colour on a metal sheet is rust, paint or dirt.
 +            const float grey = 1 - Smooth(softChroma.v[i], .24f, .50f), lit = Smooth(g14.v[i], .05f, .13f);
 +            metal = recipe.metal * grey;
-+            if (recipe.metalNeedsMask) metal *= maskSays ? Smooth(mask, .35f, .7f) : MetalFromPicture && metalSeen ? Smooth(seen.metal.v[i], .75f, .95f) : 0.f;
++            if (recipe.metalNeedsMask) metal *= maskSays ? Smooth(mask, .35f, .7f) : metalSeen && seen.metalFrom < 1 ? Smooth(seen.metal.v[i], seen.metalFrom, seen.metalFrom + .2f) : 0.f;
 +            else { metal *= lit; rough += ((std::max)(rough, .62f) - rough) * (1 - grey) * .8f; }
 +            if (metalSeen && (maskSays || !recipe.metalNeedsMask)) metal *= Smooth(seen.metal.v[i], .10f, .45f); // What the picture says is no metal is none.
 +        }
 +        if (maskSays) rough = rough * (1 - recipe.mask * .45f * mask) + recipe.mask * .10f * (1 - mask);
-+        if (looked) { // Where the network is sure, half the way to what it saw; never shinier than this kind of surface gets.
++        if (looked) { // Where the network is sure, some of the way to what it saw; never shinier than this kind of surface gets.
 +            const float saw = (std::max)(seen.rough.v[i], recipe.roughLow);
-+            rough += (saw - rough) * seen.sure.v[i] * (saw < rough ? .3f : .5f);
++            rough += (saw - rough) * seen.sure.v[i] * (saw < rough ? seen.down : seen.up);
 +        }
 +        rough = NeutralRoughness + (rough - NeutralRoughness) * sure;
 +        rough = options.shine >= 0 ? rough * (1 - .45f * options.shine) : rough + (.92f - rough) * -options.shine * .85f;
@@ -2255,10 +2256,10 @@ index 0000000000000000000000000000000000000000..207da168ff169bfeef93168c256e9510
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_net.cpp b/source/material_pipeline/to_pbr/surface_net.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..7dcc75457de22de64653524e573e024356b0ad79
+index 0000000000000000000000000000000000000000..a9890d1563a5331c65e323746fdc181935b342c0
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_net.cpp
-@@ -0,0 +1,676 @@
+@@ -0,0 +1,698 @@
 +// GPL-2.0. See surface_net.h. The layers here are those of tools/surface_net/train.py's Net, in the same order.
 +
 +#include "surface_net.h"
@@ -2328,7 +2329,26 @@ index 0000000000000000000000000000000000000000..7dcc75457de22de64653524e573e0243
 +    std::vector<float> ready;        // As the sums want it; only in the copy that works.
 +};
 +
++// How names and picture are weighed, and how much of what the picture shows counts. Fitted for each network to the reviewed remasters
++// (tools/surface_net/weigh.py), mostly to the maps it never saw, with a wrong claim dearer than silence and a wrong claim of metal, tile or marble
++// dearest. A network's file brings its own; these are the first one's.
++struct Weighing {
++    float place = .71f, substance = .94f, folder = .94f, object = .88f, surfaceProp = .81f, modelProp = .82f; // How often each kind of word is right.
++    float weight = 1.2f, chance = .205f;        // The picture's say, and the agreement that changes nothing.
++    float enough = .59f;                        // Less sure than this: nothing is claimed.
++    float contradicted = .123f;                 // Less agreement than this contradicts a word ..
++    float dull = .90f, shiny = .88f;            // .. and the picture's own claim takes a weak word's place from here on;
++    float silences = .83f;                      // a strong word it only silences.
++    float aloneDull = .59f, aloneShiny = .85f;  // Where there is no word at all.
++    float metalFrom = 2;                        // Seen::metalFrom,
++    float spreadSure = .08f, spreadUnsure = .22f; // the spread of its roughness up to which it is sure, and from which on it knows nothing,
++    float down = .3f, up = .5f;                 // Seen::down and up.
++};
++constexpr std::size_t WeighingNumbers = sizeof(Weighing) / sizeof(float);
++static_assert(WeighingNumbers == 20);
++
 +struct Weights {
++    Weighing weighing;
 +    Conv a, c1, d1, e1, ud, d3, uc, c3, ub, b3;
 +    std::array<std::vector<Conv>, 4> deep; // The convolutions that follow at each size, on the way down.
 +    std::vector<float> g, gb, o, ob, k, kb; // Linear layers and the last 1x1 convolution.
@@ -2703,7 +2723,16 @@ index 0000000000000000000000000000000000000000..7dcc75457de22de64653524e573e0243
 +    if (!(deep(0, B) && layer(w.c1, B, C, 2) && deep(1, C) && layer(w.d1, C, D, 2) && deep(2, D) && layer(w.e1, D, E, 2) && deep(3, E) &&
 +          r.Tensor(std::size_t(E), std::size_t(E) * 2, w.g, w.gb) && layer(w.ud, E, D, 1) && layer(w.d3, D, D, 1) && layer(w.uc, D, C, 1) &&
 +          layer(w.c3, C, C, 1) && layer(w.ub, C, B, 1) && layer(w.b3, B, B, 1) && r.Tensor(std::size_t(OutPlanes), std::size_t(B), w.o, w.ob) &&
-+          r.Tensor(Families, std::size_t(E), w.k, w.kb) && r.Done())) return false;
++          r.Tensor(Families, std::size_t(E), w.k, w.kb))) return false;
++    if (!r.Done()) { // Its own numbers come last.
++        std::array<float, WeighingNumbers> own{};
++        if (!r.Get(own) || !r.Done()) return false;
++        for (const float x : own) if (!(x > 0 && x <= 2)) return false; // Not a number neither.
++        std::memcpy(&w.weighing, own.data(), sizeof(own));
++        const Weighing& q = w.weighing;
++        if ((std::max)({q.place, q.substance, q.folder, q.object, q.surfaceProp, q.modelProp}) >= 1 || q.aloneDull >= 1 || q.aloneShiny >= 1 || q.spreadUnsure <= q.spreadSure ||
++            q.down > 1 || q.up > 1) return false;
++    }
 +    w.number = crc | 1;
 +    std::atomic_store(&g_weights, std::shared_ptr<const Weights>(std::move(made)));
 +    return true;
@@ -2790,6 +2819,8 @@ index 0000000000000000000000000000000000000000..7dcc75457de22de64653524e573e0243
 +bool Look(const Image& picture, Seen& seen, NetFamilies* families) {
 +    std::vector<float> planes, whole;
 +    if (!Raw(picture, planes, whole, false)) return false;
++    const Weighing q = Loaded()->weighing;
++    seen.metalFrom = q.metalFrom; seen.down = q.down; seen.up = q.up;
 +    constexpr std::size_t N = std::size_t(Out) * Out;
 +    if (families) {
 +        float score[Families], most = -1e30f, total = 0;
@@ -2807,7 +2838,7 @@ index 0000000000000000000000000000000000000000..7dcc75457de22de64653524e573e0243
 +        metal.v[i] = Sigmoid(planes[Families * N + i]);
 +        rough.v[i] = Sigmoid(planes[(Families + 1) * N + i]);
 +        const float spread = std::exp(.5f * (std::min)((std::max)(planes[(Families + 2) * N + i], -9.f), 1.f));
-+        sure.v[i] = 1 - Smooth(spread, .08f, .22f);
++        sure.v[i] = 1 - Smooth(spread, q.spreadSure, q.spreadUnsure);
 +    }
 +    seen.metal = Enlarge(metal, picture.width, picture.height, false);
 +    seen.rough = Enlarge(rough, picture.width, picture.height, false);
@@ -2864,16 +2895,6 @@ index 0000000000000000000000000000000000000000..7dcc75457de22de64653524e573e0243
 +
 +namespace {
 +
-+// How names and picture are weighed. Fitted to the reviewed remasters (tools/surface_net/weigh.py), mostly to the maps the network never
-+// saw, with a wrong claim dearer than silence and a wrong claim of metal, tile or marble dearest.
-+constexpr float Of_Place = .71f, Of_Substance = .94f, Of_Folder = .94f, Of_Object = .88f, Of_SurfaceProp = .81f, Of_ModelProp = .82f; // How often each kind of word is right.
-+constexpr float Weight = 1.2f, Chance = .205f;      // The picture's say, and the agreement that changes nothing.
-+constexpr float Enough = .59f;                      // Less sure than this: nothing is claimed.
-+constexpr float Contradicted = .123f;               // Less agreement than this contradicts a word ..
-+constexpr float Dull = .90f, Shiny = .88f;          // .. and the picture's own claim takes a weak word's place from here on;
-+constexpr float Silences = .83f;                    // a strong word it only silences.
-+constexpr float AloneDull = .59f, AloneShiny = .85f; // Where there is no word at all.
-+
 +// Families that look alike enough for one to be taken for the other without harm.
 +float Near(Family a, Family b) {
 +    if (a == b) return 1;
@@ -2891,14 +2912,16 @@ index 0000000000000000000000000000000000000000..7dcc75457de22de64653524e573e0243
 +    Decision d;
 +    d.c = words.c;
 +    d.from = words.from;
++    const auto held = Loaded();
++    const Weighing q = held ? held->weighing : Weighing{};
 +    float trust = 0;
 +    switch (words.from) {
-+    case From::Place: trust = Of_Place; break;
-+    case From::Substance: trust = Of_Substance; break;
-+    case From::Folder: trust = Of_Folder; break;
-+    case From::Object: trust = Of_Object; break;
-+    case From::SurfaceProp: trust = Of_SurfaceProp; break;
-+    case From::ModelProp: trust = Of_ModelProp; break;
++    case From::Place: trust = q.place; break;
++    case From::Substance: trust = q.substance; break;
++    case From::Folder: trust = q.folder; break;
++    case From::Object: trust = q.object; break;
++    case From::SurfaceProp: trust = q.surfaceProp; break;
++    case From::ModelProp: trust = q.modelProp; break;
 +    default: break;
 +    }
 +    const auto nothing = [&d] { d.c = Class::Generic; d.sure = .30f; return d; };
@@ -2912,7 +2935,7 @@ index 0000000000000000000000000000000000000000..7dcc75457de22de64653524e573e0243
 +    const Class claim = ClassOf(seen);
 +    const float p = picture->p[best];
 +    if (words.from == From::Nothing) {
-+        const float need = Shines(seen) ? AloneShiny : AloneDull;
++        const float need = Shines(seen) ? q.aloneShiny : q.aloneDull;
 +        if (claim == Class::Generic || p < need) return nothing();
 +        d.c = claim;
 +        d.from = From::Picture;
@@ -2921,15 +2944,15 @@ index 0000000000000000000000000000000000000000..7dcc75457de22de64653524e573e0243
 +    }
 +    float agree = 0;
 +    for (std::size_t f = 0; f < Families; ++f) agree += picture->p[f] * Near(told, Family(f));
-+    if (agree < Contradicted && claim != Class::Generic) {
++    if (agree < q.contradicted && claim != Class::Generic) {
 +        const bool weak = words.from == From::SurfaceProp || words.from == From::ModelProp || words.from == From::Object;
-+        if (weak && p >= (Shines(seen) ? Shiny : Dull)) { d.c = claim; d.from = From::Picture; d.sure = .5f; return d; }
-+        if (!weak && p >= Silences) return nothing();
++        if (weak && p >= (Shines(seen) ? q.shiny : q.dull)) { d.c = claim; d.from = From::Picture; d.sure = .5f; return d; }
++        if (!weak && p >= q.silences) return nothing();
 +    }
 +    // The words' own odds, times how much likelier the picture finds what they say than chance does.
-+    const float odds = trust / (1 - trust) * std::pow((std::max)(agree, .01f) / Chance, Weight);
++    const float odds = trust / (1 - trust) * std::pow((std::max)(agree, .01f) / q.chance, q.weight);
 +    d.sure = (std::min)(odds / (1 + odds), .97f);
-+    return d.sure < Enough ? nothing() : d;
++    return d.sure < q.enough ? nothing() : d;
 +}
 +
 +} // namespace Surface
@@ -4193,20 +4216,23 @@ index f4f4c57f8121b59d5f9bee0a0c86fdcce5e07375..4f20b6a2c5f36102358ac8a5d6780d7a
  // @param stream - Output stream
 diff --git a/tests/surface_pbr_test.cpp b/tests/surface_pbr_test.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..b4d0ef5a5efbc4ced7eeefe64589a91b660d6ed3
+index 0000000000000000000000000000000000000000..e31cc1a2c9788b54e6a9c53ff3424bf4a54cf363
 --- /dev/null
 +++ b/tests/surface_pbr_test.cpp
-@@ -0,0 +1,334 @@
+@@ -0,0 +1,363 @@
 +// GPL-2.0. The surface converter (the native loader's ADR 0672) without the game: texture hashes, names, material files,
 +// maps that claim nothing without evidence, and the converter on a small game made up in memory.
 +// cl /std:c++17 /EHsc /W4 /WX /DNOMINMAX tests\surface_pbr_test.cpp source\material_pipeline\to_pbr\surface_converter.cpp
 +//    source\material_pipeline\to_pbr\surface_net.cpp      surface_pbr_test.exe <an empty folder> [rtx_surface_net.dat]
++#include <array>
 +#include <chrono>
 +#include <cmath>
 +#include <cstdio>
 +#include <cstdlib>
++#include <cstring>
 +#include <filesystem>
 +#include <fstream>
++#include <limits>
 +#include <map>
 +#include <thread>
 +
@@ -4324,9 +4350,14 @@ index 0000000000000000000000000000000000000000..b4d0ef5a5efbc4ced7eeefe64589a91b
 +        const Maps m = Make(p, c, 1, {}, shiny, {}, true);
 +        for (std::size_t i = 0; i < m.rough.v.size(); i += 53) CHECK(m.rough.v[i] > RecipeOf(c).roughLow - .02f && m.metal.v[i] == 0);
 +    }
-+    for (std::size_t c = 0; c < std::size_t(Class::Count); ++c) if (RecipeOf(Class(c)).metalNeedsMask && !MetalFromPicture) {
-+        const Maps m = Make(p, Class(c), 1, {}, shiny, {}, true); // Without a mask of its author's a gun has no metal, whatever the network sees.
-+        for (std::size_t i = 0; i < m.metal.v.size(); i += 53) CHECK(m.metal.v[i] == 0);
++    for (std::size_t c = 0; c < std::size_t(Class::Count); ++c) if (RecipeOf(Class(c)).metalNeedsMask) {
++        shiny.metalFrom = 2;
++        const Maps m = Make(p, Class(c), 1, {}, shiny, {}, true); // Without a mask of its author's a gun has no metal, whatever the network sees ..
++        shiny.metalFrom = .7f;
++        const Maps found = Make(p, Class(c), 1, {}, shiny, {}, true); // .. unless its numbers say that it knows metal there.
++        float most = 0;
++        for (std::size_t i = 0; i < m.metal.v.size(); i += 53) { CHECK(m.metal.v[i] == 0); most = (std::max)(most, found.metal.v[i]); }
++        CHECK(most > .5f);
 +    }
 +    const Files f = Pack(tile);
 +    CHECK(f.normal.size() == 148 + 64 * 64 + 32 * 32 + 16 * 16 + 8 * 8 + 16 + 16 + 16 && f.rough.size() * 2 == f.normal.size() + 148);
@@ -4344,6 +4375,17 @@ index 0000000000000000000000000000000000000000..b4d0ef5a5efbc4ced7eeefe64589a91b
 +    sees(Family::Wood, .9f); CHECK(Decide(wood, &f).sure > .95f);
 +}
 +
++// The network's file with numbers of its own behind the weights: how names and picture are weighed.
++static std::vector<uint8_t> WithNumbers(std::vector<uint8_t> file, std::array<float, 20> numbers) {
++    file.resize(file.size() - 4 + sizeof(numbers));
++    std::memcpy(file.data() + file.size() - sizeof(numbers), numbers.data(), sizeof(numbers));
++    uint32_t crc = 0xFFFFFFFFu;
++    for (const uint8_t b : file) { crc ^= b; for (int k = 0; k < 8; ++k) crc = (crc >> 1) ^ (0xEDB88320u & (0 - (crc & 1))); }
++    crc = ~crc;
++    file.insert(file.end(), reinterpret_cast<const uint8_t*>(&crc), reinterpret_cast<const uint8_t*>(&crc) + 4);
++    return file;
++}
++
 +static void Network(const char* path) {
 +    std::vector<uint8_t> file;
 +    CHECK(Net::Version() == 0 && !Net::Load({}) && !Net::Load(std::vector<uint8_t>(4096, 7)));
@@ -4352,7 +4394,17 @@ index 0000000000000000000000000000000000000000..b4d0ef5a5efbc4ced7eeefe64589a91b
 +    file.assign(std::istreambuf_iterator<char>(in), {});
 +    if (file.empty()) { std::printf("no weights given: the network was not tested\n"); return; }
 +    { auto bad = file; bad[bad.size() / 2] ^= 1; CHECK(!Net::Load(bad)); bad = file; bad.resize(bad.size() - 9); CHECK(!Net::Load(bad)); }
-+    CHECK(Net::Load(file) && Net::Version());
++    std::array<float, 20> own = {.71f, .94f, .94f, .88f, .81f, .82f, 1.2f, .205f, .59f, .123f, .90f, .88f, .83f, .59f, .60f, .75f, .08f, .22f, .3f, .5f};
++    for (const float wrong : {-1.f, 0.f, 3.f, std::numeric_limits<float>::quiet_NaN()}) { auto bad = own; bad[13] = wrong; CHECK(!Net::Load(WithNumbers(file, bad))); }
++    { auto bad = own; bad[0] = 1; CHECK(!Net::Load(WithNumbers(file, bad))); bad = own; bad[17] = bad[16]; CHECK(!Net::Load(WithNumbers(file, bad))); }
++    const bool added = Net::Load(WithNumbers(file, own)); // The first network has none; one that has its own is taken as it is.
++    CHECK((added || Net::Load(file)) && Net::Version());
++    if (added) {
++        Seen s; NetFamilies f;
++        for (float& q : f.p) q = .2f / (Families - 1);
++        f.p[std::size_t(Family::Metal)] = .8f;
++        CHECK(Net::Look(Picture(64), s, nullptr) && s.metalFrom == .75f && Decide({}, &f).c == Class::Metal); // Weighing() has seen .8 refused.
++    }
 +    Image p; p.width = p.height = 256; p.rgba.resize(256 * 256 * 4);
 +    for (int y = 0; y < 256; ++y) for (int x = 0; x < 256; ++x) { uint8_t* t = p.rgba.data() + (y * 256 + x) * 4; t[0] = uint8_t(x * 7); t[1] = uint8_t(y * 5); t[2] = uint8_t(x + y); t[3] = 255; }
 +    std::vector<float> a, b, wa, wb, golden;
