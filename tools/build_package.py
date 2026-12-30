@@ -64,7 +64,7 @@ def main(argv=None) -> int:
             print(text, file=sys.stderr if args.json else sys.stdout, flush=True)
 
         try:
-            summary = found or pw.build(config, version, work, log, dest=args.out.resolve(),
+            summary = pw.bring(found, args.out.resolve()) if found else pw.build(config, version, work, log, dest=args.out.resolve(),
                                overlay=args.built.resolve() if args.built else None,
                                keep_packaged=tuple(args.keep_packaged), recipe_reader=nlctl)
         finally:

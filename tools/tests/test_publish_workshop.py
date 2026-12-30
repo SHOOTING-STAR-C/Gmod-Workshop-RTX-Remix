@@ -335,6 +335,13 @@ class PublishTests(unittest.TestCase):
         key, state = pub.package_key(self.config, self.repo), pub.STATE / pub.FINISHED
         summary = json.loads(state.read_text(encoding='utf-8'))[-1]['summary']
         self.assertEqual(pub.finished_package(key, print, '0.0.0-dev.20000101000000+x')['gma'], summary['gma'])
+        for _ in range(2):                                       # build_package.py puts it where --out says
+            brought = pub.bring(summary, self.root / 'asked')
+            self.assertEqual(Path(brought['gma']).read_bytes(), Path(summary['gma']).read_bytes())
+        Path(brought['gma']).unlink()
+        Path(brought['gma']).write_bytes(b'something else')
+        with self.assertRaisesRegex(pub.PublishError, 'another file'):
+            pub.bring(summary, self.root / 'asked')
         self.assertIsNone(pub.finished_package(key, print, '0.0.0-dev.99990101000000+x'))   # not newer than the item's
         self.assertIsNone(pub.finished_package('another key', print))
         with open(summary['gma'], 'r+b') as handle:              # one changed byte of the file

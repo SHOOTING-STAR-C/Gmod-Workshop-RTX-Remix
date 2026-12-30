@@ -424,6 +424,21 @@ def finished_package(key: str | None, log, newer_than: str = '') -> dict | None:
     return None
 
 
+def bring(summary: dict, folder: Path) -> dict:
+    """The same package in the folder somebody asked for: another name for its file, or a copy on another volume."""
+    source = Path(summary['gma'])
+    target = folder / source.name
+    if not target.exists():
+        folder.mkdir(parents=True, exist_ok=True)
+        try:
+            os.link(source, target)
+        except OSError:
+            shutil.copyfile(source, target)
+    elif not os.path.samefile(source, target) and sha256_file(target) != summary['gma_sha256']:
+        raise PublishError(f'{target} exists and is another file: remove it, or build with --fresh')
+    return {**summary, 'gma': str(target)}
+
+
 def steam_running() -> bool:
     out = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq steam.exe', '/FO', 'CSV', '/NH'], capture_output=True, text=True).stdout
     return 'steam.exe' in out.lower()
