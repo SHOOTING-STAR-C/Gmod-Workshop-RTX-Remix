@@ -309,10 +309,15 @@ local function camera(cl)
         local unit = C.Ground.Range(values)
         return C.Ground.Decode(C.Ground.Encode(values, unit), #values, unit)
     end
-    local way, raw = { sent(path.x), sent(path.y), sent(path.level) }, { sent(path.x), sent(path.y), sent(path.z) }
+    local cuts = {}
+    for frame in pairs(C.BuiltPoseCuts(built, 0)) do cuts[frame + 1] = true end
+    check(cuts[301] and not cuts[441], "the stage begins with a cut, a jump is none")
+    local way = { sent(path.x), sent(path.y), sent(path.level), cuts = cuts }
+    local raw = { way[1], way[2], sent(path.z), cuts = cuts }
     local function picture(size, scale, frame, root, known)
         cl.CreateConVar("mmd_vmd_npc_root_motion_origin", "1").value = root and "1" or "0"
-        C.Ground.Received = { [7] = { reference = C.Ground.CameraHead * size * scale, scale = scale, fps = 30, gap = 0, base = 0, since = 0, way = known and way or nil } }
+        C.Ground.Received = { [7] = { reference = C.Ground.CameraHead * size * scale, scale = scale, fps = 30, gap = 0, base = 0, since = 0 } }
+        C.Ground.Ways = { [7] = known and way or nil }
         local moved = root and 1 or scale
         local ax, ay = path.x[frame + 1], path.y[frame + 1]
         local s, x, y, z, lift = C.Ground.CameraFit(ent, track, frame, true, ax * moved, ay * moved)
@@ -337,14 +342,27 @@ local function camera(cl)
         -- With Z override the dancer stays on the ground where the stage was, and bends its knees as deep as its own legs are long.
         local offsets = {}
         for f = 0, 599 do offsets[f + 1] = -10 * (1 - math.cos(f / 20)) * 0.5 * size - path.z[f + 1] end
-        C.Ground.Received = { [7] = { reference = C.Ground.CameraHead * size, scale = 1, fps = 30, gap = 3, base = 0, since = 0, locked = true, offsets = offsets, way = raw } }
+        C.Ground.Received = { [7] = { reference = C.Ground.CameraHead * size, scale = 1, fps = 30, gap = 3, base = 0, since = 0, locked = true, offsets = offsets } }
+        C.Ground.Ways = { [7] = raw }
         for _, frame in ipairs({ 0, 150, 299, 420, 599 }) do
             local s, _, _, z, lift = C.Ground.CameraFit(ent, track, frame, true, 0, 0)
             near(((path.level[frame + 1] > 1 and 40 or 0) + 58) * s + z + lift, 58 * size + 3, 0.03 * size, "size " .. size .. ", frame " .. frame .. ": the face over a locked floor")
         end
     end
     -- MMD's own size keeps the author's path as it is, a debug view always, and so does the switch.
-    C.Ground.Received = { [7] = { reference = C.Ground.CameraHead, scale = 1, fps = 30, gap = 0, base = 0, since = 0, way = way } }
+    -- Ten units a frame are a slide, not a cut: between two frames the camera moves on as the body does.
+    local slide = { frames = {}, frame_start = 0, frame_end = 199, fps = 30 }
+    for f = 0, 199 do slide.frames[f + 1] = { bones = { 0, 0, 0, 0, 10 * f, 0, 0 } } end
+    local fast = C.BuiltTravelPath(slide, 0)
+    check(next(C.BuiltPoseCuts(slide, 0)) == nil, "a slide is a cut")
+    C.Ground.Received = { [7] = { reference = C.Ground.CameraHead * 2, scale = 1, fps = 30, gap = 0, base = 0, since = 0 } }
+    C.Ground.Ways = { [7] = { sent(fast.x), sent(fast.y), sent(fast.level), cuts = {} } }
+    for _, frame in ipairs({ 80, 80.25, 80.5, 80.75, 81 }) do
+        local s, x = C.Ground.CameraFit(ent, track, frame, true, 0, 0)
+        near(((10 * frame + 90) * s + x - 10 * frame) / 2, 90, 0.05, "before a dancer who slides, frame " .. frame)
+    end
+    C.Ground.Received = { [7] = { reference = C.Ground.CameraHead, scale = 1, fps = 30, gap = 0, base = 0, since = 0 } }
+    C.Ground.Ways = { [7] = way }
     local function untouched(what, ...)
         local s, x, y, z, lift = C.Ground.CameraFit(...)
         check(s == 1 and x == 0 and y == 0 and z == 0 and lift == 0, what .. " changes the path")
@@ -968,10 +986,13 @@ elseif scenario == "capture" or scenario == "writers" or scenario == "camera" th
 
         local function deliver()
             for _, message in ipairs(wire) do
-                if message.name == "mmdvmd_ground" then
+                local bytes = 0
+                for _, v in ipairs(message) do bytes = bytes + (type(v) == "string" and #v or 4) end
+                check(bytes < 65000, "a message of " .. bytes .. " bytes: " .. message.name)
+                if message.name == "mmdvmd_ground" or message.name == "mmdvmd_ground_way" then
                     cl.reading = {}
                     for i, v in ipairs(message) do cl.reading[i] = v end
-                    cl.receivers.mmdvmd_ground()
+                    cl.receivers[message.name]()
                 end
             end
             wire = {}
@@ -1003,7 +1024,7 @@ elseif scenario == "capture" or scenario == "writers" or scenario == "camera" th
                     check(state.ground.offsets ~= nil, "the heights were not ready when the dance began")
                     check(C.Ground.Received[7] and C.Ground.Received[7].offsets, "the player's client has no heights")
                     -- This body is no MMD body in size, so the camera is told the way of the dance (issue 89).
-                    local size, way = state.ground.reference / S.Ground.CameraHead, C.Ground.Received[7].way
+                    local size, way = state.ground.reference / S.Ground.CameraHead, C.Ground.Ways[7]
                     check(math.abs(size - 1) > 0.03 and way and #way[1] == 300 and #way[3] == 300, "the camera is not told the way, size " .. size)
                     local path = S.BuiltTravelPath(built, state.ground.pelvisBone)
                     for _, i in ipairs({ 1, 150, 300 }) do near(way[1][i], path.x[i], 0.01, "its travel") near(way[3][i], path.level[i], 0.01, "its floor") end
@@ -1056,6 +1077,9 @@ elseif scenario == "capture" or scenario == "writers" or scenario == "camera" th
             return manip(dancer) - (a + (b - a) * (at - lower))
         end
         near(run(3), -2.5, 1e-6, "offset with the setting off")
+        -- The camera round a dancer of another size needs its way all the same.
+        check(state.ground.offsets == nil and C.Ground.Received[7].offsets == nil, "heights nobody asked for")
+        check(C.Ground.Ways[7] and #C.Ground.Ways[7][1] == 300, "no way for the camera with the setting off")
         ply.info.mmd_vmd_npc_height_offset, cl.vars.mmd_vmd_npc_height_offset.value = 4, "4"
         near(run(0.1), 1.5, 1e-6, "offset with the setting off and a height of 4")
         ply.info.mmd_vmd_npc_ground_feet, cl.vars.mmd_vmd_npc_ground_feet.value = 1, "1"
@@ -1081,6 +1105,28 @@ elseif scenario == "capture" or scenario == "writers" or scenario == "camera" th
         ply.info.mmd_vmd_npc_z_override, cl.vars.mmd_vmd_npc_z_override.value = 0, "0"
         run(1)
         check(state.ground.offsets == initial and not C.Ground.ForEntity(seen).locked, "ordinary cache not restored")
+        near(C.Ground.Ways[7][3][20], S.BuiltTravelPath(built, state.ground.pelvisBone).level[20], 0.01, "the way after the floor was unlocked")
+        -- Ten minutes of it: the heights and the way fill 72,000 bytes together. A quarter of an hour: no way, but the heights.
+        S.StopPlayback(dancer, true)
+        for _, frames in ipairs({ 18000, 21000 }) do
+            local long = { format = built.format, model = built.model, frames = {}, frame_start = 0, frame_end = frames - 1, fps = 30 }
+            for i = 1, frames do long.frames[i] = built.frames[(i - 1) % 300 + 1] end
+            S.BuiltCache["built/m.json"] = long
+            check(S.StartPlaybackForPlayer(ply, "m", {}, { startDelay = 2, eyeTrackMode = "off", musicEnabled = false }), "the long dance did not start")
+            state = S.Playbacks[dancer]
+            for _ = 1, 20000 do
+                if state.ground.offsets then break end
+                clock = clock + 1e-5
+                sv.hooks.Think.MMDVMDNPCGround()
+            end
+            deliver()
+            check(C.Ground.Received[7].offsets and #C.Ground.Received[7].offsets == frames, "the heights of a long dance")
+            local long_way = C.Ground.Ways[7]
+            check((long_way ~= nil) == (frames == 18000), "the way of a dance of " .. frames .. " frames")
+            check(not long_way or long_way.cuts[301] and not long_way.cuts[300], "its cuts")
+            S.StopPlayback(dancer, true)
+        end
+        S.BuiltCache["built/m.json"] = built
         -- A model that cannot be read dances all the same, lowered by the constant.
         S.StopPlayback(dancer, true)
         ply.info.mmd_vmd_npc_height_offset, cl.vars.mmd_vmd_npc_height_offset.value = 0, "0"

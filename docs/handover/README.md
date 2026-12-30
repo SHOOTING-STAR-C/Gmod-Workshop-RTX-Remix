@@ -10,7 +10,7 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
 - **2026-12-30 UTC · Claude · A dance camera that fits the dancer, glass that falls through grass** (issues 89 and 90;
   [0742](../decisions/0742-an-imported-camera-is-taken-as-large-as-the-dancer.md), [0743](../decisions/0743-what-the-game-lets-through-holds-no-broken-glass.md)),
   on `claude/camera-height-glass-rest`. "Auto camera height" takes the imported camera path as large as the dancer, round where the dancer is
-  (`Ground.CameraFit` in the Animation Player's `sh_ground.lua`), whose way the server sends with the heights. Things without a shape are no longer told to the glass's physics
+  (`Ground.CameraFit` in the Animation Player's `sh_ground.lua`), whose way the server sends. Things without a shape are no longer told to the glass's physics
   (`debris_scene.lua`), and its module leaves out terrain patches that nothing collides with (`bsp.cpp`).
   **Evidence:** one hidden start on `modern_house` at 1080p with the old and the new behaviour side by side
   ([camera](../RESEARCH.md#the-size-of-mmds-camera-paths-30-december-2026), [grass](../RESEARCH.md#map-grass-that-only-looks-solid-30-december-2026));

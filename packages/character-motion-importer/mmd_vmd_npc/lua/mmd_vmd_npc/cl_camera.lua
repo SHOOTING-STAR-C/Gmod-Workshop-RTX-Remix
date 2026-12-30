@@ -754,6 +754,7 @@ net.Receive("mmdvmd_camera_stop", function()
     local entIndex = net.ReadUInt(16)
     MMDVMDNPC.CameraTracks[entIndex] = nil
     MMDVMDNPC.CameraShifts[entIndex] = nil
+    if MMDVMDNPC.Ground and MMDVMDNPC.Ground.Ways then MMDVMDNPC.Ground.Ways[entIndex] = nil end
     cancel_pending_transfers_for(entIndex)
     if MMDVMDNPC.CameraAnimActive and MMDVMDNPC.CameraAnimEntIndex == entIndex then
         MMDVMDNPC.DeactivateCameraAnim()

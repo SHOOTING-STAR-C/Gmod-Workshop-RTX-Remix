@@ -99,6 +99,7 @@ class GroundSettingsTests(unittest.TestCase):
         text = AUTORUN.read_text(encoding='utf-8')
         self.assertIn('AddCSLuaFile("mmd_vmd_npc/sh_ground.lua")', text)
         self.assertIn('util.AddNetworkString("mmdvmd_ground")', text)
+        self.assertIn('util.AddNetworkString("mmdvmd_ground_way")', text)
         self.assertLess(text.index('include("mmd_vmd_npc/sh_core.lua")'), text.index('include("mmd_vmd_npc/sh_ground.lua")'))
         self.assertLess(text.index('include("mmd_vmd_npc/sh_ground.lua")'), text.index('include("mmd_vmd_npc/sv_commands.lua")'))
 
