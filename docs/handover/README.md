@@ -7,6 +7,17 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-29 UTC · Claude · [Map packs on servers with Nova Defender](../decisions/0660-a-map-packs-reload-command-stays-off-servers.md)**
+  on `claude/map-pack-reload-commands`, from `main` `03bf7d260`. 26 map packs on the Workshop register
+  `<prefix>rtx_reload`, which Nova Defender reports as a cheat's command. The RTX package now keeps it off servers and has
+  the action in the spawn menu's bar, so no pack needs an upload. One Lua file of the companion, no binary. Played with
+  gm_flatgrass RTX: on a dedicated server with Nova Defender 1.12.0 from the x86-64 branch and from the public build, each
+  with the published package and with this one, in single-player on the dev branch, and as the host of a game for four
+  ([how](../TESTING.md#a-map-pack-on-a-server-with-nova-defender-29-december-2026),
+  [facts](../RESEARCH.md#what-nova-defender-finds-of-the-map-packs-29-december-2026)). The same pull request holds the
+  user's new rule that [only a person merges to `main`](../decisions/0661-only-a-person-merges-to-main.md). Next: the
+  user's merge, which releases the package.
+
 - **2026-12-29 UTC · OpenAI Codex · [PR #64 follow-up](pr64-final.md)** on `codex/sm3-field-28`
   after Claude Code's review at `49bfff4fd`. Build `c7fd268e` keeps model decals, restores
   material edits independently, resets MSAA on request, preserves manual MSAA water waves

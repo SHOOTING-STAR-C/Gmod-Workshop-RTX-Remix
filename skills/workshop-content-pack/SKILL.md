@@ -342,8 +342,8 @@ python -I "$K\check_pack.py" $B --addon <add-on folder> --mod <mod folder> --gma
   nothing but the package's files (remix-map-pbr's `references/testing.md`, "A package alone"): `run --name <step>
   --addons --mount-workshop <map item> --change-map <map> --lua <tour> --lua-shots <s>`.
 - **The add-on's Lua.** It does nothing in a start without RTX (2026-12-13; remix-map-pbr, "Nothing without RTX"). It
-  also runs on other people's servers (ADR 0336): it registers no console command whose name contains `x_reload`, as
-  `<map>_rtx_reload` does, since a server's anti-cheat takes it for a cheat (pitfall 38).
+  also runs on other people's servers (ADR 0336), where an anti-cheat reads the names of console commands. The RTX
+  package takes care of `<prefix>rtx_reload` (ADR 0660); no other name may contain a known cheat's (pitfall 38).
 - **A sky of its own without Lua** ([docs/MAP_SKY.md](../../docs/MAP_SKY.md), ADR 0249): a pack whose sky is a picture
   (the map's skybox, its faces replaced in the mod, or a skybox it ships) adds
   `data_static/nativeloader/sky/<map>/<id>.json` (`{"version": 1, "sky": "map", "title": ...}` or

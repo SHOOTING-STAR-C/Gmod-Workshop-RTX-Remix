@@ -546,6 +546,7 @@ lua/advmat/sv_31_rtx_store.lua
 lua/advmat/sv_32_rtx_tool.lua
 lua/advmat/sv_40_apply.lua
 lua/autorun/!!!!nativeloader_engine_guard.lua
+lua/autorun/!nativeloader_map_reload.lua
 lua/autorun/_nativeloader_effect_categories.lua
 lua/autorun/_nativeloader_guard.lua
 lua/autorun/_nativeloader_material_writes.lua

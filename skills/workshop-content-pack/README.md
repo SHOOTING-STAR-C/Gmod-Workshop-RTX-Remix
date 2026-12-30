@@ -51,9 +51,6 @@ Each build folder keeps the archive with its inventory, the icon, the descriptio
   of 3829892354; pasting the page descriptions and setting Required items.
 - **At the next update of 3829348717, 3829892354 and 3830769477:** their descriptions still name the game the characters
   come from, which `check_pack.py` reports as an error. The first two were built with `--requires-remix` (pitfall 22).
-- **At the next update of a map pack:** take its `<prefix>_reload` command out (pitfall 38). On 2026-12-22 the 23 map
-  packs of this project that register one had it still in the archives Steam holds, gm_construct RTX (3837739056) among
-  them: the patch of ADR 0361 was never uploaded.
 - **Not tried:** a character pack made public; whether `gmpublish create` sets the page's description (its log shows no
   such step); packs uploaded with the public build's `gmpublish.exe`.
 - **Follows from the code, not seen in a game:** pitfall 6 (`ai_pbr` hides the packaged layer on the author's machine),

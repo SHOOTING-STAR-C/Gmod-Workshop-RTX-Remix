@@ -325,8 +325,10 @@ of the Remix Toolkit. That is fixed (ADR 0212): ship binary layers as they are.
 - **Cause.** An anti-cheat such as Nova Defender looks for known cheats' names inside the names of the client's console
   commands, and `x_reload` is one of them: `<map>_rtx_reload` contains it. Two of the RTX package's own commands did it
   (ADR 0343). Since ADR 0336 a pack's Lua runs on other people's servers too.
-- **Fix.** No console command whose name contains `x_reload` in a pack's client Lua. Offer the action as a menu item
-  (ADR 0361) or name it otherwise.
+- **Fix.** For the reload command none is needed: since ADR 0660 the RTX package keeps every `<prefix>rtx_reload` of a map
+  pack off servers and offers it in the spawn menu's RTX Remix menu, for the packs that are out and for new ones. It knows
+  a pack by its files, `autorun/<name>_rtx.lua` and the folder `<name>_rtx`. No other command may have a known cheat's
+  name in its own.
 
 ### 39. An old `nlctl.exe` or loader in the checkout
 

@@ -212,10 +212,12 @@ local function findRemaster()
     end
 end
 -- Remasters start three seconds after the map, a moment after this controller is ready, and what a start leaves out in
--- stock mode (settings, sun, lights) never comes later. Let one that is about to start finish first.
+-- stock mode (settings, sun, lights) never comes later. Let one that is about to start finish first. The same after a
+-- reload from the spawn menu, which says until when that may take (!nativeloader_map_reload.lua).
 local function remasterStarts()
     local _, map = findRemaster()
-    return map ~= nil and not map.started and type(rawget(map, "Start")) == "function" and CurTime() < ready + 3
+    return map ~= nil and not map.started and type(rawget(map, "Start")) == "function"
+        and CurTime() < math.max(ready + 3, NativeLoaderMapReloadEnds or 0)
 end
 local function run(state, name, on)
     local call = rawget(state.owner, name)

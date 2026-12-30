@@ -398,11 +398,11 @@ ADR 0401 (2026-12-16) made props cheaper: gm_frutiger_aero's 3,738 static props 
   `Think/RTXReady_DynamicLightUpdater`, `PostDrawTranslucentRenderables/RTXReady_RenderLightUpdaters`) out while the map
   runs, without touching the player's `rtx_lightupdater`; boots at `InitPostEntity` when `RemixLight` and `RemixConfig`
   exist.
-- **Reloading from the menu bar, not a command** (ADR 0361). The add-on also runs on other people's servers, where an
-  anti-cheat takes a console command whose name contains `x_reload` for a cheat, and every `<prefix>_reload` does. Nearly
-  every pipeline's autorun still registers one, gm_frutiger_aero's too: in the copy, replace it with an entry in the
-  spawn menu's **RTX Remix** menu, as [gm_construct's
-  patch](../../../docs/handover/gm-construct-rtx-menu-reload.patch) does.
+- **Reloading:** the autorun registers `<prefix>_reload` (shut down, then start again), with a prefix that ends in `rtx`. The
+  RTX package does the rest (ADR 0660): in multiplayer the command never reaches the game, where an anti-cheat takes every
+  name with `x_reload` in it for a cheat's, and in every game **Reload \<map\> RTX** is in the spawn menu's **RTX Remix** menu.
+  Add no entry of your own. The file has to be `autorun/<name>_rtx.lua` or in the folder `<name>_rtx`, else it is not known
+  as a map pack's.
 - **Scoped engine settings**: `r_drawstaticprops 1` (a fresh RTX start once had it at 0), `r_3dsky 0`,
   `rtx_api_map_lights_autospawn 0`, the visibility settings above. Not `r_forcehwlight`.
 - **`sh_config.lua`**: the Remix options to set (`rtx.ignoreGame*Lights True`, `rtx.fallbackLightMode 0`, tone, bloom,

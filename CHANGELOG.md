@@ -6,6 +6,16 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### RTX map packs on servers with an anti-cheat (2026-12-29)
+
+- **An RTX map pack no longer gets you reported as a cheater.** Nova Defender, an anti-cheat that some servers run, took
+  a console command of these packs, such as `cfrtx_reload`, for a cheat's. Some servers ban for that. The command no
+  longer reaches a server. One update of RTX Remix covers all 26 packs that had it, so none of them needs a new version
+  ([ADR 0660](docs/decisions/0660-a-map-packs-reload-command-stays-off-servers.md)).
+- **Reload a map's RTX lighting from the spawn menu:** open **RTX Remix** in the bar at the top and choose, for example,
+  **Reload gm_construct RTX**. Every one of these packs has the entry now, in single-player too. In single-player the
+  console command still works as well.
+
 ### Every change is released by a person (2026-12-29)
 
 - **Changes are pull requests on GitHub now, and only a person merges them.** Until now an agent could send a change to

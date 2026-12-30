@@ -830,6 +830,19 @@ elseif scenario == "remaster-stuck" then
     step(40)
     assert(not remaster.stock and #remaster.log == 1 and remaster.log[1] == "HideSprites", table.concat(remaster.log, ","))
     checkOriginals()
+elseif scenario == "remaster-reload-stuck" then
+    -- A reload whose start never comes holds a switch back for no longer than the menu entry says.
+    step(80)
+    remaster.started, NativeLoaderMapReloadEnds = false, CurTime() + 5
+    switch()
+    local from = now
+    while not native.requested do step(1) assert(now - from < 5.5, "waits for a reload that never ends") end
+    assert(now - from > 4.5, "did not wait for the reload")
+    step(40)
+    assert(remaster.stock and native.source)
+    switch()
+    step(40)
+    checkOriginals()
 elseif mapCase then
     local function checkMap(what)
         assert(materials.tag == "tag", what .. ": no tag textures")
@@ -850,6 +863,19 @@ elseif mapCase then
     end
     if scenario == "remaster-early" then
         step(30)
+    elseif scenario == "remaster-reload" then
+        -- Reloaded from the spawn menu (!nativeloader_map_reload.lua) a second before the switch: that start comes first.
+        step(80)
+        checkMap("RTX start")
+        remaster.started, NativeLoaderMapReloadEnds = false, CurTime() + 5
+        timer.Simple(3, remaster.Start)
+        step(20)
+        switch()
+        while not remaster.started do
+            step(1)
+            assert(remaster.started or not native.requested, "Source was drawn before the reloaded remaster had started")
+        end
+        step(40)
     elseif scenario == "remaster-launch" then
         -- Started in Source: its start comes first, and the return finds everything an RTX start would have.
         step(30)

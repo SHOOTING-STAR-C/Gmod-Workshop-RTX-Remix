@@ -22,6 +22,11 @@ msgstr ""
 "上次启动 Garry's Mod 时未能完成 Lua 启动，停在了 %s。\n"
 "如果再次发生，请停用该插件。"
 
+#: nativeloader/lua/autorun/!nativeloader_map_reload.lua:71
+#, c-format
+msgid "Reload %s RTX"
+msgstr "重新加载 %s RTX"
+
 #: nativeloader/lua/autorun/_nativeloader_effect_categories.lua:298
 #, c-format
 msgid "Effect categories: %d observed materials"
@@ -1351,12 +1356,12 @@ msgid "Switching renderer..."
 msgstr "正在切换渲染器…"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:353
-#: nativeloader/lua/nativeloader/menu/renderer.lua:235
+#: nativeloader/lua/nativeloader/menu/renderer.lua:236
 msgid "RTX Remix needs one restart"
 msgstr "RTX Remix 需要重启一次"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:353
-#: nativeloader/lua/nativeloader/menu/renderer.lua:237
+#: nativeloader/lua/nativeloader/menu/renderer.lua:238
 msgid "Garry's Mod was updated, and the picture is not path traced yet. Quit the game and start it once more."
 msgstr "Garry's Mod 已更新，目前的画面还没有使用路径追踪。请退出游戏，然后再启动一次。"
 
@@ -1456,7 +1461,7 @@ msgid "Clear post-processing overrides"
 msgstr "清除后期处理覆盖设置"
 
 #: nativeloader/lua/autorun/client/nativeloader_menu.lua:465
-#: nativeloader/lua/nativeloader/menu/renderer.lua:235
+#: nativeloader/lua/nativeloader/menu/renderer.lua:236
 msgid "Vanilla (Source)"
 msgstr "原版（Source）"
 
@@ -4975,15 +4980,15 @@ msgstr "更多 Remix PBR 资源可在 SheepyLord 的 RTX Remix Steam 创意工�
 msgid "Open the collection"
 msgstr "打开合集"
 
-#: nativeloader/lua/nativeloader/menu/renderer.lua:235
+#: nativeloader/lua/nativeloader/menu/renderer.lua:236
 msgid "Map renderer"
 msgstr "地图渲染器"
 
-#: nativeloader/lua/nativeloader/menu/renderer.lua:236
+#: nativeloader/lua/nativeloader/menu/renderer.lua:237
 msgid "Hide until the next launch"
 msgstr "隐藏至下次启动"
 
-#: nativeloader/lua/nativeloader/menu/renderer.lua:238
+#: nativeloader/lua/nativeloader/menu/renderer.lua:239
 msgid "Switch in game from Q > RTX Remix. Upscaling and frame generation work in both modes."
 msgstr "可在游戏中通过 Q > RTX Remix 随时切换。两种模式都支持超分辨率和帧生成。"
 

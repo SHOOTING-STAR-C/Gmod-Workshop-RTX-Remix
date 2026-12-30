@@ -28,8 +28,6 @@ its session scripts in `<map work>/<name>/helpers`.
 the copy what no pipeline, or only another one, has:
 
 - the gate that keeps the add-on out of a start without RTX (`references/pipeline.md`, "Nothing without RTX");
-- a menu entry instead of the `<prefix>_reload` command, which server anti-cheats take for a cheat (there too, "Reloading
-  from the menu bar");
 - `TEXTUREFLAGS_NOLOD` on every tag texture: `write_vtf(path, pixels, flags=FLAG_EIGHTBITALPHA | FLAG_NOLOD)`, since
   `vtfwrite.py`'s default leaves it out (ADR 0426);
 - the camera's visibility cluster without NikNaks: `VisibleSet` and `CameraCluster` in OMV Dijiang's `cl_main.lua` ask
