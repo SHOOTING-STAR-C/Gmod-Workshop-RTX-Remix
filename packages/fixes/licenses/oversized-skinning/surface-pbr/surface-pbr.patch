@@ -442,10 +442,10 @@ index 0000000000000000000000000000000000000000..d275fc960d52de5277a4c47f1312b658
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_converter.cpp b/source/material_pipeline/to_pbr/surface_converter.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..77b11c1ef6871bbf42cb8d79795474dd53e1fda6
+index 0000000000000000000000000000000000000000..2d12aa798a15db33d08fc72f9012da26461ad552
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_converter.cpp
-@@ -0,0 +1,833 @@
+@@ -0,0 +1,834 @@
 +// GPL-2.0. See surface_converter.h.
 +
 +#include "surface_converter.h"
@@ -604,7 +604,8 @@ index 0000000000000000000000000000000000000000..77b11c1ef6871bbf42cb8d79795474dd
 +        if (settings == m_settings) return;
 +        const bool less = settings.diskLimit < m_settings.diskLimit;
 +        const bool pictures = settings.side != m_settings.side || settings.options.relief != m_settings.options.relief ||
-+                              settings.options.shine != m_settings.options.shine || settings.options.metal != m_settings.options.metal;
++                              settings.options.shine != m_settings.options.shine || settings.options.metal != m_settings.options.metal ||
++                              settings.less != m_settings.less;
 +        changed = settings.kinds != m_settings.kinds;
 +        m_settings = settings;
 +        m_on = settings.kinds != 0;
@@ -971,7 +972,7 @@ index 0000000000000000000000000000000000000000..77b11c1ef6871bbf42cb8d79795474dd
 +    std::vector<uint8_t> file;
 +    Vtf vtf;
 +    if (!m_hooks.read("materials/" + material.base + ".vtf", file) || !vtf.Parse(file)) { done(Texture::State::Failed, nullptr, nullptr, {}, 0, 0, false); return; }
-+    const std::vector<uint64_t> hashes = vtf.Hashes();
++    const std::vector<uint64_t> hashes = vtf.Hashes(settings.less);
 +    if (m_hooks.authored && std::any_of(hashes.begin(), hashes.end(), m_hooks.authored)) { covered = true; done(Texture::State::Left, nullptr, &hashes, {}, 0, 0, false); return; }
 +
 +    Input input;
@@ -1281,10 +1282,10 @@ index 0000000000000000000000000000000000000000..77b11c1ef6871bbf42cb8d79795474dd
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_converter.h b/source/material_pipeline/to_pbr/surface_converter.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..085e8344d5b877bcb078b81e2e988add070b632f
+index 0000000000000000000000000000000000000000..1c97719ddfad49ba5052daee198dd8a0a19fc138
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_converter.h
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,220 @@
 +#pragma once
 +
 +// GPL-2.0. The surface converter (the native loader's ADR 0672): what makes PBR materials of a map's and its models' own
@@ -1345,9 +1346,10 @@ index 0000000000000000000000000000000000000000..085e8344d5b877bcb078b81e2e988add
 +    uint32_t side = 512;      // Longest side of the maps of a texture up to 1024; twice that for larger ones.
 +    Options options;          // Relief, shine and metal.
 +    uint64_t diskLimit = 512ull * 1024 * 1024;
++    uint32_t less = 0;        // Sizes the game leaves out of its textures at a lower Texture detail (mat_picmip): Remix knows them by another hash then.
 +    bool operator==(const Settings& o) const {
 +        return kinds == o.kinds && side == o.side && options.relief == o.options.relief && options.shine == o.options.shine &&
-+               options.metal == o.options.metal && diskLimit == o.diskLimit;
++               options.metal == o.options.metal && diskLimit == o.diskLimit && less == o.less;
 +    }
 +};
 +
@@ -1623,10 +1625,10 @@ index 0000000000000000000000000000000000000000..fb54ab086e10db25f7ae41a6eba2cef8
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_image.h b/source/material_pipeline/to_pbr/surface_image.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..daa6e24058b12114c489f2845b0a1eba5d3a21d4
+index 0000000000000000000000000000000000000000..ca1da6306a6e1bef0d56680db3251af9f2f4ef6b
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_image.h
-@@ -0,0 +1,262 @@
+@@ -0,0 +1,264 @@
 +#pragma once
 +
 +// GPL-2.0. Valve textures for the surface converter (the native loader's ADR 0672): one mip of a VTF as RGBA8, and the
@@ -1694,7 +1696,7 @@ index 0000000000000000000000000000000000000000..daa6e24058b12114c489f2845b0a1eba
 +        BGR888_BLUESCREEN = 10, ARGB8888 = 11, BGRA8888 = 12, DXT1 = 13, DXT3 = 14, DXT5 = 15, BGRX8888 = 16, BGR565 = 17,
 +        BGRX5551 = 18, BGRA4444 = 19, DXT1_ONEBITALPHA = 20, BGRA5551 = 21, UV88 = 22, UVWQ8888 = 23, UVLX8888 = 26
 +    };
-+    static constexpr uint32_t OneBitAlpha = 0x1000, EightBitAlpha = 0x2000, EnvMap = 0x4000, SSBump = 0x8000000;
++    static constexpr uint32_t NoLod = 0x200, OneBitAlpha = 0x1000, EightBitAlpha = 0x2000, EnvMap = 0x4000, SSBump = 0x8000000;
 +
 +    uint32_t width = 0, height = 0, flags = 0, frames = 1, mips = 1, lodSkip = 0;
 +    int32_t format = -1;
@@ -1753,10 +1755,12 @@ index 0000000000000000000000000000000000000000..daa6e24058b12114c489f2845b0a1eba
 +    uint32_t W(uint32_t mip) const { return (std::max)(1u, width >> mip); }
 +    uint32_t H(uint32_t mip) const { return (std::max)(1u, height >> mip); }
 +
-+    // The hashes Remix may know this texture by: each frame, at each mip the game may upload as its largest.
-+    std::vector<uint64_t> Hashes(uint32_t maxFrames = 64) const {
++    // The hashes Remix may know this texture by: each frame, at each mip the game may upload as its largest. `less`: how many sizes the player's
++    // Texture detail leaves out (mat_picmip); some textures are spared from that.
++    std::vector<uint64_t> Hashes(uint32_t less = 0, uint32_t maxFrames = 64) const {
 +        std::vector<uint64_t> out;
-+        for (uint32_t mip = 0; mip <= lodSkip; ++mip)
++        const uint32_t last = (std::min)(lodSkip + (flags & NoLod ? 0 : less), mips - 1);
++        for (uint32_t mip = 0; mip <= last; ++mip)
 +            for (uint32_t frame = 0; frame < (std::min)(frames, maxFrames); ++frame) {
 +                const uint64_t h = Hash(frame, mip);
 +                if (h && std::find(out.begin(), out.end(), h) == out.end()) out.push_back(h);
@@ -3297,7 +3301,7 @@ index 0000000000000000000000000000000000000000..e521b6c7b58c303da2a15775685ff358
 +} // namespace ToPBR
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/to_pbr.cpp b/source/material_pipeline/to_pbr/to_pbr.cpp
-index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8f266122e 100644
+index cf464c11e11135004dabdca613a899fc5652fc8a..1946e48d70e55c7b1c3f0ed236fa7055838ef974 100644
 --- a/source/material_pipeline/to_pbr/to_pbr.cpp
 +++ b/source/material_pipeline/to_pbr/to_pbr.cpp
 @@ -12,10 +12,12 @@
@@ -3330,7 +3334,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
  // bindings, so only these turn work on. They are read from the engine's convar list, on the game
  // thread: a Lua global could be replaced by that same Lua. A missing convar counts as off.
  static const ConVar* PlayerConVar(const char* name) {
-@@ -155,11 +158,83 @@ static bool PlayerSetting(const char* name) {
+@@ -155,11 +158,84 @@ static bool PlayerSetting(const char* name) {
      return setting && setting->GetBool();
  }
  
@@ -3360,6 +3364,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
 +    s.options.metal = number("rtx_pbr_metal", 0, 1, 1);
 +    s.side = 256u << int(number("rtx_pbr_detail", 0, 2, 1));
 +    s.diskLimit = uint64_t(number("rtx_pbr_disk", 64, 8192, 512)) * 1024 * 1024;
++    s.less = uint32_t(number("mat_picmip", 0, 3, 0)); // The game's own Texture detail; an RTX start raises it to High, but the player may lower it again.
 +    return s;
 +}
 +
@@ -3419,7 +3424,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
  }
  
  // Whether a folder between root and folder (root excluded) is a link or a junction: the output
-@@ -237,7 +312,19 @@ bool TextureProcessor::Initialize(remix::Interface* remixInterface) {
+@@ -237,7 +313,19 @@ bool TextureProcessor::Initialize(remix::Interface* remixInterface) {
      // restore validated game records only after seeing a matching hotloader texture.
      EnsureOutputDirectory();
      m_publishRequested.store(true);
@@ -3440,7 +3445,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
  
      m_initialized = true;
      Msg("[MaterialPipeline::ToPBR] Initialized successfully\n");
-@@ -251,6 +338,9 @@ void TextureProcessor::Shutdown() {
+@@ -251,6 +339,9 @@ void TextureProcessor::Shutdown() {
      
      // Stop background worker thread first
      StopWorkerThread();
@@ -3450,7 +3455,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
      
      // Destroy all uploaded textures
      for (auto& pair : m_textureHandles) {
-@@ -4556,6 +4646,7 @@ void TextureProcessor::ClearCache() {
+@@ -4556,6 +4647,7 @@ void TextureProcessor::ClearCache() {
      m_needsUSDAUpdate = false;
      m_materialsWrittenToUSDA.clear();
      m_publishRequested.store(true);
@@ -3458,7 +3463,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
      m_stats = {};
      
      // Clear persistent ineligible cache and delete the file
-@@ -4573,30 +4664,104 @@ bool TextureProcessor::ProcessSingleMaterial(const std::string& materialName) {
+@@ -4573,30 +4665,104 @@ bool TextureProcessor::ProcessSingleMaterial(const std::string& materialName) {
      if (!m_initialized || !IsEnabled() || MaterialFilter::IsNonSceneMaterialName(materialName)) return false;
      // R19 (ADR 0112): work starts only while the player's setting is on; a material name is a path
      // inside the game's folders.
@@ -3575,7 +3580,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
  }
  
  // R19 (ADR 0112): imported game maps likewise follow the player's rtx_topbr_game_maps.
-@@ -4681,9 +4846,10 @@ void TextureProcessor::PumpSnapshots() {
+@@ -4681,9 +4847,10 @@ void TextureProcessor::PumpSnapshots() {
      const auto now = std::chrono::steady_clock::now();
      if (now - m_lastSettingCheck >= std::chrono::milliseconds(250)) {
          m_lastSettingCheck = now;
@@ -3588,7 +3593,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
      }
      StartWorkerThread();
      if (!IsEnabled()) return;
-@@ -4724,6 +4890,14 @@ void TextureProcessor::OnNewMaterialDetected(const std::string& materialName, ui
+@@ -4724,6 +4891,14 @@ void TextureProcessor::OnNewMaterialDetected(const std::string& materialName, ui
      if (MaterialFilter::IsNonSceneMaterialName(materialName)) {
          return;
      }
@@ -3603,7 +3608,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
      
      // Skip already processed - unless this is a new frame hash of an animated
      // material (e.g. water) that finished processing before all frames rendered.
-@@ -4782,6 +4956,11 @@ bool TextureProcessor::WriteModUSDA() {
+@@ -4782,6 +4957,11 @@ bool TextureProcessor::WriteModUSDA() {
                                             &state.cache);
          state.scanned = true;
          state.time = scanNow;
@@ -3615,7 +3620,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
          const std::string reason = state.result.complete ? std::string() : state.result.reason;
          if (reason != state.logged) {
              state.logged = reason;
-@@ -4797,23 +4976,44 @@ bool TextureProcessor::WriteModUSDA() {
+@@ -4797,23 +4977,44 @@ bool TextureProcessor::WriteModUSDA() {
          std::lock_guard<std::recursive_mutex> lock(m_mutex);
          visible = FallbackGuard::Select(m_processedMaterialInfo, worldEnabled, gameEnabled, guard);
      }
@@ -3665,7 +3670,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
      return true;
  }
  
-@@ -4915,6 +5115,7 @@ void TextureProcessor::WorkerThreadFunc() {
+@@ -4915,6 +5116,7 @@ void TextureProcessor::WorkerThreadFunc() {
              Warning("[MaterialPipeline::ToPBR] Damaged game registry; starting empty and preserving old bytes on save\n");
          saveRegistry();
      }
@@ -3673,7 +3678,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
      while (!m_shutdownRequested.load()) {
          WorkItem job;
          GameJob gameJob;
-@@ -4940,8 +5141,8 @@ void TextureProcessor::WorkerThreadFunc() {
+@@ -4940,8 +5142,8 @@ void TextureProcessor::WorkerThreadFunc() {
              if (MaterialFilter::IsNonSceneMaterialName(metadataName) || Policy::IsImportedMaterialName(metadataName)) {
                  { std::lock_guard<std::recursive_mutex> lock(m_mutex); m_processedMaterials.insert(metadataName); }
                  { std::lock_guard<std::mutex> lock(m_queueMutex); m_queuedMaterials.erase(metadataName); }
@@ -3684,7 +3689,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
                  std::lock_guard<std::mutex> lock(m_queueMutex); m_queuedMaterials.erase(metadataName);
              } else {
                  auto prepared=std::make_shared<PreparedSnapshot>(); prepared->name=metadataName;
-@@ -5161,12 +5362,24 @@ void TextureProcessor::WorkerThreadFunc() {
+@@ -5161,12 +5363,24 @@ void TextureProcessor::WorkerThreadFunc() {
          }
          const double workMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-workStart).count();
          m_maxDecodeMs.store((std::max)(m_maxDecodeMs.load(),workMs));
@@ -3712,7 +3717,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
          m_backgroundProcessing.store(false);
      }
      if (SUCCEEDED(com)) CoUninitialize();
-@@ -5216,6 +5429,7 @@ int TextureProcessor::QueueMaterialsForProcessing() {
+@@ -5216,6 +5430,7 @@ int TextureProcessor::QueueMaterialsForProcessing() {
      
      // Start worker thread if not running
      StartWorkerThread();
@@ -3720,7 +3725,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
      
      // Reset processed count for this batch
      m_lastProcessedCount.store(0, std::memory_order_relaxed);
-@@ -5248,8 +5462,7 @@ int TextureProcessor::QueueMaterialsForProcessing() {
+@@ -5248,8 +5463,7 @@ int TextureProcessor::QueueMaterialsForProcessing() {
                  m_processedMaterials.insert(matName);
                  continue;
              }
@@ -3730,7 +3735,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
  
              auto processedIt = m_processedMaterials.find(matName);
              if (processedIt != m_processedMaterials.end()) {
-@@ -5381,13 +5594,13 @@ LUA_FUNCTION(ToPBR_IsInitialized) {
+@@ -5381,13 +5595,13 @@ LUA_FUNCTION(ToPBR_IsInitialized) {
      return 1;
  }
  
@@ -3746,7 +3751,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
      processor.SetEnabled(false);
      return false;
  }
-@@ -5415,14 +5628,11 @@ LUA_FUNCTION(ToPBR_SetEnabled) {
+@@ -5415,14 +5629,11 @@ LUA_FUNCTION(ToPBR_SetEnabled) {
          return 0;
      }
      
@@ -3765,7 +3770,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
      return 0;
  }
  
-@@ -5585,10 +5795,10 @@ LUA_FUNCTION(ToPBR_ConvertTexture) {
+@@ -5585,10 +5796,10 @@ LUA_FUNCTION(ToPBR_ConvertTexture) {
      const char* path = LUA->GetString(1);
      bool isNormalMap = LUA->IsType(2, GarrysMod::Lua::Type::Bool) ? LUA->GetBool(2) : false;
  
@@ -3778,7 +3783,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
          LUA->PushString("0x0");
          return 1;
      }
-@@ -5917,7 +6127,6 @@ LUA_FUNCTION(ToPBR_ProcessSingleMaterial) {
+@@ -5917,7 +6128,6 @@ LUA_FUNCTION(ToPBR_ProcessSingleMaterial) {
      }
      
      const char* matName = LUA->GetString(1);
@@ -3786,7 +3791,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
      bool result = MaterialPipeline::ToPBR::TextureProcessor::Instance().ProcessSingleMaterial(matName);
      LUA->PushBool(result);
      return 1;
-@@ -5938,58 +6147,90 @@ LUA_FUNCTION(ToPBR_NeedsUSDAUpdate) {
+@@ -5938,58 +6148,90 @@ LUA_FUNCTION(ToPBR_NeedsUSDAUpdate) {
  // =========================================================================
  
  LUA_FUNCTION(ToPBR_QueueMaterialsForProcessing) {
@@ -3914,7 +3919,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..9d7fb13176d259bd0639f229c27ba0a8
  
  LUA_FUNCTION(ToPBR_IsProcessingInBackground) {
      LUA->PushBool(MaterialPipeline::ToPBR::TextureProcessor::Instance().IsProcessingInBackground());
-@@ -6117,15 +6358,23 @@ void InitializeToPBRLuaBindings(GarrysMod::Lua::ILuaBase* LUA) {
+@@ -6117,15 +6359,23 @@ void InitializeToPBRLuaBindings(GarrysMod::Lua::ILuaBase* LUA) {
      LUA->PushCFunction(ToPBR_QueueMaterialsForProcessing);
      LUA->SetField(-2, "QueueMaterialsForProcessing");
  
@@ -4216,10 +4221,10 @@ index f4f4c57f8121b59d5f9bee0a0c86fdcce5e07375..4f20b6a2c5f36102358ac8a5d6780d7a
  // @param stream - Output stream
 diff --git a/tests/surface_pbr_test.cpp b/tests/surface_pbr_test.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..e31cc1a2c9788b54e6a9c53ff3424bf4a54cf363
+index 0000000000000000000000000000000000000000..df655ac2c973c9e6b25ef7e431bd17da00b41501
 --- /dev/null
 +++ b/tests/surface_pbr_test.cpp
-@@ -0,0 +1,363 @@
+@@ -0,0 +1,376 @@
 +// GPL-2.0. The surface converter (the native loader's ADR 0672) without the game: texture hashes, names, material files,
 +// maps that claim nothing without evidence, and the converter on a small game made up in memory.
 +// cl /std:c++17 /EHsc /W4 /WX /DNOMINMAX tests\surface_pbr_test.cpp source\material_pipeline\to_pbr\surface_converter.cpp
@@ -4316,6 +4321,14 @@ index 0000000000000000000000000000000000000000..e31cc1a2c9788b54e6a9c53ff3424bf4
 +    for (uint32_t y = 0; y < 4; ++y) for (uint32_t x = 0; x < 8; ++x) { const uint32_t c = 0x010203u + x * 0x100 + y; first += char(c); first += char(c >> 8); first += char(c >> 16); first += char(0); }
 +    const auto hashes = v.Hashes();
 +    CHECK(hashes.size() == 2 && hashes[0] == Hash(first) && hashes[1] != hashes[0]);
++    // At a lower Texture detail the game uploads a smaller size, unless the texture is spared from that: Remix knows it by that one's hash.
++    std::string half;
++    for (uint32_t y = 0; y < 2; ++y) for (uint32_t x = 0; x < 4; ++x) { const uint32_t c = 0x010203u + (x << 1) * 0x100 + (y << 1); half += char(c); half += char(c >> 8); half += char(c >> 16); half += char(0); }
++    const auto medium = v.Hashes(1);
++    CHECK(medium.size() == 4 && medium[0] == hashes[0] && medium[2] == Hash(half) && v.Hashes(3).size() == 8 && v.Hashes(9).size() == 8);
++    const auto sparedFile = MakeVtf(8, 4, 1, [](uint32_t, uint32_t x, uint32_t y) { return x * 0x100 + y; }, 0x2200);
++    Vtf spared;
++    CHECK(spared.Parse(sparedFile) && spared.Hashes(2).size() == 1);
 +    for (std::size_t cut : {std::size_t(0), std::size_t(3), std::size_t(60), std::size_t(81), file.size() - 1}) { Vtf w; const std::vector<uint8_t> part(file.begin(), file.begin() + std::ptrdiff_t(cut)); if (w.Parse(part)) w.Decode(0); }
 +}
 +
@@ -4493,6 +4506,11 @@ index 0000000000000000000000000000000000000000..e31cc1a2c9788b54e6a9c53ff3424bf4
 +    CHECK(Own(folder) == before + 1 && fs::exists(folder / theirs)); // Those in use, and theirs.
 +    s.options.relief = .5f; c.Set(s); Wait(c); // Over the limit again: it is looked at without a word from the player.
 +    CHECK(Own(folder) == before + 1 && fs::exists(folder / theirs) && c.Snapshot().size() == 2);
++    // The player lowers the game's Texture detail: the same maps, for the names the textures have now as well.
++    const auto named = c.Snapshot();
++    s.less = 1; c.Set(s); Wait(c);
++    CHECK(c.Snapshot().size() == 4 && Own(folder) == before + 1);
++    for (const auto& made : named) { const auto now = c.Snapshot(); CHECK(now.count(made.first) && now.at(made.first).rough == made.second.rough); }
 +    // Off with work waiting, and on again as it was: it goes on at once, not after the workers' long sleep.
 +    std::this_thread::sleep_for(std::chrono::milliseconds(50));
 +    s.kinds = 0; c.Set(s);
