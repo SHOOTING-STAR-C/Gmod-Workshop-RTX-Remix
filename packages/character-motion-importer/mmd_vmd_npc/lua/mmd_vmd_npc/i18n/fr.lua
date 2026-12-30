@@ -242,6 +242,7 @@ MMDVMDNPC.I18N.fr = merge_i18n({
     ["mmd_vmd_npc.lighting.offset_up"] = "Décalage haut",
     ["mmd_vmd_npc.lighting.rtx_shaping"] = "Façonnage de la lumière RTX-Remix",
     ["mmd_vmd_npc.lighting.rtx_shaping_help"] = "Utilisé uniquement dans la version RTX-Remix, où la lampe torche est une vraie lumière en path tracing. Le Garry's Mod normal les ignore.",
+    ["mmd_vmd_npc.lighting.shadow_focus"] = "Ombres RTX plus nettes",
     ["mmd_vmd_npc.lighting.rtx_radius"] = "Rayon de la sphère lumineuse",
     ["mmd_vmd_npc.lighting.rtx_softness"] = "Douceur du bord du cône",
     ["mmd_vmd_npc.lighting.rtx_volumetric"] = "Intensité volumétrique",

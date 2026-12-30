@@ -128,4 +128,27 @@ function Gain.Kelvin(kelvin)
     return r / luminance, g / luminance, b / luminance
 end
 
+-- A broad light on the viewing axis fills in its own penumbra and puts the darkest
+-- part behind the subject. Move a centred beam to the shoulder, keeping its aim.
+-- The caller supplies the collision test and the camera axes. A hand-placed lamp
+-- keeps its position and direction. Decrease parallax for narrow cones.
+function Gain.ShadowBeam(eye, origin, dir, right, up, halfAngle, radius, peak, clearance, target)
+    if radius <= 0 then return origin, dir, radius, 1 end
+    if right then
+        local shift = (right * 18 + up * 8) * clamp(halfAngle / 25, 0, 1)
+        local delta = origin + shift - eye
+        local fraction = clearance(eye, eye + delta)
+        local source = eye + delta * fraction
+        local to = (target or (origin + dir * 180)) - source
+        local distance = to:Length()
+        if distance > 0.01 then dir = to * (1 / distance) end
+        origin = source
+    end
+
+    -- Preserve radiance * area (and hence light at a distance). Keep at least
+    -- one unit of radius and leave room in a half-float for bright boosted beams.
+    local factor = math.max(1, math.min(25, radius * radius, 60000 / math.max(1, peak)))
+    return origin, dir, radius / math.sqrt(factor), factor
+end
+
 return Gain

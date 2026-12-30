@@ -106,6 +106,7 @@ MMDVMDNPC.I18N.zh = merge_i18n({
     ["mmd_vmd_npc.lighting.offset_up"] = "向上偏移",
     ["mmd_vmd_npc.lighting.rtx_shaping"] = "RTX-Remix 光照整形",
     ["mmd_vmd_npc.lighting.rtx_shaping_help"] = "仅在 RTX-Remix 版本中生效（手电筒是真实的路径追踪光源）。普通 Garry's Mod 会忽略这些设置。",
+    ["mmd_vmd_npc.lighting.shadow_focus"] = "更清晰的 RTX 阴影",
     ["mmd_vmd_npc.lighting.rtx_radius"] = "光源球体半径",
     ["mmd_vmd_npc.lighting.rtx_softness"] = "光锥边缘柔和度",
     ["mmd_vmd_npc.lighting.rtx_volumetric"] = "体积光强度",

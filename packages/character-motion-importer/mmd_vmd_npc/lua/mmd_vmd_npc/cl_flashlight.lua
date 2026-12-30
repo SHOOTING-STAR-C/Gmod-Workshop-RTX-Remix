@@ -71,6 +71,18 @@ local RTX_BRIGHTNESS_DIVISOR = 4
 local Gain = include("mmd_vmd_npc/cl_light_gain.lua")
 if not istable(Gain) then Gain = nil end
 
+CreateClientConVar("mmd_vmd_npc_flashlight_shadow_focus", "1", true, false,
+    "Focus the RTX key light for visible shadows. Zero restores the original wide light.")
+
+-- Keep a shoulder light on the camera's side of nearby walls. Trace only the
+-- short displacement, independently of the brightness and subject samples.
+local shadowHull = { mins = Vector(-4, -4, -4), maxs = Vector(4, 4, 4), mask = MASK_SOLID_BRUSHONLY }
+local function shadowClearance(eye, point)
+    shadowHull.start, shadowHull.endpos = eye, point
+    local tr = util.TraceHull(shadowHull)
+    return tr.StartSolid and 0 or tr.Fraction
+end
+
 local UNIFORM_MIN_GAIN = 1 / 64
 -- Seconds to ease the gain: it drops within a frame or two and climbs a little slower, so a
 -- dancer swapping places with another does not flash. A camera cut sets it at once.
@@ -622,7 +634,7 @@ local function apply_flashlight()
     local useAim = Gain ~= nil and convar_bool("mmd_vmd_npc_flashlight_aim", false)
     local rimRatio = Gain ~= nil and math.max(0, convar_number("mmd_vmd_npc_flashlight_rim", 0)) or 0
     local forward = ang:Forward()
-    local dir, lightAng = forward, ang
+    local dir, lightAng, aimPoint = forward, ang, nil
     local subject
     local gain = 1
     if useUniform or useAim or rimRatio > 0 then
@@ -632,6 +644,7 @@ local function apply_flashlight()
             -- The part of the body the view is on: from the pelvis up, so it is never the feet.
             local to = nearest_on_segment(subject.pelvis, subject.head, cameraPos, forward) - origin
             if to:LengthSqr() > 1 then
+                aimPoint = origin + to
                 dir = to:GetNormalized()
                 lightAng = dir:Angle()
             end
@@ -649,12 +662,20 @@ local function apply_flashlight()
         -- SECOND remix light on setups where that wrapper is enabled.
         if MMDVMDNPC[KEY.ptField] then destroy_projected(KEY) end
         local scale = brightness / RTX_BRIGHTNESS_DIVISOR
+        local halfAngle = math.Clamp(fov * 0.5, 1, 89)
+        if Gain and Gain.ShadowBeam and convar_bool("mmd_vmd_npc_flashlight_shadow_focus", true) then
+            local centered = offRight == 0 and offUp == 0
+            local boost
+            origin, dir, radius, boost = Gain.ShadowBeam(cameraPos, origin, dir, centered and ang:Right(), ang:Up(),
+                halfAngle, radius, math.max(r, g, b) * scale, shadowClearance, aimPoint)
+            scale = scale * boost
+        end
         -- Remix shaping uses the HALF angle (center to edge); ProjectedTexture FOV is
         -- the full cone, so halve it (the remix PT wrapper does the same). A uniform
         -- lighting boost lights the far character, not the haze beside the camera: the
         -- haze stays at its set level (dimming dims it too).
         apply_remix(KEY, origin, dir,
-            math.Clamp(fov * 0.5, 1, 89),
+            halfAngle,
             math.Clamp(convar_number("mmd_vmd_npc_flashlight_rtx_softness", 0.45), 0, 1),
             radius,
             math.max(0, convar_number("mmd_vmd_npc_flashlight_rtx_volumetric", 0)) / math.max(1, gain),
@@ -837,6 +858,7 @@ function MMDVMDNPC.BuildLightingControls(panel)
 
     section(panel, L("mmd_vmd_npc.lighting.rtx_shaping"), Color(255, 220, 120))
     panel:Help(L("mmd_vmd_npc.lighting.rtx_shaping_help"))
+    panel:CheckBox(L("mmd_vmd_npc.lighting.shadow_focus"), "mmd_vmd_npc_flashlight_shadow_focus")
     add_slider(panel, L("mmd_vmd_npc.lighting.rtx_radius"), "mmd_vmd_npc_flashlight_rtx_radius", 1, 200, 0)
     add_slider(panel, L("mmd_vmd_npc.lighting.rtx_softness"), "mmd_vmd_npc_flashlight_rtx_softness", 0, 1, 2)
     add_slider(panel, L("mmd_vmd_npc.lighting.rtx_volumetric"), "mmd_vmd_npc_flashlight_rtx_volumetric", 0, 5, 1)

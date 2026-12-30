@@ -215,6 +215,7 @@ MMDVMDNPC.I18N["zh-tw"] = {
     ["mmd_vmd_npc.lighting.offset_forward"] = "向前偏移",
     ["mmd_vmd_npc.lighting.offset_right"] = "向右偏移",
     ["mmd_vmd_npc.lighting.offset_up"] = "向上偏移",
+    ["mmd_vmd_npc.lighting.shadow_focus"] = "更清晰的 RTX 陰影",
     ["mmd_vmd_npc.lighting.rtx_radius"] = "光源球體半徑",
     ["mmd_vmd_npc.lighting.rtx_shaping"] = "RTX-Remix 光照整形",
     ["mmd_vmd_npc.lighting.rtx_shaping_help"] = "僅在 RTX-Remix 版本中生效（手電筒是真實的路徑追蹤光源）。普通 Garry's Mod 會忽略這些設定。",

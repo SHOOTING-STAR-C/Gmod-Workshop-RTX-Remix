@@ -106,6 +106,7 @@ MMDVMDNPC.I18N.ja = merge_i18n({
     ["mmd_vmd_npc.lighting.offset_up"] = "上方向オフセット",
     ["mmd_vmd_npc.lighting.rtx_shaping"] = "RTX-Remix ライトシェーピング",
     ["mmd_vmd_npc.lighting.rtx_shaping_help"] = "RTX-Remix 版でのみ有効（フラッシュライトが本物のパストレーシングライトになります）。通常の Garry's Mod では無視されます。",
+    ["mmd_vmd_npc.lighting.shadow_focus"] = "RTX の影をくっきり表示",
     ["mmd_vmd_npc.lighting.rtx_radius"] = "ライト球体の半径",
     ["mmd_vmd_npc.lighting.rtx_softness"] = "コーン端のソフトネス",
     ["mmd_vmd_npc.lighting.rtx_volumetric"] = "ボリューメトリック強度",

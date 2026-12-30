@@ -113,6 +113,7 @@ MMDVMDNPC.I18N.en = {
     ["mmd_vmd_npc.lighting.offset_up"] = "Offset up",
     ["mmd_vmd_npc.lighting.rtx_shaping"] = "RTX-Remix light shaping",
     ["mmd_vmd_npc.lighting.rtx_shaping_help"] = "Only used in the RTX-Remix build, where the flashlight is a real path-traced light. Normal Garry's Mod ignores these.",
+    ["mmd_vmd_npc.lighting.shadow_focus"] = "Sharper RTX shadows",
     ["mmd_vmd_npc.lighting.rtx_radius"] = "Light sphere radius",
     ["mmd_vmd_npc.lighting.rtx_softness"] = "Cone edge softness",
     ["mmd_vmd_npc.lighting.rtx_volumetric"] = "Volumetric intensity",

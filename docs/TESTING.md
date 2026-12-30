@@ -1,5 +1,17 @@
 # Testing
 
+## RTX flashlight shadows
+
+On the isolated RTX copy, load `gm_construct` in single-player with `-noworkshop`. At 1280 by 720
+place the player at (1536, -320, -143), eye angles (8, 0, 0). Face a stationary male_07 citizen
+at (1656, -316, -143.95) toward the player and freeze an oil drum at (1690, -370, -120).
+Use one light at a time. Use player radius 20, forward -20, brightness 1000 and auto gain,
+then MMD radius 30, forward -30, brightness 0.38 and uniform lighting. Set both side and height
+offsets to zero. Leave two seconds after changing **Sharper RTX shadows** before capturing the
+same view. Expect head, arm and drum silhouettes to the left and a steady unblocked wall.
+See the [measurements](RESEARCH.md#rtx-flashlight-shadows). Repeat with manual offsets, character
+aim and the Source renderer in the Lua harnesses in `test_flashlight.py` and `test_lights.py`.
+
 ## Regressions from the independent PR 64 review, 29 December 2026 UTC
 
 Use a fresh isolated single-player Construct session. Take the shared game lock and run on

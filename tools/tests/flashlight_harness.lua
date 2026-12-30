@@ -218,18 +218,27 @@ end
 
 local localPlayer = Player()
 function LocalPlayer() return localPlayer end
--- The Remix lights: each one's radiance and volumetric scale as last created or updated.
+-- Compare light at a distance using the equivalent radiance at the original radius.
+local fraction, last = 1, nil
+util.TraceHull = function() return { Fraction = fraction } end
+local function output(base, sphere)
+    local pos, dir = sphere.position, sphere.shaping.direction
+    last = { radius = sphere.radius, red = base.radiance.x, x = pos.x, y = pos.y, z = pos.z,
+             aim = Vector(dir.x, dir.y, dir.z) }
+    local area = (sphere.radius / convars.rtx_flashlight_radius:GetFloat()) ^ 2
+    return base.radiance.x * area, sphere.volumetricRadianceScale
+end
 local nextId, live, haze, destroyed = 0, {}, {}, 0
 RemixLight = {
     CreateSphere = function(base, sphere)
         nextId = nextId + 1
-        live[nextId], haze[nextId] = base.radiance.x, sphere.volumetricRadianceScale
+        live[nextId], haze[nextId] = output(base, sphere)
         return nextId
     end,
     DestroyLight = function(id) assert(live[id], "a live light") live[id] = nil destroyed = destroyed + 1 end,
     UpdateSphere = function(base, sphere, id)
         assert(live[id], "updates go to a live light")
-        live[id], haze[id] = base.radiance.x, sphere.volumetricRadianceScale
+        live[id], haze[id] = output(base, sphere)
     end,
 }
 local function lights() local n = 0 for _ in pairs(live) do n = n + 1 end return n end
@@ -247,6 +256,20 @@ if mode == "client" then
     receive("rtx_flashlight_state", nil, localPlayer, true, 1, 2, 3)
     receive("rtx_flashlight_state", nil, localPlayer, true, 1, 2, 3)
     assert(lights() == 1, "the local player's light too")
+    assert(last.radius == 4 and last.y == 18 and last.z == 72, "small, off-axis light at creation")
+    local aim = Vector(180, -18, -8)
+    assert(last.aim:Distance(aim * (1 / aim:Length())) < 1e-8, "beam converges on the old axis")
+    hooks.PreRender()
+    assert(last.radius == 4 and last.y == 18 and last.z == 72, "same source on update")
+    fraction = 0.25
+    hooks.PreRender()
+    assert(last.y == 4.5 and last.z == 66, "camera side of a wall")
+    convars.rtx_flashlight_offset_right.value = "-9"
+    advance(0.2) hooks.PreRender()
+    assert(last.y == -9 and last.z == 64 and last.aim.y == 0, "custom position and aim preserved")
+    convars.rtx_flashlight_shadow_focus.value = "0"
+    hooks.PreRender()
+    assert(last.radius == 20 and last.y == -9, "original emitter available")
     commands.rtx_flashlight_reload()
     advance(0.2)
     assert(lights() == 1, "reload keeps one light")
@@ -368,7 +391,7 @@ world.solid = false
 convars.rtx_flashlight_auto.value = "0"
 world.wall = 30
 step(7)
-assert(live[id] == 255, "rtx_flashlight_auto 0 is the fixed brightness: radiance " .. tostring(live[id]))
+near(live[id], 255, 1e-10, "rtx_flashlight_auto 0 is the fixed brightness")
 local before = world.traces
 step(10)
 assert(world.traces == before, "and no traces at all")
@@ -474,6 +497,7 @@ builder(panel)
 local found = {}
 for _, c in ipairs(controls) do if c[3] and type(c[3]) == "string" then found[c[3]] = c end end
 assert(found.rtx_flashlight_auto and found.rtx_flashlight_auto[1] == "checkbox", "the switch")
+assert(found.rtx_flashlight_shadow_focus[1] == "checkbox", "shadow focus control")
 assert(found.rtx_flashlight_auto_strength and found.rtx_flashlight_auto_strength[5] == 1, "Strength, 0-1")
 assert(found.rtx_flashlight_auto_distance and found.rtx_flashlight_auto_max, "Normal Distance and Max Boost")
 local reset
@@ -482,6 +506,7 @@ commandsRun = {}
 reset.DoClick()
 local set = {}
 for _, c in ipairs(commandsRun) do set[c[1]] = c[2] end
+assert(set.rtx_flashlight_shadow_focus == "1", "Reset restores shadow focus")
 assert(set.rtx_flashlight_auto == "1" and set.rtx_flashlight_auto_strength == "0.8"
     and set.rtx_flashlight_auto_distance == "256" and set.rtx_flashlight_auto_max == "8", "Reset restores the defaults")
 io.write("PASS flashlight auto: comes on at its gain, dims fast, brightens gently up to Max Boost, holds in a solid, " ..

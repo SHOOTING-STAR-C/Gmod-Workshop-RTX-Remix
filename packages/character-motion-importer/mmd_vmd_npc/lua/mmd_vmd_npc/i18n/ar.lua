@@ -206,6 +206,7 @@ MMDVMDNPC.I18N.ar = merge_i18n({
     ["mmd_vmd_npc.lighting.offset_up"] = "الإزاحة للأعلى",
     ["mmd_vmd_npc.lighting.rtx_shaping"] = "تشكيل ضوء RTX-Remix",
     ["mmd_vmd_npc.lighting.rtx_shaping_help"] = "تستخدم فقط في نسخة RTX-Remix حيث يكون المصباح ضوءاً حقيقياً بتتبع المسار. يتجاهلها Garry's Mod العادي.",
+    ["mmd_vmd_npc.lighting.shadow_focus"] = "ظلال RTX أكثر وضوحًا",
     ["mmd_vmd_npc.lighting.rtx_radius"] = "نصف قطر كرة الضوء",
     ["mmd_vmd_npc.lighting.rtx_softness"] = "نعومة حافة المخروط",
     ["mmd_vmd_npc.lighting.rtx_volumetric"] = "الشدة الحجمية",

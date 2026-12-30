@@ -37,6 +37,29 @@ local cv_auto_max = CreateClientConVar("rtx_flashlight_auto_max", "8", true, fal
 local LightGain = include("remixlua/cl/remixapi/cl_remix_light_gain.lua")
 if not istable(LightGain) then LightGain = nil end
 
+local cv_shadow_focus = CreateClientConVar("rtx_flashlight_shadow_focus", "1", true, false,
+    "Focus the RTX flashlight for visible shadows. Zero restores the wide source at the original position.")
+
+-- Keep a shoulder light on the camera's side of nearby walls. Trace only the
+-- short displacement, independently of the brightness and subject samples.
+local shadowHull = { mins = Vector(-4, -4, -4), maxs = Vector(4, 4, 4), mask = MASK_SOLID_BRUSHONLY }
+local function shadowClearance(eye, point)
+    shadowHull.start, shadowHull.endpos = eye, point
+    local tr = util.TraceHull(shadowHull)
+    return tr.StartSolid and 0 or tr.Fraction
+end
+
+-- Apply the same emitter on creation and update, after the original metering.
+local function shadowBeam(eye, pos, dir, right, up, cone, radius, side, height, r, g, b)
+    if not LightGain or not LightGain.ShadowBeam or not cv_shadow_focus:GetBool() or math.max(r, g, b) <= 0 then
+        return pos, dir, radius, r, g, b
+    end
+    local centered = side == 0 and height == 0
+    local source, aim, size, boost = LightGain.ShadowBeam(eye, pos, dir, centered and right, up,
+        cone, radius, math.max(r, g, b), shadowClearance)
+    return source, aim, size, r * boost, g * boost, b * boost
+end
+
 -- State tracking
 local flashlightActive = false
 local flashlightLightId = nil
@@ -126,6 +149,10 @@ local function CreateFlashlight(ply, colorOverride)
         b = math.Clamp(cv_color_b:GetInt(), 0, 255) * scale
     end
     
+    local radius
+    offsetPos, forward, radius, r, g, b = shadowBeam(eyePos, offsetPos, forward, right, up,
+        cv_cone_angle:GetFloat(), cv_radius:GetFloat(), cv_offset_right:GetFloat(), cv_offset_up:GetFloat(), r, g, b)
+
     -- Create light definition
     local hash = tonumber(util.CRC("rtx_flashlight_" .. ply:EntIndex())) or 99999
     local base = {
@@ -137,7 +164,7 @@ local function CreateFlashlight(ply, colorOverride)
     
     local sphere = {
         position = vec3(offsetPos.x, offsetPos.y, offsetPos.z),
-        radius = cv_radius:GetFloat(),
+        radius = radius,
         shaping = {
             direction = vec3(forward.x, forward.y, forward.z),
             coneAngleDegrees = cv_cone_angle:GetFloat(),
@@ -391,6 +418,10 @@ local function UpdateFlashlight(ply, posOverride, angOverride)
     local g = playerColor.g * scale
     local b = playerColor.b * scale
     
+    local radius
+    offsetPos, forward, radius, r, g, b = shadowBeam(eyePos, offsetPos, forward, right, up,
+        cachedSettings.coneAngle, cachedSettings.radius, cachedSettings.offsetRight, cachedSettings.offsetUp, r, g, b)
+
     -- Update reusable tables
     _vec_rad.x = r
     _vec_rad.y = g
@@ -412,7 +443,7 @@ local function UpdateFlashlight(ply, posOverride, angOverride)
     _shaping.coneSoftness = cachedSettings.coneSoftness
     -- _shaping.direction is already _vec_dir
     
-    _sphere.radius = cachedSettings.radius
+    _sphere.radius = radius
     -- A boost lights far surfaces, not the haze beside the player: the haze stays at its set level
     -- (ADR 0208). Dimming dims it too.
     _sphere.volumetricRadianceScale = hidden and 0 or cachedSettings.volumetric / math.max(1, gain)
@@ -638,6 +669,7 @@ hook.Add("PopulateToolMenu", "RTXFlashlight_Menu", function()
         panel:Help(NL("Light Properties"))
         panel:NumSlider(NL("Brightness"), "rtx_flashlight_brightness", 0, 100000, 1)
         panel:NumSlider(NL("Radius"), "rtx_flashlight_radius", 1, 200, 0)
+        panel:CheckBox(NL("Sharper RTX shadows"), "rtx_flashlight_shadow_focus")
         panel:NumSlider(NL("Cone Angle"), "rtx_flashlight_cone_angle", 5, 90, 0)
         panel:NumSlider(NL("Cone Softness"), "rtx_flashlight_cone_softness", 0, 1, 2)
         panel:NumSlider(NL("Volumetric Scale"), "rtx_flashlight_volumetric", 0, 5, 1)
@@ -681,6 +713,7 @@ hook.Add("PopulateToolMenu", "RTXFlashlight_Menu", function()
         btnReset.DoClick = function()
             RunConsoleCommand("rtx_flashlight_brightness", "1000")
             RunConsoleCommand("rtx_flashlight_radius", "20")
+            RunConsoleCommand("rtx_flashlight_shadow_focus", "1")
             RunConsoleCommand("rtx_flashlight_cone_angle", "25")
             RunConsoleCommand("rtx_flashlight_cone_softness", "0.45")
             RunConsoleCommand("rtx_flashlight_color_r", "255")

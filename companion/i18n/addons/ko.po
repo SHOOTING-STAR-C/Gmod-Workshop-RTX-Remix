@@ -1154,6 +1154,10 @@ msgstr "광원 원뿔 각도"
 msgid "Volumetric Scale"
 msgstr "볼류메트릭 조명 배율"
 
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:672
+msgid "Sharper RTX shadows"
+msgstr "더 선명한 RTX 그림자"
+
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:646
 msgid "Automatic Brightness"
 msgstr "자동 밝기"

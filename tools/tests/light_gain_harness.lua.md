@@ -23,3 +23,5 @@ It first requires the two copies to be the same bytes, then runs every check on 
 
 Reads only the two files; no game, network or file writes. Prints `PASS light gain: ...` and exits 0, or fails an
 assertion (non-zero exit). Run by [test_lights.py](test_lights.py.md).
+
+Shadow focus checks cover radius, radiance limits and the product of area and radiance in both copies.

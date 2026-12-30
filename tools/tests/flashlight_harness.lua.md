@@ -40,3 +40,7 @@ the fixes' own Lua beside the given file's `lua/` folder.
 Usage: `luajit tools/tests/flashlight_harness.lua server|client|auto|hidden <file>`. Reads only the given file and,
 for `client`, `auto` and `hidden`, the shared gain beside it; no game, network or file writes. Exit 0 and a `PASS` line on success,
 nonzero on a failed assertion. Run by [test_flashlight.py](test_flashlight.py.md).
+
+The client test checks the source and aim at creation and on update, partial clearance near a wall,
+manual offsets and switching shadow focus off. Metering tests compare radiance times emitting area
+relative to the configured sphere. The menu check covers the switch and Reset.

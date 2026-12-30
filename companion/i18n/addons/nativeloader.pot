@@ -1149,6 +1149,10 @@ msgstr ""
 msgid "Volumetric Scale"
 msgstr ""
 
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:672
+msgid "Sharper RTX shadows"
+msgstr ""
+
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:646
 msgid "Automatic Brightness"
 msgstr ""

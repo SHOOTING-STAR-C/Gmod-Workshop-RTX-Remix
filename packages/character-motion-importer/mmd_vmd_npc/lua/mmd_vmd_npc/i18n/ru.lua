@@ -206,6 +206,7 @@ MMDVMDNPC.I18N.ru = merge_i18n({
     ["mmd_vmd_npc.lighting.offset_up"] = "Смещение вверх",
     ["mmd_vmd_npc.lighting.rtx_shaping"] = "Формирование света RTX-Remix",
     ["mmd_vmd_npc.lighting.rtx_shaping_help"] = "Используется только в сборке RTX-Remix, где фонарик является настоящим источником света с трассировкой пути. Обычный Garry's Mod игнорирует эти параметры.",
+    ["mmd_vmd_npc.lighting.shadow_focus"] = "Более чёткие тени RTX",
     ["mmd_vmd_npc.lighting.rtx_radius"] = "Радиус сферы света",
     ["mmd_vmd_npc.lighting.rtx_softness"] = "Мягкость края конуса",
     ["mmd_vmd_npc.lighting.rtx_volumetric"] = "Объемная интенсивность",

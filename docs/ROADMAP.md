@@ -1,5 +1,8 @@
 # Roadmap
 
+**2026-12-30 UTC · [RTX flashlight shadows](decisions/0658-rtx-flashlight-shadows.md) tested.**
+Both flashlights cast visible shadows behind spawned models in the Construct test. Awaiting PR review.
+
 **2026-12-29 UTC · [PR #64 independent follow-up](handover/pr64-final.md) completed.**
 The field client has build `c7fd268e`. The live switches, a private host and guest,
 and Agency and Construct at 4K passed. Await owner review before merging or publishing.

@@ -208,6 +208,7 @@ MMDVMDNPC.I18N.ko = merge_i18n({
     ["mmd_vmd_npc.lighting.offset_up"] = "위쪽 오프셋",
     ["mmd_vmd_npc.lighting.rtx_shaping"] = "RTX-Remix 광원 셰이핑",
     ["mmd_vmd_npc.lighting.rtx_shaping_help"] = "손전등이 실제 경로 추적 광원으로 동작하는 RTX-Remix 빌드에서만 사용됩니다. 일반 Garry's Mod에서는 무시됩니다.",
+    ["mmd_vmd_npc.lighting.shadow_focus"] = "더 선명한 RTX 그림자",
     ["mmd_vmd_npc.lighting.rtx_radius"] = "광원 구 반지름",
     ["mmd_vmd_npc.lighting.rtx_softness"] = "원뿔 가장자리 부드러움",
     ["mmd_vmd_npc.lighting.rtx_volumetric"] = "볼류메트릭 강도",

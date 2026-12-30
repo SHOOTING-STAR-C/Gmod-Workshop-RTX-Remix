@@ -277,6 +277,7 @@ MMDVMDNPC.I18N.es = merge_i18n({
     ["mmd_vmd_npc.lighting.offset_up"] = "Desplazamiento arriba",
     ["mmd_vmd_npc.lighting.rtx_shaping"] = "Modelado de luz RTX-Remix",
     ["mmd_vmd_npc.lighting.rtx_shaping_help"] = "Solo se usa en la versión RTX-Remix, donde la linterna es una luz real de path tracing. El Garry's Mod normal los ignora.",
+    ["mmd_vmd_npc.lighting.shadow_focus"] = "Sombras RTX más definidas",
     ["mmd_vmd_npc.lighting.rtx_radius"] = "Radio de la esfera de luz",
     ["mmd_vmd_npc.lighting.rtx_softness"] = "Suavidad del borde del cono",
     ["mmd_vmd_npc.lighting.rtx_volumetric"] = "Intensidad volumétrica",

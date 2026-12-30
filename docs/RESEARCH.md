@@ -1,5 +1,25 @@
 # Research notes
 
+## RTX flashlight shadows
+
+30 December 2026 UTC. The player light in `cl_remix_flashlight.lua` and the MMD key light in
+`cl_flashlight.lua` both submit shaped sphere lights. The renderer already tests occlusion.
+On Construct a citizen's wall shadow was hidden with a centred radius-4 source. With the radius
+at 20, moving it 22 right and 9 up gave a broad patch. Combining the two gave a clear silhouette.
+See [0658](decisions/0658-rtx-flashlight-shadows.md) and [the setup](TESTING.md#rtx-flashlight-shadows).
+
+At 1280 by 720, mean 8-bit luma of the same wall pixels with focus off and on was as follows.
+Rectangles use top-left pixel coordinates and exclude their right and bottom edges.
+
+| Wall patch | Player off | Player on | MMD off | MMD on |
+| --- | ---: | ---: | ---: | ---: |
+| Citizen (560,376) to (579,413) | 166.2 | 62.9 | 156.0 | 45.4 |
+| Drum (761,299) to (780,334) | 174.8 | 74.4 | 161.2 | 50.2 |
+| Unblocked (429,268) to (470,305) | 162.9 | 163.4 | 156.9 | 159.8 |
+
+These are JPEG measurements after tone mapping, for one view on the RTX test copy. The unblocked
+patch stayed within three levels while each shadow patch lost at least 100.
+
 ## Independent renderer review, 29 December 2026 UTC
 
 - On the two-client Construct test the server had no `GetPreventTransmit` method. Recording

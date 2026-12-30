@@ -1154,6 +1154,10 @@ msgstr "光の円錐角"
 msgid "Volumetric Scale"
 msgstr "ボリュメトリック照明の倍率"
 
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:672
+msgid "Sharper RTX shadows"
+msgstr "RTX の影をくっきり表示"
+
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:646
 msgid "Automatic Brightness"
 msgstr "明るさの自動調整"

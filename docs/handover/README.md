@@ -7,6 +7,11 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-30 UTC · OpenAI Codex · [RTX flashlight shadows](../decisions/0658-rtx-flashlight-shadows.md)**
+  on `codex/flashlight-shadows`. Both lights tested on the hidden RTX copy with a spawned citizen and drum.
+  [Measurements](../RESEARCH.md#rtx-flashlight-shadows) and captures in the main checkout's
+  `out/flashlight-shadows`. Review the two settings and the localized labels before landing. No upload.
+
 - **2026-12-29 UTC · OpenAI Codex · [PR #64 follow-up](pr64-final.md)** on `codex/sm3-field-28`
   after Claude Code's review at `49bfff4fd`. Build `c7fd268e` keeps model decals, restores
   material edits independently, resets MSAA on request, preserves manual MSAA water waves

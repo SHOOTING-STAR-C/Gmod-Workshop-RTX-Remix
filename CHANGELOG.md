@@ -6,6 +6,12 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### RTX flashlight shadows
+
+- Spawned models cast clearer shadows from the player and MMD flashlights. Both panels have a
+  **Sharper RTX shadows** checkbox, on by default. Turn it off for the previous soft light.
+  The game's own renderer keeps its original lighting.
+
 ### Vanilla (Source) with the game's own shaders
 
 - **With RTX path tracing off, the map now draws with the game's own DirectX 9 shaders:** normal

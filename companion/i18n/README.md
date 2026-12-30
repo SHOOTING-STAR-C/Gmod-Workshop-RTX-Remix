@@ -191,3 +191,6 @@ The renderer switch's texts of 2026-12-28 (the freeze at each switch, the wait o
 the way, what Follow RTX leaves out, the restart notice of the main menu, the guide's section and what the Problems tab leaves
 out) add or change 13 messages. Their translations in all six catalogs are agent-written by Claude and not yet human-reviewed.
 **Vanilla (Source)** is now 바닐라(Source) in Korean: 기본 reads as "default", and the default is RTX Remix.
+
+The Sharper RTX shadows label in the six add-on catalogs and the MMD player's eight translated
+labels were written by Codex and await human review.
