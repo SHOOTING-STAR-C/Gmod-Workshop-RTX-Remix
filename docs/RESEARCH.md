@@ -18060,6 +18060,32 @@ Traps on the way, each of which led to a wrong conclusion that day:
 - RTXDebug does not set an option to an empty text; the old value stays.
 - **The first picture of a session** (`gmod_screenshot`) showed a frame from a minute before, twice, with the hints of the start still in it. Take two.
 
+## The seven branches of 30 December together (2026-12-30, Claude)
+
+3D audio, surface materials with the second network, foam, light through glass, fire and smoke, in one test copy, against `main` of that morning. gm_construct, the shore of the
+lake, seven props and a citizen; RTX 5090, package defaults, no frame generation, the shaders compiled for the options, nothing else on the card. Frame times: mean / median /
+99th percentile in ms, 40 to 90 s after the start. Memory in MiB: what the process has on the card, and its private memory.
+
+| | `main` | everything |
+|---|---|---|
+| 1920x1080, nothing burns | 5.06 / 4.75 / 7.9 | 4.57 / 4.53 / 6.1 |
+| 1920x1080, three fires | 5.07 / 4.81 / 10.6 | 4.86 / 4.84 / 6.6 |
+| 3840x2160, nothing burns | 9.57 / 9.57 / 11.6 | 10.21 / 10.17 / 12.3 |
+| 3840x2160, three fires | 10.50 / 10.47 / 12.6 | 10.99 / 10.94 / 13.1 |
+| Video memory, 1920x1080, without and with fires | 2,021, 2,069 | 2,029, 2,167 |
+| Video memory, 3840x2160 | 3,800, 3,601 | 3,848, 3,801 |
+| Private memory, 1920x1080 | 4,579, 4,979 | 4,911, 5,247 |
+| Private memory, 3840x2160 | 6,370, 6,358 | 6,610, 6,504 |
+
+- **1920x1080 is faster than before, 3840x2160 slower by 0.5 to 0.6 ms.** Of that, foam on the shore and the surfaces take about 0.2 ms each; light through glass and sound took
+  nothing measurable without glass near a lamp. The barrier behind the G-buffer passes ([ADR 0682](decisions/0682-the-g-buffer-passes-end-before-the-clouds-begin.md)) gives some back.
+- **No leak.** The private memory grew to 6.4 GB over fires, five glass bodies, a burning citizen, two explosions and a renderer switch, fell to 6.2 when they were gone and
+  stayed there. Three switches of the surface materials changed nothing, and two more renderer switches brought it to 5.8 GB.
+- **Vanilla (Source) and back with a fire burning:** 2,167 MiB on the card before, 1,878 in Source, 2,028 after.
+- The x86-64 branch (261203), the dev branch (261211), and a server whose host has the package of `main` with a guest who has everything: no script error; 101 surfaces ready
+  1.0 s after the map begins to load; seven and ten fires in 0.8 to 1.2 ms.
+- Not measured: a card with 8 GB, AMD, Intel, VR.
+
 ## What the client knows of fire, smoke and explosions, 30 December 2026 UTC
 
 For [`fluid/`](../fluid/README.md). Read statically from `client.dll`, `engine.dll` and `server.dll` of the public build 27128702 and

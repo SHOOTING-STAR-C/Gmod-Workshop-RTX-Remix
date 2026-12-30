@@ -83,12 +83,18 @@ game's clock changes cancels out. Mean frame time in ms / 99th percentile; "card
 - The slowest pictures are slower: one of a hundred takes 24 ms with six fires and explosions, and 19 with the game's own.
 - The second row runs at the last of the three steps. With a budget of 3 ms and 72 steps a second, as it was before, that row had 16.26 ms, 3.0 of them on the card. The first row
   is from that build; at its frame rate both make the same steps.
-- Not measured: 1920x1080 with this renderer, and any other card. In a test yard without the game an earlier build took 4.12 ms there with a fire and 3.96 without.
+- At 1920x1080, three fires at the same place, in turns within one session: 4.86 ms simulated and 4.82 with the game's own, the 99th percentile 6.6 and 6.5 ms.
+- Not measured: any other card.
 - An earlier comparison turned the switch every few seconds. It showed no difference for blood (somebody shot ten times a second) at 1080p and 0.3 ms at 4K, but it hides
   what shaders cost that stay in use for half a minute, so it says little about fire and smoke.
 
 The video memory is back 8 to 12 s after the last of it. The RAM shows no difference (6.5 to 6.8 GB at 4K either way). Blood: at most 1,500 drops and 20,000 triangles, nothing
 allocated while it runs, its thread sleeps when all is dry ([ADR 0703](0703-blood-is-a-liquid-beside-the-games-thread.md)).
+
+Seen in the game with the imported renderer, together with the day's other branches
+([RESEARCH](../RESEARCH.md#the-seven-branches-of-30-december-together-2026-12-30-claude)): the switch to Vanilla (Source) and back with a fire burning (it burns on in both),
+the x86-64 branch and the dev branch (seven and ten sources, `rtx_fluid_check` passes), and a server whose host has none of this: the guest sees its fires and an explosion
+simulated. No script error anywhere.
 
 ## Consequences
 
