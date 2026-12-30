@@ -25,7 +25,12 @@ file as BGRA8, kept every texture in memory at full size and started when a surf
   gm_mall), so a map converts while it loads, from its own list of materials and models, and is finished before its first picture.
 - **Small and streamed:** BC5 and BC4 with mips, at most half the texture's size (512, or 1024 for large ones; 256 and 1024 to
   choose), no preloading. The game's own colour texture is never copied. Files are named by everything they were made from and
-  used again on the next visit; a limit on the disk removes those of maps not visited lately.
+  used again on the next visit; a limit on the disk removes those of maps not visited lately, also after a setting has made new ones.
+- **Nobody's file is lost.** Every file carries a hash of itself, and only one that still matches it is ever removed. The older
+  conversion's files (up to 1 GB) have none: one goes only if its name with the id of its source, the header word for word, its size and
+  its times all say that it is that conversion's work and was never saved again. Whatever else lies in the folder stays.
+- **What a thing is** comes from the map too: a soldier or a car placed as a prop is a person or a vehicle, so the switches hold for it and
+  nothing is claimed of a painted face.
 - **The player says where** (map surfaces, props, weapons, first-person hands, characters, vehicles, everything else) **and how
   much** (relief, shine, metal, detail, disk), and can correct a surface by looking at it. The module reads these settings itself
   (rule R19, [ADR 0112](0112-fixes-lua-apis-stay-in-the-game-and-follow-the-player.md)); a server's Lua can only name materials.
@@ -37,12 +42,13 @@ file as BGRA8, kept every texture in memory at full size and started when a surf
 
 ## Measured
 
-In the x86-64 test copy with the RTX package, 1080p, single player, hidden (three starts, then two with the network):
+In a test copy of the public build with the RTX package, 1080p, single player, hidden (three starts, then two with the network):
 
 - **gm_mall:** 123 textures converted (the map's own 55, props 54, the rest weapons, hands, characters, vehicles). The 109 that the map
   lists are ready 1.4 s after it begins to load; six seconds of processor time on four threads below normal priority. 50 MiB of files, streamed.
+- **Memory of the process:** 206 MiB more at the peak while a map converts, 5 MiB five seconds after the last texture.
 - **Coming back** to a map takes 0.0 to 0.1 s. Without the network, slums_1 had 201 surfaces in 1.0 s and cmdr_office_summer 285 in 1.4 s.
 - **A frame** took 7.15 and 6.11 ms with the surfaces, 6.16 and 6.10 ms without, in turns; video memory 1.89 GB both ways.
 - **Looked at:** tiles, blocks, plaster, brick, corrugated steel, doors, lockers, shelves, six props, five weapons, characters and cars, with and
   without. Relief at 100 % looks natural, at 200 % overdone. No surface turned glossy that the game shows dull.
-- **Not measured:** a server, the dev branch, cards with 8 GB, maps with thousands of textures.
+- **Not measured:** a server, the x86-64 and dev branches in the game, cards with 8 GB, maps with thousands of textures.

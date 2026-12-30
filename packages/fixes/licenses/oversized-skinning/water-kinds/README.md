@@ -1,8 +1,8 @@
 # Which waters lie still
 
 [water-kinds.patch](water-kinds.patch) follows [surface-pbr](../surface-pbr/README.md).
-The source tree changes from `bf9d87aca53445f94c7b5a1771e54722742b7fc4` to
-`6eabdadd403108ab8f295bfffca3637231b7af9b`. The [changed header](source/remix_option_policy.h)
+The source tree changes from `6a07715899c4fd9cd1a2d93be23a8b84413ebe53` to
+`ce3bd663950d3d047c3f1322125af0f065b9e434`. The [changed header](source/remix_option_policy.h)
 is under the [fixes licence](../COPYING).
 
 RTX Water tells the runtime which bodies of water of a map are pools or have a roof (`rtx.gmod.water.kinds`, runtime patch 0257,
