@@ -89,6 +89,12 @@ class Trace:
                 self.guard(self.note, self.listed, args[0] if args[0] is not None else '.')
         elif event == 'subprocess.Popen':
             self.guard(self.started, *args[:3])
+        elif event in ('_winapi.CopyFile2', 'os.link', 'os.rename'):   # shutil.copy2 on Windows opens nothing itself
+            if not self.busy:
+                self.guard(self.opened, args[0], os.O_RDONLY)
+                self.guard(self.opened, args[1], os.O_WRONLY)
+        elif event == 'ctypes.dlopen' and not self.busy and isinstance(args[0], str) and os.path.dirname(args[0]):
+            self.guard(self.opened, args[0], os.O_RDONLY)
 
     def guard(self, action, *args):
         """Tracing never changes what a test sees: an error here is dropped, and what it does itself is not noted."""

@@ -2,6 +2,7 @@
 lost when a file is cut into parts, and how many jobs somebody at the computer leaves. In made-up repositories."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,10 @@ DATA = pathlib.Path(__file__).parents[2] / 'data'
 class A(unittest.TestCase):
     def test_one(self):
         self.assertIn('good', (DATA / 'one.txt').read_text())
+    def test_copied(self):
+        import shutil, tempfile
+        with tempfile.TemporaryDirectory(dir=DATA.parent / 'out/tmp') as folder:
+            shutil.copy2(DATA / 'copied.txt', folder)
     def test_two(self):
         self.assertTrue(DATA.is_dir())
 '''
@@ -48,7 +53,7 @@ class Repository(unittest.TestCase):
         self.write({'.gitignore': '/out/\n__pycache__/\n', 'data/one.txt': 'good\n', 'more/x.txt': 'x\n', 'notes.md': 'n\n',
                     'tools/tests/test_reads.py': READS, 'tools/tests/test_lists.py': LISTS, 'tools/tests/test_runs.py': RUNS,
                     'tools/program.py': "import sys\nsys.path.insert(0, __file__[:-10])\nimport helper\nopen(helper.ROOT / 'data' / 'two.txt')\n",
-                    'tools/helper.py': "import pathlib\nROOT = pathlib.Path(__file__).parents[1]\n", 'data/two.txt': '2\n'})
+                    'tools/helper.py': "import pathlib\nROOT = pathlib.Path(__file__).parents[1]\n", 'data/two.txt': '2\n', 'data/copied.txt': 'c\n'})
         self.git('init', '-q', '-b', 'main')
         self.commit()
         self.git('branch', 'origin-main')
@@ -93,6 +98,8 @@ class SelectionTests(Repository):
         self.assertEqual(self.go(), ([], ['test_reads'], 2, []))
         self.commit()                                      # the same bytes, committed
         self.assertEqual(self.go(), ([], ['test_reads'], 2, []))
+        self.write({'data/copied.txt': 'd\n'})             # copied by Windows itself, never opened in Python
+        self.assertEqual(self.go(), (['test_reads'], [], 2, []))
         self.write({'more/new.txt': 'new\n'})              # a new file in a folder a test lists
         self.assertEqual(self.go(), (['test_lists'], ['test_reads'], 1, []))
         self.write({'tools/helper.py': "import pathlib\nROOT = pathlib.Path(__file__).parents[1]  # changed\n"})
@@ -102,10 +109,10 @@ class SelectionTests(Repository):
         self.write({'data/one.txt': 'bad\n'})
         run, passed, _, failures = self.go()
         self.assertEqual((run, passed, failures), (['test_reads'], [], ['test_reads.A.test_one']))
-        self.assertTrue(any('FAILED test_reads: 1 passed, 1 FAILED' in line for line in self.said), self.said)
+        self.assertTrue(any('FAILED test_reads: 2 passed, 1 FAILED' in line for line in self.said), self.said)
         self.said.clear()
         self.assertEqual(self.go()[3], ['test_reads.A.test_one'])  # only this one runs again
-        self.assertTrue(any('(1 of them remembered)' in line for line in self.said), self.said)
+        self.assertTrue(any('(2 of them remembered)' in line for line in self.said), self.said)
 
     def test_what_changes_while_it_runs_is_not_remembered(self):
         self.write({'tools/tests/test_reads.py': READS.replace("'good', (DATA", "'', (DATA").replace(
@@ -142,6 +149,11 @@ class L(unittest.TestCase):
         subprocess.run([%r, str(HERE / 'h.lua'), HERE.parents[1].as_posix()], check=True)
 ''' % remembered.find_program('luajit')})
         self.go(only=['test_*'])
+        self.git('add', '-A')
+        self.git('commit', '-q', '-m', 'c')
+        self.git('branch', '-f', 'origin-main')
+        self.write({'tools/tests/h.lua': 'local f = arg[1] .. "/data/part.lua" -- the harness\nassert(loadfile(f))\n'})
+        self.assertEqual(self.go()[0], ['test_lua'])     # LuaJIT opens the script it is started with itself
         self.write({'data/part.lua': 'return 2\n', 'data/one.txt': 'good again\n'})
         self.assertEqual(self.go()[0], ['test_lua', 'test_reads'])
         self.assertEqual(self.go()[:2], ([], ['test_lua', 'test_reads']))
@@ -159,6 +171,38 @@ class L(unittest.TestCase):
             checks.units = []
             checks.plan_tests(changed)
             self.assertEqual((sorted(Path(p).stem for p in checks.modules), checks.by_folder), (chosen, by_folder), changed)
+
+
+@unittest.skipUnless(os.name == 'nt' and shutil.which('powershell'), 'needs Windows PowerShell')
+class CompleteRunTests(Repository):
+    """tools\\test.ps1 -SkipNative in a repository of three test files."""
+    def setUp(self):
+        super().setUp()
+        for name in ('test.ps1', 'check.py', 'lib/courtesy.py', 'lib/machine_load.py', 'lib/native_checks.py', 'lib/remembered.py',
+                     'lib/suite_worker.py', 'lib/suite_trace.lua', 'lib/hidden_desktop.py'):
+            (self.root / 'tools' / name).parent.mkdir(exist_ok=True)
+            shutil.copyfile(REPO / 'tools' / name, self.root / 'tools' / name)
+
+    def complete(self, *args):
+        done = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(self.root / 'tools/test.ps1'),
+                               '-SkipNative', *args], cwd=self.root, capture_output=True, text=True, encoding='utf-8', errors='replace',
+                              env=dict(os.environ, NL_CHECK_CACHE=str(self.cache)))
+        return done.returncode, done.stdout + done.stderr
+
+    def test_it_runs_everything_each_time_and_tells_a_failure(self):
+        for _ in range(2):
+            code, said = self.complete()
+            self.assertEqual(code, 0, said)
+            self.assertIn('Python: 5 tests passed in 3 files', said)
+            self.assertIn('All checks passed.', said)
+            self.assertNotIn('remembered', said)
+        code, said = self.complete('-Reuse')
+        self.assertEqual((code, 'remembered from unchanged inputs: 5 tests' in said), (0, True), said)
+        self.write({'data/one.txt': 'bad\n', 'tools/tests/test_broken.py': 'import nothing_of_this_name\n'})
+        code, said = self.complete('-Reuse')
+        self.assertEqual(code, 1, said)
+        for text in ('FAILED test_reads', 'nothing_of_this_name', '1 step(s) failed'):
+            self.assertIn(text, said)
 
 
 class PartsTests(unittest.TestCase):
@@ -191,6 +235,8 @@ class NamesTests(Repository):
                          {('r', 'tools/program.py'), ('r', 'tools/helper.py'), ('r', 'data/two.txt')})
         self.assertEqual(child('git', 'status'), {('g', '')})
         self.assertEqual(child('git', '-C', root + '/out/tmp/x', 'log'), set())
+        self.assertEqual(child('git', '-C', root + '/out/tmp/x', 'apply', root + '/data/two.txt'), {('r', 'data/two.txt')})
+        self.assertEqual(child('luajit', root + '/tools/program.py', 'x'), {('r', 'tools/program.py')})
         self.assertEqual(child('git', 'rev-parse', '--git-common-dir'), set())
         script = os.path.join(root, 'out', 'tmp', 'run.ps1')
         self.assertEqual(child('powershell', '-File', script, scripts={script: "& cl.exe (Join-Path $Repo 'data/one.txt')"}),

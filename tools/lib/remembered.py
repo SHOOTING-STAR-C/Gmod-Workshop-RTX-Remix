@@ -23,7 +23,7 @@ import time
 import zlib
 from pathlib import Path
 
-FORMAT = 1               # raise it when what is traced or signed changes: older passes then count no more
+FORMAT = 2               # raise it when what is traced or signed changes: older passes then count no more
 KEPT = 12                # passes kept for each check: branches with different contents take turns
 SCRIPTS = {'.ps1', '.psm1', '.py', '.bat', '.cmd', '.sh', '.lua', '.js', '.cjs', '.mjs'}
 SCAN_LIMIT = 1 << 20
@@ -329,17 +329,20 @@ class Reach:
         words = split_command(command) if isinstance(command, str) else command
         program = os.path.splitext(os.path.basename(child['executable'] or (words[0] if words else '')))[0].lower()
         here = self.checkout.relative(folder)
+        # A file named on the command line is read, whatever else is known of the program: LuaJIT opens its script itself.
+        given = {('r', self.checkout.names[p.lower()]) for p in (self.place(w, ()) for w in words)
+                 if p and p.lower() in self.checkout.ids}
         if program == 'git':
             for word, before in zip(words[1:], words):
                 if before == '-C':
                     folder = os.path.join(folder, word)
             place = self.checkout.relative(folder)
             harmless = place is None or place.lower().startswith('out/') or HARMLESS_GIT & set(words)
-            return set() if harmless else {('g', '')}
+            return given if harmless else given | {('g', '')}
         if program in TELLS:
-            return set()
+            return given
         folders = (here,) if here and not here.lower().startswith('out/') else ()
-        found, texts = set(), [' '.join(w for w in words if len(w) > 200 or '\n' in w)]
+        found, texts = given, [w for w in words if re.search(r'\s', w)]   # code on the command line
         for word in words:
             path = self.place(word, folders)
             if path and path.lower() in self.checkout.ids:
