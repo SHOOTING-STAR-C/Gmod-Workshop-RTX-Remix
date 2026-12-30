@@ -32,3 +32,6 @@ fine search along it, not the file's algebra.
 
 Writes nothing, sends nothing, renders nothing. Prints `PASS dance light <scenario>` and exits 0, or fails with
 `FAIL <scenario>: <what>` (non-zero exit). Run by [test_lights.py](test_lights.py.md).
+
+The aiming checks cover a wall, open sky, a 12-degree offset from a tracked character and camera-relative
+yaw and pitch. The Source test leaves both angle settings nonzero to detect any change to projected textures.

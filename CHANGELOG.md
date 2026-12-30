@@ -9,8 +9,9 @@ Versions follow the loader's CMake project version once it ships; until then eve
 ### RTX flashlight shadows
 
 - Spawned models cast clearer shadows from the player and MMD flashlights. Both panels have a
-  **Sharper RTX shadows** checkbox, on by default. Turn it off for the previous soft light.
-  The game's own renderer keeps its original lighting.
+  **Cast RTX shadows** checkbox, on by default. Turn it off for the previous soft light.
+  Adjust the beam up, down, left or right by up to 45 degrees. At zero, a centred light follows
+  your crosshair or the dancer you track. The game's own renderer keeps its original lighting.
 
 ### Vanilla (Source) with the game's own shaders
 

@@ -10,7 +10,7 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
 - **2026-12-30 UTC · OpenAI Codex · [RTX flashlight shadows](../decisions/0658-rtx-flashlight-shadows.md)**
   on `codex/flashlight-shadows`. Both lights tested on the hidden RTX copy with a spawned citizen and drum.
   [Measurements](../RESEARCH.md#rtx-flashlight-shadows) and captures in the main checkout's
-  `out/flashlight-shadows`. Review the two settings and the localized labels before landing. No upload.
+  `out/flashlight-shadows`. PR #74 adds per-light toggles and camera-relative angles. Review the translated labels before landing. No upload.
 
 - **2026-12-29 UTC · OpenAI Codex · [PR #64 follow-up](pr64-final.md)** on `codex/sm3-field-28`
   after Claude Code's review at `49bfff4fd`. Build `c7fd268e` keeps model decals, restores

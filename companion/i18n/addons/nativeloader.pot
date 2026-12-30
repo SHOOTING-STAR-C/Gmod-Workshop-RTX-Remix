@@ -1149,8 +1149,20 @@ msgstr ""
 msgid "Volumetric Scale"
 msgstr ""
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:672
-msgid "Sharper RTX shadows"
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:699
+msgid "Cast RTX shadows"
+msgstr ""
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:700
+msgid "Off restores the original soft light. Set both angles to zero to follow your aim."
+msgstr ""
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:701
+msgid "Aim right (degrees)"
+msgstr ""
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:702
+msgid "Aim up (degrees)"
 msgstr ""
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:646

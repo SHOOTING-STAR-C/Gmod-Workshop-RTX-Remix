@@ -128,6 +128,21 @@ function Gain.Kelvin(kelvin)
     return r / luminance, g / luminance, b / luminance
 end
 
+-- Apply offsets in the camera's orientation, including camera roll. Rebuild
+-- the two axes perpendicular to the corrected aim so each setting is in degrees.
+local function dot(a, b) return a.x * b.x + a.y * b.y + a.z * b.z end
+function Gain.AngleOffset(dir, right, up, yaw, pitch)
+    if yaw == 0 and pitch == 0 then return dir end
+    local side = right - dir * dot(right, dir)
+    if side:Length() < 0.0001 then return dir end
+    side = side * (1 / side:Length())
+    local vertical = up - dir * dot(up, dir) - side * dot(up, side)
+    if vertical:Length() < 0.0001 then return dir end
+    vertical = vertical * (1 / vertical:Length())
+    local y, p = rad(clamp(yaw, -45, 45)), rad(clamp(pitch, -45, 45))
+    return (dir * cos(y) + side * sin(y)) * cos(p) + vertical * sin(p)
+end
+
 -- A broad light on the viewing axis fills in its own penumbra and puts the darkest
 -- part behind the subject. Move a centred beam to the shoulder, keeping its aim.
 -- The caller supplies the collision test and the camera axes. A hand-placed lamp
@@ -139,9 +154,12 @@ function Gain.ShadowBeam(eye, origin, dir, right, up, halfAngle, radius, peak, c
         local delta = origin + shift - eye
         local fraction = clearance(eye, eye + delta)
         local source = eye + delta * fraction
-        local to = (target or (origin + dir * 180)) - source
-        local distance = to:Length()
-        if distance > 0.01 then dir = to * (1 / distance) end
+        -- Only converge on a real surface ahead of the source. Open sky
+        -- keeps the view direction, even when the flashlight is off-axis.
+        if target then
+            local to = target - source
+            if dot(to, dir) > 0.01 then dir = to * (1 / to:Length()) end
+        end
         origin = source
     end
 

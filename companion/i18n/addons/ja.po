@@ -1154,9 +1154,21 @@ msgstr "光の円錐角"
 msgid "Volumetric Scale"
 msgstr "ボリュメトリック照明の倍率"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:672
-msgid "Sharper RTX shadows"
-msgstr "RTX の影をくっきり表示"
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:699
+msgid "Cast RTX shadows"
+msgstr "RTX で影を落とす"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:700
+msgid "Off restores the original soft light. Set both angles to zero to follow your aim."
+msgstr "オフにすると元の柔らかい光に戻ります。両方の角度を 0 にすると照準に合わせて照らします。"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:701
+msgid "Aim right (degrees)"
+msgstr "右方向の角度（度）"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:702
+msgid "Aim up (degrees)"
+msgstr "上方向の角度（度）"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:646
 msgid "Automatic Brightness"

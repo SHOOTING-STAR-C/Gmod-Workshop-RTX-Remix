@@ -150,7 +150,12 @@ local function filtered(t, ent)
 end
 util = {AddNetworkString = function() end, CRC = function(text) return tostring(#text) end,
     TraceLine = function(t)
-        world.traces = world.traces + 1
+        -- Count the sight line separately from the shorter brightness samples.
+        if (t.endpos - t.start):Length() > 32000 then
+            world.sights = (world.sights or 0) + 1
+        else
+            world.traces = world.traces + 1
+        end
         local out = t.output or {}
         local s, e = t.start, t.endpos
         local hit, fraction = false, 1
@@ -257,8 +262,14 @@ if mode == "client" then
     receive("rtx_flashlight_state", nil, localPlayer, true, 1, 2, 3)
     assert(lights() == 1, "the local player's light too")
     assert(last.radius == 4 and last.y == 18 and last.z == 72, "small, off-axis light at creation")
-    local aim = Vector(180, -18, -8)
-    assert(last.aim:Distance(aim * (1 / aim:Length())) < 1e-8, "beam converges on the old axis")
+    assert(last.aim:Distance(Vector(1, 0, 0)) < 1e-8, "open sky: parallel to view")
+    for _, range in ipairs({50, 100, 160, 500, 2000}) do
+        world.wall = range
+        hooks.PreRender()
+        local hit = Vector(last.x, last.y, last.z) + last.aim * ((range - last.x) / last.aim.x)
+        assert(hit:Distance(Vector(range, 0, 64)) < 1e-7, "crosshair stays centred at " .. range)
+    end
+    world.wall = nil
     hooks.PreRender()
     assert(last.radius == 4 and last.y == 18 and last.z == 72, "same source on update")
     fraction = 0.25
@@ -270,6 +281,12 @@ if mode == "client" then
     convars.rtx_flashlight_shadow_focus.value = "0"
     hooks.PreRender()
     assert(last.radius == 20 and last.y == -9, "original emitter available")
+    convars.rtx_flashlight_angle_yaw.value = "15"
+    convars.rtx_flashlight_angle_pitch.value = "-10"
+    hooks.PreRender()
+    assert(math.abs(math.deg(math.atan2(last.aim.y, last.aim.x)) - 15) < 1e-7, "yaw to the right")
+    assert(math.abs(math.deg(math.asin(last.aim.z)) + 10) < 1e-7, "pitch down")
+    assert(math.abs(last.aim:Length() - 1) < 1e-8, "unit beam direction")
     commands.rtx_flashlight_reload()
     advance(0.2)
     assert(lights() == 1, "reload keeps one light")
@@ -394,7 +411,7 @@ step(7)
 near(live[id], 255, 1e-10, "rtx_flashlight_auto 0 is the fixed brightness")
 local before = world.traces
 step(10)
-assert(world.traces == before, "and no traces at all")
+assert(world.traces == before, "and no brightness traces")
 
 -- On again: the measurement starts over at the new gain, without easing from the old one.
 convars.rtx_flashlight_auto.value = "1"
@@ -507,6 +524,8 @@ reset.DoClick()
 local set = {}
 for _, c in ipairs(commandsRun) do set[c[1]] = c[2] end
 assert(set.rtx_flashlight_shadow_focus == "1", "Reset restores shadow focus")
+assert(set.rtx_flashlight_angle_yaw == "0" and set.rtx_flashlight_angle_pitch == "0", "Reset aims forward")
+assert(found.rtx_flashlight_angle_yaw and found.rtx_flashlight_angle_pitch, "both aim sliders")
 assert(set.rtx_flashlight_auto == "1" and set.rtx_flashlight_auto_strength == "0.8"
     and set.rtx_flashlight_auto_distance == "256" and set.rtx_flashlight_auto_max == "8", "Reset restores the defaults")
 io.write("PASS flashlight auto: comes on at its gain, dims fast, brightens gently up to Max Boost, holds in a solid, " ..

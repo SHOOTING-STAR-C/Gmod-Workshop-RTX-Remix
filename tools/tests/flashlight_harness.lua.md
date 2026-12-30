@@ -44,3 +44,6 @@ nonzero on a failed assertion. Run by [test_flashlight.py](test_flashlight.py.md
 The client test checks the source and aim at creation and on update, partial clearance near a wall,
 manual offsets and switching shadow focus off. Metering tests compare radiance times emitting area
 relative to the configured sphere. The menu check covers the switch and Reset.
+
+At zero angles the test intersects the emitted axis with walls at 50, 100, 160, 500 and 2000 units.
+It also checks open sky, signed yaw and pitch, unit length, the two sliders and Reset.

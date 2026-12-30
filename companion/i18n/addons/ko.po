@@ -1154,9 +1154,21 @@ msgstr "광원 원뿔 각도"
 msgid "Volumetric Scale"
 msgstr "볼류메트릭 조명 배율"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:672
-msgid "Sharper RTX shadows"
-msgstr "더 선명한 RTX 그림자"
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:699
+msgid "Cast RTX shadows"
+msgstr "RTX 그림자 드리우기"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:700
+msgid "Off restores the original soft light. Set both angles to zero to follow your aim."
+msgstr "끄면 원래의 부드러운 빛으로 돌아갑니다. 두 각도를 모두 0으로 설정하면 조준점을 비춥니다."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:701
+msgid "Aim right (degrees)"
+msgstr "오른쪽 각도(도)"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:702
+msgid "Aim up (degrees)"
+msgstr "위쪽 각도(도)"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:646
 msgid "Automatic Brightness"

@@ -186,7 +186,12 @@ util = {
     CRC = function(text) local h = 0 for i = 1, #text do h = (h * 31 + text:byte(i)) % 4294967296 end return tostring(h) end,
     TraceHull = function() return { Fraction = 1 } end,
     TraceLine = function(t)
-        world.traces = world.traces + 1
+        -- Count the sight line separately from the shorter brightness samples.
+        if (t.endpos - t.start):Length() > 32000 then
+            world.sights = (world.sights or 0) + 1
+        else
+            world.traces = world.traces + 1
+        end
         local out, s, e = t.output, t.start, t.endpos
         local fraction, hit = 1, false
         if world.wall and e.x > s.x and s.x < world.wall then
@@ -267,7 +272,12 @@ if scenario == "defaults" then
     local centered = player.eye + forward * -45
     local shifted = centered + player.eyeAng:Right() * 18 + player.eyeAng:Up() * 8
     near((l.pos - shifted):Length(), 0, 1e-9, "source clears the camera axis")
-    near((l.dir - (centered + forward * 180 - shifted):GetNormalized()):Length(), 0, 1e-9, "converges")
+    near((l.dir - forward):Length(), 0, 1e-9, "parallel to the view over empty space")
+    world.wall = 300
+    step()
+    local target = player.eye + forward * (world.wall / forward.x)
+    near((key().dir - (target - shifted):GetNormalized()):Length(), 0, 1e-8, "wall under the crosshair")
+    world.wall = nil
     check(l.radius == 6 and l.volumetric == 1, "focused source with original haze multiplier")
     near(l.red * l.radius ^ 2, BASE * 30 ^ 2, 1e-9, "preserve light at a distance")
     convars.mmd_vmd_npc_flashlight_shadow_focus = "0"
@@ -544,7 +554,12 @@ elseif scenario == "aim" then
     local _, pelvis, head = body(dancer)
     local point = nearestBySearch(pelvis, head, cam, forward)
     near((key().dir - (point - key().pos):GetNormalized()):Length(), 0, 1e-4, "at the body where the view's axis passes")
-    check(world.traces == 0, "no traces")
+    check(world.traces == 0 and not world.sights, "tracking uses the dancer directly")
+    local onTarget = key().dir
+    convars.mmd_vmd_npc_flashlight_angle_yaw = "12"
+    step()
+    near(onTarget:Dot(key().dir), math.cos(math.rad(12)), 1e-9, "offset relative to tracked point")
+    convars.mmd_vmd_npc_flashlight_angle_yaw = "0"
     -- Looking at the feet: the pelvis, never lower.
     cameraPath(dancer, cam, Vector(500, 0, 2))
     step()
@@ -555,8 +570,12 @@ elseif scenario == "aim" then
     dancer.nw2.MMDVMDNPCDancing = false
     player.eyeAng = Angle(0, -40, 0)
     step()
-    local ahead = player.eye + player.eyeAng:Forward() * 135
-    near((key().dir - (ahead - key().pos):GetNormalized()):Length(), 0, 1e-12, "no character: toward the view axis")
+    near((key().dir - player.eyeAng:Forward()):Length(), 0, 1e-12, "open sky: along the view")
+    convars.mmd_vmd_npc_flashlight_angle_yaw = "-15"
+    convars.mmd_vmd_npc_flashlight_angle_pitch = "10"
+    step()
+    local expected = Angle(-10, -25, 0):Forward()
+    near((key().dir - expected):Length(), 0, 1e-9, "camera-relative left and up")
     -- The vanilla projected texture turns the same way.
     RemixLight = nil
     dancer.nw2.MMDVMDNPCDancing = true

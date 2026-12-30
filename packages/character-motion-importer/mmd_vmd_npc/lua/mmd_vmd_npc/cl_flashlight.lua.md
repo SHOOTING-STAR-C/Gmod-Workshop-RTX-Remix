@@ -16,8 +16,16 @@ square: at the same Brightness the first is the darker one near by and the brigh
 Lights are removed when the light is off, when nothing is there to follow, on a Lua refresh and at the end of a map. Console
 command: `mmd_vmd_npc_flashlight_toggle`. No files, no exit code. Test: `tools/tests/test_lights.py`.
 
-**Sharper RTX shadows** (`mmd_vmd_npc_flashlight_shadow_focus`, on by default) moves a centred beam 18 units right
+**Cast RTX shadows** (`mmd_vmd_npc_flashlight_shadow_focus`, on by default) moves a centred beam 18 units right
 and 8 up at a half-angle of 25 degrees or wider. A short hull trace limits the displacement at walls.
 A nonzero right or up offset places the light manually. The beam uses a smaller source with higher
 radiance for the same light at a distance. Switch this off to restore the wide light. The Source renderer
 and rim lights keep their own settings.
+
+The RTX angle settings `mmd_vmd_npc_flashlight_angle_yaw` and `mmd_vmd_npc_flashlight_angle_pitch` range from -45 to 45 degrees.
+Positive angles turn right and up relative to the camera. At zero the shifted light aims at the visible surface
+under the crosshair. Over open sky the beam is parallel to the view. Manual positions keep their own axis.
+Turning off Cast RTX shadows restores the broad source. The angle controls still work in that mode.
+
+When Aim at character has a subject, both sliders adjust the light relative to that body point. The separate
+Cast shadows in Source checkbox only controls the projected texture.
