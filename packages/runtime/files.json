@@ -33,14 +33,14 @@
    "imported": "2026-12-30T20:23:50+00:00"
   },
   "layers/classic_remix_defaults.conf": {
-   "source": "<repo>\\out\\worktrees\\rt28\\packages\\runtime\\layers\\classic_remix_defaults.conf",
+   "source": "<repo>\\.claude\\worktrees\\stoic-murdock-50f8c9\\out\\layers\\classic_remix_defaults.conf",
    "git": {
-    "repository": "<repo>/out/worktrees/rt28",
+    "repository": "<repo>/.claude/worktrees/stoic-murdock-50f8c9",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "09e3bff0c0c1976e987a45a84586a3d9be966f03",
+    "commit": "d8eb8cd25c242d6fc26d9c22ed3326d21c1184a4",
     "dirty": false
    },
-   "imported": "2026-12-28T22:09:59+00:00"
+   "imported": "2026-12-30T18:50:32+00:00"
   },
   "files/usd/plugins/RemixCategories/RemixCategories.dll": {
    "source": "<repo>\\out\\up1217\\collect\\runtime\\files\\usd\\plugins\\RemixCategories\\RemixCategories.dll",
@@ -2723,9 +2723,9 @@
    "stored_sha256": "d519d86aa30a93361f96c5bbb9b8d5df5e6039502653424648e506635c54d26b"
   },
   "layers/classic_remix_defaults.conf": {
-   "size": 158908,
-   "sha256": "ca366972c118eaaadf0eb39ed9b488b89e705f7966909924f44f668f66a826b8",
-   "mtime_ns": 1798358479564484100,
+   "size": 159058,
+   "sha256": "59a62cfd05af3d4669caa2fa2c51a14d12dfc3b2ba31b8c362fdf5f3cfdda301",
+   "mtime_ns": 1798656631847141800,
    "stored": "plain"
   },
   "layers/compiler_threads.conf": {

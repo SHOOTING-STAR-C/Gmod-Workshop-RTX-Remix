@@ -18,6 +18,21 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   **Next:** the same threads for the first load of such a map; the fixes' worker, which reads some 250 textures of a packed map again after each
   return to RTX.
 
+- **2026-12-30 UTC · Claude · Warm light in the shade** ([0730](../decisions/0730-the-radiance-cache-learns-the-light-itself.md)), on
+  `claude/stoic-murdock-50f8c9`. The fading light in the shade from the [review of pull request 64](pr64-review-report.md#known-limits): NVIDIA's radiance cache
+  learnt light divided by a surface's colour times its opacity, and see-through hair upset it. One line in the generated renderer layer switches the
+  division off; no new `d3d9.dll`. **Evidence:** pictures against the same view without a cache, two maps, tours, night, rooms, the smaller tiers and
+  frame times, in the decision and in [RESEARCH](../RESEARCH.md#the-radiance-cache-and-the-light-that-bounces-into-the-shade-30-december-2026).
+  **Not run:** the complete `tools\test.ps1`, a package build, AMD or Intel (they do not use this cache). **Next:** the owner's merge. For a later renderer
+  round: the cache could divide by reflectance plus transparency instead. Beside it: `tools\steam\overlay.py --branch` does not find
+  `config/dxvk/01_classic_remix_defaults.conf` for a changed `layers/classic_remix_defaults.conf`, because the package gives layers a number; name the
+  place by hand until that is repaired.
+  **Found and not repaired, and players can reach it:** "Graphics preset" on the add-on's RTX tab, changed in the running game, loses the graphics device and ends the
+  game, with either setting and on the published renderer
+  ([RESEARCH](../RESEARCH.md#a-live-change-of-the-caches-quality-preset-loses-the-graphics-device-not-repaired)). As the code reads, the renderer lets go of the cache's
+  training buffers while earlier frames still use them. **For the next renderer round:** keep them alive per frame in `NrcContext::queryAndTrain`, or wait for the
+  card before they are replaced.
+
 - **2026-12-30 UTC · Claude · [Surface materials](../decisions/0672-surface-pbr-from-names-and-pictures.md)** on
   `claude/topbr-materials` after `d792dad13`. The fixes module converts every opaque texture of maps, props, weapons, hands, characters
   and vehicles from its names and, by a small network ([0673](../decisions/0673-a-small-network-judges-pictures.md)), its picture;
