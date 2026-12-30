@@ -55,4 +55,6 @@ In a test copy of the public build with the RTX package, 1080p, single player, h
   without. Relief at 100 % looks natural, at 200 % overdone. No surface turned glossy that the game shows dull.
 - **On the x86-64 branch** (gm_construct, 1080p, with 3D audio and the water foam laid over the package): 70 surfaces ready 0.9 s after the map
   began to load, 71 after 0.1 s on the second start, no script error.
-- **Not measured:** a server, the dev branch in the game, cards with 8 GB, maps with thousands of textures.
+- **On the dev branch** (build 27327625): 70 surfaces after 1.2 s. **On servers** with two players, without the package on the server and with it: the
+  joining player has 71 surfaces after 0.9 s, and after 0.1 s the second time; no script error.
+- **Not measured:** cards with 8 GB, maps with thousands of textures.
