@@ -1154,19 +1154,19 @@ msgstr "Angle du cône"
 msgid "Volumetric Scale"
 msgstr "Intensité volumétrique"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:693
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:696
 msgid "Cast RTX shadows"
 msgstr "Projeter des ombres RTX"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:694
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:697
 msgid "Off restores the original soft light. Set both angles to zero to follow your aim."
 msgstr "Désactivez cette option pour retrouver la lumière douce d’origine. Réglez les deux angles sur zéro pour suivre le viseur."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:695
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:698
 msgid "Aim right (degrees)"
 msgstr "Viser à droite (degrés)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:696
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:699
 msgid "Aim up (degrees)"
 msgstr "Viser vers le haut (degrés)"
 

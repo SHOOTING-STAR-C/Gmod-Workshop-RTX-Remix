@@ -66,8 +66,11 @@ end
 
 -- Keep a shoulder light on the camera's side of nearby walls. Trace only the
 -- short displacement, independently of the brightness and subject samples.
-local shadowHull = { mins = Vector(-4, -4, -4), maxs = Vector(4, 4, 4), mask = MASK_SOLID_BRUSHONLY }
-local function shadowClearance(eye, point)
+local shadowHull = { mins = Vector(), maxs = Vector(), mask = MASK_SOLID_BRUSHONLY }
+local function shadowClearance(eye, point, gap)
+    local lo, hi = shadowHull.mins, shadowHull.maxs
+    lo.x, lo.y, lo.z = -gap, -gap, -gap
+    hi.x, hi.y, hi.z = gap, gap, gap
     shadowHull.start, shadowHull.endpos = eye, point
     local tr = util.TraceHull(shadowHull)
     return tr and not tr.StartSolid and tr.Fraction or 0

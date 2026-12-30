@@ -47,6 +47,7 @@ relative to the configured sphere. The menu check covers the switch and Reset.
 
 At zero angles the test intersects the emitted axis with walls at 50, 100, 160, 500 and 2000 units.
 It also checks open sky, signed yaw and pitch, unit length, the two sliders and Reset.
-A prop at 24 units checks that a positive forward offset of 60 stops short of its near face.
+A prop at 24 units checks that a positive forward offset of 60 leaves the whole focused
+sphere clear of its near face. Changing the radius also changes the hull clearance.
 The debug beam and marker must agree with the submitted light without tracing again.
 The harness briefly withholds trace results to check startup and recovery without stale aim.

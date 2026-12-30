@@ -184,7 +184,7 @@ local function filtered(t, ent)
 end
 util = {
     CRC = function(text) local h = 0 for i = 1, #text do h = (h * 31 + text:byte(i)) % 4294967296 end return tostring(h) end,
-    TraceHull = function() return { Fraction = 1 } end,
+    TraceHull = function(t) world.extent = t.maxs.x return { Fraction = 1 } end,
     TraceLine = function(t)
         -- Count the sight line separately from the shorter brightness samples.
         if (t.endpos - t.start):Length() > 32000 then
@@ -298,7 +298,9 @@ elseif scenario == "defaults" then
     world.wall = 24
     step()
     local nearTarget = player.eye + forward * (world.wall / forward.x)
-    near(key().pos.x, world.wall - 4, 1e-8, "clear the angled face of a close prop")
+    check(world.wall - key().pos.x > key().radius, "the focused sphere must clear the angled face")
+    near(world.extent, 7, 1e-8, "the wall trace includes the MMD sphere and one unit of clearance")
+    near(key().pos.x, world.wall - world.extent, 1e-8, "the surface in the crosshair has the same clearance")
     near((key().dir - (nearTarget - key().pos):GetNormalized()):Length(), 0, 1e-8, "aim at the close prop")
     convars.mmd_vmd_npc_flashlight_offset_forward = "-45"
     world.wall = nil

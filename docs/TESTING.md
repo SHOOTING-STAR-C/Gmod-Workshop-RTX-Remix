@@ -16,7 +16,8 @@ Remove both models. At zero angles face along positive X from player positions (
 stays on the beam axis as the distance changes.
 Check positive yaw for right and negative pitch for down with each light, then reset to zero.
 Try a forward offset of 60 while facing a prop closer than that. The focused emitter should
-stay on the visible side. With `rtx_flashlight_debug 1`, compare the yellow beam with the
+leave the whole emitting sphere on the visible side. Check the face of a wooden crate head on
+and at 30 degrees yaw. There should be no dark circle in the light. With `rtx_flashlight_debug 1`, compare the yellow beam with the
 position and direction passed to Remix. Switch to Source and check that the beam disappears.
 
 ## A map pack on a server with Nova Defender, 29 December 2026

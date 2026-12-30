@@ -13,6 +13,7 @@ Versions follow the loader's CMake project version once it ships; until then eve
   Adjust the beam up, down, left or right by up to 45 degrees. At zero, a centred light follows
   your crosshair or the dancer you track. The game's own renderer keeps its original lighting.
 - A forward offset no longer puts the focused light beyond a nearby prop in your crosshair.
+  Both lights leave room for the emitter so it does not draw a dark circle on the prop.
   The flashlight debug beam shows where the light points, and both lights handle a brief
   wait for collision checks when a map starts.
 

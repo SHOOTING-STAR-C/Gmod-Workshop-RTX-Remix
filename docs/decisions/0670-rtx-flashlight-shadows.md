@@ -17,9 +17,10 @@ or at the same body point when the MMD light tracks a dancer. Use the view direc
 An explicit side or height offset keeps its own position and direction.
 
 A positive forward offset may carry the lamp past a nearby prop. The shoulder and the line of
-sight can pass on opposite sides of it. For a surface hit, limit travel to keep four units of
-clearance along the view and from the lit face, or stay at the eye if already closer. A tracked
-body point has no surface plane. If the hull trace returns nothing at map start, keep the source
+sight can pass on opposite sides of it. Allow the focused radius plus one unit, at least four
+units, for both the hull and the surface under the crosshair. Limit travel along the view and
+toward the lit face. When the eye is already closer, prevent movement further into the face.
+A tracked body point has no surface plane. If the hull trace returns nothing at map start, keep the source
 at the eye for that frame. Discard missing sight and brightness samples. The debug display draws
 the submitted beam and keeps the original metering point.
 

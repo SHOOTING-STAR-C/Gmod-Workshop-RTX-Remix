@@ -226,7 +226,7 @@ local localPlayer = Player()
 function LocalPlayer() return localPlayer end
 -- Compare light at a distance using the equivalent radiance at the original radius.
 local fraction, last = 1, nil
-util.TraceHull = function() return { Fraction = fraction } end
+util.TraceHull = function(t) world.extent = t.maxs.x return { Fraction = fraction } end
 local function output(base, sphere)
     local pos, dir = sphere.position, sphere.shaping.direction
     last = { radius = sphere.radius, red = base.radiance.x, x = pos.x, y = pos.y, z = pos.z,
@@ -280,9 +280,15 @@ if mode == "client" then
     world.wall = 24
     convars.rtx_flashlight_offset_forward.value = "60"
     advance(0.2) hooks.PreRender()
-    assert(last.x < world.wall and last.aim.x > 0, "keep a forward light in front of a close prop")
+    assert(last.x + last.radius < world.wall and last.aim.x > 0, "the complete sphere clears a close prop")
+    assert(world.extent == 5, "the player trace clears a focused radius of four")
     local nearHit = Vector(last.x, last.y, last.z) + last.aim * ((world.wall - last.x) / last.aim.x)
     assert(nearHit:Distance(Vector(world.wall, 0, 64)) < 1e-7, "the beam hits the close prop")
+    convars.rtx_flashlight_radius.value = "60"
+    advance(0.2) hooks.PreRender()
+    assert(world.extent == 13 and last.x + last.radius < world.wall, "changing the radius changes the clearance")
+    convars.rtx_flashlight_radius.value = "20"
+    advance(0.2)
     util.TraceLine = function() end
     hooks.PreRender()
     assert(last.x == 60 and last.aim.x == 1, "a missing sight trace cannot reuse the last hit")

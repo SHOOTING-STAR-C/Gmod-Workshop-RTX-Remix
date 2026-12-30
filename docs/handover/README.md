@@ -10,7 +10,9 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
 - **2026-12-30 UTC · Codex · [PR #74 review](../decisions/0670-rtx-flashlight-shadows.md)** on
   `codex/flashlight-shadows` after `f85123f92`. Kept the documentation from both merged PRs
   and moved the proposed flashlight decision to 0670. The close prop, debug beam and missing
-  trace tests failed before the fixes and now pass. Evidence is under `out/review74`.
+  trace tests failed before the fixes and now pass. A live close-up at `a1f95b232` showed a
+  dark circle on a crate with the MMD light. Both lights now allow for the focused radius.
+  Evidence is under `out/review74`.
   Leave the merge to the owner.
 
 - **2026-12-30 UTC · OpenAI Codex · [RTX flashlight shadows](../decisions/0670-rtx-flashlight-shadows.md)**

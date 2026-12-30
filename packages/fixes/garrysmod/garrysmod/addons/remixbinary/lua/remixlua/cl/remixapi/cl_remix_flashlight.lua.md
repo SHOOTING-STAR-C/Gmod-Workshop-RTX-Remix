@@ -19,7 +19,8 @@ under the crosshair. Over open sky the beam is parallel to the view. Manual posi
 Turning off Cast RTX shadows restores the broad source. The angle controls still work in that mode.
 
 A close prop can lie in the crosshair even when the shoulder passes beside it. The automatic
-position stops short of the visible face, including with a positive forward offset. While
+position leaves room for the focused sphere at the visible face, even with a forward offset.
+The wall check uses the focused radius plus one unit, with a minimum of four. While
 the game cannot check clearance, the light stays at the eye. A missing sight trace clears
 the previous target and missing brightness samples are ignored.
 

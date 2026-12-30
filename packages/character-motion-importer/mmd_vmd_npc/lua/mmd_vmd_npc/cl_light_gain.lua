@@ -149,17 +149,24 @@ end
 -- keeps its position and direction. Decrease parallax for narrow cones.
 function Gain.ShadowBeam(eye, origin, dir, right, up, halfAngle, radius, peak, clearance, target, normal)
     if radius <= 0 then return origin, dir, radius, 1 end
+    -- Preserve radiance * area (and hence light at a distance). Keep at least
+    -- one unit of radius and leave room in a half-float for bright boosted beams.
+    local factor = math.max(1, math.min(25, radius * radius, 60000 / math.max(1, peak)))
+    local focusedRadius = radius / math.sqrt(factor)
     if right then
         local shift = (right * 18 + up * 8) * clamp(halfAngle / 25, 0, 1)
         local delta = origin + shift - eye
-        local fraction = clearance(eye, eye + delta)
-        -- The shoulder trace can miss a close prop in the crosshair. Stop four
-        -- units short of it, both along the view and on the lit side of a slope.
+        -- The emitting sphere leaves a dark disc wherever it crosses a surface.
+        -- Keep the whole sphere clear, with one unit to spare for the trace.
+        local gap = math.max(4, focusedRadius + 1)
+        local fraction = clearance(eye, eye + delta, gap)
+        -- The shoulder trace can pass beside a prop in the crosshair. Also
+        -- stop short of the hit along the view and on the lit side of a slope.
         if target and normal then
             local sight = target - eye
             local advance, into = dot(delta, dir), -dot(delta, normal)
-            if advance > 0 then fraction = math.min(fraction, (dot(sight, dir) - 4) / advance) end
-            if into > 0 then fraction = math.min(fraction, (-dot(sight, normal) - 4) / into) end
+            if advance > 0 then fraction = math.min(fraction, (dot(sight, dir) - gap) / advance) end
+            if into > 0 then fraction = math.min(fraction, (-dot(sight, normal) - gap) / into) end
             fraction = math.max(0, fraction)
         end
         local source = eye + delta * fraction
@@ -172,10 +179,7 @@ function Gain.ShadowBeam(eye, origin, dir, right, up, halfAngle, radius, peak, c
         origin = source
     end
 
-    -- Preserve radiance * area (and hence light at a distance). Keep at least
-    -- one unit of radius and leave room in a half-float for bright boosted beams.
-    local factor = math.max(1, math.min(25, radius * radius, 60000 / math.max(1, peak)))
-    return origin, dir, radius / math.sqrt(factor), factor
+    return origin, dir, focusedRadius, factor
 end
 
 return Gain

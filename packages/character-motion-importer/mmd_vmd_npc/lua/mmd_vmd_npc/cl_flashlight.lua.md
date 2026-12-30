@@ -31,6 +31,7 @@ When Aim at character has a subject, both sliders adjust the light relative to t
 Cast shadows in Source checkbox only controls the projected texture.
 
 A close prop can lie in the crosshair even when the shoulder passes beside it. The automatic
-position stops short of the visible face, including with a positive forward offset. While
+position leaves room for the focused sphere at the visible face, even with a forward offset.
+The wall check uses the focused radius plus one unit, with a minimum of four. While
 the game cannot check clearance, the light stays at the eye. A missing sight trace clears
 the previous target and missing brightness samples are ignored.

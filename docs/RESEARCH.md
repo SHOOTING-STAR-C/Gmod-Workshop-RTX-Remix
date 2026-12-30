@@ -31,8 +31,14 @@ from 4 to 20 and from 6 to 30. The observer was removed before quitting.
 
 In the PR #74 review, a forward offset of 60 moved both lamps beyond a prop 24 units
 ahead when the shoulder trace missed it. Clamping along the view alone still put the
-MMD lamp beyond the face at 10 degrees pitch and 30 degrees yaw. With the surface normal
-in the calculation, both tests place the emitter at X = 20 (`cl_light_gain.lua:150`).
+MMD lamp beyond the face at 10 degrees pitch and 30 degrees yaw. In the first correction,
+accounting for the surface normal put both lamps at X = 20 for this case.
+
+On the public build at `a1f95b232`, a wooden crate 24.25 units away showed a dark circle
+with the MMD light. Both light centres stopped four units from the face, head on and at
+an angle, but the MMD sphere had radius six. Its edge went into the crate. The harness now
+checks gaps of five and seven for radii four and six (`cl_light_gain.lua:150`).
+
 The dev build's missing trace case from `test_remix_light_limits.py:88` also reproduced
 with both brightness meters. The startup checks now simulate an unanswered trace and
 recovery (`flashlight_harness.lua` and `dance_light_harness.lua`).
