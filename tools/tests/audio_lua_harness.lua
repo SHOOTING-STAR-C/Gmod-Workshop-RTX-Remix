@@ -100,4 +100,5 @@ else
     hooks.ShutDown()
     assert(log.shut)
 end
+assert(rawget(_G, "nlaudio") == nil, "a server's scripts would see the module's own name")
 print("ok " .. scenario)

@@ -211,13 +211,16 @@ end
 local function load_module()
     if not file.Exists("lua/bin/gmcl_nlaudio_win64.dll", "GAME") then return nil, "missing", "gmcl_nlaudio_win64.dll" end
     local ok, why = pcall(require, "nlaudio")
-    if not ok or not istable(nlaudio) or nlaudio.Version() ~= 1 then return nil, "failed", tostring(why) end
-    local opened, reason = nlaudio.Open(file.Read("data_static/nlaudio/heads.dat", "GAME") or "")
+    -- (kept under a name of the package's, which a server's scripts do not see: loader/client/server_view.lua)
+    local module = istable(nlaudio) and nlaudio or NativeLoaderAudioModule
+    nlaudio, NativeLoaderAudioModule = nil, module
+    if not ok or not istable(module) or module.Version() ~= 1 then return nil, "failed", tostring(why) end
+    local opened, reason = module.Open(file.Read("data_static/nlaudio/heads.dat", "GAME") or "")
     if not opened then
-        nlaudio.Close()
+        module.Close()
         return nil, "failed", reason
     end
-    return nlaudio
+    return module
 end
 -- The module is loaded when it is first wanted and stays, silent when switched off, until the map ends.
 function A.Update()

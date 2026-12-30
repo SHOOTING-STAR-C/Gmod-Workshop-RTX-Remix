@@ -25,6 +25,8 @@
 6. **On by default** (the user, 2026-12-30, after four recordings from the game were sent to them: "Yes, on by default"), each kind of sound, rooms and walls adjustable, one switch for all of it.
 
 7. **The finished mix can be recorded only in a game started with `-nlaudio_record`**: it holds other people's voices, and any server's script can call the module.
+8. **A server's scripts do not see it.** Settings, hooks and tables carry names that the package keeps from servers (`rtx`, `nativeloader`); the module's own
+   table `nlaudio` is put away under such a name as soon as it is loaded.
 
 ## Consequences
 
