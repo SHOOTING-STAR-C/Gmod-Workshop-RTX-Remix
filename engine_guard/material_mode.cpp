@@ -12,6 +12,7 @@
 #include "game_root.h"
 #include "image_memory.h"
 #include "mesh_fields.h"
+#include "prop_light.h"
 #include "queue_check.h"
 #include "raster_mode.h"
 #include "read_ahead.h"
@@ -456,6 +457,14 @@ slot_hooks::Hook model_decals(HMODULE engine) {
   return hook(model, kClearAll, reinterpret_cast<void*>(&keep_model_decals));
 }
 
+// Where the engine keeps the light of props (prop_light.h).
+const char* prop_light_of(HMODULE engine) {
+  constexpr std::size_t kRestoreColours = 16;
+  auto* model = from(engine, "VEngineModel016");
+  if (!table(model, engine, ".?AVCModelRender@@", kRestoreColours)) return "unknown model renderer";
+  return prop_light::prepare(engine, slot<const void*>(model, kRestoreColours));
+}
+
 class ModelDecalsHeld {
  public:
   ModelDecalsHeld() noexcept {
@@ -495,6 +504,7 @@ void rebuild(void* self) {
       // Nor is there anything to tell other copies of the game, or to wait for from any window.
       const window_messages::Silent windows(g.broadcast);
       const ModelDecalsHeld model_marks;
+      const prop_light::During light(!fixed);
       // ReloadMaterials(nullptr) uses the engine's release/restore notifications, including
       // MATERIAL_RESTORE_VERTEX_FORMAT_CHANGED. Collision meshes and the map remain live.
       g.refresh(self, nullptr);
@@ -742,6 +752,10 @@ const char* add_switch(const Frame& frame, bool constants) {
   const Image engine = image_of(GetModuleHandleW(L"engine.dll"));
   g.clear_model_decals = model_decals(GetModuleHandleW(L"engine.dll"));
   if (!g.clear_model_decals.address && g.log) g.log("[NativeLoader] Model decals can be lost on a renderer switch\n");
+  if (const char* why = prop_light_of(GetModuleHandleW(L"engine.dll")); why && g.log)
+    g.log("[NativeLoader] A renderer switch takes longer on a map with many props: %s\n", why);
+  if (const char* why = prop_light::prepare_variables(GetModuleHandleW(L"vstdlib.dll"), frame.modern); why && g.log)
+    g.log("[NativeLoader] A renderer switch computes the light of props again: %s\n", why);
   if (engine.base) g.decals = decal_cache::locate({engine.base, engine.size}, code_of, engine.functions);
   if (!g.decals.cache && g.log) g.log("[NativeLoader] Decals from before a renderer switch can be dark in Source\n");
   const Image api = image_of(GetModuleHandleW(L"shaderapidx9.dll"));

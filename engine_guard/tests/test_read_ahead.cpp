@@ -361,6 +361,23 @@ TEST_CASE("read ahead: a switch can follow while the light of the last one is on
   CHECK(wait_until_idle() && own_function() == own);
 }
 
+TEST_CASE("read ahead: it ends although somebody goes on to read other files of the map") {
+  fresh();
+  add("models/a.vvd", 9000);
+  const int material = add("materials/one.vmt", 200), texture = add("materials/a_color.vtf", 90 * kKilo);
+  void* const own = own_function();
+  {
+    const ahead::During files;
+    CHECK(right("models/a.vvd", 0));
+  }
+  CHECK(!ahead::idle());
+  for (int i = 0; i < 40; ++i) {
+    CHECK(right("materials/one.vmt", material) && right("materials/a_color.vtf", texture, 80));
+    Sleep(5);
+  }
+  CHECK(ahead::idle() && own_function() == own);
+}
+
 TEST_CASE("read ahead: another map's archive in the same place gets its own files") {
   fresh();
   ahead::limits_for_test(std::size_t{64} << 20, 400);

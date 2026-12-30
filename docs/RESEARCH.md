@@ -1,5 +1,81 @@
 # Research notes
 
+## What a switch reads from a packed map, 30 December 2026
+
+For [ADR 0740](decisions/0740-a-packed-maps-files-are-unpacked-ahead-of-a-switch.md). Offsets in `filesystem_stdio.dll` of the
+public build 27128702 unless another module or build is named. "All three" means that build, the dev build 27327625 and the
+x86-64 build. The map is gm_frutiger_aero, revision of 19 December (750 models, 3,204 static props).
+
+- **A packed file is unpacked whole for every read.** `CZipPackFile`'s function 7 (0x21080, dev 0x20d70, x86-64 0x20ee0)
+  reads from the archive inside a map. For a file of ZIP method 14 (LZMA) it reads all packed bytes, unpacks all of them into
+  a new block and copies the piece that was asked for. So a texture that is read in two steps, head and rest, is unpacked
+  twice. Only the reading holds the archive's lock (0x20ea0), so several threads can unpack at once.
+- **An archive's list:** 32 bytes for each file: start, size, packed size, hash of the name, preload number (0x10), method
+  (0x14), name (0x18). The list's address is at 0xa0 of the archive (x86-64 0xa8), the number of files 16 bytes behind it, and
+  the place where the files begin at 0x28 (0x20). Function 8 tells a file's name.
+- **How fast** (run, the game's own library in a program of its own, 32 logical processors): the 1,500 vertex and mesh files
+  of the map, 648 MB, take 6.4 s on one thread (102 MB/s), 2.8 on two, 1.4 on four, 0.75 on eight and 0.52 on twelve, each time
+  with the same bytes. The same on all three. The library starts outside the game with `tier0.dll` and `vstdlib.dll`: `Connect`,
+  `Init`, then `AddSearchPath` with the map's file.
+- **What one switch reads** (the game, `fs_monitor_read_from_pack 1`):
+
+  | Files | Reads | Unpacked for them |
+  |---|---:|---:|
+  | materials, 606 | 1,055 to 1,133 | 0.2 MB |
+  | normal maps, 23, to Source only | 46 | 280 MB |
+  | vertices (`.vvd`), 750 | 754 | 484 MB |
+  | meshes (`.dx90.vtx`), 750 | 750 | 173 MB |
+  | models (`.mdl`), 750 | 1,500 | 7 MB |
+  | light of props (`sp_hdr_*.vhv`), 3,204 | 3,204 | 119 MB |
+
+- **The order:** first every material and the textures it lacks. Then the models as the model cache's dictionary has them:
+  by name, lower case, with `/` for every slash (datacache.dll+0xc190, 0x12900), the vertices before the mesh, each in one
+  read on the main thread. Then the light, from the prop with the highest number down, on the file system's own thread. It
+  goes on for some two seconds after the reload.
+- **Which mesh files:** `.dx90.vtx` from DirectX level 90 on, `.dx80.vtx` from 80, else `.sw.vtx` (datacache.dll+0xdcf0). The
+  loader's recipe makes the second name the first, so both renderers read the same files.
+- **The model cache keeps little.** All its data may hold 64 MB (`datacachesize`). The vertices of this map's models are
+  474 MB, so most of them are gone before a switch asks, also without the flag "vertex format changed".
+- **Which maps are packed.** gm_construct and gm_csgoagency hold no packed file. A map that went through
+  `bspzip -repack -compress` holds nothing else.
+
+## The light of static props in a switch, 30 December 2026
+
+For [ADR 0741](decisions/0741-a-switch-computes-no-light-of-props-in-advance.md). Offsets in `engine.dll` of the public build
+27128702, then the dev build 27327625 and the x86-64 build. Times from gm_frutiger_aero, 3,204 static props.
+
+- **One pass through all props takes 1.1 s** with `r_radiosity 4`, about 0.3 ms for each: up to 162 rays for the light around it
+  (0x1e04c0). With 0 it takes 0.03 s. On the main thread.
+- **What starts a pass:**
+  - `R_StudioInitLightingCache` (0x1e4ee0, 0x1e55c0, 0x1de0d0), which a reload of all materials calls after it has built the
+    world's geometry again. It empties the light cache, stores the values of `r_worldlights`, `r_radiosity`, `r_avglight`,
+    `mat_fullbright` and `r_lightcache_numambientsamples`, and goes through the list of props.
+  - the check at the start of each screen update (0x1e4be0, called at 0x101dc5), when one of these five differs from the
+    stored value. The guard's own place in a frame, `BeginFrame`, comes after it.
+  - function 16 of `VEngineModel016`, `RestoreAllStaticPropColorData` (0x104740, 0x1044c0, 0xfd320), as its first call
+    (0x1e2270, 0x1e2930, 0x1db770). The reload calls it right after the first.
+  - the first picture after a reload: "Redownloading all lightmaps" (0xeca50) ends with function 6 of the static props' manager
+    (0x2253d0), which asks for the light of every prop (function 14 of `VEngineModel016`, 0x104570, with
+    `r_decalstaticprops 1`). It computes only what is not there.
+- **The list** starts at 0xd96630 (0xd89e90, 0xd9fe10). A prop has its flags at 0x1e8 (4: static light computed), the next prop
+  at 0x218 and the purpose it was last asked for at 0x220. Three functions read the list: the two passes, and the one that
+  adds a prop when a map starts (0x1e15d0), in front. The end of a map empties it (0x1e02a0).
+- **The engine computes on demand.** `LightcacheGetStatic` (0x1e3a70, 0x1e4120, 0x1dcc70) computes the static light when flag 4 is
+  missing, the purpose differs from the last one and has bit 1. Drawing asks with 7, or with 6 for a prop with light from the
+  map's compiler (`sp_*.vhv`) where the device adds dynamic light to it, so that one never needs the static light.
+- **Setting a console variable from native code,** the same on public and dev, tried in a program of its own with the game's
+  `vstdlib.dll`:
+
+  | | `VEngineCvar004` | `VEngineCvar007` (x86-64) |
+  |---|---|---|
+  | `ICvar::FindVar` | function 12 | function 16 |
+  | `IConVar` in a `ConVar` | at 0x30, 5 functions | at 0x30, 8 functions |
+  | `IConVar::SetValue(int)` | function 0 | function 1, after one for a colour |
+  | `IConVar::GetName` | function 3 | function 4 |
+
+  In both a `ConVar` has its name at 0x18, its flags at 0x28 (0x4000: cheats only; the two above have none), the first variable of that name at 0x38, its
+  default at 0x40 and its value as text at 0x48. The numbers behind the text are encoded on x86-64.
+
 ## Where the time of checks and package builds went, 30 December 2026
 
 Measured on the main development machine (32 threads) beside other work, so times are upper bounds. ADRs 0720 to 0723.
@@ -164,7 +240,8 @@ records [0633](decisions/0633-lua-material-values-survive-a-switch.md) to
   render targets, restore the others, remove the unused. Loading a texture under a new name is entry 7 and uses none of
   them. `IMaterialSystem::ReloadTextures` (slot 68, 72 on x86-64) names the manager in its 35 bytes. The same on all
   three.
-- **The same flag** has datacache.dll drop every model's vertex and mesh files (+0x12900), so they are read again, and
+- **The same flag** has datacache.dll drop every model's vertex and mesh files (+0x12900), so they are read again
+  ([how, and how long it takes](#what-a-switch-reads-from-a-packed-map-30-december-2026)), and
   engine.dll (+0x113a20) remove the decals of every model (slot 11 of `CModelRender`, 0x103e20). Marks on the map stay.
 - **Copies of the game find each other by a marked window** (read; the same on all three, on x86-64 at other addresses).
   shaderapidx9.dll makes a hidden child window of its own, class `shaderdx8`, and gives it the user data 0xfeeddead

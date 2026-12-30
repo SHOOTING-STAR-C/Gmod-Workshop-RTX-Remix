@@ -181,6 +181,7 @@ void plan(void* archive, std::span<const Packed> all) {
   g.first[1] = g.lights = count(0);
   g.textures = g.lights + count(1);
   g.models_begun = false;
+  g.files.reserve(found.size());
   for (auto& item : found) {
     g.index[item.at] = static_cast<int>(g.files.size());
     g.files.push_back({item.at, all[item.at], item.kind, Is::packed, std::move(item.name), nullptr});
@@ -377,7 +378,8 @@ bool serve(void* archive, int at, void* to, int room, int bytes, std::int64_t pl
   const int index = g.index[at];
   // The next map's archive can lie where the last one's did, before the threads are through with that.
   if (index >= 0 && !same(g.files[index].packed, file)) return false;
-  g.last = Clock::now();
+  // After the reload only the light is still to come. Others read textures and materials for as long as they like.
+  if (index >= 0 && static_cast<std::size_t>(index) < g.textures) g.last = Clock::now();
   Data data = index < 0 ? nullptr : take(lock, index, last_piece);
   if (!data && !whole && here && !g.over && file.size >= kWorth) data = piece(lock, archive, at, file, last_piece);
   else if (!data) ++g.counts.asked;

@@ -4,7 +4,7 @@ add_library(nl_engine_guard STATIC guard.cpp watchdog.cpp load_overlay.cpp load_
   game_root.cpp packed_reader.cpp render_recipes.cpp render_recipe_write.cpp eye_alias.cpp threaded_cancel.cpp reshade_settings.cpp
   world_lists.cpp material_mode.cpp shader_names.cpp source_marker.cpp texture_keep.cpp shadow_depth.cpp
   window_messages.cpp model_files.cpp decal_cache.cpp mesh_fields.cpp world_batches.cpp
-  source_material.cpp read_ahead.cpp)
+  source_material.cpp read_ahead.cpp prop_light.cpp)
 target_include_directories(nl_engine_guard PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(nl_engine_guard PRIVATE nl_core nl_build_options user32 gdi32)
 
@@ -33,7 +33,7 @@ add_executable(nl_engine_guard_tests ../loader/tests/test_main.cpp tests/test_gu
   tests/test_shader_names.cpp tests/test_slot_hooks.cpp tests/test_source_marker.cpp tests/test_texture_keep.cpp
   tests/test_shadow_depth.cpp tests/test_window_messages.cpp tests/test_model_files.cpp
   tests/test_decal_cache.cpp tests/test_mesh_fields.cpp tests/test_world_batches.cpp
-  tests/test_source_material.cpp tests/test_read_ahead.cpp)
+  tests/test_source_material.cpp tests/test_read_ahead.cpp tests/test_prop_light.cpp)
 target_include_directories(nl_engine_guard_tests PRIVATE ../loader/tests)
 # The recipe tests run the loader's original x86-64 patches on private copies of the engine bytes.
 target_link_libraries(nl_engine_guard_tests PRIVATE nl_engine_guard nl_core nl_build_options)

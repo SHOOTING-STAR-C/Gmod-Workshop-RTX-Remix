@@ -18,6 +18,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -704,6 +705,99 @@ TEST_CASE("material switch: only a live family change holds model decals, and an
     CHECK(mode::request() == Family::fixed);
     CHECK(clear() == baseline + (available ? 4 : 6));
     game.hide(game.engine, "");
+  }
+}
+
+TEST_CASE("material switch: its own reloads compute no light of props in advance, and the game's do") {
+  for (const bool known : {true, false}) {
+    Game game;
+    const auto computed = function<fake::Draw>(game.engine, "nl_light_computed");
+    void* const model = object(game.engine, "VEngineModel016");
+    std::optional<Change> other;
+    if (!known) other.emplace(&slots(model)[16], reinterpret_cast<void*>(&other_question));
+    CHECK(mode::install(Realm::menu));
+    game.frame();
+    game.raster(kSource);
+    for (const auto family : {Family::source, Family::fixed, Family::source}) {
+      const int before = computed();
+      mode::request(family);
+      game.frame();
+      // The model renderer's function, where it is another one, computes nothing here.
+      CHECK(mode::request() == family && computed() == before + (known ? 0 : 1));
+    }
+    const int before = computed();
+    reinterpret_cast<void (*)(void*, const char*)>(slots(game.system)[69])(game.system, nullptr);
+    CHECK(computed() == before + (known ? 2 : 1));
+  }
+}
+
+namespace {
+// The values of the two console variables that the engine's reload finds.
+using Value = int (*)(const char*);
+Value g_value = nullptr;
+int g_radiosity = 0, g_lights = 0;
+void note_variables() {
+  g_radiosity = g_value("r_radiosity");
+  g_lights = g_value("r_worldlights");
+}
+}  // namespace
+TEST_CASE("material switch: Source's values of the props' light come with the reload, and go with the next") {
+  for (const bool extended : {false, true}) {
+    Game game(extended);
+    g_value = function<Value>(game.cvars, "nl_fake_value");
+    const auto choose = function<void (*)(const char*, const char*)>(game.cvars, "nl_fake_choose");
+    const auto wrong = function<int (*)()>(game.cvars, "nl_fake_wrong_calls");
+    game.state->reading = &note_variables;
+    const auto visit = [&](Family family, int radiosity, int lights) {
+      mode::request(family);
+      game.frame();
+      CHECK(mode::request() == family && g_radiosity == radiosity && g_lights == lights);
+      CHECK(g_value("r_radiosity") == radiosity && g_value("r_worldlights") == lights);
+    };
+    choose("r_radiosity", "0");
+    choose("r_worldlights", "2");
+    CHECK(mode::install(Realm::menu));
+    game.frame();
+    game.raster(kSource);
+    CHECK(g_value("r_radiosity") == 0 && g_value("r_worldlights") == 2);
+    visit(Family::source, 4, 4);
+    visit(Family::fixed, 0, 2);
+    // Values that are high enough stay, and so does what somebody chooses meanwhile.
+    choose("r_worldlights", "6");
+    visit(Family::source, 4, 6);
+    choose("r_radiosity", "3");
+    visit(Family::fixed, 3, 6);
+    choose("r_worldlights", "2");
+    visit(Family::source, 4, 4);
+    choose("r_radiosity", "0");
+    choose("r_worldlights", "2");
+    visit(Family::fixed, 0, 2);
+    visit(Family::source, 4, 4);
+    visit(Family::fixed, 0, 2);
+    // A value that Source found is not the guard's to change.
+    choose("r_radiosity", "4");
+    visit(Family::source, 4, 4);
+    visit(Family::fixed, 4, 2);
+    choose("r_radiosity", "0");
+    visit(Family::source, 4, 4);
+    visit(Family::fixed, 0, 2);
+    CHECK(wrong() == 0);
+  }
+  // Without one of them, or with another one in its place, neither is touched, and the switch works.
+  for (const char* const name : {"r_radiosity", "r_worldlights", "*", "+"}) {
+    Game game;
+    g_value = function<Value>(game.cvars, "nl_fake_value");
+    for (const char* const each : {"r_radiosity", "r_worldlights", "another"})
+      function<void (*)(const char*, const char*)>(game.cvars, "nl_fake_choose")(each, "1");
+    function<void (*)(const char*)>(game.cvars, "nl_fake_missing")(name);
+    CHECK(mode::install(Realm::menu));
+    game.frame();
+    game.raster(kSource);
+    mode::request(Family::source);
+    game.frame();
+    function<void (*)(const char*)>(game.cvars, "nl_fake_missing")("");
+    CHECK(mode::request() == Family::source && g_value("r_radiosity") == 1 && g_value("r_worldlights") == 1);
+    CHECK(g_value("another") == 1);
   }
 }
 
