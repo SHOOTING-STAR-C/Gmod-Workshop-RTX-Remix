@@ -23,8 +23,10 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
 - **2026-12-30 UTC · Claude · [Light through glass, lenses and mirrors](../decisions/0680-light-through-glass-is-followed-from-the-lamps.md)
   and the tool [Glass & Optics](../decisions/0681-optical-things-are-made-with-one-tool.md)** on `claude/optics-caustics`, runtime patches 0258 and 0259. A test
   program of the renderer alone against a brute-force tracer, and two hidden starts on gm_construct at 4K: a rainbow on the hangar's brick, the table of
-  lenses, the mirror's patch, props of glass, ice and gold, the flashlight at night, both ways of the renderer switch. One body costs 0.2 to 0.4 ms.
-  Next: somebody plays with the tool on a server with a second player, and looks at the spot of a ball from close by, where the cells still show faintly.
+  lenses, the mirror's patch, props of glass, ice and gold, the flashlight at night, both ways of the renderer switch. A review of the renderer's code
+  found nine faults, all repaired. A third start with the imported renderer: ragdolls, five bottles turning in low sun without a hitch, a saved game and a
+  duplicate, Source and back (video memory 3,692 MB, 2,746, 3,575), a map change; and a server with a second player. One body costs 0.2 to 0.4 ms.
+  Next: a person plays with the tool, and looks at the spot of a ball from close by, where the cells still show faintly.
 
 - **2026-12-30 UTC · Claude · Checks and packages that repeat no work**, on `claude/faster-checks` from `d35c76c45`
   ([0720](../decisions/0720-one-command-runs-what-a-branch-can-break.md) to [0723](../decisions/0723-a-packages-bytes-are-worked-on-once.md)).

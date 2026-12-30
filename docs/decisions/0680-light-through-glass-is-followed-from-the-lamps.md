@@ -48,6 +48,10 @@ The pass itself takes 0.17 to 0.27 ms for one body and 0.38 to 0.46 for seven. W
 through the glass that it replaces are no longer traced. Video memory: 7, 14 or 26 MiB for low, medium and high. The game's own memory does not change
 measurably.
 
+The imported renderer on gm_construct, after a review had bounded every loop: five bottle props turning through all poses in low sun, where light grazes the
+ground for thousands of units, take 0.51 ms in the pass (median; 90 % below 0.75), and no frame is longer than without the light. The game drawing with its own
+shaders holds 2,746 MB of video memory with seven bodies in view, 3,692 before and 3,575 after.
+
 A still picture changes from frame to frame by at most one step of 255, as with the feature off, and with a moving camera the light on no part of
 the picture jumps more than without it.
 
