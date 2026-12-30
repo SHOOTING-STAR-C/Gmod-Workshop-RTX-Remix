@@ -36,6 +36,9 @@ It is a tool with server code, like the rest of [`glass/`](../../glass/README.md
 The server checks every line of text it is sent, counts bodies towards the limit for props, puts down at most five a second for each player, and asks prop
 protection (`CPPICanTool`) before it changes a thing.
 
+Tried in the game: a server with two players, the second joining later; a saved game and a duplicate with drum, cone, ragdoll, gem and lens; a map change with
+seven bodies in the world.
+
 ## Consequences
 
 - A prop with holes in its surface may throw odd light. The tool says which shapes are made for it.

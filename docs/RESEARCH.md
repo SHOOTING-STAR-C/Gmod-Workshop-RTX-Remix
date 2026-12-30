@@ -17983,8 +17983,10 @@ Read in `engine.dll` of the public, dev and x86-64 builds, and from map files; n
 - **Cells that are cut need borders of the second order.** From its middle and its derivatives a cell knows its border to the first order only; beside a cell
   that was cut into sixteen the difference is a dark crack of up to half the light. An eighth of the derivative's change from cell to cell closes it.
 - **The bright rims of broken panes are found by the size of triangles** (`glass_glint.slangh`): lower than 1 to 2 cm, with corner normals that lean. The neck
-  of a bottle, a hand or an arm of glass consists of such triangles, and in direct sun it is white as chalk; `rtx.gmod.glassEdgeGlints` 0 shows it as clear
-  glass. Glass that mirrors more than 5 % head on (index 1.6 and up) counts there as the dull facet of a crack.
+  of a bottle, a hand or an arm of glass consists of such triangles, and in direct sun it was white as chalk; `rtx.gmod.glassEdgeGlints` 0 showed it as clear
+  glass. Glass that mirrors more than 5 % head on (index 1.6 and up) counts there as the dull facet of a crack. Optical bodies are exempt from both.
+- **Light goes straight through a thin wall in this renderer**, whatever the roughness: that dulls only what the wall mirrors. A rough wall has to bend it:
+  in through one facet, out through another, the prism between them turns the ray by the index less one times their angle.
 
 ## Foam on the water (2026-12-30, Claude; [ADR 0710](decisions/0710-foam-covers-a-share-of-the-water-and-opens-by-holes.md), [ADR 0711](decisions/0711-the-renderer-makes-foam-where-water-breaks.md))
 

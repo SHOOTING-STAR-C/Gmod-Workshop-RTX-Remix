@@ -3,34 +3,134 @@ From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
 Date: Wed, 30 Dec 2026 05:25:24 -0700
 Subject: [PATCH 259/259] Let rough glass blur what is behind it
 
-A rough face of an optical body is many small facets: each ray meets one of them.
----
- docs/fork-touchpoints.md                      |  2 ++
- ...lucent_surface_material_interaction.slangh | 24 +++++++++++++++++++
- 2 files changed, 26 insertions(+)
+A rough face of an optical body is many small facets: each ray meets one of them. A thin wall with rough faces is a small prism with another facet on its far side, and sends light a little aside.
 
+Optical bodies have no rims and cracks like those of broken panes: the small, smoothly shaded triangles of a bottle's neck or of a hand were taken for rims, and were white as chalk in the sun.
+---
+ docs/Caustics.md                              |  6 +-
+ docs/fork-touchpoints.md                      |  3 +
+ src/dxvk/rtx_render/rtx_fork_optics.cpp       |  2 +-
+ src/dxvk/rtx_render/rtx_optics_api.h          |  3 +-
+ .../shaders/rtx/algorithm/glass_glint.slangh  | 11 +++-
+ ...lucent_surface_material_interaction.slangh | 62 ++++++++++++++++++-
+ 6 files changed, 79 insertions(+), 8 deletions(-)
+
+diff --git a/docs/Caustics.md b/docs/Caustics.md
+index e19163255..1ba8720e6 100644
+--- a/docs/Caustics.md
++++ b/docs/Caustics.md
+@@ -9,7 +9,11 @@ frame, and stores where it lands, in the world, where every ray that lights a su
+ `d3d9.dll` exports `rtxoptics_SetMaterials` ([`rtx_optics_api.h`](../src/dxvk/rtx_render/rtx_optics_api.h)): a list of materials, each with the
+ hash of the texture that names it, a refractive index, a dispersion, a color over a distance, a roughness and a wall thickness, or a metal. Draws
+ with that texture are made of it. A mod's material does the same with the inputs `solid_glass`, `optic_body`, `optic_dispersion` and
+-`optic_roughness`. A body has to be closed, its triangles have to look outwards, and round faces need smooth normals.
++`optic_roughness`. A body has to be closed, its triangles have to look outwards, and round faces need smooth normals. It is smooth all over: the
++highlights of rims and cracks that broken panes have (`glass_glint.slangh`) are not drawn on it, or the neck of a bottle would be white in the sun.
++
++A roughness blurs what is behind the glass. Each ray meets one of the many facets of the face, and the same ray in the next frame another. In a solid
++body that bends the way through it. A thin wall is a small prism then, with one facet on each side, and light goes on a little aside instead of straight.
+ 
+ ## How the light is followed
+ 
 diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
-index d8b5b6e37..a04932a71 100644
+index d8b5b6e37..9df821ec1 100644
 --- a/docs/fork-touchpoints.md
 +++ b/docs/fork-touchpoints.md
-@@ -5267,6 +5267,8 @@ light from the lamps and stores it in the world, where the direct and the indire
+@@ -5267,6 +5267,9 @@ light from the lamps and stores it in the world, where the direct and the indire
  - **`src/mdl/Base/AperturePBR_Translucent.mdl`**, **`rtx_material_data.h`**, **`rtx_materials.h`**, **`rtx_remix_api.cpp`**,
    **`shared_constants.h`**, **`surface_material.h`**, **`translucent_surface_material.slangh`** — the inputs `optic_body`, `optic_dispersion` and
    `optic_roughness`; the color of an optical body counts over its whole way.
 +- **`src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh`** — **inline** after the shading normal: a rough
-+  face of an optical body is many facets, and a ray meets one of them.
++  face of an optical body is many facets, and a ray meets one of them. A rough thin wall sends light a little aside: its direction stands in the place of
++  the diffuse layer's color, with the flag of optical bodies, for `translucentSurfaceMaterialInteractionThinWallOnward`.
  - **`src/dxvk/rtx_render/rtx_scene_manager.cpp`** — **inline** in `determineMaterialData` and `submitExternalDraw`: materials of the list.
    **`rtx_instance_manager.cpp`**, **`rtx_accel_manager.cpp/.h`** — which surfaces throw light. In `submitExternalDraw` the boxes of the submeshes are no
    longer united: meshes of the API have a box now, for the lattices, and it must not keep their instances out of sight.
+diff --git a/src/dxvk/rtx_render/rtx_fork_optics.cpp b/src/dxvk/rtx_render/rtx_fork_optics.cpp
+index 1bbb2a485..2fd71ca15 100644
+--- a/src/dxvk/rtx_render/rtx_fork_optics.cpp
++++ b/src/dxvk/rtx_render/rtx_fork_optics.cpp
+@@ -69,8 +69,8 @@ namespace dxvk::optics {
+         glass.setSolidGlass(true);
+         glass.setOpticBody(true);
+         glass.setDispersion(std::clamp(source.dispersion, 0.f, 0.2f));
+-        glass.setRoughness(roughness);
+       }
++      glass.setRoughness(roughness);
+       MaterialData material { glass };
+       material.m_throwsCaustics = throws && !(source.wall > 0.f);
+       return std::make_shared<const MaterialData>(std::move(material));
+diff --git a/src/dxvk/rtx_render/rtx_optics_api.h b/src/dxvk/rtx_render/rtx_optics_api.h
+index 03b7064c0..d6b271b89 100644
+--- a/src/dxvk/rtx_render/rtx_optics_api.h
++++ b/src/dxvk/rtx_render/rtx_optics_api.h
+@@ -31,7 +31,8 @@ typedef struct rtxoptics_Material {
+   float color[3];         /* sRGB, 0 to 1. Glass: the color that white light has after `distance` in it. Metal: the color that it mirrors */
+   float distance;         /* units of the game, more than 0 */
+   float roughness;        /* 0 polished, 0.3 frosted, 1 quite dull */
+-  float wall;             /* units; 0: solid. Else the body is hollow and its walls are this thick, as a bulb's: light goes on straight */
++  float wall;             /* units; 0: solid. Else the body is hollow and its walls are this thick, as a bulb's: light goes on straight,
++                             or a little aside where they are rough */
+ } rtxoptics_Material;
+ 
+ #ifdef __cplusplus
+diff --git a/src/dxvk/shaders/rtx/algorithm/glass_glint.slangh b/src/dxvk/shaders/rtx/algorithm/glass_glint.slangh
+index ffb0d1a7a..c00410818 100644
+--- a/src/dxvk/shaders/rtx/algorithm/glass_glint.slangh
++++ b/src/dxvk/shaders/rtx/algorithm/glass_glint.slangh
+@@ -137,16 +137,21 @@ vec3 glassGlint(Surface surface, RayInteraction rayInteraction, SurfaceInteracti
+   const float unitsPerMeter = cb.metersToWorldUnitScale;
+   const float centimeters = 100.0f / unitsPerMeter;
+ 
++  // Optical bodies (rtx_fork_optics.h) are smooth all over, however dense their glass, and have no sides: small triangles whose normals lean are
++  // those of a bottle's neck or of a hand. Taken for rims they were white as chalk in the sun.
++  const bool isOptic = (glass.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPTIC) != 0;
++
+   // Most of what glass shows is face: the corners are read only where the area allows a side.
+   float rim = 0.0f;
+   vec3 axis = vec3(0.0f);
+-  if (surfaceInteraction.triangleArea * centimeters * centimeters < 100.0f)
++  if (!isOptic && surfaceInteraction.triangleArea * centimeters * centimeters < 100.0f)
+   {
+     axis = glassRimAxis(surface, rayInteraction.primitiveIndex, surfaceInteraction.triangleNormal, surfaceInteraction.triangleArea, centimeters, rim);
+   }
+ 
+-  const float facet = glassGlintFacet(glass.baseReflectivity);
+-  const float face = rayInteraction.frontHit ? (1.0f - rim) * glassGlintShare(glass.baseReflectivity) : 0.0f;
++  const float headOn = isOptic ? 0.0f : glass.baseReflectivity;
++  const float facet = glassGlintFacet(headOn);
++  const float face = rayInteraction.frontHit ? (1.0f - rim) * glassGlintShare(headOn) : 0.0f;
+   if (face <= 0.0f && rim <= 0.0f)
+   {
+     return vec3(0.0f);
 diff --git a/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh b/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh
-index 19087653a..db306fc57 100644
+index 19087653a..8c37cea40 100644
 --- a/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh
 +++ b/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh
-@@ -275,6 +275,30 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
+@@ -39,6 +39,16 @@ float translucentSurfaceMaterialInteractionGetThinWallThickness(
+   return -translucentSurfaceMaterialInteraction.thicknessOrMeasurementDistance;
+ }
+ 
++// NV-DXVK start (GMod): where light goes on that passes a thin wall: straight on, but for a rough one, which sends it a little aside. Such a wall has
++// the flag of optical bodies, and the direction in the place of the diffuse layer's color, which it does not have (rtx_fork_optics.h).
++vec3 translucentSurfaceMaterialInteractionThinWallOnward(
++  TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteraction, vec3 outputDirection)
++{
++  return (translucentSurfaceMaterialInteraction.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPTIC) != 0 ?
++    normalize(vec3(translucentSurfaceMaterialInteraction.diffuseColor)) : -outputDirection;
++}
++// NV-DXVK end
++
+ f16vec3 translucentSurfaceMaterialInteractionResolveTransmittanceColor(f16vec3 transmittanceColor)
+ {
+   transmittanceColor = saturate(transmittanceColor * cb.translucentMaterialArgs.transmittanceColorScale + cb.translucentMaterialArgs.transmittanceColorBias);
+@@ -275,6 +285,45 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
  
    translucentSurfaceMaterialInteraction.isAnimatedWater = surface.isAnimatedWater;
    translucentSurfaceMaterialInteraction.shadingNormal = getBentNormal(surfaceInteraction.geometryNormal, normal, -minimalRayInteraction.viewDirection);
 +  // NV-DXVK start (GMod): a rough face of an optical body is many small facets, and a ray meets one of them (rtx_fork_optics.h)
++  bool isRoughWall = false;
++  vec3 onward = vec3(0.0f);
 +  if (float(translucentSurfaceMaterial.roughness) > 0.02f)
 +  {
 +    const vec3 smoothNormal = vec3(translucentSurfaceMaterialInteraction.shadingNormal);
@@ -45,11 +145,24 @@ index 19087653a..db306fc57 100644
 +      const uint salt = asuint(surfaceInteraction.position.x) * 0x9e3779b1u ^ asuint(surfaceInteraction.position.y + surfaceInteraction.position.z) * 0x85ebca77u;
 +      RNG rng = createRNGAnywhere(cb.frameIdx, 1049 + ((salt ^ (salt >> 15)) & 63u));
 +      const vec2 u = vec2(getNextSampleBlueNoise(rng), getNextSampleBlueNoise(rng));
-+      const vec3 facet = calcGGXVisibleNormalDistributionSample(vec2(square(float(translucentSurfaceMaterial.roughness))), localView, u);
++      const vec2 unevenness = vec2(square(float(translucentSurfaceMaterial.roughness)));
++      const vec3 facet = calcGGXVisibleNormalDistributionSample(unevenness, localView, u);
 +      const vec3 roughNormal = normalize(tangent * facet.x + bitangent * facet.y + smoothNormal * facet.z);
 +      if (dot(roughNormal, view) > 0.01f)
 +      {
 +        translucentSurfaceMaterialInteraction.shadingNormal = roughNormal;
++
++        // A thin wall with two smooth faces bends no light. Those of a rough one are not alike: it is a small prism with another facet at its far side.
++        if (float(translucentSurfaceMaterial.thicknessOrMeasurementDistance) < 0.0f)
++        {
++          const vec2 farU = vec2(getNextSampleBlueNoise(rng), getNextSampleBlueNoise(rng));
++          const vec3 farFacet = calcGGXVisibleNormalDistributionSample(unevenness, localView, farU);
++          const vec3 farNormal = normalize(tangent * farFacet.x + bitangent * farFacet.y + smoothNormal * farFacet.z);
++          const float index = max(float(translucentSurfaceMaterial.refractiveIndex), 1.0f);
++          onward = refract(refract(-view, roughNormal, 1.0f / index), farNormal, index);
++          // What the far facet throws back goes straight on instead.
++          isRoughWall = dot(onward, smoothNormal) < -0.01f;
++        }
 +      }
 +    }
 +  }
@@ -57,3 +170,37 @@ index 19087653a..db306fc57 100644
    translucentSurfaceMaterialInteraction.normalDetail = float(1.0 - dot(float3(translucentSurfaceMaterialInteraction.shadingNormal), float3(surfaceInteraction.geometryNormal)));
    translucentSurfaceMaterialInteraction.baseReflectivity = translucentSurfaceMaterial.baseReflectivity;
    translucentSurfaceMaterialInteraction.refractiveIndex = translucentSurfaceMaterial.refractiveIndex;
+@@ -302,6 +351,13 @@ TranslucentSurfaceMaterialInteraction translucentSurfaceMaterialInteractionCreat
+   {
+     translucentSurfaceMaterialInteraction.flags |= TRANSLUCENT_SURFACE_MATERIAL_FLAG_USE_DIFFUSE_LAYER | TRANSLUCENT_SURFACE_MATERIAL_FLAG_FOAM;
+   }
++  if (isRoughWall && (translucentSurfaceMaterialInteraction.flags &
++      (TRANSLUCENT_SURFACE_MATERIAL_FLAG_USE_DIFFUSE_LAYER | TRANSLUCENT_SURFACE_MATERIAL_FLAG_ENABLE_TRANSMISSION_MASK)) == 0)
++  {
++    translucentSurfaceMaterialInteraction.flags |= TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPTIC;
++    translucentSurfaceMaterialInteraction.diffuseColor = onward;
++    translucentSurfaceMaterialInteraction.diffuseOpacity = 0.0f;
++  }
+   // NV-DXVK end
+ 
+ #ifdef RAY_TRACING_PRIMARY_RAY
+@@ -803,7 +859,8 @@ SurfaceMaterialInteractionSample translucentSurfaceMaterialInteractionCalcSpecul
+     throughput = evalThinTransmissionGeometricSeriesThroughput(outsideFresnel, insideFresnel, volumeAttenuation);
+ 
+     // ray direction never changes for thin-walled materials
+-    inputDirection = -outputDirection;
++    // NV-DXVK (GMod): but for rough ones
++    inputDirection = translucentSurfaceMaterialInteractionThinWallOnward(translucentSurfaceMaterialInteraction, outputDirection);
+     penetrateSurface = true;
+   }
+ 
+@@ -1176,7 +1233,8 @@ SurfaceMaterialInteractionPSRSample translucentSurfaceMaterialInteractionCalcPSR
+ 
+     // ray direction never changes for thin-walled materials
+     vectorTransform = getIdentityQuaternion();
+-    inputDirection = -outputDirection;
++    // NV-DXVK (GMod): but for rough ones
++    inputDirection = translucentSurfaceMaterialInteractionThinWallOnward(translucentSurfaceMaterialInteraction, outputDirection);
+     penetrateSurface = true;
+   }
+ 
