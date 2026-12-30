@@ -1,5 +1,70 @@
 # Research notes
 
+## The radiance cache and the light that bounces into the shade, 30 December 2026
+
+Pictures at 1920 by 1080 in a test copy of the public build, runtime 0254, RTX 5090. [ADR 0730](decisions/0730-the-radiance-cache-learns-the-light-itself.md).
+
+- **The yardstick is the same view without a cache**, `rtx.integrateIndirectMode` 0, set in the running game with `RTXDebug.Remix.SetConfig`. Two such
+  pictures differ by 0.2 steps of 255. The first switch to it stops the picture for half a minute while the driver compiles that mode's pipelines.
+- **What breaks the cache:** NRC's quotient. With `learnIrradiance` its answer is multiplied by albedo plus base reflectivity (`NrcUpdateOnHit` in the
+  library's `Nrc.hlsli`), so what it learns is the light divided by them; the training itself is closed. Remix hands it both times the opacity (`calcBaseReflectivity` and `albedoToAdjustedAlbedo` in `utility/brdf.slangh`). `updateNrcOnHit` registers a see-through texel as a
+  vertex before the path may leave through `opaqueLobeTypeOpacityTransmission`, so the light from behind it is divided by next to nothing. Texels
+  count from `rtx.resolveTransparencyThreshold` (0.004) on.
+- **Evidence, the doorway of gm_construct with one imported character:** as shipped 7.6; with alpha-blended draws left out of the scene 0.9; with
+  `learnIrradiance` off 0.4. The empty lawn 0.4, a white plate 0.7, the G-Man 1.0 as shipped. Clamping the training light at 10 or 100: 7.7 and 7.5. At ten
+  other places the same character, two metres from the camera instead of 60 units, did no harm as shipped (scenery 0.6 off with either setting).
+- **Where it is worst:** gm_flatgrass in the sun, the character 60 units from the camera: 21 steps off as shipped, before and after a tour, her face dark
+  blue; 0.3 and 0.4 without the division.
+- **It is not** the average brightness (`adapted_yf` in the log is 0.2 to 0.5 in these scenes), not lamps or geometry (the picture without a cache has the
+  same of both), not the build of 28 December against today's, and not the start of the cache alone.
+- **Traps of such a test.** A character is drawn only while the player stands where the server sends it: a camera of `CalcView` alone shows an empty lawn.
+  Figures move between pictures, so blocks whose outlines differ have to be left out. A revolving billboard on gm_csgoagency changes its poster.
+- **An old picture's sun can be found from its shadows:** trace from the camera to points that are lit and points in the shade, and from there towards
+  every direction. 35 points and a second view left one: 48 degrees high at bearing 170.
+- **Where the division does not matter:** ten places on gm_construct and nine on gm_csgoagency without a character 0.86 and 2.63 with it, 0.85 and 2.59
+  without; four rooms 3.63 and 3.68. Rooms are a little brighter with the cache than without it in either case.
+- `learnIrradiance` is compiled into the ray tracing shaders (ADR 0527): the first switch in a session costs 7 s of compiling in the background, during
+  which the general shaders run. Timings need both sets made ready first.
+
+### A live change of the cache's quality preset loses the graphics device (not repaired)
+
+- **Players can reach it.** "Graphics preset" on the add-on's RTX tab sets `rtx.graphicsPreset` in the running game (`push` in `nativeloader_menu.lua`), and
+  the renderer then changes the cache's preset (`applyIndirectPreset` in `rtx_options.cpp`). With `nativeloader_remix_reapply 1`, which is off by default, a saved
+  choice is set again 4 s after each map start. The package uploaded on 30 December at 05:43 UTC (renderer 8b72b905) has both.
+- **11 of 12 live changes lost the device** and ended the game, in eleven starts on `gm_construct`:
+
+  | Renderer | Changed | Settings | Lost | Of these on a quiet machine |
+  |---|---|---|---|---|
+  | 8b72b905 (runtime 0254) | the cache's preset | as shipped | 2 of 2 | 1 |
+  | 8b72b905 | the cache's preset | `learnIrradiance` off (ADR 0730) | 2 of 2 | 1 |
+  | dda7d1c5 (runtime 0260) | the cache's preset | as shipped | 2 of 2 | 2 |
+  | dda7d1c5 | the cache's preset | `rtx.bakeShaderOptions` off, nothing baked into the shaders | 3 of 3 | 0 |
+  | dda7d1c5 | the graphics preset | as shipped | 2 of 3 | 1 |
+
+  So it is older than ADR 0730. By the rule for crashes only the quiet ones count. Beside the others, programs were busy or could not be measured.
+- **A shader touches memory that is not there.** At each loss Windows' System log has 102 errors of `nvlddmkm` (id 13): `MMU Fault` in 34 shader units, with the same
+  two register values (0x1c813b60, 0x1104) every time, on both renderers and without baked options too.
+  To read them after a lost device: `Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='nvlddmkm'}`, the text is in `Properties`.
+- **It happens at once.** The driver's first error (id 153) comes 33 to 39 ms after `Selected High preset mode`, the 102 half a second later. What the renderer logs
+  is the aftermath: a network ready after 0.6 to 0.8 s instead of 3 ms, then `EndFrame call failed. Reason: Unexpected condition occured during processing` and `VK_ERROR_DEVICE_LOST`, 0.9 to 1 s
+  after the change and once 7.5 s. `last_gpu_crash.json` says queue submission, with 2.1 to 2.8 of 32.9 GB of video memory in use.
+- **A new network alone does not do it:** 390 others in the 26 runs of that day went well, ready after 3 ms (median; `resetHistory`, `maxExpectedAverageRadianceValue` and
+  `learnIrradiance` make one too).
+- **The number of training rounds is enough:** `targetNumTrainingIterations` alone from 4 to 3 lost the device at its first change, 33 ms after it and with
+  the same errors. `smallestResolvableFeatureSizeMeters` alone, eight changes and eight new networks before that, did nothing. `trainingMaxPathBounces` alone was not
+  tried. The machine was busy, so by the rule this run is a pointer and no proof.
+- **With the cache off during the change nothing is lost:** eight changes in a row (`rtx.integrateIndirectMode` 0, the preset, 2 again), each with a new
+  network, went well. The next one, made directly, lost the device in the same start. The machine was quiet.
+- **The cause, as the code reads:** the training rounds set the training resolution, and that sets the size of the training buffers.
+  `NrcContext::tryReallocateBuffer` lets go of the old buffer at once. A frame keeps only those buffers alive that it takes through `getBufferSlice`, and
+  `TrainingRadiance` and `TrainingRadianceParams` are used by the library's commands alone. So frames still under way use memory that is gone. The context's destructor
+  waits for the card, for this reason in its own comment, so a new context (another resolution, the cache off and on) is safe. The library keeps its own old networks
+  long enough (`fork_nrc::Networks`). This code is NVIDIA's.
+- **To repair:** let every frame keep all of the context's buffers alive (`trackResource` in `NrcContext::queryAndTrain`), or wait for the card before a buffer is
+  replaced. No renderer with such a repair was built. Without a new renderer the tab could switch the cache off around the change.
+- Started with a preset, as the loader's low and medium tiers do, the game runs. The fault of the see-through texels is small there: 1.0 and 0.7 off at the doorway as
+  shipped, 0.7 and 0.6 without the division.
+
 ## Where the time of checks and package builds went, 30 December 2026
 
 Measured on the main development machine (32 threads) beside other work, so times are upper bounds. ADRs 0720 to 0723.
