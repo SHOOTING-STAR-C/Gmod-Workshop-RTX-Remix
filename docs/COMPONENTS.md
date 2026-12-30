@@ -490,6 +490,12 @@ replaced ([ADR 0040](decisions/0040-native-map-glass-debris.md),
 [ADR 0061](decisions/0061-loose-glass-breaks-again-and-expires.md)), but `tools/package_fixes.py` leaves it out
 (`RETIRED_ADDONS`); `tools/tests/test_glass_map.py` covers that retired add-on only.
 
+Its tool "Glass & Optics" ([ADR 0681](decisions/0681-optical-things-are-made-with-one-tool.md)) makes prisms, lenses and other closed bodies
+(`optics_shapes.lua`), gives them and the game's props a look of glass or metal (`optics.lua`, `optics_server.lua`, `optics_client.lua`,
+`optics_panel.lua`), and tells the renderer through `glass/native/optics.cpp` what its slots stand for. The light that such things throw is the
+renderer's ([ADR 0680](decisions/0680-light-through-glass-is-followed-from-the-lamps.md)); `caustics.lua` has its settings.
+`tools/tests/test_nlglass_optics.py` covers the add-on, `test_caustics_optics` in the runtime fork the light's arithmetic.
+
 The bundled Model Hotloader renderer now routes depth behavior by native shader-family detection.
 Coverage is in tools/tests/test_hotloader_depth.py and hotloader_depth_harness.lua; see
 [ADR 0041](decisions/0041-hotloader-remix-depth-materials.md).

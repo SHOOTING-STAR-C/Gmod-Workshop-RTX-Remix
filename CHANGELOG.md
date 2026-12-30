@@ -67,6 +67,21 @@ Versions follow the loader's CMake project version once it ships; until then eve
   [0711](docs/decisions/0711-the-renderer-makes-foam-where-water-breaks.md),
   [0712](docs/decisions/0712-foam-is-set-by-one-choice-or-in-detail.md))
 
+### Light through glass, lenses and mirrors (2026-12-30)
+
+- **Glass bends light, and you see where it goes.** A lens gathers the sun into a bright spot with coloured rims, a prism throws a
+  rainbow on the wall, a cut diamond scatters flashes, red glass colours the floor, and a mirror draws the sun as a warm patch that
+  lights the room. It works with the sun, the moon, lamps and flashlights, and you see it through glass and in mirrors too.
+- **New tool Glass & Optics** (tool gun, Glass Rewrite). Left click turns a prop into clear glass, crystal, diamond, ice, water,
+  coloured or frosted glass, a mirror, gold or copper, reload turns it back. Right click puts down prisms, lenses, a ball, a cut gem
+  or a magnifying glass at any size.
+- The glass settings have a group **Light through glass**: quality or off, how bright, how much rainbow, and whether lamps do it as
+  well. It costs nothing where there is no such glass; on a fast card a few pieces cost well under a millisecond a frame.
+  ([ADR 0680](docs/decisions/0680-light-through-glass-is-followed-from-the-lamps.md),
+  [0681](docs/decisions/0681-optical-things-are-made-with-one-tool.md))
+- **Steadier speed at the water.** A lake at 4K no longer costs an extra 0.7 ms a frame in some versions of the renderer
+  ([ADR 0682](docs/decisions/0682-the-g-buffer-passes-end-before-the-clouds-begin.md)).
+
 ### RTX map packs on servers with an anti-cheat (2026-12-29)
 
 - **You can reload your map's RTX lighting from the spawn menu.** Open **RTX Remix** in the

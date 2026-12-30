@@ -17964,6 +17964,35 @@ Read in `engine.dll` of the public, dev and x86-64 builds, and from map files; n
   `DrawFix` in `remixlua/cl/cl_rtx_misc.lua` only requested the saved assignment
   on the Source path.
 
+## Light through glass (2026-12-30, Claude; ADRs [0680](decisions/0680-light-through-glass-is-followed-from-the-lamps.md), [0681](decisions/0681-optical-things-are-made-with-one-tool.md))
+
+- **A client's `Entity:SetMaterial` and `SetSubMaterial` do nothing to an entity of the server** (public build, single player): `GetMaterial` goes on
+  naming the server's material, for `!` names and for files alike. `RenderOverride` with `render.MaterialOverride` works, about one call a frame for each
+  prop in sight.
+- **Few threads with long loops are slow on a GPU, however little they compute.** Writing each cell's image texel by texel in the thread that had traced it
+  took 4 ms for one glass cone. The same images as work items, a group of 64 threads for each page of 8 x 8 texels, took 0.08 ms for 32,000
+  pages. Atomics were not the limit: without any the loops still took 3 ms.
+- **The GPU profiler books a pass's rest on the next one.** Work that is still running at the end of a scope is waited for by the next pass's
+  barrier: 0.9 ms of the caustics stood under "Gbuffer Raytracing". Compare the whole frame (`InjectRTX`) with the feature on and off.
+- **The renderer's picture without tone curve** (`rtx.tonemappingMode` 0, `rtx.tonemap.tonemappingEnabled` False) is light to the power 1/2.2, not sRGB. Numbers
+  from dark places are wrong by up to 50 % when read as sRGB.
+- **A distant light's light on a face across it** is its radiance times pi; the runtime keeps radiance times the squared sine of the half angle.
+- **Against 0.2 to 1.5 billion random photons** (a program of its own, same meshes): a cube within 0.5 %, a lens 1 to 4 %, a ball's spot within
+  6 % over a range of 24 to 1, a prism's patch 0.88 of the reference where direct sunlight on that wall is 0.87 to 0.89, so the light agrees and the
+  rest is the wall's material.
+- **Cells that are cut need borders of the second order.** From its middle and its derivatives a cell knows its border to the first order only; beside a cell
+  that was cut into sixteen the difference is a dark crack of up to half the light. An eighth of the derivative's change from cell to cell closes it.
+- **The bright rims of broken panes are found by the size of triangles** (`glass_glint.slangh`): lower than 1 to 2 cm, with corner normals that lean. The neck
+  of a bottle, a hand or an arm of glass consists of such triangles, and in direct sun it was white as chalk; `rtx.gmod.glassEdgeGlints` 0 showed it as clear
+  glass. Glass that mirrors more than 5 % head on (index 1.6 and up) counts there as the dull facet of a crack. Optical bodies are exempt from both.
+- **Light goes straight through a thin wall in this renderer**, whatever the roughness: that dulls only what the wall mirrors. A rough wall has to bend it:
+  in through one facet, out through another. Both slopes together are like one 1.6 times as large; in the plane of the wall it shifts the ray by that times
+  sqrt(n^2 - 1 + cos^2) - cos, within 3 % of two refractions for the median angle, also from 60 degrees to the side.
+- **Two builds of the renderer can differ by 0.8 ms a frame without any pass being longer.** On NVIDIA a few instructions more in a shader, even in code that
+  does not run, decided whether the frame at a shore took 10.2 or 11.0 ms. The pass timer hides it, for its queries end the state. One barrier behind the G-buffer
+  passes ended it ([ADR 0682](decisions/0682-the-g-buffer-passes-end-before-the-clouds-begin.md)). So compare builds with the timer off, and suspect the
+  order of the passes before the code that changed.
+
 ## Foam on the water (2026-12-30, Claude; [ADR 0710](decisions/0710-foam-covers-a-share-of-the-water-and-opens-by-holes.md), [ADR 0711](decisions/0711-the-renderer-makes-foam-where-water-breaks.md))
 
 **How long foam lasts.** The area of a whitecap wears off by its share, with 1.4 to 4.8 s as the time constant by area and 0.2 to
