@@ -26,6 +26,8 @@ file as BGRA8, kept every texture in memory at full size and started when a surf
 - **Small and streamed:** BC5 and BC4 with mips, at most half the texture's size (512, or 1024 for large ones; 256 and 1024 to
   choose), no preloading. The game's own colour texture is never copied. Files are named by everything they were made from and
   used again on the next visit; a limit on the disk removes those of maps not visited lately, also after a setting has made new ones.
+- **The game's Texture detail** at Medium or Low uploads a smaller size of most textures, which Remix knows by another hash. An RTX start sets it to
+  High ([ADR 0425](0425-texture-detail-raised-to-high-for-an-rtx-session.md)); when the player lowers it again, the same maps are published for those hashes too.
 - **Nobody's file is lost.** Every file carries a hash of itself, and only one that still matches it is ever removed. The older
   conversion's files (up to 1 GB) have none: one goes only if its name with the id of its source, the header word for word, its size and
   its times all say that it is that conversion's work and was never saved again. Whatever else lies in the folder stays.
@@ -51,4 +53,6 @@ In a test copy of the public build with the RTX package, 1080p, single player, h
 - **A frame** took 7.15 and 6.11 ms with the surfaces, 6.16 and 6.10 ms without, in turns; video memory 1.89 GB both ways.
 - **Looked at:** tiles, blocks, plaster, brick, corrugated steel, doors, lockers, shelves, six props, five weapons, characters and cars, with and
   without. Relief at 100 % looks natural, at 200 % overdone. No surface turned glossy that the game shows dull.
-- **Not measured:** a server, the x86-64 and dev branches in the game, cards with 8 GB, maps with thousands of textures.
+- **On the x86-64 branch** (gm_construct, 1080p, with 3D audio and the water foam laid over the package): 70 surfaces ready 0.9 s after the map
+  began to load, 71 after 0.1 s on the second start, no script error.
+- **Not measured:** a server, the dev branch in the game, cards with 8 GB, maps with thousands of textures.
