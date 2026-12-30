@@ -441,15 +441,15 @@
         "fluid/native/tests"
       ],
       "packaged": {
-        "sha256": "e3d29be1c7941f1165834b11fe861135aa1a9d64131f70fda8c889dee62758fe",
+        "sha256": "b713e178fd9da04d63eed0457dfb29c64153857b8ccdf284e87aad4c6db58f29",
         "sources": {
           "CMakeLists.txt": "a6369d5823df20eb7e24723fa27a62e2e7a8324c289064e4950cf434f9d771f2",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "fluid/native": "0b11fd76b23e6e0893d70c110537082e6f36373b2a8e94db6c5f8552fa75e650",
+          "fluid/native": "73c52e6965a0ac7a157c79f57c0235a9f3ec26b2630c7f68b19e427d0a99665b",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/remix": "415297d64eb278a378c882bae83d2dee8fdfc7bf73cf7be9307e400c0651b155"
         },
-        "commit": "da516bdcdffbcbb6b6515b93a04578e246e2584f",
+        "commit": "fbde523658d8bc4f502ff191b27e912fe146e287",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }
