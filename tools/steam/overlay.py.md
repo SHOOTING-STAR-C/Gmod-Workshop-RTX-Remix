@@ -27,7 +27,8 @@ every packaged file comes back by itself, and nothing is saved as somebody's edi
 the branch are deployed; a new one beside the deployed files of its folder. Files that `packages\` stores compressed are unpacked, and the
 interface's translations are built with `companion_i18n.py`. What has no place is named: give it as `<file or folder>=<deployed path>`.
 
-**`--undo`** moves the originals back and restores their journal entries and the former hold. They wait in `native-loader\overlay`.
+**`--undo`** moves the originals back and restores their journal entries and the former hold. They wait in `native-loader\overlay`. A placed file that somebody has
+changed since is not lost: `--undo`, or placing it anew, first moves it to `native-loader\backup\edits\overlay-<time>` and says so.
 
 **Refuses** the install Steam manages, the field install, `GarrysMod_RTX_c` and its backups (the check of the
 [game tools](../gmod_mcp/mcp_copies.py.md)), a copy whose game runs, a copy where the loader is at work (it holds the loader's own lock), and a

@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parents[1]
@@ -83,6 +84,7 @@ class Copy:
         self.current = self.journal['current']
         self.files = {f['path'].lower(): f for f in self.current['files']}
         self.kept = self.root / KEPT
+        self.edits: list[Path] = []      # placed files that were changed since, where keep_edit() put them
         try:
             self.record = json.loads((self.kept / 'overlay.json').read_text(encoding='utf-8'))
         except (OSError, ValueError):
@@ -165,12 +167,14 @@ class Copy:
             target.parent.mkdir(parents=True, exist_ok=True)
             fresh = target.with_name(target.name + '.overlay')
             shutil.copyfile(source, fresh)
+            known = self.files.get(path.lower())
             if record['files'][path.lower()]['before'] and not keep.exists() and target.exists():
                 keep.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(target, keep)
+            elif known:
+                self.keep_edit(target, path, known['sha256'])
             os.replace(fresh, target)
             info = target.stat()
-            known = self.files.get(path.lower())
             entry = {'path': path, 'package': known['package'] if known else self.owner(path), 'sha256': digest,
                      'size': info.st_size, 'mtime': info.st_mtime_ns // 100 + EPOCH, 'adopted': False}
             if known:
@@ -196,9 +200,11 @@ class Copy:
             if entry['before'] is None:
                 if now and now['sha256'] == entry['after']:
                     self.current['files'].remove(now)
+                    self.keep_edit(target, entry['path'], entry['after'])
                     target.unlink(missing_ok=True)
                     done.append(entry['path'])
             elif keep.exists():
+                self.keep_edit(target, entry['path'], entry['after'])
                 os.replace(keep, target)
                 now.update(entry['before'])
                 done.append(entry['path'])
@@ -206,6 +212,18 @@ class Copy:
         write_json(self.journal_path, self.journal)
         self.forget()
         return done
+
+    def keep_edit(self, target: Path, path: str, placed: str):
+        """Moves a placed file that somebody has changed since to native-loader/backup/edits instead of losing it
+        (AGENTS.md rule 3)."""
+        if not target.is_file() or sha256_file(target) == placed:
+            return
+        place = self.root / 'native-loader' / 'backup' / 'edits' / time.strftime('overlay-%Y%m%d-%H%M%S') / path
+        while place.exists():
+            place = place.with_name(place.name + '.older')
+        place.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(target, place)
+        self.edits.append(place)
 
     def forget(self):
         shutil.rmtree(self.kept, ignore_errors=True)
@@ -355,6 +373,8 @@ def main(argv=None) -> int:
             return 0
         if args.undo:
             print(f'{len(copy.undo())} files put back')
+            for place in copy.edits:
+                print(f'changed since it was placed, kept: {place}')
             return 0
         pairs = copy.branch(args.root, args.base, print) if args.branch else []
         for text in args.files:

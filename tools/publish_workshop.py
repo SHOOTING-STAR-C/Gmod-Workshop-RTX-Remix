@@ -403,7 +403,8 @@ def remember_finished(key: str | None, summary: dict, repo: Path = REPO) -> None
     if not key or not summary.get('validated_by') or not summary.get('gma') or not DEV_VERSION.match(summary.get('version', '')):
         return
     STATE.mkdir(parents=True, exist_ok=True)
-    kept = [e for e in read_json(STATE / FINISHED) or [] if e.get('gma') != summary['gma'] and Path(e.get('gma', '')).is_file()]
+    kept = [e for e in read_json(STATE / FINISHED) or []
+            if e['summary']['gma'] != summary['gma'] and Path(e['summary']['gma']).is_file()]
     kept.append({'key': key, 'commit_sha': git('rev-parse', 'HEAD', cwd=repo), 'summary': summary})
     temporary = STATE / (FINISHED + '.tmp')
     temporary.write_text(json.dumps(kept[-FINISHED_KEPT:], indent=1), encoding='utf-8')

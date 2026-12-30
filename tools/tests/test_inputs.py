@@ -10,6 +10,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -51,6 +53,25 @@ class InputsTests(unittest.TestCase):
     def store_all(self, **kw):
         return inputs.import_files('p', [(self.src, '')], [], None, prune=kw.get('prune', False),
                                    packages=self.packages, log=quiet, workers=2)
+
+    def test_several_large_files_share_the_workers(self):
+        busy, most, lock, real = [0], [0], threading.Lock(), inputs.xz_block
+
+        def counted(data):
+            with lock:
+                busy[0] += 1
+                most[0] = max(most[0], busy[0])
+            time.sleep(0.02)
+            try:
+                return real(data)
+            finally:
+                with lock:
+                    busy[0] -= 1
+        for name in 'abc':
+            (self.src / f'large-{name}.bin').write_bytes(os.urandom(5000) * 4 + name.encode())
+        with mock.patch.object(inputs, 'XZ_BLOCK', 4096), mock.patch.object(inputs, 'xz_block', counted):
+            self.store_all()
+        self.assertTrue(1 <= most[0] <= 2, most)          # store_all() asks for two workers
 
     def test_plain_and_xz_and_the_index(self):
         result = self.store_all()

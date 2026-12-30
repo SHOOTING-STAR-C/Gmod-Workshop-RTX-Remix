@@ -54,6 +54,11 @@ class Native:
             raise RuntimeError('CMake configure failed:\n' + (done.stdout + done.stderr)[-3000:])
         (self.build / 'release-trust-rehearsal.txt').unlink(missing_ok=True)
 
+    def refresh(self):
+        """Configures again where a CMake file changed since (ninja knows which ones it was made from); nothing otherwise."""
+        self.ask('ninja', 'build.ninja')
+        self.cache, self.headers = {}, None
+
     def tests(self) -> dict[str, list[str]]:
         """Each registered test's command, the hidden-desktop launcher before it left out."""
         found = {}

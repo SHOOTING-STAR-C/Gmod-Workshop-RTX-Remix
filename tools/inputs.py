@@ -740,15 +740,20 @@ def import_files(part: str, roots: list[tuple[Path, str]], files: list[tuple[Pat
         os.replace(tmp, target)
         return {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'mtime_ns': src.stat().st_mtime_ns, 'stored': 'plain'}
     log(f'{part}: {len(wanted)} files, {len(todo)} to store')
+
+    def stored(rel, entry):
+        previous = old.get(rel)
+        if previous and stored_name(rel, previous) != stored_name(rel, entry):
+            (base / stored_name(rel, previous)).unlink(missing_ok=True)
+        old[rel] = entry
+    # A large file uses all the workers for its blocks, so large files go one after another and only small ones side by side.
+    large = [(rel, src) for rel, src in todo if rel not in snapshots and src.stat().st_size > XZ_BLOCK]
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers or workers_now()) as pool:
-        futures = {pool.submit(store_one, rel, src): rel for rel, src in todo}
+        futures = {pool.submit(store_one, rel, src): rel for rel, src in todo if (rel, src) not in large}
         for future in concurrent.futures.as_completed(futures):
-            rel = futures[future]
-            entry = future.result()
-            previous = old.get(rel)
-            if previous and stored_name(rel, previous) != stored_name(rel, entry):
-                (base / stored_name(rel, previous)).unlink(missing_ok=True)
-            old[rel] = entry
+            stored(futures[future], future.result())
+    for rel, src in large:
+        stored(rel, store_one(rel, src))
     removed = []
     if prune:
         for rel in list(old):

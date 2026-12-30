@@ -486,6 +486,17 @@ def still_true(checkout: Checkout, tools: str, entry: dict) -> bool:
     return entry['tools'] == tools and all(checkout.sign(kind, path) == sign for kind, path, sign in entry['inputs'])
 
 
+def all_inputs(entries) -> list:
+    """What all tests of a file read when they last ran. A file that ran in parts has an entry for each part; `entries` are
+    the newest first, and an older one counts while it holds a test that no newer one has."""
+    seen, found = set(), []
+    for entry in entries:
+        if not seen.issuperset(entry['tests']):
+            seen.update(entry['tests'])
+            found += entry['inputs']
+    return found
+
+
 def touches(checkout: Checkout, inputs, changed: dict[str, str]) -> list[str]:
     """Which of the changed files (path -> 'M', or 'N' for one that came or went) the inputs hold."""
     found = set()

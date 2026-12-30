@@ -102,6 +102,21 @@ class OverlayTests(unittest.TestCase):
         self.assertEqual(self.loader()['outcome'], 'unchanged')
         self.assertEqual(self.tool('--undo'), (0, '0 files put back\n'))
 
+    def test_an_edit_made_after_the_overlay_is_kept(self):
+        self.tool(self.source('a.lua', b'-- changed'), self.source('new.lua', b'-- new') + '=' + LUA + 'new.lua')
+        (self.root / LUA / 'a.lua').write_bytes(b'-- my edit')
+        (self.root / LUA / 'new.lua').write_bytes(b'-- my other edit')
+        code, said = self.tool('--undo')
+        self.assertEqual((code, said.count('changed since it was placed, kept:')), (0, 2), said)
+        self.assertFalse((self.root / LUA / 'new.lua').exists())
+        edits = self.root / 'native-loader/backup/edits'
+        self.assertEqual({p.read_bytes() for p in edits.rglob('*.lua')}, {b'-- my edit', b'-- my other edit'})
+        self.assertNotEqual((self.root / LUA / 'a.lua').read_bytes(), b'-- my edit')
+        self.tool(self.source('a.lua', b'-- changed'))
+        (self.root / LUA / 'a.lua').write_bytes(b'-- a third edit')
+        self.assertEqual(self.tool(self.source('a.lua', b'-- again'))[0], 0)       # placed anew over an edit
+        self.assertIn(b'-- a third edit', {p.read_bytes() for p in edits.rglob('*a.lua*')})
+
     def test_a_newer_package_puts_its_files_everywhere(self):
         self.assertEqual(self.tool(self.source('a.lua', b'-- changed'), self.source('d3d9.dll', b'MZ built here'))[0], 0)
         package(self.top / 'package', '1.0.1', {**FILES, 'native/root/' + LUA + 'b.lua': b'-- b of the next package'})

@@ -105,6 +105,20 @@ class SelectionTests(Repository):
         self.write({'tools/helper.py': "import pathlib\nROOT = pathlib.Path(__file__).parents[1]  # changed\n"})
         self.assertEqual(self.go(), (['test_runs'], ['test_lists', 'test_reads'], 0, []))   # through a started program
 
+    def test_a_file_that_ran_in_parts_is_chosen_by_what_any_part_read(self):
+        self.go(only=['test_*'])
+        self.write({'tools/tests/test_reads.py': READS + '# changed\n'})
+        names = ['test_reads.A.test_one', 'test_reads.A.test_copied', 'test_reads.A.test_two']
+        parts = [([names[0]], None, 1.0), ([names[1]], None, 1.0), (None, names[:2], 1.0)]
+        with mock.patch.object(check, 'cut', lambda *_: parts):
+            self.assertEqual(self.go(), (['test_reads'], [], 2, []))
+        for name in ('data/one.txt', 'data/copied.txt'):    # each read by one part, and one of them is the oldest record
+            self.commit()
+            self.git('branch', '-f', 'origin-main')
+            self.assertEqual(self.go(), ([], [], 3, []))
+            self.write({name: 'good, again\n'})
+            self.assertEqual(self.go(), (['test_reads'], [], 2, []), name)
+
     def test_a_failure_is_told_and_not_remembered(self):
         self.write({'data/one.txt': 'bad\n'})
         run, passed, _, failures = self.go()
@@ -293,6 +307,42 @@ class NativeTests(Repository):
         self.assertEqual(native.binaries(['python', top + '/m5']), ['m5/e.dll'])
         self.assertEqual({p for _, p in native.inputs([top + '/x/a.exe', (self.root / 'loader/run.py').as_posix()])},
                          {'loader/a.cpp', 'loader/a.h', 'loader/CMakeLists.txt', 'loader/run.py', 'data/one.txt'})
+
+
+    def native(self, commands, results):
+        """native() of a checkout whose build has `commands`, with `results` from CTest: (what was said, what is remembered)."""
+        self.write({'loader/CMakeLists.txt': 'one\n', 'loader/a.cpp': 'a\n'})
+        self.commit()
+        self.git('branch', '-f', 'origin-main')
+        self.write({'loader/CMakeLists.txt': 'two\n'})
+        asked = []
+
+        class Build(native_checks.Native):
+            def configured(self):
+                return True
+
+            def ask(self, name, *args):
+                asked.append((name, args[0]))
+                tests = commands if ('ninja', 'build.ninja') in asked else {}
+                return json.dumps({'tests': [{'name': n, 'command': c} for n, c in tests.items()]}) if name == 'ctest' else ''
+
+            def binaries(self, command):
+                return []
+
+            def run(self, names, commands, jobs, folder):
+                return 0.0, {n: results[n] for n in names}
+        checks = check.Checks(self.root, self.cache, True, self.said.append)
+        try:
+            with mock.patch.object(native_checks, 'Native', Build), mock.patch.object(checks, 'compiler_environment', dict):
+                checks.native(checks.changed('origin-main'), 2, False)
+            return '\n'.join(self.said), [n for n in results if checks.memory.all('ctest ' + n)]
+        finally:
+            checks.memory.close()
+
+    def test_a_changed_cmake_file_brings_its_new_tests_and_a_skip_is_no_pass(self):
+        said, kept = self.native({'new': ['x'], 'skips': ['y']}, {'new': (True, 0.1, '', 'run'), 'skips': (True, 0.0, '', 'notrun')})
+        self.assertIn('native: 1 of 2 tests passed, 1 skipped: skips', said)
+        self.assertEqual(kept, ['new'])
 
 
 class MemoryTests(unittest.TestCase):

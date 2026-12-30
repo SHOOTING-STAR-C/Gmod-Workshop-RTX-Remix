@@ -344,6 +344,11 @@ class PublishTests(unittest.TestCase):
             pub.bring(summary, self.root / 'asked')
         self.assertIsNone(pub.finished_package(key, print, '0.0.0-dev.99990101000000+x'))   # not newer than the item's
         self.assertIsNone(pub.finished_package('another key', print))
+        other = Path(summary['gma']).with_name('other.gma')      # another branch's package beside it: both are kept
+        shutil.copyfile(summary['gma'], other)
+        pub.remember_finished('another key', {**summary, 'gma': str(other)}, self.repo)
+        self.assertEqual(pub.finished_package('another key', print)['gma'], str(other))
+        self.assertEqual(pub.finished_package(key, print, '0.0.0-dev.20000101000000+x')['gma'], summary['gma'])
         with open(summary['gma'], 'r+b') as handle:              # one changed byte of the file
             handle.seek(-9, 2)
             byte = handle.read(1)

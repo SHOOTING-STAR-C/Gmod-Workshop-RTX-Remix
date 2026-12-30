@@ -92,7 +92,7 @@ class Checks:
             elif changed is None:
                 hits = [path]
             elif entries:
-                hits = remembered.touches(self.checkout, entries[0]['inputs'], changed)
+                hits = remembered.touches(self.checkout, remembered.all_inputs(entries), changed)
             else:                # never run under this script: only what it plainly names, a run teaches the rest
                 hits, folder = self.reach.first_choice(path, changed)
                 self.by_folder += folder
@@ -286,6 +286,12 @@ class Checks:
         if not build.configured():
             self.say('  configuring the Release build (none in this checkout yet)')
             build.configure()
+        else:
+            try:
+                build.refresh()          # a changed CMakeLists.txt may register other tests than the last configuration
+            except RuntimeError as error:
+                self.line(False, 'native configuration', 0.0, [['native configuration', 'failed', str(error)]])
+                return None
         commands = build.tests()
         inputs = {}
         for name, command in commands.items():
@@ -313,13 +319,16 @@ class Checks:
             if name in results and results[name][0]:
                 build.cache, build.headers = {k: v for k, v in build.cache.items() if k == 'built'}, None
                 break
+        skipped = [n for n in names if n in results and results[n][0] and results[n][3] != 'run']
         for name in names:
-            if name in results and results[name][0]:
+            if name in results and results[name][0] and name not in skipped:   # a skipped test is no pass
                 found = [[k, p, self.checkout.sign(k, p)] for k, p in build.inputs(commands[name])]
                 if not any(self.checkout.changed_since_taken(p) for k, p, _ in found if k == 'r'):
                     self.memory.put('ctest ' + name, tools, {'inputs': found, 'seconds': results[name][1]})
-        self.line(not bad, 'native: %d of %d tests passed (%s), build %s' % (
-            len(names) - len(bad), len(names), ', '.join(names[:6]) + (', ...' if len(names) > 6 else ''), spell(built)),
+        self.line(not bad, 'native: %d of %d tests passed%s (%s), build %s' % (
+            len(names) - len(bad) - len(skipped), len(names),
+            ', %d skipped: %s' % (len(skipped), ', '.join(skipped)) if skipped else '',
+            ', '.join(names[:6]) + (', ...' if len(names) > 6 else ''), spell(built)),
             sum(r[1] for r in results.values()), bad)
         return None
 
@@ -426,7 +435,7 @@ def cut(todo, times, guess):
     total = sum(known.values())
     if total <= 1.5 * LONG or len(known) < 2:
         return [(todo, None, total or guess)]
-    count = int(total / LONG) + 1
+    count = min(int(total / LONG) + 1, remembered.KEPT // 2)     # each part keeps a record of its own
     parts = [[0.0, []] for _ in range(count)]
     for test, seconds in sorted(known.items(), key=lambda kv: -kv[1]):
         part = min(parts, key=lambda p: p[0])
