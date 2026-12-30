@@ -3,7 +3,7 @@
 The tool **Glass & Optics**, beside the glass tool.
 
 - **Left click** a thing with a model, or one of our bodies: it becomes the chosen material. Players, NPCs, weapons, parts of the map and glass panes are left alone.
-- **Right click**: puts the chosen shape there, standing on the surface and turned to you; counts as a prop.
+- **Right click**: puts the chosen shape there, standing on the surface and turned to you; counts as a prop. At most five a second for each player.
 - **Reload** on a thing: what it was before.
 
 Each has its undo (a look gives back the one before it), and prop protection is asked (`CPPICanTool`, and the game's `CanTool` by the tool gun). While the tool is in the hand the

@@ -53,6 +53,9 @@ function TOOL:RightClick(trace)
     if not trace.Hit or trace.HitSky then return false end
     if CLIENT then return true end
     local owner=self:GetOwner()
+    -- (every computer builds the mesh of a new shape and size, and the server its collision: not many times a second, whatever a client sends)
+    if (owner.NLGlassOpticsNext or 0)>CurTime() then return false end
+    owner.NLGlassOpticsNext=CurTime()+.2
     local look,shape,sizes=chosen(self)
     if not shape or not owner:CheckLimit("props") then return false end
     local at,turned=X.Put(shape,sizes,self:GetClientNumber("stands",1),trace,owner)

@@ -378,13 +378,13 @@ for before,after in pairs({["models/shiny"]="models/shiny",["evil/material"]=""}
 end
 duplicator.mods.nlglass_optic(ply,drum,{look="1 crown"}) duplicator.mods.nlglass_optic(ply,drum,42) flush() assert(S.count==0) single=true
 -- a body: where it stands, what it weighs, held, limited, undone
-choose("crystal","biconvex") ply.limit=false assert(tool:RightClick(at(nil))==false) ply.limit=true
-assert(tool:RightClick(at(nil)) and ply.counted==1) local lens=ply.held
+choose("crystal","biconvex") ply.limit=false time=time+.25 assert(tool:RightClick(at(nil))==false) ply.limit=true time=time+.25
+assert(tool:RightClick(at(nil)) and ply.counted==1) local lens=ply.held assert(tool:RightClick(at(nil))==false and ply.counted==1,"a pause of a fifth of a second") time=time+.25
 assert(lens.class=="nlglass_optic_biconvex" and lens:GetOptic()==info.optic and lens.phys.moves==false and lens.phys.feel=="glass" and #lens.parts==1) near(lens.phys.mass,X.Weight(X.Look("crystal"),O.Measure("biconvex",O.Defaults("biconvex"))),1e-6)
 near(lens.pos.z,30+32+O.GAP,1e-6,"on its rim") assert(lens.ang.f and lens.creator==ply)
 choose("copper") assert(tool:LeftClick(at(lens)) and select(2,X.Decode(lens:GetOptic()))=="biconvex" and lens.phys.feel=="metal") back() assert(X.Decode(lens:GetOptic()).id=="crystal")
 choose("ice") tool:LeftClick(at(lens)) tool:Reload(at(lens)) assert(X.Decode(lens:GetOptic()).id=="crystal","what it was made of")
-info.frozen="0" choose("gold","sphere") tool:RightClick(at(nil)) assert(ply.held==lens) back()
+info.frozen="0" choose("gold","sphere") assert(tool:RightClick(at(nil)) and ply.held==lens) back()
 local menu=base.SpawnFunction(classes.nlglass_optic_gem,ply,at(nil),"nlglass_optic_gem") assert(X.Decode(menu:GetOptic()).id=="diamond" and menu.phys.moves==false) menu:Remove()
 local bad=ents.Create("nlglass_optic_cone") bad:SetOptic("1 crown 1.5 100 ffffff 100 0 0 sphere 9999999999999") bad:Spawn() assert(select(2,X.Decode(bad:GetOptic()))=="cone") bad:Remove()
 -- who joins gets all of them once

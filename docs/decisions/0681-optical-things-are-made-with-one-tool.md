@@ -33,7 +33,8 @@ It is a tool with server code, like the rest of [`glass/`](../../glass/README.md
 | **The player has it** | Everything: the tool, true glass, its light. The server's copy of the add-on is used ([ADR 0584](0584-a-guest-fetches-the-characters-that-stand-there.md)). | The tool is not there and nothing can be made. Light through glass works for what is glass by a Remix mod's material. |
 | **The player does not** | The Lua comes from the server. The bodies stand there and can be walked into, in the game's own glass or metal; a prop has a stock glass or metal material. The tool can be used where the server lets players use tools. | Nothing of it. |
 
-The server checks every line of text it is sent, counts bodies towards the limit for props, and asks prop protection (`CPPICanTool`) before it changes a thing.
+The server checks every line of text it is sent, counts bodies towards the limit for props, puts down at most five a second for each player, and asks prop
+protection (`CPPICanTool`) before it changes a thing.
 
 ## Consequences
 
