@@ -2,6 +2,8 @@
 
 - Status: Accepted 2026-10-28
 - Decided by: the user ("From now on, you have permission to push to Steam workshop and GitHub main.")
+- **Superseded in part by [ADR 0661](0661-only-a-person-merges-to-main.md)** (2026-12-29): agents no longer push `main`;
+  a person merges their pull requests. The Workshop half stands.
 - Changes: AGENTS.md rule 5. It widens the standing exception for test items and the item updates of
   [0016](0016-one-workshop-item-kept-current.md).
 

@@ -45,7 +45,12 @@ last. At the start of a map in Source the loading picture stays that long, and t
 
 A map started in Source shows its first frame rasterised, so `NativeLoaderRasterActive` is true from the moment this file
 loads. The rest waits until the map is ready (2.75 seconds of game time after `InitPostEntity`) and a project remaster has
-had its own start. Choosing RTX before that runs `NativeLoaderRendererChanged(true)` alone.
+had its own start. Choosing RTX before that runs `NativeLoaderRendererChanged(true)` alone. A reload of a
+remaster from the spawn menu ([`!nativeloader_map_reload.lua`](../!nativeloader_map_reload.lua.md)) is such a start too: until
+`NativeLoaderRenderer.mapReloadEnds` at most, five seconds after the click, a visit waits for it.
+The active controller shares that deadline with the menu even when the two came from different copies of the
+package. If the map's identifying hook disappears during a reload, the controller keeps waiting until the hook
+returns with a started pack or the deadline expires.
 
 **For another script.** `NativeLoaderShaderChanged` runs after each time the engine has read the materials. What Lua had
 written on one with the `IMaterial` functions is back by then; what native code wrote is not. `NativeLoaderRendererChanged(true)`
@@ -81,8 +86,10 @@ next one back for 20 seconds from its beginning, so the way back to path tracing
 switch that waits can be taken back, and in single-player and on one's own listen server there is no such pause.
 
 A guest of a host with this package runs the host's copy of this file first and this computer's own after it
-([ADR 0584](../../../../../docs/decisions/0584-a-guest-fetches-the-characters-that-stand-there.md)). The second one stands
-aside. The flags are then in the game's own global table, where every script of the package reads them.
+([ADR 0584](../../../../../docs/decisions/0584-a-guest-fetches-the-characters-that-stand-there.md)). The first copy
+alone controls the renderer and publishes the flags. The second listens for renderer changes so that it can
+pause and resume a map whose current PreRender hook is private to the guest. A map already paused by the
+first copy is left alone ([ADR 0666](../../../../../docs/decisions/0666-pause-the-guests-map-pack.md)).
 
 ## Source's own upscaler and frame generation
 

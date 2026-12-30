@@ -1,4 +1,4 @@
-# 0658. Visible shadows from the two RTX flashlights
+# 0670. Visible shadows from the two RTX flashlights
 
 Proposed 30 December 2026 UTC. Applies to the player flashlight and the MMD key light.
 

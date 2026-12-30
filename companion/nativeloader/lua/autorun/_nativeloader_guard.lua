@@ -546,6 +546,7 @@ lua/advmat/sv_31_rtx_store.lua
 lua/advmat/sv_32_rtx_tool.lua
 lua/advmat/sv_40_apply.lua
 lua/autorun/!!!!nativeloader_engine_guard.lua
+lua/autorun/!nativeloader_map_reload.lua
 lua/autorun/_nativeloader_effect_categories.lua
 lua/autorun/_nativeloader_guard.lua
 lua/autorun/_nativeloader_material_writes.lua
@@ -1547,8 +1548,12 @@ do
     function policy.incompatibleMaterial(mat)
         if mat == nil then return false end
         if policy.inertMaterials[mat] or creationHints[mat] or policy.lost(mat) then return true end
+        -- A HUD can bind Sobel between the shader switch and its notification in Think.
+        -- Cache the shader name and the stable checks, never the renderer's answer.
+        local shader = shaderName(mat)
+        if shader == "sobel" and not NativeLoaderDX9Active then return true end
         if checks[mat] ~= nil then return checks[mat] end
-        local denied = policy.shader(shaderName(mat))
+        local denied = policy.shader(shader)
         if not denied then
             local ok, method = pcall(function() return mat.GetString end)
             if ok and type(method) == "function" then
@@ -1567,7 +1572,7 @@ do
     function policy.suspect(mat)
         if mat == nil then return false end
         if policy.inertMaterials[mat] or policy.lost(mat) or policy.incompatibleMaterial(mat) then return true end
-        if checks[mat] == false then plain[mat] = true end
+        if checks[mat] == false and shaderNames[mat] ~= "sobel" then plain[mat] = true end
         return false
     end
     -- Material introspection and VFS existence describe real engine objects/files. A caller can ask

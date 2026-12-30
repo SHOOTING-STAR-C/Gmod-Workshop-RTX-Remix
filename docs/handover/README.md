@@ -7,10 +7,59 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
-- **2026-12-30 UTC · OpenAI Codex · [RTX flashlight shadows](../decisions/0658-rtx-flashlight-shadows.md)**
+- **2026-12-30 UTC · OpenAI Codex · [RTX flashlight shadows](../decisions/0670-rtx-flashlight-shadows.md)**
   on `codex/flashlight-shadows`. Both lights tested on the hidden RTX copy with a spawned citizen and drum.
   [Measurements](../RESEARCH.md#rtx-flashlight-shadows) and captures in the main checkout's
   `out/flashlight-shadows`. PR #74 adds per-light toggles and camera-relative angles. Review the translated labels before landing. No upload.
+
+- **2026-12-30 UTC · Codex · [PR #73 review](../decisions/0664-one-map-reload-per-click.md)** on
+  `claude/map-pack-reload-commands` after `7eed16097`. Reproduced the early Source switch before
+  `3f52a846e`. The guest now keeps its callback and cooldown across a menu rebuild. Reloads wait
+  for the current view and leave other add-ons' commands alone. With Flatgrass on both clients the
+  [guest's private hook](../decisions/0666-pause-the-guests-map-pack.md) also needs to pause the map.
+  The private host and subscribed guest passed on `4afe44c8c` with the renderer fixes in
+  `5b1741637`. The follow-up handles repeated registrations, pack errors, nested scripts and
+  the supplied menu bar. All 21 focused tests pass. Evidence is under `out/review7273`.
+  Keep the pull request open for the owner's merge.
+
+- **2026-12-29 UTC · Claude · [Map packs on servers with Nova Defender](../decisions/0660-a-map-packs-reload-command-stays-off-servers.md)**
+  on `claude/map-pack-reload-commands`, updated to `main` `c72c692e1`. 26 map packs on the Workshop register
+  `<prefix>rtx_reload`, which Nova Defender reports as a cheat's command. The RTX package now keeps it off servers and has
+  the action in the spawn menu's bar, so no pack needs an upload. One Lua file of the companion, no binary. Played with
+  gm_flatgrass RTX: on a dedicated server with Nova Defender 1.12.0 from the x86-64 branch and from the public build, each
+  with the published package and with this one, in single-player on the dev branch, and as the host of a game for four
+  ([how](../TESTING.md#a-map-pack-on-a-server-with-nova-defender-29-december-2026),
+  [facts](../RESEARCH.md#what-nova-defender-finds-of-the-map-packs-29-december-2026)). The same pull request holds the
+  user's new rule that [only a person merges to `main`](../decisions/0661-only-a-person-merges-to-main.md). Next: the
+  user's merge, which releases the package.
+
+- **2026-12-30 UTC · Codex · [PR #72 review](../decisions/0663-check-the-current-draw.md)** on
+  `codex/compat-65-71` after `65ac49c7e`. Reproduced and fixed triangle overflow on many-sided
+  faces, stale variable addresses and both Sobel transitions. The focused cases pass and the
+  public, dev and x86-64 engine checks match. Both engine guard modules were rebuilt.
+  The public client drew the missing room on Vague and kept the map in 786 frames with
+  both camera add-ons. The plate comparison exposed a [client-only override](../decisions/0665-local-model-materials-in-rtx.md)
+  that the traced draw dropped. The repeat matched Source on all eight tint choices.
+  [0668](../decisions/0668-validate-live-material-values-and-map-splits.md) covers undefined
+  values and unreadable lists. [0669](../decisions/0669-share-the-sky-camera-classification.md)
+  covers the post-clear camera in patch 0254. The dedicated sky test passed 2,502 checks.
+  Evidence is under `out/review7273`. Check the final package alongside PR #73 and leave merging to the owner.
+
+- **2026-12-29 UTC · Claude · GitHub issues [65](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/65),
+  [67](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/67),
+  [68](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/68) and
+  [71](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/71)** on `codex/compat-65-71`, from `03bf7d260`. Codex
+  began the round and wrote the rule for the Sobel shader; Claude took it over. A map's surfaces are drawn in as many parts
+  as the engine needs ([0662](../decisions/0662-every-surface-of-a-map-is-drawn.md)), tints and eyes follow the game's
+  materials ([0658](../decisions/0658-the-material-says-what-a-tint-is-for.md)), and an add-on's own camera no longer makes the
+  map pass for the sky ([0659](../decisions/0659-a-second-camera-is-no-sign-of-a-3d-sky.md)): two new parts of the engine guard
+  and runtime patches 0252 and 0253, built from `codex/rt-65-71` of the fork's clone. Everything is imported. In the PoC the
+  map of 67 is complete, the model of 68 is tinted as in Source with irises of 91 pixels against 92, no frame of 789 was lost
+  with the add-ons of 65 (63 of 452 with the rule off), and a HUD's Sobel is left out. The facts are in the last three sections
+  of [RESEARCH.md](../RESEARCH.md), the evidence in `out/issues-65-71` (`trial.py`, a file for each case, `tests/`). Not checked in
+  the game: the x86-64 branch, whose code patterns were compared with its DLLs, and AMD cards. Next: the owner's review. A
+  merge to `main` publishes at once, because no hold is set. Open: the engine's limit of 128 kinds of decals in one pass,
+  which floods the console on the map of 67.
 
 - **2026-12-29 UTC · OpenAI Codex · [PR #64 follow-up](pr64-final.md)** on `codex/sm3-field-28`
   after Claude Code's review at `49bfff4fd`. Build `c7fd268e` keeps model decals, restores

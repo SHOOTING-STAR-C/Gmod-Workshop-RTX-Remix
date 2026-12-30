@@ -52,6 +52,11 @@
 // materials and adds the live switch where it can (material_mode.h). The menu realm alone has
 // nlengineguard.SourceStateV1() -> state, reason, which says how that went ("switchable", "fixed" or "refused"), and
 // nlengineguard.RasterReadV1() -> flags, the runtime's renderer flags as a number (raster_mode.h; read only).
+// ADR 0662 (GitHub issue 67; Remix starts): a map's surfaces of one material are drawn in as many parts as the engine's
+// index buffer needs (world_batches.h). nlengineguard.world_batches says how that went and nlengineguard.WorldBatches() ->
+// divided counts the groups drawn in parts (read only).
+// ADR 0658 (GitHub issue 68; Remix starts): the runtime asks which texels a draw's tint belongs to and how wide an eye's
+// pupil is (source_material.h). nlengineguard.source_material says how that went.
 #include "colour_cap.h"
 #include "crash_report.h"
 #include "eye_alias.h"
@@ -66,8 +71,10 @@
 #include "raster_mode.h"
 #include "render_recipes.h"
 #include "reshade_settings.h"
+#include "source_material.h"
 #include "threaded_cancel.h"
 #include "watchdog.h"
+#include "world_batches.h"
 #include <GarrysMod/Lua/Interface.h>
 #include <GarrysMod/Lua/LuaInterface.h>
 #include <GarrysMod/Lua/LuaShared.h>
@@ -258,6 +265,13 @@ LUA_FUNCTION_STATIC(MatrixGuard) {
 // default branch's (ADR 0341). Read only, every realm.
 LUA_FUNCTION_STATIC(EyeAlias) {
   LUA->PushNumber(static_cast<double>(nl::engine_guard::eye_alias::answered()));
+  return 1;
+}
+
+// nlengineguard.WorldBatches() -> divided: the groups of a map's surfaces that were drawn in parts so far (ADR 0662). Read
+// only, every realm.
+LUA_FUNCTION_STATIC(WorldBatches) {
+  LUA->PushNumber(static_cast<double>(nl::engine_guard::world_batches::status().divided));
   return 1;
 }
 
@@ -593,6 +607,8 @@ GMOD_MODULE_OPEN() {
   const auto eyes = nl::engine_guard::eye_alias::install();
   const auto cancels = nl::engine_guard::threaded_cancel::install();
   const char* const models = nl::engine_guard::model_files::install(GetModuleHandleW(L"datacache.dll"));
+  const auto batches = nl::engine_guard::world_batches::install();
+  const char* const answers = nl::engine_guard::source_material::install();
   const bool menu = menu_realm(LUA);
   // After the queue check, whose wrapper the switch uses, and whatever the player allows the render recipes.
   namespace materials = nl::engine_guard::material_mode;
@@ -663,6 +679,12 @@ GMOD_MODULE_OPEN() {
   LUA->SetField(-2, "threaded_cancel");
   LUA->PushString(models);
   LUA->SetField(-2, "model_files");
+  LUA->PushString(batches.reason.c_str());
+  LUA->SetField(-2, "world_batches");
+  LUA->PushCFunction(WorldBatches);
+  LUA->SetField(-2, "WorldBatches");
+  LUA->PushString(answers);
+  LUA->SetField(-2, "source_material");
   LUA->PushCFunction(ThreadedCancel);
   LUA->SetField(-2, "ThreadedCancel");
   if (nl::engine_guard::matrix_guard::test_enabled()) {

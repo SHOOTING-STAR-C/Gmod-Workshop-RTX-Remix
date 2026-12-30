@@ -440,16 +440,16 @@
         "engine_guard/tests"
       ],
       "packaged": {
-        "sha256": "8be136d11aeba6b3eb4a4c22630487fc330393b48e622175172cef2554e0a014",
+        "sha256": "ac74b41a1bde079554b629131054e1cbcb439c8427084dcfeb0d13ca5a45e275",
         "sources": {
           "CMakeLists.txt": "5743dbab602010b606315646b8a076c87dd0e60423083a3fe66b724494d3b0f5",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "engine_guard": "c79af2b391e758b94a9b71b0013e76b427e41bc35c592590cfeb20047126a0fc",
+          "engine_guard": "6de800e07e738702ae50c3a6f40ba60e06afdc4d199842e87a098f155692efe1",
           "loader/core": "03c19b0bd29f8bf1eec51c096f4cb504b028952f0eb1c64ae2648250862fc937",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "49bfff4fd96b3dc30e264f58622f6321c540016a (with uncommitted changes)",
+        "commit": "aca1bdf456378dde0930175e3262ce598997d454",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }
@@ -471,16 +471,16 @@
         "engine_guard/tests"
       ],
       "packaged": {
-        "sha256": "5420a83e926d0b1981355b758a158a406724b7afcd8e7b5f73d75e9c3125bc3f",
+        "sha256": "dffe1d7fee7d208e99c533a870151cd6b0448522701b7ee56a65de01a1847d8e",
         "sources": {
           "CMakeLists.txt": "5743dbab602010b606315646b8a076c87dd0e60423083a3fe66b724494d3b0f5",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "engine_guard": "c79af2b391e758b94a9b71b0013e76b427e41bc35c592590cfeb20047126a0fc",
+          "engine_guard": "6de800e07e738702ae50c3a6f40ba60e06afdc4d199842e87a098f155692efe1",
           "loader/core": "03c19b0bd29f8bf1eec51c096f4cb504b028952f0eb1c64ae2648250862fc937",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "49bfff4fd96b3dc30e264f58622f6321c540016a (with uncommitted changes)",
+        "commit": "aca1bdf456378dde0930175e3262ce598997d454",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }

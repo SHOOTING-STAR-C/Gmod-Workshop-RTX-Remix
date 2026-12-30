@@ -7,6 +7,16 @@ owns the frame boundary, depth and motion inputs, and the session preference. Th
 lets Source light its props during those frames. [ADR 0597](decisions/0597-in-game-renderer-switch.md).
 Every part of the switch is in [the table below](#the-live-renderer-switch-2026-12-28).
 
+The compatibility round of 2026-12-29 (GitHub issues 65, 67, 68 and 71) adds
+[`engine_guard/world_batches.*`](../engine_guard/README.md) (a map's surfaces in as many parts as the engine's index buffer
+needs, [ADR 0662](decisions/0662-every-surface-of-a-map-is-drawn.md)), `engine_guard/source_material.*` with
+`rtxmaterial_api.h` (what a material says about its tint and a pupil,
+[ADR 0658](decisions/0658-the-material-says-what-a-tint-is-for.md)), the
+[runtime patches 0252 and 0253](../runtime/README.md) (the asking side of it, the size of irises, and when a frame's first
+camera is the 3D sky's, [ADR 0659](decisions/0659-a-second-camera-is-no-sign-of-a-3d-sky.md)) and a rule of the
+[render guard](../companion/nativeloader/lua/autorun/_nativeloader_guard.lua.md) for the Sobel shader. Its gate test is
+[`test_source_material_api.py`](../tools/tests/test_source_material_api.py.md).
+
 The night-sky [calibration tool](../tools/sky/calibrate_enhanced_night.py.md) measures the packaged
 galaxy band and NUMOS's Gaia background in the same linear-light units. The Enhanced runtime shares
 Standard's cached image textures and uses that calibration for the editor. [Task NR report](handover/sky-enhanced-NR-report.md)

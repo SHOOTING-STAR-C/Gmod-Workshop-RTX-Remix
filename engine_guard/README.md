@@ -109,6 +109,25 @@ the client realm by the early view of `includes/init.lua`, which also covers rem
   did when it did not know the name (`SolidEnergy`, `LightmappedReflective`, and `screenspace_general`, which ExoPBR
   models use). Passes over the screen and the engine's helpers (`DepthWrite`, `Engine_Post`, `WriteStencil`) keep their
   programs, whose draws Remix leaves out of the traced picture.
+- **Every surface of a map ([ADR 0662](../docs/decisions/0662-every-surface-of-a-map-is-drawn.md)).** The engine draws a
+  map's surfaces in groups of one material on one lightmap page, each from an index buffer of 32,768 indices. When one
+  group needs more, `Shader_DrawChainsStatic` draws neither it nor any group after it, and the same happens after 255
+  changes of the vertex buffer. The game stays below both, for it draws what the player can see. RTX has the whole map
+  drawn, so parts of floors, walls and ceilings were missing. In a Remix start the function's one call goes through
+  `world_batches::draw`, which hands a group over in parts and a long list in several calls. The engine's list is as it
+  was when the call returns. `nlengineguard.world_batches` says how that went, `nlengineguard.WorldBatches()` counts the
+  groups drawn in parts, and `-nl_world_batches_off` leaves the engine as it is for one start.
+- **What a material says about its draw ([ADR 0658](../docs/decisions/0658-the-material-says-what-a-tint-is-for.md)).** The
+  runtime sees a tint and a texture, not which texels the material wants tinted (`$blendtintbybasealpha`), nor how wide it
+  opens the pupil of an EyeRefract eye (`$dilation`). It asks, and `source_material.cpp` looks at the material that the
+  shader API is drawing with. It caches names by their engine symbols and reads the current variables on every
+  queried draw, even when a reload reused all the old addresses. See [ADR 0663](../docs/decisions/0663-check-the-current-draw.md).
+  An undefined variable keeps its default. The material callback is installed once per module, also when
+  a second module finds the first one in charge. [ADR 0668](../docs/decisions/0668-validate-live-material-values-and-map-splits.md)
+  records the getter and list checks. Set `NL_ENGINE_DLL` to test the engine and the two adjacent shader and
+  material libraries on disk. The tests map the images as data.
+  Without an answer the runtime takes the texture's alpha for a mask, as it always did.
+  `nlengineguard.source_material` says how that went.
 - **Game folder (ADR 0309).** Both executable layouts load this module from `garrysmod/lua/bin`.
   The guard checks that suffix on its own DLL path to locate watchdog reports, queue and matrix logs,
   load history and poster screenshots. Outside that directory it disables those file operations.
@@ -431,6 +450,10 @@ the client realm by the early view of `includes/init.lua`, which also covers rem
 | `window_messages.h`, `window_messages.cpp` | Copies of the game that run side by side leave each other's resources alone ([ADR 0647](../docs/decisions/0647-copies-of-the-game-leave-each-other-alone.md)). The shader API marks a hidden window by which they find each other; a copy that starts, and the reload of a switch, have the others release textures and buffers and wait for them. `leave` takes the mark off this game's window at each start of a realm, and `Silent` empties the shader API's list of windows for the reload. |
 | `world_lists.cpp`, `world_lists.h` | Match the renderer's idle world-list pool to its cleanup using the two material sort queries, the shared pool and the four sort groups. A missing or ambiguous match leaves RTX its materials and takes the switch away. |
 | `tests/test_world_lists.cpp` | Synthetic world-list layouts for both engine ABIs, mismatched pools, releases and branches, duplicate matches and truncated images. |
+| `world_batches.h`, `world_batches.cpp` | A map's surfaces drawn in as many parts as the index buffer needs (ADR 0662): the engine's list, where a group is cut and how the list is put back (`draw`), the function and its one call found by the messages and the places that read the list (`locate`), and the call redirected by one store. |
+| `tests/test_world_batches.cpp` | A stand-in of the list and of the engine's function with its two limits: a large group in parts, each surface once and in its order, a count that wrapped, a long list, broken lists left alone. The function's bytes of both builds in a miniature image and every byte that differs, and an installed game's `engine.dll` when `NL_ENGINE_DLL` names one. |
+| `source_material.h`, `source_material.cpp`, `rtxmaterial_api.h` | What the bound material says about a draw, for the runtime (ADR 0658): the shader API and the material variables checked by their code (`look`), the answer (`describe`), and its registration. The header is byte-identical to the runtime's `rtx_source_material_api.h`. |
+| `tests/test_source_material.cpp` | Stand-ins of the shader API, a material and its variables: every kind of tint, the pupil, names read once and values each time, a material made again, and what is no material. |
 | `tests/test_shader_names.cpp` | Every name that only the DX8 and DX9 libraries of the public, dev and x86-64 builds have, with what it stands for while RTX is selected. |
 | `tests/test_slot_hooks.cpp` | Table hooks on a read-only page: all of them and back, none when one is not what it was or the page cannot be made writable, the question before it, and the page's protection. |
 | `tests/test_source_marker.cpp` | The note's exact text, every change that makes it say nothing, a module's identity, and the file: written whole, left alone when it is for the same two DLLs, removed. |

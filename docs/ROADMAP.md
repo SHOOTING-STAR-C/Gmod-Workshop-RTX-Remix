@@ -1,7 +1,13 @@
 # Roadmap
 
-**2026-12-30 UTC · [RTX flashlight shadows](decisions/0658-rtx-flashlight-shadows.md) tested.**
+**2026-12-30 UTC · [RTX flashlight shadows](decisions/0670-rtx-flashlight-shadows.md) tested.**
 Both flashlights cast visible shadows behind spawned models in the Construct test. Awaiting PR review.
+
+**2026-12-29 UTC · GitHub issues 65, 67, 68 and 71 corrected on `codex/compat-65-71`.** With RTX, a map's surfaces are all
+drawn ([0662](decisions/0662-every-surface-of-a-map-is-drawn.md)), tints and irises follow the game's materials
+([0658](decisions/0658-the-material-says-what-a-tint-is-for.md)), an add-on's own camera no longer makes the map pass for the
+sky ([0659](decisions/0659-a-second-camera-is-no-sign-of-a-3d-sky.md)), and a Sobel effect that an add-on draws itself is left
+out. See the [handover](handover/README.md). Open: the engine's limit of 128 kinds of decals in one pass.
 
 **2026-12-29 UTC · [PR #64 independent follow-up](handover/pr64-final.md) completed.**
 The field client has build `c7fd268e`. The live switches, a private host and guest,
@@ -808,6 +814,10 @@ of the default branch's build, the x86-64 PoC unchanged; published as `0.0.0-dev
 [Report](handover/issue1-main-eyes-report.md).
 
 **Model Hotloader character behavior** was accepted for distribution on 2026-12-05. The user selected native balance and leg contact, with the later floor reaction and character controls. [Decision](decisions/0342-active-ragdoll-balance-and-contact-ownership.md) and [verification](handover/active-ragdoll-accepted-report.md).
+
+**Every map pack since 2026-12-29** ([ADR 0660](decisions/0660-a-map-packs-reload-command-stays-off-servers.md)): the RTX
+package keeps the reload command of all map packs off servers and has the menu entry for each, so gm_construct RTX and the
+25 others need no upload of their own.
 
 **Reloading map remasters** has tested builds on `codex/rtx-nova-compatibility`. The main RTX package and
 the separate gm_construct RTX package move reloads to the RTX Remix menu bar. Stock Nova verified both map
