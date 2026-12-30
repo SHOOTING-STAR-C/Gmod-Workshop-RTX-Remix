@@ -28,15 +28,40 @@ Pictures at 1920 by 1080 in a test copy of the public build, runtime 0254, RTX 5
 
 ### A live change of the cache's quality preset loses the graphics device (not repaired)
 
-- `rtx.neuralRadianceCache.qualityPreset` changed in the running game (2 to 1): `Selected High preset mode`, a new network after 0.6 s, `EndFrame call failed.
-  Reason: Unexpected condition occured during processing`, and 0.3 s after the network `VK_ERROR_DEVICE_LOST`. `last_gpu_crash.json`: queue submission,
-  2.8 and 2.1 of 32.9 GB of video memory in use, no allocation failure. The machine was quiet, and Windows logged no reset of the driver.
-- **It is older than ADR 0730:** 5 of 5 tries at the first change, three of them with `learnIrradiance` as shipped: twice on the renderer 8b72b905
-  (runtime 0254) and once on dda7d1c5 (0260). Three of the five were on a quiet
-  machine and count: one as shipped on each renderer and one with the change. Beside the other two, programs were busy or could not be measured.
-- The preset sets the length of the training paths, the size of the smallest feature and the number of training rounds at once
-  (`onQualityPresetChanged`), so the library makes new buffers. A change of the resolution makes a whole new context for a related reason (`REMIX-3810` in
-  `onFrameBegin`); a change of the preset does not. The menu's graphics preset sets the cache's (`rtx_options.cpp`, `applyIndirectPreset`).
+- **Players can reach it.** "Graphics preset" on the add-on's RTX tab sets `rtx.graphicsPreset` in the running game (`push` in `nativeloader_menu.lua`), and
+  the renderer then changes the cache's preset (`applyIndirectPreset` in `rtx_options.cpp`). With `nativeloader_remix_reapply 1`, which is off by default, a saved
+  choice is set again 4 s after each map start. The package uploaded on 30 December at 05:43 UTC (renderer 8b72b905) has both.
+- **11 of 12 live changes lost the device** and ended the game, in eleven starts on `gm_construct`:
+
+  | Renderer | Changed | Settings | Lost | Of these on a quiet machine |
+  |---|---|---|---|---|
+  | 8b72b905 (runtime 0254) | the cache's preset | as shipped | 2 of 2 | 1 |
+  | 8b72b905 | the cache's preset | `learnIrradiance` off (ADR 0730) | 2 of 2 | 1 |
+  | dda7d1c5 (runtime 0260) | the cache's preset | as shipped | 2 of 2 | 2 |
+  | dda7d1c5 | the cache's preset | `rtx.bakeShaderOptions` off, nothing baked into the shaders | 3 of 3 | 0 |
+  | dda7d1c5 | the graphics preset | as shipped | 2 of 3 | 1 |
+
+  So it is older than ADR 0730. By the rule for crashes only the quiet ones count. Beside the others, programs were busy or could not be measured.
+- **A shader touches memory that is not there.** At each loss Windows' System log has 102 errors of `nvlddmkm` (id 13): `MMU Fault` in 34 shader units, with the same
+  two register values (0x1c813b60, 0x1104) every time, on both renderers and without baked options too.
+  To read them after a lost device: `Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='nvlddmkm'}`, the text is in `Properties`.
+- **It happens at once.** The driver's first error (id 153) comes 33 to 39 ms after `Selected High preset mode`, the 102 half a second later. What the renderer logs
+  is the aftermath: a network ready after 0.6 to 0.8 s instead of 3 ms, then `EndFrame call failed. Reason: Unexpected condition occured during processing` and `VK_ERROR_DEVICE_LOST`, 0.9 to 1 s
+  after the change and once 7.5 s. `last_gpu_crash.json` says queue submission, with 2.1 to 2.8 of 32.9 GB of video memory in use.
+- **A new network alone does not do it:** 390 others in the 26 runs of that day went well, ready after 3 ms (median; `resetHistory`, `maxExpectedAverageRadianceValue` and
+  `learnIrradiance` make one too).
+- **The number of training rounds is enough:** `targetNumTrainingIterations` alone from 4 to 3 lost the device at its first change, 33 ms after it and with
+  the same errors. `smallestResolvableFeatureSizeMeters` alone, eight changes and eight new networks before that, did nothing. `trainingMaxPathBounces` alone was not
+  tried. The machine was busy, so by the rule this run is a pointer and no proof.
+- **With the cache off during the change nothing is lost:** eight changes in a row (`rtx.integrateIndirectMode` 0, the preset, 2 again), each with a new
+  network, went well. The next one, made directly, lost the device in the same start. The machine was quiet.
+- **The cause, as the code reads:** the training rounds set the training resolution, and that sets the size of the training buffers.
+  `NrcContext::tryReallocateBuffer` lets go of the old buffer at once. A frame keeps only those buffers alive that it takes through `getBufferSlice`, and
+  `TrainingRadiance` and `TrainingRadianceParams` are used by the library's commands alone. So frames still under way use memory that is gone. The context's destructor
+  waits for the card, for this reason in its own comment, so a new context (another resolution, the cache off and on) is safe. The library keeps its own old networks
+  long enough (`fork_nrc::Networks`). This code is NVIDIA's.
+- **To repair:** let every frame keep all of the context's buffers alive (`trackResource` in `NrcContext::queryAndTrain`), or wait for the card before a buffer is
+  replaced. No renderer with such a repair was built. Without a new renderer the tab could switch the cache off around the change.
 - Started with a preset, as the loader's low and medium tiers do, the game runs. The fault of the see-through texels is small there: 1.0 and 0.7 off at the doorway as
   shipped, 0.7 and 0.6 without the division.
 

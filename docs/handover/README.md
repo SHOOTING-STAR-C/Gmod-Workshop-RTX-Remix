@@ -16,9 +16,11 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   round: the cache could divide by reflectance plus transparency instead. Beside it: `tools\steam\overlay.py --branch` does not find
   `config/dxvk/01_classic_remix_defaults.conf` for a changed `layers/classic_remix_defaults.conf`, because the package gives layers a number; name the
   place by hand until that is repaired.
-  **Found and not repaired:** changing the cache's quality preset in the running game loses the graphics device, with either setting
-  ([RESEARCH](../RESEARCH.md#a-live-change-of-the-caches-quality-preset-loses-the-graphics-device-not-repaired)). A first idea: make the cache's context anew there, as a change
-  of the resolution does.
+  **Found and not repaired, and players can reach it:** "Graphics preset" on the add-on's RTX tab, changed in the running game, loses the graphics device and ends the
+  game, with either setting and on the published renderer
+  ([RESEARCH](../RESEARCH.md#a-live-change-of-the-caches-quality-preset-loses-the-graphics-device-not-repaired)). As the code reads, the renderer lets go of the cache's
+  training buffers while earlier frames still use them. **For the next renderer round:** keep them alive per frame in `NrcContext::queryAndTrain`, or wait for the
+  card before they are replaced.
 
 - **2026-12-30 UTC · Claude · [Surface materials](../decisions/0672-surface-pbr-from-names-and-pictures.md)** on
   `claude/topbr-materials` after `d792dad13`. The fixes module converts every opaque texture of maps, props, weapons, hands, characters
