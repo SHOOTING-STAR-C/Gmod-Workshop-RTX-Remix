@@ -420,7 +420,7 @@ if jit.arch == "x64" then
         local any = false
         for _, where in ipairs(WHERE) do any = any or Value(where[1], 0) ~= 0 end
         if not any then return NL("Nothing happens: every box under Where is off.") end
-        local done, waiting = (stats.converted or 0) + (stats.reused or 0), stats.waiting or 0
+        local done, waiting = stats.converted or 0, stats.waiting or 0 -- those found on the disk are among them
         local text
         if waiting > 0 then
             text = string.format(NL("Improved surfaces on this map: %s. Their maps use %s MB. Still working on %s."),
@@ -528,7 +528,7 @@ if jit.arch == "x64" then
             end
             about:SetText(table.concat(lines, "\n"))
             if texture ~= image.shown then
-                shown = texture
+                image.shown = texture
                 picture:SetVisible(texture ~= nil)
                 if texture then
                     picture:SetMaterial(CreateMaterial("rtx_pbr_look_" .. util.CRC(texture), "UnlitGeneric",

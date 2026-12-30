@@ -51,7 +51,7 @@ local function Say(text) print("[RTX PBR] " .. text) end
 -- Kinds are the module's bits.
 local MAP, PROPS, WEAPONS, HANDS, CHARACTERS, VEHICLES, OTHER = 1, 2, 4, 8, 16, 32, 64
 local KINDS = {MAP, PROPS, WEAPONS, HANDS, CHARACTERS, VEHICLES, OTHER}
-local PER_FRAME, ROUND, MOST = 48, 3, 4096
+local PER_FRAME, ROUND, MOST = 16, 3, 4096
 
 -- In a table: no local a server's Lua could swap (test_lua_open_locals).
 local state = {startedMap = false}
@@ -238,6 +238,22 @@ function RTXToPBR.LookedAt()
                 local sub = ent:GetSubMaterial(i - 1)
                 add(isstring(sub) and sub ~= "" and sub or name)
             end
+        end
+    end
+    -- A trace names no static prop: the smallest whose box holds the point is it.
+    if #names == 0 and trace.HitTexture == "**studio**" and RTXMap and RTXMap.Ready() then
+        local best, size
+        for _, prop in ipairs(RTXMap.StaticPropsNear(trace.HitPos, 1024)) do
+            local point = WorldToLocal(trace.HitPos, angle_zero, prop.origin, prop.angles)
+            local low, high = prop.mins, prop.maxs
+            local length = low:Distance(high)
+            if (not size or length < size) and point.x > low.x - 2 and point.y > low.y - 2 and point.z > low.z - 2
+                and point.x < high.x + 2 and point.y < high.y + 2 and point.z < high.z + 2 then
+                best, size = prop, length
+            end
+        end
+        if best then
+            for _, name in ipairs(RTXMap.ModelMaterials(best.model)) do add(name) end
         end
     end
     if #names == 0 then add(trace.HitTexture) end

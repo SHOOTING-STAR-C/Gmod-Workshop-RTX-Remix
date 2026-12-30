@@ -157,6 +157,23 @@ assert(calls.pump == 1)
 
 local looked = RTXToPBR.LookedAt()
 assert(table.concat(looked, ",") == "models/alyx/face,models/alyx/blood,!lua_made", table.concat(looked, ","))
+-- A static prop under the crosshair: the smaller of the two whose boxes hold the point; one elsewhere does not count.
+do
+    local function V(x, y, z)
+        return {x = x, y = y, z = z, Distance = function(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 + (a.z - b.z) ^ 2) end}
+    end
+    local function P(model, at, half) return {model = model, origin = V(at, 0, 0), angles = 0, mins = V(-half, -half, -half), maxs = V(half, half, half)} end
+    local before = ply.GetEyeTrace
+    WorldToLocal = function(point, _, origin) return V(point.x - origin.x, point.y - origin.y, point.z - origin.z) end
+    RTXMap = {Ready = function() return true end, ModelMaterials = function(model) return {model .. "_sheet"} end,
+        StaticPropsNear = function() return {P("house", 0, 90), P("bin", 5, 10), P("far", 400, 5)} end}
+    ply.GetEyeTrace = function() return {Hit = true, HitTexture = "**studio**", HitPos = V(8, 1, 1)} end
+    local names = RTXToPBR.LookedAt()
+    assert(#names == 1 and names[1] == "bin_sheet", tostring(names[1]))
+    RTXMap = nil
+    assert(#RTXToPBR.LookedAt() == 0)
+    ply.GetEyeTrace = before
+end
 commands.rtx_pbr_stats()
 commands.rtx_pbr_look(nil, nil, {"models/alyx/face"})
 commands.rtx_pbr_choose(nil, nil, {"models/alyx/face", "painted", "metal"})
@@ -222,7 +239,7 @@ end
 local function Refresh() now = now + 1 panel:Think() end
 assert(Find("check", "Surface materials (PBR)").convar == "rtx_pbr")
 assert(Find("check", "Map").text == "Map (4)" and Find("check", "Props").text == "Props (1)")
-assert(Text("Improved surfaces on this map: 5. Their maps use 5 MB. Still working on 7."))
+assert(Text("Improved surfaces on this map: 3. Their maps use 5 MB. Still working on 7.")) -- "reused" are among the converted
 assert(Text("In use: 9 of 512 MB."))
 stats.waiting, stats.mapSeconds, stats.kinds[2] = 0, 12.3, 8
 Refresh()
