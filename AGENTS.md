@@ -1,43 +1,32 @@
 # AGENTS.md
 
-Start here. The rules are not negotiable. Every session loads this file whole: keep it under 15 KiB, without history.
+Every session loads this file. Keep it under 15 KiB. Put history in the handover.
 
 ## What this repo is
 
-A **native loader for vanilla 64-bit Garry's Mod**. The user drops two files, `bin\win64\winmm.dll` and
-`bin\win64\wsock32.dll`, into an otherwise untouched Steam install. At start-up it reads **packages** (`.gma` files from
-the Workshop or local folders), deploys their native payloads (the RTX Remix runtime, `gmcl_` binary modules, files such
-as `rtx-remix\mods`) and loads the Remix runtime before the engine creates its Direct3D 9 device.
+A **native loader for vanilla 64-bit Garry's Mod**. Install `winmm.dll` and `wsock32.dll` in `bin\win64\`.
+At startup the loader reads local and Workshop `.gma` packages, deploys their payloads and loads
+RTX Remix before the engine creates its Direct3D 9 device.
 
-How it works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Components: [docs/COMPONENTS.md](docs/COMPONENTS.md).
-This machine (installs, toolchain): [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
+[Architecture](docs/ARCHITECTURE.md) · [Components](docs/COMPONENTS.md) · [Installs and toolchain](docs/ENVIRONMENT.md)
 
 ## Status (2026-12-29 UTC)
 
-- **Ships:** loader 1.1.1 (GMod's default, prerelease, dev and x86-64 branches) and the RTX package, Workshop item
-  3829070317, which follows `main`.
-- **Latest:** the switch between RTX and the game's own shaders (PR 64, ADRs 0597–0651).
-- **Shipped off, not announced** (keep out of the changelog, the README and the Workshop page until the user decides):
-  physical fingers (ADR 0419). The Dynamic Active Ragdoll is on by default and announced (ADR 0578).
-- **Not in git:** the recordings of the part `sounds`, until the user decides (ADR 0538). A checkout that builds the
-  package has them under `out\inputs-alive\sounds`.
-- **VR:** V1-V4 and V6-V8 merged, V5 skipped ([V4 report](docs/handover/VR-V4-report.md)); rule 11.
-- **History and next steps:** [docs/ROADMAP.md](docs/ROADMAP.md). Handoffs, reports:
-  [docs/handover/](docs/handover/README.md); read its newest entries when you pick up work. Decisions (ADR NNNN is
-  `NNNN-*.md`): [docs/decisions/](docs/decisions/README.md). Facts: [docs/RESEARCH.md](docs/RESEARCH.md).
+- Loader 1.1.1 supports default, prerelease, dev and x86-64. Workshop item 3829070317 follows `main`.
+- RTX/Source switch (PR 64, ADRs 0597–0651). Dynamic Active Ragdoll is on and announced (ADR 0578).
+- **Physical fingers** ship off. Keep out of the changelog, README and Workshop page until the user decides (ADR 0419).
+- Keep `sounds` recordings out of git pending the user's decision. Package builds use `out\inputs-alive\sounds` (ADR 0538).
+- VR V1–V4 and V6–V8 merged, V5 skipped ([V4 report](docs/handover/VR-V4-report.md)). See rule 11.
+- Read the latest [handover](docs/handover/README.md) for your task. See [roadmap](docs/ROADMAP.md),
+  [decisions](docs/decisions/README.md) and [research](docs/RESEARCH.md).
 
 ## Repo map
 
-| Path | What |
-|---|---|
-| `loader/` | The C++20 loader: `core/`, `proxy/` (the bootstrap), `client/` (the RTX client module: the package's Lua on servers, loader updates), `guard/` (the render guard's early start), `cli/` (`nlctl.exe`), `tests/` |
-| `companion/` | The Lua companion: RTX Remix tab, sky, guide, render guard, menu notices, translations |
-| `engine_guard/`, `fs_accel/`, `glass/`, `vr/`, `delirium/` | Our native modules: engine guard, load accelerator, glass, VR, active ragdoll engine |
-| `packages/` | Every input of the RTX package, one folder per part |
-| `runtime/` | Our patches to the Remix runtime fork; builds `d3d9.dll` |
-| `tools/` | Build, test, QA and publishing scripts; `ci/` (GitHub's package build), `steam/` (test copies), `gmod_mcp/` (drives them, MCP) |
-| `skills/` | Agent skills: PBR for characters and maps, Workshop content packs |
-| `dist/`, `third_party/`, `.github/` | The bundle's config and README; vendored code (LZMA, Jolt, OpenVR, GMod's Lua headers); CI, issue forms |
+- `loader/` contains the C++20 core, bootstrap proxies, RTX client, render guard, `nlctl.exe` and tests.
+- `companion/` supplies Lua and translations. `packages/` holds package inputs. `runtime/` patches `d3d9.dll`.
+- Native modules live in `engine_guard/`, `fs_accel/`, `glass/`, `vr/` and `delirium/`.
+- `tools/` covers builds, checks, publishing, CI, test copies and GMod MCP. `skills/` covers PBR and content packs.
+- `dist/` holds bundle files, `third_party/` vendored code and `.github/` workflows and issue forms.
 
 ## Rules
 
@@ -45,8 +34,8 @@ This machine (installs, toolchain): [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 2. **Never write Steam's files on disk.** Depot files in any install stay byte-identical ([`verify_install.py`](tools/steam/verify_install.py.md) proves it); what we need differently happens in memory or through a declared, journaled override. The user's one exception: restore recognized RTXLauncher modifications to hash-verified stock bytes, the old bytes archived first in the deployment transaction ([ADR 0042](docs/decisions/0042-legacy-remix-migration.md)). Never patch an otherwise vanilla depot file.
 3. **Never touch Remix `user.conf`**, and never destroy a file the user edited (compare hashes first). A package's `replace-owned` file that changed is put back, what was in its place kept (`native-loader\backup\edits`, or `backup\originals`, put back when the package goes); a `create-only` file the user changed stays theirs ([ADR 0035](docs/decisions/0035-restore-automatically.md)).
 4. **Native code is opt-in.** Only allowlisted packages may deploy or load it ([ADR 0003](docs/decisions/0003-native-trust-allowlist.md)); a package from any other subscribed Workshop item may hold content only ([ADR 0027](docs/decisions/0027-content-packages-from-any-subscription.md)). Subscribed means Steam's record names a subscriber, not merely installed: any server can make the game download an item ([ADR 0111](docs/decisions/0111-content-packages-only-from-subscribed-items.md)). Do not loosen the allowlist, the path rules or the off switches without a new decision record the user agreed to. Never commit a private key the loader trusts (ADR 0320).
-5. **Ask before anything outward-facing:** pushing to `origin`, publishing or updating a Workshop item, changing Steam settings or launch options, deleting user data.
-   - **Only a person merges to `main`** ([ADR 0661](docs/decisions/0661-only-a-person-merges-to-main.md)): once `tools\test.ps1` passes, push your own branch and open a pull request. Never push `main`, merge a pull request or turn on auto-merge. Tags (a `v*` tag makes a public release) and force pushes need asking.
+5. **Ask before external actions, changing Steam settings or launch options, or deleting user data.** The following permissions apply.
+   - **Only a person merges to `main`** ([ADR 0661](docs/decisions/0661-only-a-person-merges-to-main.md)). Once the [scoped checks](#build-and-test) pass, push your own branch and open the PR without further approval. Report what changed, what ran and any gaps. Never push `main`, merge a PR or enable auto-merge. Ask before force pushes or tags (`v*` publishes a release).
    - **Standing permission** ([ADR 0019](docs/decisions/0019-agents-push-main-and-update-workshop.md)): with the tests passed, agents update the project's Workshop items (3829070317 from `main`) and upload hidden test items ([ADR 0023](docs/decisions/0023-content-packages-and-modern-house-item.md)) without asking.
    - **Never remove or delete anything on the Workshop until the user says the project is done**, test items included ([ADR 0015](docs/decisions/0015-workshop-route-for-native-packages.md)). Making an item public, or publishing another real package, needs the user's go-ahead.
    - **Item 3829070317 is the distribution item** ([ADR 0016](docs/decisions/0016-one-workshop-item-kept-current.md)). At each commit, merge and push of `main`, git hooks run [`publish_workshop.py`](tools/publish_workshop.py.md), which builds the package here and uploads it when its content changed: every change to its inputs (`packages/`, `companion/`, the add-ons in `glass/`, `fs_accel/` and `vr/`: `REPO_INPUTS`) goes out, so test it on a branch first. An add-on's own repository never reaches the item. Install the hooks once per clone (`--install-hooks`; they run Git LFS's too, and refuse a push without git-lfs). The checkout that publishes needs a Release build of its own (`tools\build.ps1 -Config Release`): the package is checked with its `nlctl.exe`. A checkout that lacks the item's last upload publishes nothing. When a round has landed on `main`, fast-forward the main checkout (`git merge --ff-only origin/main`): that uploads it.
@@ -63,33 +52,50 @@ This machine (installs, toolchain): [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 
 ## Build and test
 
-```powershell
-tools\test.ps1  # conventions, Python tests, C++ build, CTest
-tools\test.ps1 -SkipNative  # no compiler needed
-tools\build.ps1 -Config Release  # optimised C++ build with PDBs
-tools\workflow.ps1  # what CI runs: Release checks, then the bundle in out\dist
-tools\workflow.ps1 -SkipTests -Install <game root>  # quick: build, bundle, install
-git lfs pull; tools\workflow.ps1 -Package  # also the RTX package (compared, not uploaded)
-python tools\build_package.py --compare out\workshop\published.json  # the package alone, against the item
-```
+**For ordinary PRs, run the smallest check that can catch the regression.** This overrides blanket
+"run before every change" instructions in `tools\test.ps1` and its docs. Respect the user's test limits.
+Aim for under two minutes for small edits. Once relevant checks pass, open the PR without waiting
+for unrelated suites or asking permission to skip them. For big tasks, the test, build process must
+be optimized to avoid wasting compute, time and token. 
 
-Toolchain: VS 2022 Build Tools (MSVC x64, CMake, Ninja), Python 3.10+. These scripts and CTest run tests
-on a [hidden desktop](docs/TESTING.md#tests-on-a-hidden-desktop); `-VisibleDesktop` shows them. Start any other test
-through `python tools\lib\hidden_desktop.py -- <command>`.
+- **Docs, comments or wording** — review the diff, links and any formatting or translation placeholders.
+- **Lua, defaults, config or tools** — run the relevant harness, test case or module. For a toggle, check
+  the initial value and explicit override. If no test exists, do a focused static check and say what it covers.
+- **Package inputs** — update the affected index with `tools\inputs.py import` (rule 6 applies) and verify that part only.
+  Related docs, tests and index updates keep the same scope. No C++ build for a Lua-only fix.
+- **Native changes** — reuse the Release build. Build affected targets with
+  `cmake --build --preset win64-release --target <target>` and run matching tests with
+  `ctest --preset win64-release -R <pattern>`.
+  For shared code, trust, updates or deployment, cover affected callers and failure paths.
+
+Expand coverage only for a concrete risk. Reuse valid results. Fix regressions and rerun
+only affected checks. Report unrelated failures separately. Never treat skipped checks as passes.
+
+Reserve **full suites, whole-package builds and game runs** for explicit requests and required
+release or upload checks. `tools\test.ps1 -SkipNative` still runs every Python suite. Before uploads and
+releases run `tools\test.ps1 -Config Release` once and keep all rule 5 and [release checks](docs/TESTING.md).
+
+Use [hidden desktops](docs/TESTING.md#tests-on-a-hidden-desktop) for tests. Example from the repo root
+for an MMD light change in PowerShell with Python 3.10+. Native builds use VS 2022, CMake and Ninja.
+
+```powershell
+python tools\lib\hidden_desktop.py -- python -m unittest discover -s tools/tests -p test_lights.py
+python tools\lib\hidden_desktop.py -- python tools\inputs.py verify --part character-motion-importer
+```
 
 **A crash counts only on a quiet machine** (the user, 2026-12-23): one whose session record does not say so
 (`crash_evidence`) is logged as inconclusive, without a cause ([rule](docs/TESTING.md#a-crash-counts-only-on-a-quiet-machine)).
 
 ## Documentation duties (every change)
 
-`tools\test.ps1` fails until these hold ([`check_repo.py`](tools/check_repo.py.md)):
+[Repository conventions](tools/check_repo.py.md)
 
 - Every script (`.ps1 .psm1 .py .bat .cmd .lua .sh`) has `<script file name>.md` beside it: what it does, usage,
   inputs/outputs, side effects, exit codes. Update it with the script.
 - Every C++ module folder (one with a `CMakeLists.txt`) has a `README.md` naming each source file.
 - `docs/COMPONENTS.md` lists every folder under `loader/` and `tools/`. Relative Markdown links resolve.
 
-Also required, unchecked:
+Keep these records current as well.
 
 - A line under `## [Unreleased]` in `CHANGELOG.md` for every user-visible or design-relevant change (new
   component, changed behaviour, fixed bug, new rule), the player's side first: the next upload posts it in full.
@@ -102,11 +108,11 @@ Also required, unchecked:
 
 | Term | Meaning |
 |---|---|
-| Field, PoC install | The user's Steam-managed `GarrysMod`; `GarrysMod_PoC`, the vanilla development copy |
-| Bootstrap | `winmm.dll` (the loader) and `wsock32.dll`, our proxies of those system DLLs. The x86-64 branch starts the first; the branches whose game is `<root>\gmod_win64.exe` (from loader 1.0.4) the second, which hands over to it (ADR 0324) |
-| Package | A `.gma` with `native/manifest.json` (layout 1) or, from loader 1.1.0, its files under `data_static/native-loader-package/<id>/` (layout 2, which vanilla GMod mounts): [docs/PACKAGE_FORMAT.md](docs/PACKAGE_FORMAT.md) |
-| Payload | Files a package deploys outside GMod's virtual file system |
-| Runtime | The RTX Remix `d3d9.dll` and its dependencies (the user's fork) |
-| Journal | `native-loader\state.json`: what the loader deployed, with hashes and backups ([layout](docs/ON_DISK_LAYOUT.md)) |
-| Capability | A name in `status.json`'s `capabilities` for what this start can do, such as `self-update`; the package reads it, not a version number (no array: none) |
-| Signed file | A project file whose `<file>.sig` the loader verifies against its compiled public keys for one purpose: `render-recipes` or `loader-update` (ADR 0320) |
+| Field / PoC | User's Steam install / vanilla test copy |
+| Bootstrap | `winmm.dll` on x86-64. On root `gmod_win64.exe` branches `wsock32.dll` hands off to it (ADR 0324). |
+| [Package](docs/PACKAGE_FORMAT.md) | `.gma` with `native/manifest.json` or layout 2 under `data_static/native-loader-package/<id>/` (1.1.0+) |
+| Payload | Files deployed outside GMod's virtual file system |
+| Runtime | The user's Remix `d3d9.dll` fork and dependencies |
+| [Journal](docs/ON_DISK_LAYOUT.md) | `native-loader\state.json` records deployments, hashes and backups |
+| Capability | Check `status.json`'s `capabilities` array, never the version. Missing means none. |
+| Signed file | Loader verifies `<file>.sig` with purpose-specific keys for `render-recipes` or `loader-update` (ADR 0320) |
