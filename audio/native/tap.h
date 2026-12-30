@@ -129,6 +129,7 @@ class Tap {
   void forget();  // every voice is gone, so every sound begins anew
   Track& track(const device::Channel* channel);
   Fate judge(const device::Channel& channel, Track& track);
+  bool is_own(int entity) const;  // the player's own sound, heard from his own eyes
   void look(const device::Channel& channel, Track& track);
   void end(Track& track);
   void sound_test(std::vector<SourceQuery>& queries);

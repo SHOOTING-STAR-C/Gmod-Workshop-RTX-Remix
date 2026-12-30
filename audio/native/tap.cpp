@@ -324,6 +324,8 @@ void Tap::end(Track& t) {
   t.id = 0;
 }
 
+bool Tap::is_own(int entity) const { return first_person_ && std::ranges::find(own_, entity) != own_.end(); }
+
 Tap::Fate Tap::judge(const Channel& c, Track& t) {
   ++counts_.sounds;
   const char* const name = name_of(c);
@@ -338,7 +340,7 @@ Tap::Fate Tap::judge(const Channel& c, Track& t) {
     return ++counts_.odd, Fate::game;
   if (c.distance <= 0 || c.entity == -2) return ++counts_.everywhere, Fate::game;
   if (!(options_.kinds & kind_of(t.name, c.entity_channel))) return ++counts_.kept, Fate::game;
-  if (first_person_ && std::ranges::find(own_, c.entity) != own_.end()) return ++counts_.own, Fate::own;
+  if (is_own(c.entity)) return ++counts_.own, Fate::own;
   return ++counts_.taken, Fate::ours;
 }
 
@@ -406,6 +408,8 @@ bool Tap::take(int slot, Channel& c, const void* data, int output_offset, int in
     t.block = block_;
     t.offset = -1;
     t.silent = 0;
+    // The view goes from the player's eyes to behind him and back, a weapon changes hands: a sound that goes on changes sides with this block.
+    t.fate = is_own(c.entity) ? Fate::own : Fate::ours;
     look(c, t);
   }
   const bool again = t.data == data && t.offset == output_offset && t.count == count;
