@@ -6,6 +6,8 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0741](0741-a-switch-computes-no-light-of-props-in-advance.md) | A switch computes no light of props in advance: the engine finds none during the reload, and the two console variables change right before it | Proposed 2026-12-30 |
+| [0740](0740-a-packed-maps-files-are-unpacked-ahead-of-a-switch.md) | The files of a packed map are unpacked ahead of a switch, by a few threads that end with it; at most 192 MB lie ready | Proposed 2026-12-30 |
 | [0730](0730-the-radiance-cache-learns-the-light-itself.md) | NVIDIA's radiance cache learns the light itself, not the light divided by a surface's colour times its opacity, so characters with see-through hair no longer cost the shade around them its warm light | Proposed 2026-12-30 |
 | [0723](0723-a-packages-bytes-are-worked-on-once.md) | A package's bytes are worked on once: large inputs compressed in blocks side by side, stored content taken over, a finished package never built again from the same inputs | Proposed 2026-12-30 |
 | [0722](0722-changed-files-are-tried-over-the-deployed-package.md) | Changed files are tried over the deployed package of a test copy, with the hold a rollback leaves; no package build, no change to the loader | Proposed 2026-12-30 |
@@ -22,6 +24,10 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 | [0711](0711-the-renderer-makes-foam-where-water-breaks.md) | The renderer makes foam where water breaks: at waves, shores, piers and behind what moves, carried by the waves' own speed, with whitecaps to the horizon; calm water makes none | Accepted 2026-12-30 |
 | [0712](0712-foam-is-set-by-one-choice-or-in-detail.md) | Foam is set by one choice (None, Subtle, Natural, Stormy sea) or in detail; how long it lasts goes by the kind of water | Accepted 2026-12-30 |
 | [0713](0713-each-water-of-a-map-by-itself.md) | Each water of a map by itself: pools, basins and tanks lie flat and keep no foam whatever waves are chosen, lakes, rivers and the sea keep theirs; found by traces once a map, in doubt calm, and the player may correct it | Accepted 2026-12-30 |
+| [0700](0700-fire-and-smoke-are-simulated-in-the-renderer.md) | Fire and smoke are simulated in the renderer, in boxes round what burns, with fixed limits of memory and time | Proposed 2026-12-30 |
+| [0701](0701-the-games-effects-run-on-and-lose-their-pictures.md) | The game's effects run on; the renderer leaves their pictures out where the matter is simulated | Proposed 2026-12-30 |
+| [0702](0702-explosions-and-fires-are-noticed-through-the-clients-own-tables.md) | Explosions and fires are noticed through the client's own tables, by name, without a patch; nothing runs without a fire | Proposed 2026-12-30 |
+| [0703](0703-blood-is-a-liquid-beside-the-games-thread.md) | Blood is a liquid of threads and drops, simulated beside the game's thread; Lua answers what the map is like; the drops of before stay as the way back | Proposed 2026-12-30 |
 | [0670](0670-rtx-flashlight-shadows.md) | Focus camera lights so their shadows clear the subject | Proposed 2026-12-30 |
 | [0669](0669-share-the-sky-camera-classification.md) | Use the same eligible camera for the sky decision and the depth clear | PR #72, 2026-12-30 |
 | [0668](0668-validate-live-material-values-and-map-splits.md) | Keep defaults for undefined material variables, register the callback once and validate the map list before splitting it | PR #72, 2026-12-30 |

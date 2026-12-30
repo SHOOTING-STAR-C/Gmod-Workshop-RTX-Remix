@@ -590,6 +590,7 @@ lua/autorun/nativeloader_defaults.lua
 lua/autorun/nativeloader_i18n.lua
 lua/autorun/nativeloader_lag_report.lua
 lua/autorun/nativeloader_sky.lua
+lua/autorun/nlfluid.lua
 lua/autorun/nlglass.lua
 lua/autorun/nlsounds.lua
 lua/autorun/poolrooms_rtx.lua
@@ -806,6 +807,19 @@ lua/nativeloader/renderer_options.lua
 lua/nativeloader/sky_model.lua
 lua/nativeloader/solid_hair.lua
 lua/nativeloader/weather_presets.lua
+lua/nlfluid/blasts.lua
+lua/nlfluid/blood.lua
+lua/nlfluid/bodies.lua
+lua/nlfluid/capsules.lua
+lua/nlfluid/core.lua
+lua/nlfluid/i18n.lua
+lua/nlfluid/i18n_data.lua
+lua/nlfluid/kinds.lua
+lua/nlfluid/menu.lua
+lua/nlfluid/options.lua
+lua/nlfluid/sources.lua
+lua/nlfluid/sprites.lua
+lua/nlfluid/watch.lua
 lua/nlglass/caustics.lua
 lua/nlglass/client.lua
 lua/nlglass/config.lua

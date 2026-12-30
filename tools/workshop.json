@@ -299,6 +299,25 @@
       ]
     },
     {
+      "name": "fluid",
+      "build": "package_content",
+      "args": [
+        "--id",
+        "rtx-fluid",
+        "--name",
+        "RTX Fire and Smoke",
+        "--requires-remix",
+        "--addon-as",
+        "nlfluid",
+        "fluid/addon",
+        "--add-to-addon",
+        "nlfluid/LICENSE",
+        "fluid/addon/LICENSE",
+        "--lua-bin",
+        "out/inputs/fluid/bin/gmcl_nlfluid_win64.dll"
+      ]
+    },
+    {
       "name": "toolgun-screen",
       "build": "package_content",
       "args": [
