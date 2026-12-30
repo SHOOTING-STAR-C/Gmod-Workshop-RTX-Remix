@@ -7,6 +7,22 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-29 UTC · Claude · GitHub issues [65](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/65),
+  [67](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/67),
+  [68](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/68) and
+  [71](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/71)** on `codex/compat-65-71`, from `03bf7d260`. Codex
+  began the round and wrote the rule for the Sobel shader; Claude took it over. A map's surfaces are drawn in as many parts
+  as the engine needs ([0657](../decisions/0657-every-surface-of-a-map-is-drawn.md)), tints and eyes follow the game's
+  materials ([0658](../decisions/0658-the-material-says-what-a-tint-is-for.md)), and an add-on's own camera no longer makes the
+  map pass for the sky ([0659](../decisions/0659-a-second-camera-is-no-sign-of-a-3d-sky.md)): two new parts of the engine guard
+  and runtime patches 0252 and 0253, built from `codex/rt-65-71` of the fork's clone. Everything is imported. In the PoC the
+  map of 67 is complete, the model of 68 is tinted as in Source with irises of 91 pixels against 92, no frame of 789 was lost
+  with the add-ons of 65 (63 of 452 with the rule off), and a HUD's Sobel is left out. The facts are in the last three sections
+  of [RESEARCH.md](../RESEARCH.md), the evidence in `out/issues-65-71` (`trial.py`, a file for each case, `tests/`). Not checked in
+  the game: the x86-64 branch, whose code patterns were compared with its DLLs, and AMD cards. Next: the owner's review. A
+  merge to `main` publishes at once, because no hold is set. Open: the engine's limit of 128 kinds of decals in one pass,
+  which floods the console on the map of 67.
+
 - **2026-12-29 UTC · OpenAI Codex · [PR #64 follow-up](pr64-final.md)** on `codex/sm3-field-28`
   after Claude Code's review at `49bfff4fd`. Build `c7fd268e` keeps model decals, restores
   material edits independently, resets MSAA on request, preserves manual MSAA water waves

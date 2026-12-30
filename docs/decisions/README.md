@@ -6,6 +6,9 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0659](0659-a-second-camera-is-no-sign-of-a-3d-sky.md) | A frame had a 3D sky only when the depth buffer was cleared between its first camera and another one, so an add-on's own camera no longer makes the map pass for the sky | Accepted 2026-12-29, GitHub issue 65 |
+| [0658](0658-the-material-says-what-a-tint-is-for.md) | The runtime asks the engine guard which texels a material wants tinted and how wide a pupil is; an iris has the size the game gives it | Accepted 2026-12-29, GitHub issue 68 |
+| [0657](0657-every-surface-of-a-map-is-drawn.md) | The engine guard hands the engine a large group of a map's surfaces in parts, so no floor or wall is missing with RTX | Accepted 2026-12-29, GitHub issue 67 |
 | [0656](0656-restore-the-private-listen-test-setting.md) | Restore the default client Lua setting after private listen tests when the user's file omits it | PR #64, 2026-12-29 |
 | [0655](0655-keep-model-decals-on-a-shader-change.md) | Hold the global model decal clear during a live shader change | PR #64, 2026-12-29 |
 | [0654](0654-mirrors-follow-each-viewer.md) | Apply the mirror filter per viewer and keep the guest cooldown | PR #64, 2026-12-29 |

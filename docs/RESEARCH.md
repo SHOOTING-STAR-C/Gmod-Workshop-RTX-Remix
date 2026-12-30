@@ -17710,3 +17710,97 @@ Session names are those of the round's lab. "Offline" means outside the game; "t
   A character of average size (37 MB) comes at 0.3 to 0.45 MiB a second, a minute and three quarters.
 - **The engine drops a player for whom more than 256 kB of reliable messages wait**: what a joining player is told
   goes out in portions of 8 kB. 900 saved characters had been 320 kB in one tick.
+
+## What one group of a map's surfaces may hold (2026-12-29, Claude; GitHub issue 67, [ADR 0657](decisions/0657-every-surface-of-a-map-is-drawn.md))
+
+Read in `engine.dll` of the public, dev and x86-64 builds, and from map files; nothing of it needs a running game.
+
+- **`Shader_DrawChainsStatic(list, sort group, depth mode, material)`** writes the indices of the groups into one dynamic
+  index buffer. A group that does not fit ends the pass, and the next pass starts with it. When it does not fit an empty
+  buffer, `DevMsg("Too many faces with the same material in scene!\n")` and return: it and all later ones are not drawn.
+  After 255 changes of the static vertex buffer in one pass, groups that need another one are skipped, with
+  `Warning("Too many vertex format changes in frame, whole world not rendered\n")` once a call.
+- **The size of the buffer is 32,768 indices** in every case: `GetMaxIndicesToRender` (slot 129 of the render context)
+  returns the constant 0x8000 from a queued context, and the shader API's own is the same.
+
+| | Public 27128702 | dev 27327625 | x86-64 |
+|---|---|---|---|
+| The function | 0xfaa70 to 0xfbbac | 0xfa800 to 0xfb93c | 0xf3680 to 0xf4914 |
+| Its one call | 0xfa8f0 | 0xfa680 | 0xf3508 |
+
+- **The list (`CMSurfaceSortList`)**: +0 a pointer to blocks of 128 bytes (next block as an int16, -1 at the end; count as an
+  int16, at most 15; surfaces from +8), +0x10 their number, +0x60 four vectors of pointers to groups, one for each sort
+  group. A group has 16 bytes: first and last block, vertices, its place, two counts, **triangles at +0xC and surfaces at
+  +0xE, all in 16 bits**. A surface's first four bytes are flags, 0x80 for one that is drawn by itself, and the number of
+  its vertices in the last byte. It counts as that number less two triangles.
+- **How much a map puts into a group.** A sort ID is a material on a lightmap page of at most 1024 x 512, so a large hall of
+  one material with a coarse lightmap makes a large group. On the map of the issue two groups need 45,453 indices each,
+  a wall material 37,473 and a floor 47,028 over several pages, of 292,695 in all. With the player's own view (PVS and
+  frustum) none comes near the limit.
+- **Decals have a limit of their own**: `R_DrawDecalsAll` collects at most 128 batches on the stack and drops the rest, with
+  `R_DrawDecalsAll: overflowing m_aBatches. Reduce 1048576 decals in the scene.` On the same map that is said twice in every
+  frame with RTX, 40,738 lines in one short session, and the decals of the last buckets are missing. Not repaired.
+
+## Tints and eyes of Source's models with RTX (2026-12-29, Claude; GitHub issue 68, [ADR 0658](decisions/0658-the-material-says-what-a-tint-is-for.md))
+
+- **The material that is being drawn** is `IShaderAPI::GetBoundMaterial`, slot 274 of `ShaderApi030` in all three builds:
+  `mov rax, [rcx+2D10h]; ret`, the field that `Bind` (slot 114) sets after it has flushed the buffered triangles of the
+  material before. The render context's own current material (slot 166 to 204 or 205, the field at +8) changes before that
+  flush, so it can already be the next one. Slot 134 (+0x28) looks alike and is the local cubemap.
+- **`CMaterialVar`**: slot 1 `GetName`, 2 the name's symbol, 17 `IsDefined`, 24 the owner, 26 and 27 the whole and the real
+  value. The getters give the main thread the value it has queued and the drawing thread the one in force.
+- **`$blendtintbybasealpha`, `$dilation`, `$allowdiffusemodulation` and `$notint` are unknown to the fixed-function shaders**
+  that RTX uses (`stdshader_dx6.dll`). Every `$` key of a VMT becomes a variable of the material all the same.
+- **The size of an iris.** The model gives one over the width of the iris texture, in units: 0.63 for the people of Half-Life
+  2, 0.6 for Team Fortress 2's, 1.75 and 5 for the Vortigaunt's three eyes, 3.25 for the cartoon model of the issue. Source's
+  `Eyes` shows the texture in that width; its alpha ends at 0.40 of it. `EyeRefract` shows the middle half of the texture there
+  (`uv * 0.5 + 0.25`), and all seven iris textures of it that the game, Team Fortress 2 and Left 4 Dead 2 have hold the whites as
+  well: the iris ends at 0.2125 of the texture, its alpha is noise for the cornea.
+- With `1 / (1 + 0.5 * scale)` the iris of `Eyes` came out at 0.90 of its size for people and 0.58 for a width of 3.25. The
+  EyeRefract iris was cut at 0.165 instead of 0.2125. Measured on the model of the issue: 0.78 of the width in Source, 0.81
+  by the formula.
+- **The pupil** (`$dilation`, 0.5 as painted) is spread in the texture: `0.5 + (uv - 0.5) * mix(1, saturate(r / 0.2), d * 2.5 - 1.25)`.
+  The model of the issue opens it fully: 0.62 of the iris by this formula, 0.57 measured in Source, whose parallax makes the
+  depth of an iris a little smaller, and 0.74 with the cornea of the ray tracer, which magnifies it. The texture is painted as
+  the eye looks from the front, so what the cornea does to that view is now left out: 0.67.
+- **Which texels a tint reaches in Source**, seen on plates of one texture: all with `$color2` or the Color tool, also when the
+  texture has an alpha; by the alpha with `$blendtintbybasealpha`, with and without `$selfillum`; none with
+  `$allowdiffusemodulation 0` or `$notint 1`. The eyes of a tinted character keep their colours.
+- **After a new build of the runtime the ray tracer shows nothing for one to three minutes** while the driver compiles its
+  pipelines. The log then says `Compiled the current options into 16 path tracing pipelines in ... s`. Lua could not
+  read that log while the game ran, so a test that takes pictures waits 100 seconds after the first start of a new build.
+
+## How the runtime tells the 3D sky from the map (2026-12-29, Claude; GitHub issue 65, [ADR 0659](decisions/0659-a-second-camera-is-no-sign-of-a-3d-sky.md))
+
+- **`rtx.skyAutoDetect 2` counts cameras** (`checkSkyAutoDetect` in `rtx_types.cpp`). A camera is the translation of a draw's view
+  matrix; skinned draws, blended ones without depth writes and identity matrices have none. Two are different from
+  `rtx.skyAutoDetectUniqueCameraDistance` (1 unit) on. After a frame with one camera, only draws without a depth test are sky.
+  After one with two, everything from the first camera is sky until a second one comes.
+- **So a second camera costs the next frame its map** where no 3D sky is drawn. The RTX package has `r_3dsky 0`, and
+  `cam.Start3D` with another origin than the view is enough. The picture is black, or shows the sky without the map. Several
+  such frames in a row leave several without a map, so a test that looks for single odd frames counts too few.
+- **The order of a GMod frame with `r_3dsky 0`**, seen from Lua: `PreRender`, `RenderScene`, `SetupWorldFog`,
+  `PostDraw2DSkyBox`, `PreDrawOpaqueRenderables(false, true)`, the opaque entities, the translucent ones, the view model, the
+  effects, the HUD. With it, `PreDrawSkyBox` to `PostDrawSkyBox` come first.
+- **The draws and depth clears of a frame** as the runtime sees them on Construct, A the frame's first camera, by the number of
+  draws. The clears are of the screen; the ones at the end belong to the HUD, after the picture is traced.
+
+| Frame | Order |
+|---|---|
+| Without a 3D sky | clear, 2D sky A 6, map A 404, weapon A 4, clear |
+| the same with the body | clear, 2D sky A 6, map A 432, body B 11, A 19, body B 11, A 143, weapon A 4, clear |
+| With the map's 3D sky | clear, sky A 205, **one draw B**, sky A 25, **clear**, map B 605, weapon B 4, clear |
+| the same with the body | clear, sky A 205, B 1, A 25, clear, map B 443, body C 11, B 19, body C 11, B 143, weapon B 4, clear |
+
+  What the one draw through the view's camera within the 3D sky is was not looked for. Because of it the 25 draws after it, the
+  blended ones of the 3D sky, do not count as sky.
+- **`cam.Start3D(pos, ang, fov, x, y, w, h, 0.5, -1)`** gives the projection a depth of `0.667 - 0.333 / d`: 0 at half a unit, never
+  1 in front of the camera. In raster that is a view without an end. `decomposeProjection` (MathLib) returns the distance of
+  both planes without a sign, here 0.5 and 1. When such a draw is the first one that is not sky, its camera becomes the ray
+  tracer's view, and the log says "Volume Froxel Max Distance set to 6000 but current camera frustum allows only a maximum of
+  0.5". That was a result of the lost map, not its cause.
+- **Finding a bad frame from Lua**: `render.CapturePixels()` in `PostRender` and 144 `render.ReadPixel` of a grid, compared
+  with the two frames before (`nativeloader_guard_readbacks 1` lets a test read every frame). A frame that differs from both
+  neighbours while they are alike is a bad one, also while the view turns. Stills every half second missed all of them.
+- **`RemixConfig.SetConfigVariable` returns false** for an option outside its list, such as those of the sky's detection. A test
+  sets any `rtx.*` with `RTXDebug.Remix.SetConfig(name, value, value to restore)`, behind the developer gate.

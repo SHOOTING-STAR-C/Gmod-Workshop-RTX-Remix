@@ -5,6 +5,24 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## Tints, irises and the sky's camera (0252, 0253), 29 December 2026
+
+For GitHub issues 68 and 65. The fork's own `docs/fork-touchpoints.md` lists every place they touch, in its last two sections.
+
+- [**0252**](patches/0252-Tint-whole-models-and-draw-Source-s-irises-as-the-ga.patch) Tint whole models, and draw
+  Source's irises as the game does
+  ([ADR 0658](../docs/decisions/0658-the-material-says-what-a-tint-is-for.md)): `rtx_fork_source_material.*` asks the
+  process which texels the material of a draw wants tinted, and how wide the pupil of an EyeRefract eye is
+  (`rtxmaterial_SetDescribeDraw`, `rtx_source_material_api.h`, of which the engine guard has a copy). Without an answer a
+  tint follows the texture's alpha, as before. The scale of an iris is exact for `Eyes` and `EyeRefract`, whose iris
+  texture is drawn as the whole eye. `rtx.eye.sourceIrisSizeAdjustment` is 0 instead of 0.5. It changes shaders.
+  `test_source_material`, and [`test_source_material_api.py`](../tools/tests/test_source_material_api.py.md) in the gate.
+- [**0253**](patches/0253-Take-a-frame-s-first-camera-for-the-sky-s-only-when-.patch) Take a frame's first
+  camera for the sky's only when a depth clear follows it
+  ([ADR 0659](../docs/decisions/0659-a-second-camera-is-no-sign-of-a-3d-sky.md)): `SourceSkyCamera` in
+  `src/d3d9/d3d9_source_sky.h`, told of clears in `D3D9DeviceEx::Clear` and of the draw after one, and asked at the end
+  of a frame (`rtx.skyAutoDetectNeedsDepthClear`, on by default). `test_source_sky` plays frames as traced in the game.
+
 ## Manual MSAA and Source water, 29 December 2026
 
 [Patch 0251](patches/0251-Resolve-Source-water-at-manual-MSAA-and-report-the-s.patch)

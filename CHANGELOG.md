@@ -6,6 +6,21 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Fixed with RTX path tracing on
+
+- **Large rooms are complete.** On some maps parts of the floor, the walls and the ceiling were
+  invisible with RTX, because too many of their surfaces share one material (#67).
+- **A colour covers the whole model.** With RTX the Color tool and a material's own tint (`$color2`)
+  coloured many models only in spots. Player models still show your player colour on their clothes
+  alone (#68).
+- **Eyes have the irises that the game gives them.** Those of cartoon characters were about half as
+  wide as they should be. People's are now a little wider than before. Pupils open as far as the model
+  wants, and a Vortigaunt's eyes are red all over again (#68).
+- **The map no longer goes off and on with First-Person Body**, alone or together with GCorder. RTX
+  took the map for the sky whenever the add-on drew your body from a little beside the camera (#65).
+- Add-ons that draw the game's Sobel effect themselves, such as a tactical map on the HUD, no longer
+  crash the game. With RTX the effect is left out, and the rest of the HUD is drawn (#71).
+
 ### Vanilla (Source) with the game's own shaders
 
 - **With RTX path tracing off, the map now draws with the game's own DirectX 9 shaders:** normal
