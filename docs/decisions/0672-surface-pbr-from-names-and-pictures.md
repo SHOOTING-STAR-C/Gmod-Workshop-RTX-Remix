@@ -37,7 +37,7 @@ file as BGRA8, kept every texture in memory at full size and started when a surf
 
 ## Measured
 
-In the x86-64 test copy with the RTX package, 1080p, single player, hidden (three starts, then two with the network):
+In a test copy of the public build with the RTX package, 1080p, single player, hidden (three starts, then two with the network):
 
 - **gm_mall:** 123 textures converted (the map's own 55, props 54, the rest weapons, hands, characters, vehicles). The 109 that the map
   lists are ready 1.4 s after it begins to load; six seconds of processor time on four threads below normal priority. 50 MiB of files, streamed.
@@ -45,4 +45,4 @@ In the x86-64 test copy with the RTX package, 1080p, single player, hidden (thre
 - **A frame** took 7.15 and 6.11 ms with the surfaces, 6.16 and 6.10 ms without, in turns; video memory 1.89 GB both ways.
 - **Looked at:** tiles, blocks, plaster, brick, corrugated steel, doors, lockers, shelves, six props, five weapons, characters and cars, with and
   without. Relief at 100 % looks natural, at 200 % overdone. No surface turned glossy that the game shows dull.
-- **Not measured:** a server, the dev branch, cards with 8 GB, maps with thousands of textures.
+- **Not measured:** a server, the x86-64 and dev branches in the game, cards with 8 GB, maps with thousands of textures.

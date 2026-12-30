@@ -10,7 +10,7 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
 - **2026-12-30 UTC · Claude · [Surface materials](../decisions/0672-surface-pbr-from-names-and-pictures.md)** on
   `claude/topbr-materials` after `d792dad13`. The fixes module converts every opaque texture of maps, props, weapons, hands, characters
   and vehicles from its names and, by a small network ([0673](../decisions/0673-a-small-network-judges-pictures.md)), its picture;
-  page **Surface materials (PBR)**, on by default, in place of "Map and prop PBR". Five starts on x86-64, numbers in the record.
+  page **Surface materials (PBR)**, on by default, in place of "Map and prop PBR". Five starts on the public build, numbers in the record.
   Runtime patch 0255 comes with the water foam's renderer. Next: a second network that knows weapons and props (trained on
   atlases of 3D models); a server, the dev branch and an 8 GB card; the translations need a reader.
 
