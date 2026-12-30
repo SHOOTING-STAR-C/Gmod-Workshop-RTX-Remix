@@ -26,9 +26,10 @@
    as it was.
 4. **Closed bodies only, named by their material.** Panes of the maps keep patch 0166. The game's water keeps its own light maps.
 5. **The work has a fixed room, shared by brightness and size in sight.** One cut gem cannot take it from the others, and what gets less is drawn
-   softer, not jagged. Nothing is random, so nothing flickers.
-6. **On at medium.** Without such a body near a lamp nothing runs and no memory is held (it goes back after 300 frames). Bodies that no light reaches are
-   tried every eighth frame. While nothing moves, low and medium follow the light every second frame.
+   softer, not jagged. Nothing is random, and what was too fine for a share is not tried again while nothing moves: a still scene comes to rest. No
+   thread writes more than a few texels, whatever a photon says: light that grazes the ground for miles is left out.
+6. **On at medium.** Without such a body near a lamp nothing runs and no memory is held (it goes back after 300 frames, and at once when the game draws
+   with its own shaders). Bodies that no light reaches are tried every eighth frame. While nothing moves, low and medium follow the light every second frame.
 7. **Colours fan out half as far again as in real glass** (the setting starts at 150 %, 100 % is nature). On brick and concrete real glass looks pale.
 
 ## What was measured
