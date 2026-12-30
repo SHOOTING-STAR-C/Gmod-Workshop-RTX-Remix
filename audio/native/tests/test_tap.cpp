@@ -210,6 +210,27 @@ TEST_CASE("tap: the player's own sounds stay the game's and get a room; a kind t
   CHECK(kind_of("npc/zombie/foot1.wav", 4) == kSteps && kind_of(")ambient/wind.wav", 6) == kAmbience && kind_of("vo/hi.wav", 0) == kVoicesKind);
 }
 
+TEST_CASE("tap: a sound that goes on changes sides with the view: the game's in first person, ours seen from behind") {
+  Game g;
+  Tap tap(false);
+  REQUIRE(install(tap, g));
+  tap.options(headphones());
+  tap.own({5}, true);
+  g.start(0, "weapons/loop.wav", {0, 0, -60}, 80);
+  g.run(5);
+  CHECK(tap.playing()[0].own);
+  g_mixed = 0;
+  tap.own({5}, false);
+  g.run(5);
+  CHECK(g_mixed == 0);  // the game mixes none of it any more
+  CHECK(!tap.playing()[0].own);
+  tap.own({5}, true);
+  g.run(5);
+  CHECK(g_mixed == 5 * 2 * 2);
+  CHECK(tap.playing()[0].own);
+  CHECK(tap.counts().sounds == 1);  // one sound all the time
+}
+
 TEST_CASE("tap: a sound that follows on the same channel begins anew, one that ends sounds out and is gone") {
   Game g;
   Tap tap(false);
