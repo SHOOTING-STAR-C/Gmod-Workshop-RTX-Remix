@@ -7,6 +7,12 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-30 UTC · Codex · [PR #74 review](../decisions/0670-rtx-flashlight-shadows.md)** on
+  `codex/flashlight-shadows` after `f85123f92`. Kept the documentation from both merged PRs
+  and moved the proposed flashlight decision to 0670. The close prop, debug beam and missing
+  trace tests failed before the fixes and now pass. Evidence is under `out/review74`.
+  Leave the merge to the owner.
+
 - **2026-12-30 UTC · OpenAI Codex · [RTX flashlight shadows](../decisions/0670-rtx-flashlight-shadows.md)**
   on `codex/flashlight-shadows`. Both lights tested on the hidden RTX copy with a spawned citizen and drum.
   [Measurements](../RESEARCH.md#rtx-flashlight-shadows) and captures in the main checkout's

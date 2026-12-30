@@ -147,12 +147,21 @@ end
 -- part behind the subject. Move a centred beam to the shoulder, keeping its aim.
 -- The caller supplies the collision test and the camera axes. A hand-placed lamp
 -- keeps its position and direction. Decrease parallax for narrow cones.
-function Gain.ShadowBeam(eye, origin, dir, right, up, halfAngle, radius, peak, clearance, target)
+function Gain.ShadowBeam(eye, origin, dir, right, up, halfAngle, radius, peak, clearance, target, normal)
     if radius <= 0 then return origin, dir, radius, 1 end
     if right then
         local shift = (right * 18 + up * 8) * clamp(halfAngle / 25, 0, 1)
         local delta = origin + shift - eye
         local fraction = clearance(eye, eye + delta)
+        -- The shoulder trace can miss a close prop in the crosshair. Stop four
+        -- units short of it, both along the view and on the lit side of a slope.
+        if target and normal then
+            local sight = target - eye
+            local advance, into = dot(delta, dir), -dot(delta, normal)
+            if advance > 0 then fraction = math.min(fraction, (dot(sight, dir) - 4) / advance) end
+            if into > 0 then fraction = math.min(fraction, (-dot(sight, normal) - 4) / into) end
+            fraction = math.max(0, fraction)
+        end
         local source = eye + delta * fraction
         -- Only converge on a real surface ahead of the source. Open sky
         -- keeps the view direction, even when the flashlight is off-axis.

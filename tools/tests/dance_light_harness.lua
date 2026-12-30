@@ -1,5 +1,5 @@
 -- The character motion importer's dance light (lua/mmd_vmd_npc/cl_flashlight.lua) under a fake GMod API, no
--- game (ADR 0209): the light as it was with the defaults, uniform lighting, its subject, aim, colour
+-- game (ADR 0209): startup, focused and original profiles, uniform lighting, its subject, aim, colour
 -- temperature, the rim light, presets and the vanilla projected texture.
 --   luajit dance_light_harness.lua <add-on lua/mmd_vmd_npc folder> <scenario>
 local dir, scenario = arg[1], arg[2]
@@ -202,6 +202,7 @@ util = {
             local f = 12 / (e.x - s.x)
             if f < fraction then fraction, hit = f, true end
         end
+        out.HitNormal = hit and Vector(-1, 0, 0) or nil
         out.Hit, out.StartSolid, out.Fraction = hit, false, fraction
         out.HitPos = s + (e - s) * fraction
         return out
@@ -261,7 +262,23 @@ local function uniformRadiance(e, origin, d, opts)
     return BASE * math.Clamp(gain, 1 / 64, opts.max or 16), distance
 end
 
-if scenario == "defaults" then
+if scenario == "startup" then
+    classic()
+    local line, hull = util.TraceLine, util.TraceHull
+    util.TraceLine, util.TraceHull = function() end, function() end
+    convars.mmd_vmd_npc_flashlight_uniform = "1"
+    step()
+    near(key().pos:Distance(player.eye), 0, 1e-9, "no clearance yet, stay at the eye")
+    util.TraceLine, util.TraceHull = line, hull
+    world.wall = 150
+    step()
+    near(key().pos.x, -45, 1e-9, "restore the offset when traces resume")
+    near(key().pos.y, -18, 1e-9, "restore the shoulder shift too")
+    util.TraceLine = function() end
+    step()
+    near(key().dir:Distance(player.eyeAng:Forward()), 0, 1e-9, "never aim at a stale hit")
+
+elseif scenario == "defaults" then
     -- Test the focused light first, then the original profile and the vanilla path.
     classic()
     player.eyeAng = Angle(10, 30, 0)
@@ -277,6 +294,13 @@ if scenario == "defaults" then
     step()
     local target = player.eye + forward * (world.wall / forward.x)
     near((key().dir - (target - shifted):GetNormalized()):Length(), 0, 1e-8, "wall under the crosshair")
+    convars.mmd_vmd_npc_flashlight_offset_forward = "60"
+    world.wall = 24
+    step()
+    local nearTarget = player.eye + forward * (world.wall / forward.x)
+    near(key().pos.x, world.wall - 4, 1e-8, "clear the angled face of a close prop")
+    near((key().dir - (nearTarget - key().pos):GetNormalized()):Length(), 0, 1e-8, "aim at the close prop")
+    convars.mmd_vmd_npc_flashlight_offset_forward = "-45"
     world.wall = nil
     check(l.radius == 6 and l.volumetric == 1, "focused source with original haze multiplier")
     near(l.red * l.radius ^ 2, BASE * 30 ^ 2, 1e-9, "preserve light at a distance")

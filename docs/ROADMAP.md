@@ -1,7 +1,7 @@
 # Roadmap
 
 **2026-12-30 UTC · [RTX flashlight shadows](decisions/0670-rtx-flashlight-shadows.md) tested.**
-Both flashlights cast visible shadows behind spawned models in the Construct test. Awaiting PR review.
+Both flashlights cast visible shadows behind spawned models in the Construct test. PR #74 also covers close props and startup without trace results.
 
 **2026-12-29 UTC · GitHub issues 65, 67, 68 and 71 corrected on `codex/compat-65-71`.** With RTX, a map's surfaces are all
 drawn ([0662](decisions/0662-every-surface-of-a-map-is-drawn.md)), tints and irises follow the game's materials

@@ -29,3 +29,8 @@ Turning off Cast RTX shadows restores the broad source. The angle controls still
 
 When Aim at character has a subject, both sliders adjust the light relative to that body point. The separate
 Cast shadows in Source checkbox only controls the projected texture.
+
+A close prop can lie in the crosshair even when the shoulder passes beside it. The automatic
+position stops short of the visible face, including with a positive forward offset. While
+the game cannot check clearance, the light stays at the eye. A missing sight trace clears
+the previous target and missing brightness samples are ignored.

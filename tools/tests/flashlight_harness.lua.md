@@ -16,7 +16,7 @@ flashlight's automatic brightness ([ADR 0208](../../docs/decisions/0208-the-rtx-
   wants, not at the fixed level; a wall up close is over 90 % dimmed within 0.2 s and settles on its gain; open space
   brightens gently (under a third of the way in 0.2 s) up to Max Boost and stays there; the haze stays at its set level
   under the boost (the volumetric scale divided by it); traces that start in a solid leave the gain; off is the fixed
-  brightness exactly, with no traces; on again it is at its gain at once; the car the player sits in (and the seat's
+  brightness exactly, with no metering traces; on again it is at its gain at once; the car the player sits in (and the seat's
   parent) is left out of the measurement; your own light is measured every frame (seven traces) and another player's
   ten times a second; strength 0, Max Boost and the normal distance are honoured; the menu has the switch and its three
   sliders, and Reset restores their defaults. The renderer is told once that your light may not outshine the eye
@@ -47,3 +47,6 @@ relative to the configured sphere. The menu check covers the switch and Reset.
 
 At zero angles the test intersects the emitted axis with walls at 50, 100, 160, 500 and 2000 units.
 It also checks open sky, signed yaw and pitch, unit length, the two sliders and Reset.
+A prop at 24 units checks that a positive forward offset of 60 stops short of its near face.
+The debug beam and marker must agree with the submitted light without tracing again.
+The harness briefly withholds trace results to check startup and recovery without stale aim.

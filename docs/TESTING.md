@@ -15,6 +15,9 @@ Remove both models. At zero angles face along positive X from player positions (
 (1532, -320, -143) and (1292, -320, -143). Check that the wall hit by a trace from the eye
 stays on the beam axis as the distance changes.
 Check positive yaw for right and negative pitch for down with each light, then reset to zero.
+Try a forward offset of 60 while facing a prop closer than that. The focused emitter should
+stay on the visible side. With `rtx_flashlight_debug 1`, compare the yellow beam with the
+position and direction passed to Remix. Switch to Source and check that the beam disappears.
 
 ## A map pack on a server with Nova Defender, 29 December 2026
 

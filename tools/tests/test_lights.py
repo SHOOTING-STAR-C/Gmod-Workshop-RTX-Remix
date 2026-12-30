@@ -50,7 +50,10 @@ class DanceLightTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('PASS dance light ' + scenario, result.stdout)
 
-    def test_with_the_defaults_the_light_is_as_it_was(self):
+    def test_flashlight_waits_for_traces_at_map_start(self):
+        self.run_scenario('startup')
+
+    def test_focused_and_original_light_profiles(self):
         self.run_scenario('defaults')
 
     def test_uniform_lighting_keeps_the_dancer_equally_lit(self):

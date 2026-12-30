@@ -12,6 +12,9 @@ Versions follow the loader's CMake project version once it ships; until then eve
   **Cast RTX shadows** checkbox, on by default. Turn it off for the previous soft light.
   Adjust the beam up, down, left or right by up to 45 degrees. At zero, a centred light follows
   your crosshair or the dancer you track. The game's own renderer keeps its original lighting.
+- A forward offset no longer puts the focused light beyond a nearby prop in your crosshair.
+  The flashlight debug beam shows where the light points, and both lights handle a brief
+  wait for collision checks when a map starts.
 
 ### RTX map packs on servers with an anti-cheat (2026-12-29)
 

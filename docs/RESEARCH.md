@@ -29,6 +29,14 @@ pitch -10 degrees separately changed each direction by 15 and 10 degrees within 
 Turning Cast RTX shadows off moved both sources back onto the view axis and restored the radii
 from 4 to 20 and from 6 to 30. The observer was removed before quitting.
 
+In the PR #74 review, a forward offset of 60 moved both lamps beyond a prop 24 units
+ahead when the shoulder trace missed it. Clamping along the view alone still put the
+MMD lamp beyond the face at 10 degrees pitch and 30 degrees yaw. With the surface normal
+in the calculation, both tests place the emitter at X = 20 (`cl_light_gain.lua:150`).
+The dev build's missing trace case from `test_remix_light_limits.py:88` also reproduced
+with both brightness meters. The startup checks now simulate an unanswered trace and
+recovery (`flashlight_harness.lua` and `dance_light_harness.lua`).
+
 ## What Nova Defender finds of the map packs, 29 December 2026
 
 **Follow-up, 30 December 2026 UTC.** The guest case in `tools/tests/renderer_switch_harness.lua` ran the host's

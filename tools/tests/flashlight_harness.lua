@@ -167,6 +167,7 @@ util = {AddNetworkString = function() end, CRC = function(text) return tostring(
             local f = 12 / (e.x - s.x)
             if f < fraction then hit, fraction = true, f end
         end
+        out.HitNormal = hit and Vector(-1, 0, 0) or nil
         out.Hit, out.StartSolid, out.Fraction = hit or world.solid, world.solid, world.solid and 0 or fraction
         out.HitPos = world.solid and Vector(s.x, s.y, s.z)
             or Vector(s.x + (e.x - s.x) * fraction, s.y + (e.y - s.y) * fraction, s.z + (e.z - s.z) * fraction)
@@ -252,7 +253,12 @@ dofile(path)
 if mode == "client" then
     local other = Player()
     -- F-03: the join-time sync repeats an "on" the broadcast already gave: the first light goes.
+    -- The dev branch can briefly have no trace result at map start.
+    local line, hull = util.TraceLine, util.TraceHull
+    util.TraceLine, util.TraceHull = function() end, function() end
     receive("rtx_flashlight_state", nil, other, true, 10, 20, 30)
+    assert(last.x == 0 and last.y == 0 and last.z == 64, "no clearance yet, stay at the eye")
+    util.TraceLine, util.TraceHull = line, hull
     receive("rtx_flashlight_state", nil, other, true, 10, 20, 30)
     assert(lights() == 1 and destroyed == 1, "a repeated on replaces the light")
     hooks.PreRender()
@@ -269,6 +275,20 @@ if mode == "client" then
         local hit = Vector(last.x, last.y, last.z) + last.aim * ((range - last.x) / last.aim.x)
         assert(hit:Distance(Vector(range, 0, 64)) < 1e-7, "crosshair stays centred at " .. range)
     end
+    -- A prop can be nearer than a positive forward offset. The shoulder path can
+    -- pass beside it even though the crosshair is on it.
+    world.wall = 24
+    convars.rtx_flashlight_offset_forward.value = "60"
+    advance(0.2) hooks.PreRender()
+    assert(last.x < world.wall and last.aim.x > 0, "keep a forward light in front of a close prop")
+    local nearHit = Vector(last.x, last.y, last.z) + last.aim * ((world.wall - last.x) / last.aim.x)
+    assert(nearHit:Distance(Vector(world.wall, 0, 64)) < 1e-7, "the beam hits the close prop")
+    util.TraceLine = function() end
+    hooks.PreRender()
+    assert(last.x == 60 and last.aim.x == 1, "a missing sight trace cannot reuse the last hit")
+    util.TraceLine = line
+    convars.rtx_flashlight_offset_forward.value = "-5"
+    advance(0.2)
     world.wall = nil
     hooks.PreRender()
     assert(last.radius == 4 and last.y == 18 and last.z == 72, "same source on update")
@@ -287,6 +307,31 @@ if mode == "client" then
     assert(math.abs(math.deg(math.atan2(last.aim.y, last.aim.x)) - 15) < 1e-7, "yaw to the right")
     assert(math.abs(math.deg(math.asin(last.aim.z)) + 10) < 1e-7, "pitch down")
     assert(math.abs(last.aim:Length() - 1) < 1e-8, "unit beam direction")
+    -- The yellow debug beam should match what Remix received, even with the
+    -- shoulder offset and both angle controls active. Drawing it needs no trace.
+    convars.rtx_flashlight_debug.value = "1"
+    convars.rtx_flashlight_shadow_focus.value = "1"
+    convars.rtx_flashlight_offset_right.value = "0"
+    world.wall, fraction = 160, 1
+    advance(0.2) hooks.PreRender()
+    local from, tip, marker
+    function Material(name) return name end
+    render = {
+        SetMaterial = function() end,
+        DrawBeam = function(a, b) from, tip = a, b end,
+        DrawWireframeSphere = function(at, r) marker = marker or {at, r} end,
+    }
+    local sights = world.sights
+    hooks.PostDrawTranslucentRenderables(false, false)
+    assert(from:Distance(Vector(last.x, last.y, last.z)) < 1e-7, "debug starts at the emitted light")
+    assert(tip:Distance(from + last.aim * 512) < 1e-7, "debug follows both angles")
+    assert(marker[1]:Distance(from) < 1e-7 and math.abs(marker[2] - last.radius * 0.1) < 1e-7, "focused marker")
+    assert(world.sights == sights, "debug does not trace again")
+    NativeLoaderRasterActive, from = true, nil
+    hooks.PostDrawTranslucentRenderables(false, false)
+    assert(from == nil, "no RTX debug beam in Source")
+    NativeLoaderRasterActive = false
+    convars.rtx_flashlight_debug.value = "0"
     commands.rtx_flashlight_reload()
     advance(0.2)
     assert(lights() == 1, "reload keeps one light")

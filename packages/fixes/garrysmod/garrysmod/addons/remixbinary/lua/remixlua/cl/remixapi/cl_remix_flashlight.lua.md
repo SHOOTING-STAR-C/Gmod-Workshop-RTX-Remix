@@ -17,3 +17,11 @@ The RTX angle settings `rtx_flashlight_angle_yaw` and `rtx_flashlight_angle_pitc
 Positive angles turn right and up relative to the camera. At zero the shifted light aims at the visible surface
 under the crosshair. Over open sky the beam is parallel to the view. Manual positions keep their own axis.
 Turning off Cast RTX shadows restores the broad source. The angle controls still work in that mode.
+
+A close prop can lie in the crosshair even when the shoulder passes beside it. The automatic
+position stops short of the visible face, including with a positive forward offset. While
+the game cannot check clearance, the light stays at the eye. A missing sight trace clears
+the previous target and missing brightness samples are ignored.
+
+With `rtx_flashlight_debug 1`, the yellow beam and marker follow the submitted RTX light.
+The cyan point still shows the distance measured along the original axis.

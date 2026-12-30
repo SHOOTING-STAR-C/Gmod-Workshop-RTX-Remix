@@ -92,8 +92,10 @@ local function sightPoint(eye, dir, ply)
         end
     end
     aimTrace.start, aimTrace.endpos = eye, eye + dir * 32768
+    -- A trace can give no answer during map startup. Discard any previous hit.
+    aimResult.Hit = false
     util.TraceLine(aimTrace)
-    if aimResult.Hit and not aimResult.StartSolid and not aimResult.HitSky then return aimResult.HitPos end
+    if aimResult.Hit and not aimResult.StartSolid and not aimResult.HitSky then return aimResult.HitPos, aimResult.HitNormal end
 end
 
 -- Keep a shoulder light on the camera's side of nearby walls. Trace only the
@@ -102,7 +104,7 @@ local shadowHull = { mins = Vector(-4, -4, -4), maxs = Vector(4, 4, 4), mask = M
 local function shadowClearance(eye, point)
     shadowHull.start, shadowHull.endpos = eye, point
     local tr = util.TraceHull(shadowHull)
-    return tr.StartSolid and 0 or tr.Fraction
+    return tr and not tr.StartSolid and tr.Fraction or 0
 end
 
 local UNIFORM_MIN_GAIN = 1 / 64
@@ -353,8 +355,9 @@ local function in_sight(others)
     _sight.start = LocalPlayer():EyePos()
     for i = 1, math.min(#others, BYSTANDERS) do
         _sight.endpos = body_of(others[i].ent).head
+        _sight.output.Hit = nil
         util.TraceLine(_sight)
-        if not _sight.output.Hit then seen[#seen + 1] = others[i].ent end
+        if _sight.output.Hit == false then seen[#seen + 1] = others[i].ent end
     end
     return seen
 end
@@ -457,8 +460,9 @@ local function measure_beam(cameraPos, origin, dir, fov, falloff, near, reach)
     for i, c in ipairs(ring) do
         local direction = dir * c[1] + right * c[2] + up * c[3]
         _trace.endpos = cameraPos + direction * reach
+        _trace_out.HitPos = nil
         util.TraceLine(_trace)
-        if _trace_out.StartSolid then
+        if not _trace_out.HitPos or _trace_out.StartSolid then
             _samples[i] = false
         else
             _samples[i] = _trace_out.HitPos:Distance(origin)
@@ -687,10 +691,10 @@ local function apply_flashlight()
         local halfAngle = math.Clamp(fov * 0.5, 1, 89)
         if Gain and Gain.ShadowBeam and convar_bool("mmd_vmd_npc_flashlight_shadow_focus", true) then
             local centered = offRight == 0 and offUp == 0
-            if centered and not aimPoint then aimPoint = sightPoint(cameraPos, dir, LocalPlayer()) end
-            local boost
+            local boost, normal
+            if centered and not aimPoint then aimPoint, normal = sightPoint(cameraPos, dir, LocalPlayer()) end
             origin, dir, radius, boost = Gain.ShadowBeam(cameraPos, origin, dir, centered and ang:Right(), ang:Up(),
-                halfAngle, radius, math.max(r, g, b) * scale, shadowClearance, aimPoint)
+                halfAngle, radius, math.max(r, g, b) * scale, shadowClearance, aimPoint, normal)
             scale = scale * boost
         end
         if Gain and Gain.AngleOffset then

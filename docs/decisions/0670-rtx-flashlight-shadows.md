@@ -16,6 +16,13 @@ the camera limits travel at brush surfaces. Aim at the hit point of a trace from
 or at the same body point when the MMD light tracks a dancer. Use the view direction over open sky.
 An explicit side or height offset keeps its own position and direction.
 
+A positive forward offset may carry the lamp past a nearby prop. The shoulder and the line of
+sight can pass on opposite sides of it. For a surface hit, limit travel to keep four units of
+clearance along the view and from the lit face, or stay at the eye if already closer. A tracked
+body point has no surface plane. If the hull trace returns nothing at map start, keep the source
+at the eye for that frame. Discard missing sight and brightness samples. The debug display draws
+the submitted beam and keeps the original metering point.
+
 A fixed convergence distance put the centre of the beam 34 units left of the crosshair at 500 units
 with a forward offset of -20. A sight trace corrects this for nearby and distant targets. The separate
 horizontal and vertical sliders turn the resulting beam by up to 45 degrees in either direction.
