@@ -18058,6 +18058,9 @@ Traps on the way, each of which led to a wrong conclusion that day:
 - **A build beside the game**, also at idle priority, or copying a large folder: 1 to 3 ms, and the card falls to 71 % busy.
 - **A switch that is turned every few seconds** does not show what a feature costs whose shaders stay in use for 30 s after it.
 - RTXDebug does not set an option to an empty text; the old value stays.
+- **Wrong motion vectors do not show in soft matter.** Smoke and flames looked the same with Ray Reconstruction whether their vectors pointed to where they came from
+  or the opposite way. Debug view 306 shows them with their sign: `rtx.debugView.debugViewIdx = 306`, `minValue = -16`, `maxValue = 16`. Grey is no motion, and what rises
+  has to be green, for its last place is further down.
 - **The first picture of a session** (`gmod_screenshot`) showed a frame from a minute before, twice, with the hints of the start still in it. Take two.
 
 ## The seven branches of 30 December together (2026-12-30, Claude)

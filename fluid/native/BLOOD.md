@@ -58,6 +58,7 @@ version 0.1000.1, as every client of the package must ([ADR 0445](../../docs/dec
 A picture is made on a thread of its own, which is there from the first blood on: what was said since the last one is done, then come the steps, the surface, the
 hand-over and the next questions. The game's thread waits for the picture before, which is long done, takes back what it left, answers and starts the
 next. So a hit is in the picture of its own frame, and an answer counts from the next. At rest the thread sleeps.
+Between two pictures the game's thread reads nothing of the other's: how much room there is for a hit it knows from a count of its own.
 
 ## Functions for Lua (`blood_lua.cpp`)
 
