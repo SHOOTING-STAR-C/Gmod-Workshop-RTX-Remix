@@ -52,6 +52,9 @@ The imported renderer on gm_construct, after a review had bounded every loop: fi
 ground for thousands of units, take 0.51 ms in the pass (median; 90 % below 0.75), and no frame is longer than without the light. The game drawing with its own
 shaders holds 2,746 MB of video memory with seven bodies in view, 3,692 before and 3,575 after.
 
+Cards of other makers get no shaders with the options compiled in. With the general ones, a place without any glass takes 7.35 ms instead of 7.28 on the same
+card (medians of four runs each, in turns).
+
 A still picture changes from frame to frame by at most one step of 255, as with the feature off, and with a moving camera the light on no part of
 the picture jumps more than without it.
 
@@ -71,5 +74,7 @@ lens 1 to 4 %, over a ball's spot 6 %, and a prism's patch within 1 % of direct 
 
 - One branch at each face after the first, at most 5, 8 or 12 faces.
 - No beams in fog, and the colours part in the light that is thrown, not in the view through the glass.
+- Hollow bodies throw no light and cast no shadow, as all thin glass of the package. What one sees through them is right: a rough one blurs an edge behind it
+  over 56 and 156 pixels where a brute-force tracer has 56 and 145 (20 and 40 % rough).
 - Beside a brighter light a lamp is left out for a body on which it is less than a hundredth of all.
 - With very many bodies the patterns get softer; a faint pattern of the cells can be seen in the spot of a ball from close by.
