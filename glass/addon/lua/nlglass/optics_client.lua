@@ -6,7 +6,7 @@ local previous,had=NLGlass.OpticsClient,{}
 if previous and previous.Clear then for index,r in pairs(previous.props) do had[index]=r.key end previous.Clear() end
 -- DISTANCE: how far a body is drawn; BEHIND: what lies behind the eye as well, for its light may fall before it. GHOST: the slot of what the tool is about to put down;
 -- it changes with every move of a slider, so nothing else has it. SOON: frames until a slot that got a new look is drawn with: the renderer takes the list with its next one.
-local V={bodies={},list={},count=0,props={},looks=0,meshes={},DISTANCE=8192,BEHIND=3000,GHOST=X.SLOTS-1,SOON=2,tags={},lit={},known=nil,again=0}
+local V={bodies={},list={},count=0,props={},looks=0,meshes={},DISTANCE=8192,BEHIND=3000,GHOST=X.SLOTS-1,SOON=2,tags={},lit={},known=nil,again=0,due=0,EVERY=.1}
 NLGlass.OpticsClient=V
 V.slots=X.Slots(X.SLOTS-1)
 local ghost={slot={number=V.GHOST},at=-10} V.ghost=ghost
@@ -162,6 +162,7 @@ function V.Enter(ent)
     if V.bodies[ent] then return end
     local r={ent=ent,matrix=Matrix()}
     V.count=V.count+1 V.list[V.count],V.bodies[ent],r.place=r,r,V.count
+    V.due=0
     V.Stir()
 end
 function V.Leave(ent)
@@ -173,31 +174,45 @@ function V.Leave(ent)
 end
 
 ---------------------------------------------------------------- props
--- The server has given a prop the game's own glass or metal; here it gets the slot's material on top. When it shows neither, another tool has painted it since: that holds.
+-- The server has given a prop the game's own glass or metal; here it is drawn with the slot's material over that. (Garry's Mod keeps to the server's material on
+-- what is the server's: SetMaterial and SetSubMaterial do nothing here.) When it shows another material than that, another tool has painted it since: that holds.
+local over,drawn=render.MaterialOverride,{}
+local function draw_prop(ent,flags)
+    local by=drawn[ent]
+    if by then over(by) ent:DrawModel(flags) over() else ent:DrawModel(flags) end
+end
+local function undress(r)
+    local ent=r.ent
+    r.shows=nil
+    if not ent then return end
+    drawn[ent]=nil
+    if IsValid(ent) and ent.RenderOverride==draw_prop then ent.RenderOverride=nil end
+end
 function V.Prop(index,text)
     local old,look=V.props[index],X.Decode(text)
-    local ours=old and IsValid(old.ent) and old.given and old.ent:GetMaterial()==old.given
     if old then V.props[index],V.looks=nil,V.looks-1 end
     if look then -- (what it shows of us stays until its new slot can be drawn with)
-        V.props[index],V.looks={index=index,look=look,key=X.Encode(look),stand=X.StandIn(look),given=ours and old.given or nil},V.looks+1
-        V.Stir()
+        V.props[index],V.looks={index=index,look=look,key=X.Encode(look),stand=X.StandIn(look),ent=old and old.ent,shows=old and old.shows},V.looks+1
+        V.due=0 V.Stir()
     else
-        if ours then old.ent:SetMaterial(old.stand) end
+        if old then undress(old) end
         if V.looks==0 then V.Settle() end
     end
 end
-local function paint(r,now,frame,by)
+local function dress(r,now,frame,by)
     local ent=r.ent
-    if not IsValid(ent) then ent=Entity(r.index) r.ent=ent if not IsValid(ent) then return end end
+    if not IsValid(ent) then ent=Entity(r.index) r.ent=ent if not IsValid(ent) then r.ent=nil return end end
     if ent:IsDormant() then return end
     local slot=take(r.look,r.key,now)
-    local has=ent:GetMaterial()
-    if has~=r.stand and has~=r.given then return end
-    if by==1 and slot.ready>frame then return end -- (as before until the renderer knows it)
+    if ent:GetMaterial()~=r.stand then
+        if r.shows then undress(r) end
+        return
+    end
+    if by==1 and slot.ready>frame then V.due=0 return end -- (as before until the renderer knows it)
     local want=material(slot,true,by)
-    if want==r.shows and has==r.given then return end
-    ent:SetMaterial(want==older[want.name] and want.name or "!"..want.name) -- (! names a material that Lua has made)
-    r.shows,r.given=want,ent:GetMaterial()
+    if want==r.shows then return end
+    if ent.RenderOverride and ent.RenderOverride~=draw_prop then return end -- (somebody else draws it)
+    r.shows,drawn[ent],ent.RenderOverride=want,want.material,draw_prop
 end
 net.Receive("nlglass_optic",function() local index=net.ReadUInt(13) V.Prop(index,net.ReadString()) end)
 -- (all of them for whoever joins: client.lua asks for them together with the panes)
@@ -230,10 +245,12 @@ end
 local think=C.Hook("Think","NLGlass.Optics",function()
     local now,frame,by=RealTime(),FrameNumber(),mode()
     if by~=V.by then -- the other renderer has just taken over: it is told again before anything is drawn with a slot
-        V.by,V.slots.changed=by,true
+        V.by,V.slots.changed,V.due=by,true,0
         for _,slot in ipairs(V.slots.all) do slot.ready=frame+V.SOON end
     end
-    for i=1,V.count do
+    local looks=now>=V.due -- (ten times a second is often enough to see what has changed)
+    if looks then V.due=now+V.EVERY end
+    for i=1,looks and V.count or 0 do
         local r=V.list[i]
         if IsValid(r.ent) then
             read(r) r.away=r.ent:IsDormant() or r.ent:GetNoDraw()
@@ -245,7 +262,7 @@ local think=C.Hook("Think","NLGlass.Optics",function()
     end
     if ghost.body and ghost.at<frame-1 then forget() V.slots.changed=true V.Settle() end
     if ghost.body then for k=2,#ghost.body.parts do local kind=ghost.body.parts[k].kind ghost[kind]=take(HOLDERS[kind],kind,now) end end
-    for _,r in pairs(V.props) do paint(r,now,frame,by) end
+    if looks then for _,r in pairs(V.props) do dress(r,now,frame,by) end end
     if by==1 and (V.slots.changed or now>=V.again) then V.Tell() end -- (all slots of this picture have been given out)
 end)
 local shown={}
@@ -312,7 +329,7 @@ end
 hook.Add("ShutDown","NLGlass.OpticsClear",function() V.Clear() if V.known then V.module.SetOptics({}) end end) -- (the renderer outlives the map)
 hook.Add("EntityRemoved","NLGlass.OpticsProps",function(ent) -- (looked up again by its number if it comes back)
     local r=V.looks>0 and V.props[ent:EntIndex()]
-    if r and r.ent==ent then r.ent,r.given,r.shows=nil,nil,nil end
+    if r and r.ent==ent then undress(r) r.ent=nil end
 end)
 if previous then for index,text in pairs(had) do V.Prop(index,text) end for _,ent in ipairs(ents.FindByClass("nlglass_optic*")) do V.Enter(ent) end end
 return V
