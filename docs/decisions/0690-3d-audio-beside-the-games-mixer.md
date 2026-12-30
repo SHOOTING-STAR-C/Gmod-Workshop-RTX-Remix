@@ -46,7 +46,7 @@ Silent runs of a probe on gm_construct and gm_flatgrass, single player, without 
 - **Cost.** 0.02 to 0.53 ms for a block the game mixes. A round of rays takes 0.1 to 3.2 ms on a thread of its own, 20 times a second. With 22 to 30 sounds the median frame was 3.31 to 3.67 ms, without the
   feature 3.30 to 3.32 ms; 99 of 100 frames were under 5.7 to 8.1 ms and 4.3 to 5.9 ms. Memory 23 MB.
 - **The long frame at a map start is the game's.** One frame of 0.1 to 0.23 seconds comes within three seconds of the first map: of 234 ms the module took 0.03 and its script 0.001.
-- **With the RTX package** (x86-64, gm_mall, path tracing at 1080p, 18 of 24 looping sounds near enough to play, in turns): a frame took 7.49 and 6.33 ms with 3D audio, 7.44 and 6.02 ms without;
+- **With the RTX package** (public build, gm_mall, path tracing at 1080p, 18 of 24 looping sounds near enough to play, in turns): a frame took 7.49 and 6.33 ms with 3D audio, 7.44 and 6.02 ms without;
   a block of sound 0.21 to 0.27 ms, at most 1.7 ms when all of them began; a round of rays 3.4 ms.
 - **After the crash review** (13 findings, all repaired, each that can be tried outside the game with a test that fails without its repair) a third run on the public build passed all 14 checks: 302 sounds, none lost
   or counted twice, no script error.
