@@ -4,6 +4,7 @@
 
 #include "../loudness.h"
 #include "../tap.h"
+#include "rooms.h"
 
 #include <cmath>
 #include <cstring>
@@ -17,6 +18,7 @@ constexpr int kBuses = 5;  // paint, room, facing, away, dry: as in the game, th
 Pair g_bus[kBuses][kMaxBlock];
 int g_open = 0, g_mixed = 0, g_dsp = 0, g_room_dsp = 0;
 bool g_fault = false;
+int g_odd = 0;  // what the game's DSP is given beside the block's own count: an engine nobody has seen
 
 struct Source {  // samples with the two functions the module asks for
   void** table;
@@ -76,7 +78,7 @@ struct Game {
     g_source_table[5] = reinterpret_cast<void*>(+[](void* s) { return static_cast<Source*>(s)->rate; });
     g_source_table[6] = reinterpret_cast<void*>(+[](void* s) { return static_cast<Source*>(s)->chat; });
     g_sound_table[0] = reinterpret_cast<void*>(+[](void* s) { return static_cast<Sound*>(s)->name; });
-    g_mixed = g_dsp = g_room_dsp = 0;
+    g_mixed = g_dsp = g_room_dsp = g_odd = 0;
     g_fault = false;
   }
   void start(int i, const char* name, V3 place_, float level, int entity = 5, std::uint8_t flags = 0) {
@@ -110,7 +112,7 @@ struct Game {
         }
       place[i] += n;
     }
-    const auto effect = [&](int bus) { reinterpret_cast<DspFn>(table[kDsp])(self, 1, g_bus[bus], nullptr, nullptr, n); };
+    const auto effect = [&](int bus) { reinterpret_cast<DspFn>(table[kDsp])(self, 1, g_bus[bus], nullptr, nullptr, n + g_odd); };
     effect(1);
     for (int i = 0; i < n; ++i)
       for (const int b : {1, 2}) g_bus[0][i].left += g_bus[b][i].left, g_bus[0][i].right += g_bus[b][i].right;
@@ -134,9 +136,14 @@ Options headphones(bool on = true) {
   o.on = on, o.output = 1;
   return o;
 }
+// In the table and past the blocks in which the module only watches how it is called.
 bool install(Tap& tap, Game& game) {
   std::string reason;
-  return tap.install({game.table, &scale}, reason);
+  if (!tap.install({game.table, &scale}, reason)) return false;
+  game.run(6);
+  game.left.clear(), game.right.clear();
+  g_mixed = g_dsp = g_room_dsp = 0;
+  return tap.proven();
 }
 
 }  // namespace
@@ -147,6 +154,8 @@ TEST_CASE("tap: switched off the game's sound is what it was, to the last bit, a
   std::copy(watched.table, watched.table + kSlots, before);
   Tap tap(false);
   REQUIRE(install(tap, watched));
+  plain.run(6);
+  plain.left.clear(), plain.right.clear();
   tap.options(headphones(false));
   for (Game* g : {&plain, &watched}) g->start(0, "weapons/shot.wav", {300, 100, 0}, 90), g->start(1, "#music/song.mp3", {}, 0, -1, kDry), g->run(20);
   CHECK(plain.left == watched.left && plain.right == watched.right);
@@ -167,7 +176,7 @@ TEST_CASE("tap: a sound with a place is played once and by us; music, sounds wit
   // As loud as the game wants it: its loudness without its own damping by walls, 0.5 / 0.5.
   const double wanted = 4000.0 * 4000 / 2 * kStereoPower;
   CHECK(std::abs(10 * std::log10((power(g.left) + power(g.right)) / wanted)) < 4);
-  CHECK(g_room_dsp > 0 && g_room_dsp < 8);  // the game's own reverb runs until the module knows which bus it is, then no more
+  CHECK(g_room_dsp == 20);  // without a map there is no room of ours: the game's own reverb stays
 
   g.start(1, "#music/song.mp3", {}, 0, -1, kDry);
   g.start(2, "ui/click.wav", {}, 0, -2);
@@ -238,4 +247,131 @@ TEST_CASE("tap: another library is not taken for the engine") {
   std::string reason;
   CHECK(!find(GetModuleHandleW(L"kernel32.dll"), device, reason));
   CHECK(!reason.empty() && !device.table);
+}
+
+TEST_CASE("tap: with a room of ours the game's reverb is left out") {
+  Game g;
+  Tap tap(false);
+  REQUIRE(install(tap, g));
+  tap.options(headphones());
+  auto scene = std::make_shared<Scene>();
+  rooms::room(*scene, {-300, -400, -60}, {300, 400, 100}, Matter::plaster);
+  scene->finish();
+  tap.acoustics().world(scene);
+  g.start(0, "ambient/a.wav", {0, 300, 0}, 80);
+  for (int i = 0; i < 12; ++i) g.run(1), tap.acoustics().round(.05f);
+  CHECK(tap.answers()->room.known);
+  g_room_dsp = 0;
+  g.run(10);
+  CHECK(g_room_dsp == 0);
+  tap.acoustics().world(nullptr);
+  for (int i = 0; i < 3; ++i) g.run(1), tap.acoustics().round(.05f);
+  g_room_dsp = 0;
+  g.run(5);
+  CHECK(g_room_dsp == 5);
+}
+
+TEST_CASE("tap: a sound whose thing goes nowhere is silent, and nothing else is") {
+  const float none = std::nanf(""), endless = INFINITY, huge = 3e38f;
+  for (const float bad : {none, endless, huge}) {
+    Game g;
+    Tap tap(false);
+    REQUIRE(install(tap, g));
+    tap.options(headphones());
+    auto scene = std::make_shared<Scene>();
+    rooms::room(*scene, {-300, -400, -60}, {300, 400, 100}, Matter::plaster);
+    scene->finish();
+    tap.acoustics().world(scene);
+    g.start(0, "ambient/a.wav", {0, 300, 0}, 80);
+    g.start(1, "ambient/b.wav", {100, -300, 0}, 80, 6);
+    for (int i = 0; i < 10; ++i) g.run(1), tap.acoustics().round(.05f);
+    g.channel[1].origin[1] = bad, g.channel[1].loudness = bad, g.channel[1].far_share = bad;
+    for (int i = 0; i < 10; ++i) g.run(1), tap.acoustics().round(.05f);
+    g.left.clear(), g.right.clear();
+    for (int i = 0; i < 10; ++i) g.run(1), tap.acoustics().round(.05f);
+    CHECK(power(g.left) > 1000 && !tap.broken() && tap.counts().cleared == 0);
+    CHECK(tap.answers()->room.decay[1] > 0 && std::isfinite(tap.answers()->room.decay[1]));
+    CHECK(tap.playing().size() == 2);
+    // It comes back with its thing.
+    g.channel[1].origin[1] = -300, g.channel[1].loudness = .5f;
+    g.channel[0].sound = nullptr;
+    g.run(40);
+    g.left.clear(), g.right.clear();
+    g.run(10);
+    CHECK(power(g.right) > 1000);
+  }
+}
+
+TEST_CASE("tap: an engine that calls otherwise than it looks keeps its sounds") {
+  Game g;
+  Tap tap(false);
+  std::string reason;
+  g_odd = -7;
+  REQUIRE(tap.install({g.table, &scale}, reason));
+  tap.options(headphones());
+  g.start(0, "weapons/shot.wav", {0, 300, 0}, 90);
+  g.run(20);
+  CHECK(!tap.proven() && tap.counts().sounds == 0 && g_mixed == 20 * 2 * 2);
+  // And one that changes its ways is let go at once.
+  g_odd = 0;
+  g.run(8);
+  CHECK(tap.proven() && tap.counts().taken == 1);
+  g_odd = 5, g_mixed = 0;
+  g.run(1);
+  CHECK(!tap.proven());
+  g_mixed = 0;
+  g.run(3);
+  CHECK(g_mixed == 3 * 2 * 2);
+}
+
+TEST_CASE("tap: a sound at three times its pitch reads nothing behind what the game has for it") {
+  // Every piece ends in a cliff right after the last sample the game itself reads.
+  const auto play = [](bool cliff) {
+    Game g;
+    Tap tap(false);
+    REQUIRE(install(tap, g));
+    tap.options(headphones());
+    g.start(0, "ambient/a.wav", {0, 300, 0}, 80);
+    Channel c = g.channel[0];
+    g.channel[0].sound = nullptr;
+    void* self = &g.device;
+    std::vector<std::int16_t> piece(2000);
+    constexpr int count = 302, rate = static_cast<int>(2.95 * (1 << 28));  // moves on by 890 samples, of which the game reads 889
+    const int last = static_cast<int>(2.95 * (count - 1)) + 1;
+    for (int b = 0; b < 12; ++b) {
+      for (int i = 0; i < static_cast<int>(piece.size()); ++i) piece[static_cast<std::size_t>(i)] = cliff && i > last ? 32767 : 1000;
+      std::memset(g_bus, 0, sizeof(g_bus));
+      reinterpret_cast<MixBeginFn>(g.table[kMixBegin])(self, count);
+      reinterpret_cast<MixFn>(g.table[kMix16])(self, &c, piece.data(), 0, 0, rate, count, 0);
+      for (const int bus : {1, 0}) reinterpret_cast<DspFn>(g.table[kDsp])(self, 1, g_bus[bus], nullptr, nullptr, count);
+      reinterpret_cast<TransferFn>(g.table[kTransfer])(self, g.time += count);
+      for (int i = 0; i < count; ++i) g.left.push_back(static_cast<float>(g_bus[0][i].left));
+    }
+    CHECK(tap.counts().taken == 1);
+    return g.left;
+  };
+  CHECK(play(true) == play(false));
+}
+
+// (Last of all: the sound device stays given away for the rest of the process.)
+TEST_CASE("tap: another module's function over ours stays, and ours hands on to the game after we have gone") {
+  static void* theirs_calls = nullptr;
+  static int theirs = 0;
+  static std::int64_t passed = 0;
+  theirs = 0, passed = 0;
+  Game g;
+  g.table[kTransfer] = reinterpret_cast<void*>(+[](void*, std::int64_t end) { passed = end; });
+  {
+    Tap tap(false);
+    REQUIRE(install(tap, g));
+    theirs_calls = g.table[kTransfer];
+    g.table[kTransfer] = reinterpret_cast<void*>(+[](void* self, std::int64_t end) { ++theirs, reinterpret_cast<TransferFn>(theirs_calls)(self, end); });
+  }
+  g.start(0, "weapons/shot.wav", {0, 300, 0}, 90);
+  g_mixed = 0;
+  g.run(5);
+  CHECK(theirs == 5 && passed == g.time && g_mixed == 5 * 2 * 2);
+  Tap again(false);
+  std::string reason;
+  CHECK(!again.install({g.table, &scale}, reason) && !reason.empty());
 }

@@ -125,7 +125,10 @@ local function things(eye)
             if model and x + y + z - math.min(x, y, z) > 64 and x + y + z - math.max(x, y, z) > 24 then
                 if shapes[model] == nil and reads < 4 then
                     reads = reads + 1
-                    shapes[model] = api.Shape(model, model:sub(1, 1) ~= "*" and file.Read(string.StripExtension(model) .. ".phy", "GAME") or nil) == true
+                    -- ("*3": a door of the map's own. While the map is still being taken apart there is no answer: ask again.)
+                    local own = model:sub(1, 1) == "*"
+                    local shape = api.Shape(model, not own and file.Read(string.StripExtension(model) .. ".phy", "GAME") or nil)
+                    if shape ~= nil or not own then shapes[model] = shape == true end
                 end
                 if shapes[model] then
                     local p, a = ent:GetPos(), ent:GetAngles()

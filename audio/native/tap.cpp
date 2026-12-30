@@ -7,6 +7,7 @@
 #include <xmmintrin.h>
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -16,7 +17,20 @@ namespace {
 
 using namespace device;
 constexpr int kTaken[] = {kDsp, kClear, kListener, kMixBegin, kMix8, kMix8Stereo, kMix16, kMix16Stereo, kTransfer};
+using Clock = std::chrono::steady_clock;
+float since(Clock::time_point start) { return std::chrono::duration<float, std::milli>(Clock::now() - start).count(); }
+constexpr float kFirstLooks = 1;  // milliseconds of a block for the first looks at new sounds; one that comes later is in the open until the next round
 Tap* g_tap = nullptr;  // the one whose functions are in the table
+// The game's own functions. Kept beside the tap: another module may have put its functions over ours, and calls ours for as long as the game runs.
+void* g_game[kSlots]{};
+bool g_kept = false;   // such a module has them now: the table is not taken a second time
+template <class F>
+F game(int slot) {
+  return reinterpret_cast<F>(g_game[slot]);
+}
+// An entity can be anywhere, also nowhere (0/0). A map ends at 16,384 units.
+bool placed(V3 p) { return std::abs(p.x) < 1e6f && std::abs(p.y) < 1e6f && std::abs(p.z) < 1e6f; }
+float part(float v) { return v > 0 ? std::min(v, 1.0f) : 0.0f; }  // (0/0 is nothing)
 
 bool swap(void** place, void* to, void* expected) {
   DWORD old = 0;
@@ -76,9 +90,7 @@ Kind kind_of(std::string_view name, int entity_channel) {
   return kObjects;
 }
 
-Tap::Tap(bool with_thread) {
-  if (with_thread) thread_ = std::jthread([this](const std::stop_token& stop) { work(stop); });
-}
+Tap::Tap(bool with_thread) : with_thread_(with_thread) {}
 Tap::~Tap() {
   remove();
   if (thread_.joinable()) thread_.request_stop(), thread_.join();
@@ -95,52 +107,76 @@ void Tap::work(const std::stop_token& stop) {
     if (com && now - asked > std::chrono::seconds(4)) endpoint_ = endpoint(), asked = now;
     const float seconds = std::chrono::duration<float>(now - last).count();
     last = now;
-    if (wanted_) acoustics_.round(std::min(seconds, .5f));
+    if (wanted_ && !round_guarded(std::min(seconds, .5f))) wanted_ = false, rays_failed_ = true;
     constexpr int period[3] = {80, 50, 33};
-    std::this_thread::sleep_until(now + std::chrono::milliseconds(wanted_ ? period[std::clamp(quality_.load(), 0, 2)] : 200));
+    // (a map that ends does not wait for this)
+    std::unique_lock lock(sleep_);
+    wake_.wait_until(lock, stop, now + std::chrono::milliseconds(wanted_ ? period[std::clamp(quality_.load(), 0, 2)] : 200), [] { return false; });
   }
   if (com) CoUninitialize();
 }
 
+bool Tap::round_guarded(float seconds) {
+  __try {
+    acoustics_.round(seconds);
+    return true;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return false;
+  }
+}
+
+void* Tap::ours(int slot) {
+  switch (slot) {
+    case kDsp: return reinterpret_cast<void*>(&on_dsp);
+    case kClear: return reinterpret_cast<void*>(&on_clear);
+    case kListener: return reinterpret_cast<void*>(&on_listener);
+    case kMixBegin: return reinterpret_cast<void*>(&on_begin);
+    case kMix8: return reinterpret_cast<void*>(&on_mix<kMix8>);
+    case kMix8Stereo: return reinterpret_cast<void*>(&on_mix<kMix8Stereo>);
+    case kMix16: return reinterpret_cast<void*>(&on_mix<kMix16>);
+    case kMix16Stereo: return reinterpret_cast<void*>(&on_mix<kMix16Stereo>);
+    case kTransfer: return reinterpret_cast<void*>(&on_transfer);
+    default: return nullptr;
+  }
+}
+
 bool Tap::install(const Device& device, std::string& reason) {
   if (installed_) return true;
-  if (g_tap) {
-    reason = "the sound device is in use already";
+  if (g_tap || g_kept) {
+    reason = g_tap ? "the sound device is in use already" : "another module has changed the sound device since";
     return false;
   }
   device_ = device;
-  void* mine[kSlots]{};
-  mine[kDsp] = reinterpret_cast<void*>(&on_dsp);
-  mine[kClear] = reinterpret_cast<void*>(&on_clear);
-  mine[kListener] = reinterpret_cast<void*>(&on_listener);
-  mine[kMixBegin] = reinterpret_cast<void*>(&on_begin);
-  mine[kMix8] = reinterpret_cast<void*>(&on_mix8);
-  mine[kMix8Stereo] = reinterpret_cast<void*>(&on_mix8_stereo);
-  mine[kMix16] = reinterpret_cast<void*>(&on_mix16);
-  mine[kMix16Stereo] = reinterpret_cast<void*>(&on_mix16_stereo);
-  mine[kTransfer] = reinterpret_cast<void*>(&on_transfer);
-  std::copy(device.table, device.table + kSlots, original_);
+  std::copy(device.table, device.table + kSlots, g_game);
   g_tap = this;
   for (std::size_t i = 0; i < std::size(kTaken); ++i) {
-    if (swap(device.table + kTaken[i], mine[kTaken[i]], original_[kTaken[i]])) continue;
-    while (i-- > 0) swap(device.table + kTaken[i], original_[kTaken[i]], mine[kTaken[i]]);
+    if (swap(device.table + kTaken[i], ours(kTaken[i]), g_game[kTaken[i]])) continue;
+    while (i-- > 0) swap(device.table + kTaken[i], g_game[kTaken[i]], ours(kTaken[i]));
     g_tap = nullptr;
     reason = "the sound device's table cannot be written";
     return false;
   }
   installed_ = true;
-  wanted_ = options_.on;
+  wanted_ = options_.on && !broken_;
+  if (with_thread_ && !thread_.joinable()) thread_ = std::jthread([this](const std::stop_token& stop) { work(stop); });
   return true;
 }
 void Tap::remove() {
   if (!installed_) return;
-  for (const int s : kTaken) {
-    void* const now = device_.table[s];
-    swap(device_.table + s, original_[s], now);
-  }
+  bool all = true;
+  for (const int s : kTaken) all = swap(device_.table + s, g_game[s], ours(s)) && all;
   installed_ = false;
   wanted_ = false;
   g_tap = nullptr;
+  if (all) return;
+  // Somebody's functions lie over ours and hand on to them: theirs stay, and ours with them, which from now on only pass everything on to the game.
+  g_kept = true;
+  HMODULE self = nullptr;
+  GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&g_tap), &self);
+}
+void Tap::forget() {
+  for (Track& t : tracks_) t.voice = -1, t.id = 0;
+  test_.voice = -1;
 }
 
 void Tap::options(const Options& options) {
@@ -157,50 +193,53 @@ void Tap::options(const Options& options) {
 
 // ---- the game's calls -------------------------------------------------------------------------------------------------------------------------------
 
-void Tap::on_mix8(void* s, Channel* c, const void* d, int o, int i, int r, int n, int t) { g_tap->mix(kMix8, s, c, d, o, i, r, n, t); }
-void Tap::on_mix8_stereo(void* s, Channel* c, const void* d, int o, int i, int r, int n, int t) { g_tap->mix(kMix8Stereo, s, c, d, o, i, r, n, t); }
-void Tap::on_mix16(void* s, Channel* c, const void* d, int o, int i, int r, int n, int t) { g_tap->mix(kMix16, s, c, d, o, i, r, n, t); }
-void Tap::on_mix16_stereo(void* s, Channel* c, const void* d, int o, int i, int r, int n, int t) { g_tap->mix(kMix16Stereo, s, c, d, o, i, r, n, t); }
+template <int slot>
+void Tap::on_mix(void* s, Channel* c, const void* d, int o, int i, int r, int n, int t) {
+  if (g_tap) g_tap->mix(slot, s, c, d, o, i, r, n, t);
+  else game<MixFn>(slot)(s, c, d, o, i, r, n, t);
+}
 
 void Tap::mix(int slot, void* self, Channel* channel, const void* data, int output_offset, int input_offset, int rate, int count, int compress) {
-  if (options_.on && open_ && !broken_ && channel && data && count > 0 && !compress &&
-      take_guarded(slot, *channel, data, output_offset, input_offset, rate, count))
-    return;
-  reinterpret_cast<MixFn>(original_[slot])(self, channel, data, output_offset, input_offset, rate, count, compress);
+  if (options_.on && open_ && proven() && !broken_ && channel && data && count > 0 && !compress) {
+    const auto start = Clock::now();
+    const bool taken = take_guarded(slot, *channel, data, output_offset, input_offset, rate, count);
+    spent_ += since(start);
+    if (taken) return;
+  }
+  game<MixFn>(slot)(self, channel, data, output_offset, input_offset, rate, count, compress);
 }
 bool Tap::take_guarded(int slot, Channel& channel, const void* data, int output_offset, int input_offset, int rate, int count) {
   __try {
     return take(slot, channel, data, output_offset, input_offset, rate, count);
   } __except (EXCEPTION_EXECUTE_HANDLER) {
-    broken_ = true;
+    fail();
     return false;
   }
 }
 
 void Tap::on_listener(void* self, const float* p, const float* f, const float* r, const float* u) {
-  Tap& t = *g_tap;
   Listener l{{p[0], p[1], p[2]}, {f[0], f[1], f[2]}, {-r[0], -r[1], -r[2]}, {u[0], u[1], u[2]}};
   const auto one = [](V3 v) { return std::abs(v.dot(v) - 1) < .01f; };
-  if (l.position.finite() && one(l.ahead) && one(l.left) && one(l.up)) t.listener_ = l;
-  reinterpret_cast<ListenerFn>(t.original_[kListener])(self, p, f, r, u);
+  if (g_tap && placed(l.position) && one(l.ahead) && one(l.left) && one(l.up)) g_tap->listener_ = l;
+  game<ListenerFn>(kListener)(self, p, f, r, u);
 }
 void Tap::on_clear(void* self) {
-  Tap& t = *g_tap;
-  reinterpret_cast<ClearFn>(t.original_[kClear])(self);
-  t.renderer_.clear();
-  for (Track& track : t.tracks_) track.voice = -1, track.id = 0;
-  t.test_.voice = -1;
+  game<ClearFn>(kClear)(self);
+  if (g_tap) g_tap->renderer_.clear(), g_tap->forget();
 }
 void Tap::on_begin(void* self, int samples) {
+  game<MixBeginFn>(kMixBegin)(self, samples);
+  if (!g_tap) return;
   Tap& t = *g_tap;
-  reinterpret_cast<MixBeginFn>(t.original_[kMixBegin])(self, samples);
   t.samples_ = std::clamp(samples, 0, kMaxBlock);
+  t.fits_ = 0;
+  if (t.rays_failed_) t.fail();
   if (!t.options_.on || t.broken_ || samples <= 0 || samples > kMaxBlock || call<int>(self, kRateOut) != static_cast<int>(kRate)) {
     t.open_ = false;
     return;
   }
   t.open_ = true;
-  t.begun_ = 0;
+  t.looked_ = t.spent_ = 0;
   t.other_ = nullptr;
   ++t.block_;
   ++t.counts_.blocks;
@@ -208,39 +247,47 @@ void Tap::on_begin(void* self, int samples) {
   t.renderer_.begin(samples);
 }
 void Tap::on_dsp(void* self, int preset, Pair* front, Pair* rear, Pair* centre, int samples) {
+  if (!g_tap) return game<DspFn>(kDsp)(self, preset, front, rear, centre, samples);
   Tap& t = *g_tap;
+  if (!front || samples != t.samples_) t.fits_ = -1, t.proof_ = 0, t.open_ = false;  // not the engine we know: its sounds stay its own
+  else if (!t.fits_) t.fits_ = 1;
   t.last_front_ = front, t.last_rear_ = rear, t.last_centre_ = centre;
-  if (t.open_ && front && front == t.paint_) {
+  if (t.open_ && front == t.paint_) {
     // The first look at the finished mix: ours goes in now, so that what the game does to all of it (ears that ring, water) it does to ours too.
     if (t.other_ && t.other_ == t.room_) t.room_sure_ = std::min(t.room_sure_ + 1, 8);
     else t.room_ = t.other_, t.room_sure_ = 0;
     t.open_ = false;
-    t.finish_guarded(front, rear, centre, samples);
+    if (t.proven()) t.finish_guarded(front, rear, centre, samples);
   } else if (t.open_) {
     t.other_ = front;
     // The bus of the game's own reverb is the last one before the mix. With our room on, what goes through it stays dry.
-    if (front == t.room_ && t.room_sure_ >= 3 && t.options_.room > 0) return;
+    if (front == t.room_ && t.room_sure_ >= 3 && t.options_.room > 0 && t.room_known_ && t.proven()) return;
   }
-  reinterpret_cast<DspFn>(t.original_[kDsp])(self, preset, front, rear, centre, samples);
+  game<DspFn>(kDsp)(self, preset, front, rear, centre, samples);
 }
 void Tap::on_transfer(void* self, std::int64_t end) {
+  if (!g_tap) return game<TransferFn>(kTransfer)(self, end);
   Tap& t = *g_tap;
+  if (!t.proven()) t.proof_ = t.fits_ == 1 && t.painted_ >= 0 && end - t.painted_ == t.samples_ ? t.proof_ + 1 : 0;
+  t.painted_ = end;
   // The last buffer the game worked on is the one it hands over.
   t.paint_ = t.last_front_, t.paint_rear_ = t.last_rear_, t.paint_centre_ = t.last_centre_;
-  if (t.open_ && t.paint_) t.finish_guarded(t.paint_, t.paint_rear_, t.paint_centre_, t.samples_);
+  if (t.open_ && t.paint_ && t.proven()) t.finish_guarded(t.paint_, t.paint_rear_, t.paint_centre_, t.samples_);
   t.open_ = false;
   for (int i = 0; i < t.samples_ && t.record_left_ && t.paint_; ++i, --t.record_left_) {
     t.record_.push_back(static_cast<std::int16_t>(std::clamp(t.paint_[i].left, -32768, 32767)));
     t.record_.push_back(static_cast<std::int16_t>(std::clamp(t.paint_[i].right, -32768, 32767)));
   }
-  reinterpret_cast<TransferFn>(t.original_[kTransfer])(self, end);
+  game<TransferFn>(kTransfer)(self, end);
 }
 bool Tap::finish_guarded(Pair* front, Pair* rear, Pair* centre, int samples) {
+  const unsigned control = _mm_getcsr();
   __try {
     finish(front, rear, centre, samples);
     return true;
   } __except (EXCEPTION_EXECUTE_HANDLER) {
-    broken_ = true;
+    _mm_setcsr(control);  // (nobody undid Flush)
+    fail();
     return false;
   }
 }
@@ -284,7 +331,7 @@ Tap::Fate Tap::judge(const Channel& c, Track& t) {
   if (call<bool>(source, 6)) return ++counts_.chat, Fate::game;
   const int rate = call<int>(source, 5);
   const V3 origin{c.origin[0], c.origin[1], c.origin[2]};
-  if ((rate != 11025 && rate != 22050 && rate != 44100) || !origin.finite() || !(c.distance >= 0) || !(c.pitch > 0 && c.pitch < 16) || !(c.loudness >= 0))
+  if ((rate != 11025 && rate != 22050 && rate != 44100) || !placed(origin) || !(c.distance >= 0) || !(c.pitch > 0 && c.pitch < 16) || !(c.loudness >= 0))
     return ++counts_.odd, Fate::game;
   if (c.distance <= 0 || c.entity == -2) return ++counts_.everywhere, Fate::game;
   if (!(options_.kinds & kind_of(t.name, c.entity_channel))) return ++counts_.kept, Fate::game;
@@ -312,12 +359,17 @@ void Tap::look(const Channel& c, Track& t) {
     }
   SoundState& s = t.state;
   s.own = own;
+  if (!placed(position)) {
+    // Its thing has gone nowhere: the sound stays where it was, unheard. One such number would stay in the reverb for good.
+    s.gain = 0;
+    return;
+  }
   s.position = position;
-  s.gain = std::clamp(c.loudness / wall, 0.0f, 1.0f) * share;
+  s.gain = part(c.loudness / wall) * share;
   const float distance = (position - listener_.position).length();
   // Inside a large thing its sound is all around, as in the game.
   s.spread = c.radius > 0 && distance < c.radius ? std::clamp(2 - 2 * distance / c.radius, 0.0f, 1.0f) * .8f : 0;
-  t.query = {t.serial, position, std::clamp(c.radius > 0 ? c.radius * .3f : 10.0f, 6.0f, 40.0f), c.distance, c.entity > 0 ? static_cast<unsigned>(c.entity) : 0u, own};
+  t.query = {t.serial, position, std::clamp(c.radius > 0 ? c.radius * .3f : 10.0f, 6.0f, 40.0f), c.distance >= 0 ? c.distance : t.query.multiplier, c.entity > 0 ? static_cast<unsigned>(c.entity) : 0u, own};
 }
 
 bool Tap::take(int slot, Channel& c, const void* data, int output_offset, int input_offset, int rate, int count) {
@@ -337,8 +389,15 @@ bool Tap::take(int slot, Channel& c, const void* data, int output_offset, int in
     }
     t.serial = ++serial_;
     t.block = 0;
+    t.state = {}, t.query = {};
+    t.query.serial = t.serial;
     look(c, t);
-    t.first = begun_++ < 12 ? acoustics_.begin(listener_.position, t.query) : SoundAnswer{};
+    t.first = {};
+    if (looked_ < kFirstLooks) {
+      const auto start = Clock::now();
+      t.first = acoustics_.begin(listener_.position, t.query);
+      looked_ += since(start);
+    }
   }
   if (t.block != block_) {
     t.block = block_;
@@ -355,27 +414,30 @@ bool Tap::take(int slot, Channel& c, const void* data, int output_offset, int in
     const int at = output_offset * up, n = std::min(count * up, samples_ - at);
     const double from = (input_offset & 0x0fffffff) / 268435456.0, step = rate / 268435456.0;
     const int fresh = std::clamp(static_cast<int>(from + step * count), 0, Resampler::kMost - 64);
+    // The game reads up to the sample behind its last place. At more than twice the pitch it skips some after that, and need not have them here.
+    const int held = std::clamp(static_cast<int>(from + step * (count - 1)) + 2, 0, fresh);
     const bool stereo = slot == kMix8Stereo || slot == kMix16Stereo;
     // Two tracks in one file mean near and far, front and back, or simply left and right; here they become the one sound of one place.
     float a = .5f, b = .5f;
-    if (c.kind == '^') a = 1 - std::clamp(c.far_share, 0.0f, 1.0f), b = 1 - a;
-    else if (c.kind == '<') a = std::clamp((c.facing + 1) / 2, 0.0f, 1.0f), b = 1 - a;
+    if (c.kind == '^') a = 1 - part(c.far_share), b = 1 - a;
+    else if (c.kind == '<') a = part((c.facing + 1) / 2), b = 1 - a;
     if (slot == kMix16 || slot == kMix16Stereo) {
       const auto* const x = static_cast<const std::int16_t*>(data);
-      if (stereo) for (int i = 0; i < fresh; ++i) work_[i] = static_cast<float>(x[2 * i]) * a + static_cast<float>(x[2 * i + 1]) * b;
-      else for (int i = 0; i < fresh; ++i) work_[i] = static_cast<float>(x[i]);
+      if (stereo) for (int i = 0; i < held; ++i) work_[i] = static_cast<float>(x[2 * i]) * a + static_cast<float>(x[2 * i + 1]) * b;
+      else for (int i = 0; i < held; ++i) work_[i] = static_cast<float>(x[i]);
     } else {
       const auto* const x = static_cast<const signed char*>(data);
-      if (stereo) for (int i = 0; i < fresh; ++i) work_[i] = (static_cast<float>(x[2 * i]) * a + static_cast<float>(x[2 * i + 1]) * b) * 256;
-      else for (int i = 0; i < fresh; ++i) work_[i] = static_cast<float>(x[i]) * 256;
+      if (stereo) for (int i = 0; i < held; ++i) work_[i] = (static_cast<float>(x[2 * i]) * a + static_cast<float>(x[2 * i + 1]) * b) * 256;
+      else for (int i = 0; i < held; ++i) work_[i] = static_cast<float>(x[i]) * 256;
     }
+    std::fill(work_ + held, work_ + fresh, held ? work_[held - 1] : 0.0f);
     if (n > 0 && at >= 0) renderer_.resampler(t.voice).run(work_, fresh, from, step / up, renderer_.input(t.voice) + at, n);
   }
   return t.fate == Fate::ours;
 }
 
 void Tap::finish(Pair* front, Pair* rear, Pair* centre, int samples) {
-  const auto start = std::chrono::steady_clock::now();
+  const auto start = Clock::now();
   const Flush flush;
   queries_.clear();
   const auto answers = acoustics_.answers();
@@ -409,10 +471,21 @@ void Tap::finish(Pair* front, Pair* rear, Pair* centre, int samples) {
   }
   acoustics_.ask(listener_.position, queries_);
   renderer_.room(answers->room);
+  room_known_ = answers->room.known;
 
   for (auto& o : out_) std::memset(o, 0, static_cast<std::size_t>(samples) * sizeof(float));
   float* const out[5] = {out_[0], out_[1], rear ? out_[2] : nullptr, rear ? out_[3] : nullptr, centre ? out_[4] : nullptr};
   renderer_.render(listener_, out);
+  // What is no number goes round in the reverb for good. Whatever made it: begin anew; and if that does not help, leave the sound to the game.
+  bool sound = true;
+  for (const auto& o : out_)
+    for (int i = 0; i < samples; ++i) sound &= (std::bit_cast<std::uint32_t>(o[i]) & 0x7f800000u) != 0x7f800000u;
+  if (!sound) {
+    renderer_.clear();
+    forget();
+    if (++counts_.cleared > 8) fail();
+    return;
+  }
 
   // Into the game's mix, turned down for a moment where both together would not fit into sixteen bits.
   constexpr int kPiece = 64;
@@ -423,7 +496,7 @@ void Tap::finish(Pair* front, Pair* rear, Pair* centre, int samples) {
         const float whole = std::abs(static_cast<float>(have) + mine);
         if (whole > 32000 && std::abs(mine) > 1) fits = std::min(fits, std::max(32000 - std::abs(static_cast<float>(have)), 0.0f) / std::abs(mine));
       }
-    return fits;
+    return std::max(fits, .5f);  // (the game cuts at sixteen bits anyway: better that than nothing heard beside one's own gun)
   };
   float next = room_for(0);
   for (int at = 0; at < samples; at += kPiece) {
@@ -441,13 +514,14 @@ void Tap::finish(Pair* front, Pair* rear, Pair* centre, int samples) {
     }
     limit_ = to;
   }
-  const float took = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
+  const float took = spent_ + since(start);
   milliseconds_ += (took - milliseconds_) * .05f;
+  longest_ = std::max(longest_, took);
 }
 
 void Tap::record(float seconds) {
   record_.clear();
-  record_left_ = static_cast<std::size_t>(std::clamp(seconds, 0.0f, 60.0f) * kRate);
+  record_left_ = static_cast<std::size_t>((seconds > 0 ? std::min(seconds, 60.0f) : 0.0f) * kRate);
   record_.reserve(record_left_ * 2);
 }
 

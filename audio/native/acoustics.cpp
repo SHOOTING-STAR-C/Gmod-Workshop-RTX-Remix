@@ -98,25 +98,52 @@ Acoustics::Acoustics() : decay_(static_cast<std::size_t>(kBands) * kBins, 0.0f) 
   answers_ = known_.answers = std::make_shared<Answers>();
 }
 
+void Acoustics::start_over() {
+  std::ranges::fill(decay_, 0.0f);
+  room_ = {};
+  room_.side.fill(1.0f / kSides);
+  side_ = room_.side;
+  walked_ = false;
+  sources_.clear();
+}
+static bool numbers(const RoomAnswer& room) {
+  float sum = room.open;
+  for (const float v : room.decay.v) sum += v;
+  for (const float v : room.side) sum += v;
+  for (int i = 0; i < room.echoes; ++i) {
+    const Reflection& e = room.echo[static_cast<std::size_t>(i)];
+    sum += e.delay + e.gain[0] + e.gain[1] + e.gain[2] + e.direction.x + e.direction.y + e.direction.z;
+  }
+  return std::isfinite(sum);
+}
+
 // ---- between the threads ----------------------------------------------------------------------------------------------------------------------------
 
 void Acoustics::world(std::shared_ptr<const Scene> scene) {
-  const std::scoped_lock lock(mutex_);
-  scene_ = std::move(scene);
-  field_.reset();
+  next_scene_ = std::move(scene), new_scene_ = true;
+  try_hand_over();
 }
 void Acoustics::things(std::shared_ptr<const Things> things) {
-  const std::scoped_lock lock(mutex_);
-  things_ = std::move(things);
+  next_things_ = std::move(things), new_things_ = true;
+  try_hand_over();
 }
 void Acoustics::settings(const AcousticSettings& settings) {
-  const std::scoped_lock lock(mutex_);
-  settings_ = settings;
+  next_settings_ = settings, new_settings_ = true;
+  try_hand_over();
+}
+void Acoustics::try_hand_over() {
+  if (const std::unique_lock lock(mutex_, std::try_to_lock); lock) hand_over();
+}
+void Acoustics::hand_over() {
+  if (new_scene_) scene_ = std::move(next_scene_), field_.reset(), new_scene_ = false;
+  if (new_things_) things_ = std::move(next_things_), new_things_ = false;
+  if (new_settings_) settings_ = next_settings_, new_settings_ = false;
 }
 
 void Acoustics::ask(V3 listener, const std::vector<SourceQuery>& sources) {
   const std::unique_lock lock(mutex_, std::try_to_lock);
   if (!lock) return;
+  hand_over();
   listener_ = listener;
   asked_ = sources;
   for (Source& s : waiting_) arrived_.push_back(std::move(s));
@@ -202,6 +229,7 @@ bool Acoustics::round(float seconds) {
     out->sounds.emplace_back(s.query.serial, s.answer);
   }
   std::ranges::sort(out->sounds, {}, [](const auto& p) { return p.first; });
+  if (!numbers(room_)) start_over(), field.reset(), out->sounds.clear();  // (such a number would stay for the rest of the map)
   out->room = room_;
   // A map's halls stand empty: nobody expects the eight seconds a bare steel hangar would really ring.
   for (float& ring : out->room.decay.v) ring /= 1 + ring / 12;

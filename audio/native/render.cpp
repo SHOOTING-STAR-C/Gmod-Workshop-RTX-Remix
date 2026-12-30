@@ -432,7 +432,7 @@ void Renderer::aim_sides() {
       std::memset(to, 0, sizeof(side_filter_[s][e]));
       for (int t = 0; t < kTaps; ++t)
         for (int d = 0; d < 8; ++d)
-          if (const int at = t + d + offset; at < kSideTaps) to[at] += f.tap[t] * between_taps[d] * level;
+          if (const int at = t + d + offset; at >= 0 && at < kSideTaps) to[at] += f.tap[t] * between_taps[d] * level;
     }
     speakers(side_direction(s), .3f, side_speaker_[s]);
   }

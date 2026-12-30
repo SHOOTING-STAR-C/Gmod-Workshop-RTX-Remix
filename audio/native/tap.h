@@ -8,9 +8,12 @@
 
 #include <array>
 #include <atomic>
+#include <condition_variable>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace nl::audio {
@@ -33,6 +36,7 @@ struct Place {
 };
 struct Counts {
   std::uint64_t sounds = 0, taken = 0, own = 0, everywhere = 0, music = 0, chat = 0, effect = 0, kept = 0, odd = 0, full = 0, blocks = 0;
+  std::uint64_t cleared = 0;  // times the renderer began anew because its output was no number
 };
 struct Playing {
   std::string name;
@@ -54,6 +58,7 @@ class Tap {
   void remove();
   bool installed() const { return installed_; }
   bool broken() const { return broken_; }   // a fault was caught: the game mixes alone again until the next map
+  bool proven() const { return proof_ >= kProof; }  // the engine calls as it should; before that nothing is taken
 
   void options(const Options& options);
   void heads(std::shared_ptr<const Heads> heads) { renderer_.heads(std::move(heads)); }
@@ -70,11 +75,13 @@ class Tap {
   const Counts& counts() const { return counts_; }
   std::vector<Playing> playing() const;
   Output output() const { return renderer_.output(); }
-  float milliseconds() const { return milliseconds_; }  // of the game's thread for a block, smoothed
+  float milliseconds() const { return milliseconds_; }  // of the game's thread for a block, all we do there, smoothed
+  float longest() { return std::exchange(longest_, 0.0f); }  // the longest block since this was asked last
   std::size_t bytes() const { return renderer_.bytes(); }
   std::shared_ptr<const Acoustics::Answers> answers() { return acoustics_.answers(); }
 
  private:
+  static constexpr int kProof = 4;
   enum class Fate : std::uint8_t { ours, own, game };
   struct Track {
     const device::Channel* channel = nullptr;
@@ -103,21 +110,23 @@ class Tap {
     SoundAnswer first;
   };
 
-  static void on_mix8(void*, device::Channel*, const void*, int, int, int, int, int);
-  static void on_mix8_stereo(void*, device::Channel*, const void*, int, int, int, int, int);
-  static void on_mix16(void*, device::Channel*, const void*, int, int, int, int, int);
-  static void on_mix16_stereo(void*, device::Channel*, const void*, int, int, int, int, int);
+  template <int slot>
+  static void on_mix(void*, device::Channel*, const void*, int, int, int, int, int);
   static void on_begin(void*, int);
   static void on_dsp(void*, int, device::Pair*, device::Pair*, device::Pair*, int);
   static void on_transfer(void*, std::int64_t);
   static void on_listener(void*, const float*, const float*, const float*, const float*);
   static void on_clear(void*);
+  static void* ours(int slot);
 
   void mix(int slot, void* self, device::Channel* channel, const void* data, int output_offset, int input_offset, int rate, int count, int compress);
   bool take(int slot, device::Channel& channel, const void* data, int output_offset, int input_offset, int rate, int count);  // false: the game's
   bool take_guarded(int slot, device::Channel& channel, const void* data, int output_offset, int input_offset, int rate, int count);
   bool finish_guarded(device::Pair* front, device::Pair* rear, device::Pair* centre, int samples);
   void finish(device::Pair* front, device::Pair* rear, device::Pair* centre, int samples);
+  bool round_guarded(float seconds);
+  void fail() { broken_ = true, wanted_ = false; }
+  void forget();  // every voice is gone, so every sound begins anew
   Track& track(const device::Channel* channel);
   Fate judge(const device::Channel& channel, Track& track);
   void look(const device::Channel& channel, Track& track);
@@ -127,8 +136,7 @@ class Tap {
   void work(const std::stop_token& stop);
 
   device::Device device_;
-  void* original_[device::kSlots]{};
-  bool installed_ = false, broken_ = false;
+  bool with_thread_, installed_ = false, broken_ = false;
 
   Options options_;
   Renderer renderer_;
@@ -140,13 +148,18 @@ class Tap {
   std::array<Track, 256> tracks_;
   Listener listener_;
   bool open_ = false;               // inside a block
-  int samples_ = 0, begun_ = 0;
+  int samples_ = 0;
+  float looked_ = 0;                // milliseconds of this block that went into the first looks at new sounds
+  // The engine is known by its table and its records. Whether it also calls as we think shows only when it does: the blocks in a row that did.
+  int proof_ = 0, fits_ = 0;        // fits_: of this block, 1 so far, -1 no
+  std::int64_t painted_ = -1;
   std::uint64_t block_ = 1;
   unsigned serial_ = 0;
   device::Pair *paint_ = nullptr, *paint_rear_ = nullptr, *paint_centre_ = nullptr, *last_front_ = nullptr, *last_rear_ = nullptr, *last_centre_ = nullptr;
   device::Pair *other_ = nullptr, *room_ = nullptr;
   int room_sure_ = 0;
-  float limit_ = 1, milliseconds_ = 0;
+  bool room_known_ = false;         // ours, from the rays
+  float limit_ = 1, milliseconds_ = 0, spent_ = 0, longest_ = 0;
   std::vector<std::int16_t> record_;
   std::size_t record_left_ = 0;
   Test test_;
@@ -157,7 +170,9 @@ class Tap {
 
   std::atomic<int> endpoint_{0};    // 0 unknown, 1 loudspeakers, 2 on the head
   std::atomic<int> quality_{1};
-  std::atomic<bool> wanted_{false};
+  std::atomic<bool> wanted_{false}, rays_failed_{false};
+  std::mutex sleep_;
+  std::condition_variable_any wake_;
   std::jthread thread_;
 };
 

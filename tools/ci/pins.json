@@ -633,15 +633,15 @@
         "audio/native/tests"
       ],
       "packaged": {
-        "sha256": "46af0c7f33a826ea71a2aa063bdce47aa9a0844031547dbbf2d800ca9461fdb7",
+        "sha256": "aade9037e3911dbd5d95ef06436226048fca972b1609df6519870780f3e7731a",
         "sources": {
           "CMakeLists.txt": "f79c254a50dc90c6604ea96e5a1654900d1ed7c685c4a04568671cfb7ffcbb8c",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "audio/native": "f995c837ae61247dcf6ac2ff41585bab8f3cefb135f1af50ed9c034f4e7e5a2c",
+          "audio/native": "a936374ed988292a876176aa0bfe8fbd52fd9c0ae549c36fbe26307b2d6edb1f",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693"
         },
-        "commit": "ab4d64319c9f55056c95ec647e7971f346854439",
+        "commit": "898a1e38d6827a1758c60f297adb6d8774607e05 (with uncommitted changes)",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }

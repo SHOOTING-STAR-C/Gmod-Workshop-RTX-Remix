@@ -17,20 +17,20 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "ab4d64319c9f55056c95ec647e7971f346854439",
+    "commit": "898a1e38d6827a1758c60f297adb6d8774607e05",
     "dirty": false
    },
-   "imported": "2026-12-30T09:45:03+00:00"
+   "imported": "2026-12-30T10:34:53+00:00"
   }
  },
  "files": {
   "bin/gmcl_nlaudio_win64.dll": {
-   "size": 545280,
-   "sha256": "46af0c7f33a826ea71a2aa063bdce47aa9a0844031547dbbf2d800ca9461fdb7",
-   "mtime_ns": 1798623540918425000,
+   "size": 555008,
+   "sha256": "aade9037e3911dbd5d95ef06436226048fca972b1609df6519870780f3e7731a",
+   "mtime_ns": 1798626824848231800,
    "stored": "xz",
-   "stored_size": 221260,
-   "stored_sha256": "9ca5473f9c3a03cc956de045fc4883d7d8c0c13dc06e4a5208db05626a96df12"
+   "stored_size": 225840,
+   "stored_sha256": "71c20dcdfc3e384f19d9f2f5bf61b4254509efacd2bac25dfc07b36ca3bd7224"
   },
   "nlaudio/data_static/nlaudio/heads.dat": {
    "size": 1713232,

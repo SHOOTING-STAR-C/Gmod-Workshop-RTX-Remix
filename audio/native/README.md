@@ -29,7 +29,9 @@ C++20, x64, client only, MIT. No library but the C++ runtime and LZMA (packed ma
 `CAudioDirectSound` in `engine.dll` has 33 virtual functions; nine pointers of its table are exchanged (compare-and-swap, put back at the end): the four
 mixing functions, `MixBegin`, `ApplyDSPEffects`, `TransferSamples`, `UpdateListener`, `ClearBuffer`. No code byte is written. Before that `device::find` checks: the class by its RTTI name, the
 constant functions, the shared second call of the mixing functions, and that the engine's own functions use the fields of the 320-byte channel record where
-`device.h` has them. Anything else: a reason, and the game is left alone. Every fault in the module's part of a call is caught; from then on the game mixes alone.
+`device.h` has them. Anything else: a reason, and the game is left alone. Then the module watches: nothing is taken until four blocks in a row were called with the numbers that belong together (`proven`).
+Every fault in the module's part of a call or on the thread of the rays is caught; from then on the game mixes alone. An output that is no number begins the renderer anew (`cleared`), a ninth one ends it for the map.
+When the module goes, it gives back what still is its own in the table. Where another module has put a function over ours, both stay, and ours only hands on to the game.
 
 A sound is taken when it has a distance and a place, is no voice chat, no speaker, not dry (music) and asks for no DSP of its own. The player's own sounds stay the
 game's; the module adds the room's answer to them. The mix goes into the paint buffer before the game's last effects (ringing ears, water), turned down
@@ -47,8 +49,8 @@ where both together would not fit into 16 bits. While rooms are on, the game's o
 | `MapOpen(size)`, `MapFeed(offset, bytes)`, `MapNext()` | flat lists `{offset, length, ...}` of what to read next, until an empty one |
 | `MapState()` | `reading`, `parsing`, `asking`, `building`, `ready`, `failed` and why |
 | `MapNames()`, `MapSurface(i, property)`, `MapHulls(i, phy)`, `MapBuild()`, `MapUse()` | textures and prop models to answer for; build; bodies, triangles and bytes of the scene now heard |
-| `Shape(model, phy)`, `Things{{id, model, x, y, z, pitch, yaw, roll}, ...}` | hulls of what moves (`"*7"`: the map's own); all of it, each time |
+| `Shape(model, phy)`, `Things{{id, model, x, y, z, pitch, yaw, roll}, ...}` | hulls of what moves (`"*7"`: the map's own; nil until the map is built); all of it, each time |
 | `Own({entity, ...}, first person)`, `Places{{entity, channel or -1, x, y, z}, ...}` | the player's own; how far from an entity's origin its sounds come |
-| `Playing()`, `Stats()` | the sounds that play now; counts (every sound the game started is in exactly one of `taken`, `own`, `everywhere`, `music`, `chat`, `effect`, `kept`, `odd`), times, the room |
+| `Playing()`, `Stats()` | the sounds that play now; counts (every sound the game started is in exactly one of `taken`, `own`, `everywhere`, `music`, `chat`, `effect`, `kept`, `odd`), times (`block_ms`: all the module does on the game's thread for one block, `block_most_ms`: the longest since the last question), the room |
 | `Test(on)` | the sound that circles the listener |
-| `Record(seconds)`, `Recorded()` | keeps the finished mix from now on; what is kept so far, as 16-bit samples of both ears |
+| `Record(seconds)`, `Recorded()` | for tests, only in a game started with `-nlaudio_record`: keeps the finished mix from now on; what is kept so far, as 16-bit samples of both ears |

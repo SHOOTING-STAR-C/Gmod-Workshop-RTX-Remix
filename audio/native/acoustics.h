@@ -37,12 +37,10 @@ class Acoustics {
  public:
   Acoustics();
 
-  // Any thread.
+  // The game's thread. None of these waits for the other thread: what cannot be had this time is had next time.
   void world(std::shared_ptr<const Scene> scene);   // null: nowhere; every sound then is in the open
   void things(std::shared_ptr<const Things> things);
   void settings(const AcousticSettings& settings);
-
-  // The game's thread. None of these waits for the other thread: what cannot be had this time is had next time.
   void ask(V3 listener, const std::vector<SourceQuery>& sources);
   SoundAnswer begin(V3 listener, const SourceQuery& source);  // for a sound that was not there before
   struct Answers {
@@ -127,6 +125,15 @@ class Acoustics {
   std::shared_ptr<const Field> walk(const World& world, V3 listener, int paths, float seconds, unsigned& rays);
   void echoes(const World& world, V3 listener, Field& field, float seconds, unsigned& rays);
   static void note(std::vector<Mirror>& mirrors, V3 n, float d, Matter matter, float weight, std::size_t most);
+
+  void start_over();             // the other thread: what the rounds carry on is forgotten
+  void hand_over();              // with the lock held
+  void try_hand_over();
+  // What the game's thread has for the other one, until the lock is free.
+  std::shared_ptr<const Scene> next_scene_;
+  std::shared_ptr<const Things> next_things_;
+  AcousticSettings next_settings_;
+  bool new_scene_ = false, new_things_ = false, new_settings_ = false;
 
   // between the threads
   mutable std::mutex mutex_;

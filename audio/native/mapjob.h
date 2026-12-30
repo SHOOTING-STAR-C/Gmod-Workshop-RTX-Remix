@@ -20,7 +20,9 @@ class MapJob {
 
   // reading: the next stretches of the file; when there are none left the parsing begins.
   std::vector<MapFile::Range> needs();
-  void feed(std::size_t offset, std::span<const std::uint8_t> bytes) { file_.feed(offset, bytes); }
+  void feed(std::size_t offset, std::span<const std::uint8_t> bytes) {
+    if (state_ == State::reading) file_.feed(offset, bytes);  // (later the other thread has it)
+  }
   State state() const { return state_; }
   const std::string& reason() const { return reason_; }
 

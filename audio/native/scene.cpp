@@ -15,6 +15,8 @@ struct Wide {
   __m128 v;
   explicit Wide(V3 p, float w = 0) : v(_mm_setr_ps(p.x, p.y, p.z, w)) {}
 };
+// Which of `count` bins a place falls into; one that is no number, or beyond all numbers, into the first or the last.
+int bin_of(float place, int count) { return place > 0 ? (place < static_cast<float>(count) ? static_cast<int>(place) : count - 1) : 0; }
 float area(const Box& b) {
   if (b.empty()) return 0;
   const V3 s = b.hi - b.lo;
@@ -66,7 +68,7 @@ void Tree::build(std::span<const Box> boxes) {
       const float scale = kBins / span[a];
       for (std::uint32_t i = 0; i < w.count; ++i) {
         const auto item = items_[w.first + i];
-        const int b = std::min(kBins - 1, static_cast<int>((centres[item][a] - middle.lo[a]) * scale));
+        const int b = bin_of((centres[item][a] - middle.lo[a]) * scale, kBins);
         bin[static_cast<std::size_t>(b)].grow(boxes[item]);
         ++held[static_cast<std::size_t>(b)];
       }
@@ -93,7 +95,7 @@ void Tree::build(std::span<const Box> boxes) {
       const float scale = kBins / span[axis];
       auto* const begin = items_.data() + w.first;
       auto* const split = std::partition(begin, begin + w.count, [&](std::uint32_t item) {
-        return std::min(kBins - 1, static_cast<int>((centres[item][axis] - middle.lo[axis]) * scale)) < cut;
+        return bin_of((centres[item][axis] - middle.lo[axis]) * scale, kBins) < cut;
       });
       left = static_cast<std::uint32_t>(split - begin);
     } else if (w.count > 8) {

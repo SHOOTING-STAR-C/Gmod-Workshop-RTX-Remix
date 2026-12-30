@@ -17,11 +17,14 @@
 1. **We exchange nine pointers in the device's table** and get every sound with its samples as the game mixes it. The game goes on deciding what plays, how long, how high and how loud. No code is patched.
 2. **Taken is a sound with a distance and a place.** Music, menus, voice chat, sounds without a place, speakers and sounds with a DSP of their own go on to the game's function. The player's own sounds stay the
    game's too and get the room's reflections and reverb from us.
-3. **An engine that does not fit the checks is left alone**, and a fault in our part ends it for that map; the game's sound goes on in both cases.
+3. **An engine that does not fit the checks is left alone**, one that fits is watched for four blocks before anything is taken, and a fault in our part ends it for that map; the game's sound goes on in all three
+   cases. An entity without a place (its position is no number) is silent and nothing else is.
 4. **Loudness is the game's:** its distance rule, volumes, ducking and mix groups, without its own damping by walls. A wall takes 42 % of the decibels it would in reality, or a map would fall silent behind doors.
 5. **A module of our own** (MIT, no dependency) with rays against brushes and hulls, Maekawa's formula for edges, mirrored sources, and a feedback delay network. The heads are SADIE II's (Apache-2.0), evened over all
    directions the classic way; no patented colour correction.
 6. **On by default** (the user, 2026-12-30, after four recordings from the game were sent to them: "Yes, on by default"), each kind of sound, rooms and walls adjustable, one switch for all of it.
+
+7. **The finished mix can be recorded only in a game started with `-nlaudio_record`**: it holds other people's voices, and any server's script can call the module.
 
 ## Consequences
 
@@ -32,7 +35,7 @@
 
 ## Measured (2026-12-30)
 
-Two silent runs of a probe on gm_construct and gm_flatgrass, single player, without RTX: the public build 27128702, then the x86-64 branch with cheaper rays. The dev branch's engine was only checked as a file.
+Silent runs of a probe on gm_construct and gm_flatgrass, single player, without RTX: the public build 27128702, then the x86-64 branch with cheaper rays, then the public build again. The dev branch's engine was only checked as a file.
 **Not run: the RTX package, a server, the dev branch. Nobody has listened to it in the game yet.**
 
 - **Nothing lost.** On x86-64 all 16 checks passed: sounds of the server and of scripts, on things and at places, loops whose pitch and volume change and that are stopped, map ambience, a character, an explosion,
@@ -42,4 +45,6 @@ Two silent runs of a probe on gm_construct and gm_flatgrass, single player, with
 - **Walls.** The same shot from the next room, 22 m away, is 21, 15 and 17 dB quieter than from 5 m in sight; in the game the two differ by 1.5 dB at most.
 - **Cost.** 0.02 to 0.53 ms for a block the game mixes. A round of rays takes 0.1 to 3.2 ms on a thread of its own, 20 times a second. With 22 to 30 sounds the median frame was 3.31 to 3.67 ms, without the
   feature 3.30 to 3.32 ms; 99 of 100 frames were under 5.7 to 8.1 ms and 4.3 to 5.9 ms. Memory 23 MB.
-- **Open.** One frame of 100 ms within three seconds of the map start on x86-64, in a copy with many other add-ons; 12 ms at most in the public run, in a copy without. The cause was not looked for.
+- **The long frame at a map start is the game's.** One frame of 0.1 to 0.23 seconds comes within three seconds of the first map: of 234 ms the module took 0.03 and its script 0.001.
+- **After the crash review** (13 findings, all repaired, each that can be tried outside the game with a test that fails without its repair) a third run on the public build passed all 14 checks: 302 sounds, none lost
+  or counted twice, no script error.

@@ -109,7 +109,7 @@ std::shared_ptr<const Heads> Heads::load(std::span<const std::uint8_t> file, std
     }
     one.name = name;
     for (const float d : one.delay)
-      if (!(std::abs(d) < 40) || !(one.scale > 0 && one.scale < 1)) {
+      if (!(std::abs(d) < 17) || !(one.scale > 0 && one.scale < 1)) {  // (the widest measured: 15.7; the renderer has room for 17 on a head 1.3 times as large)
         reason = "the head table is damaged";
         return nullptr;
       }
