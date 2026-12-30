@@ -396,15 +396,16 @@ for e in pairs(S.props) do if e~=drum then e:Remove() end end assert(S.count==1)
 -- a player's computer
 SERVER=nil CLIENT=true hooks={} local told,answer,traced={},{true},true
 file={Exists=function() return true end} nlglass={SetOptics=function(rows) told[#told+1]=rows return unpack(answer,1,3) end}
-local bound,at_,over_,log=nil,nil,nil,{} function Matrix() return {SetTranslation=function(m,p_) m.p=p_ end,SetAngles=function() end} end
+local bound,at_,over_,unlit_,log=nil,nil,nil,false,{} function Matrix() return {SetTranslation=function(m,p_) m.p=p_ end,SetAngles=function() end} end
 function CreateMaterial(n,s_,t) return {name=n,shader=s_,t=t,SetVector=function() end,SetFloat=function() end} end function Material(n) return {name=n} end
-cam={PushModelMatrix=function(m) at_=m end,PopModelMatrix=function() at_=nil end} render={MaterialOverride=function(m) over_=m end,SetMaterial=function(m) bound=m end,SetColorModulation=function() end,SetBlend=function() end}
+cam={PushModelMatrix=function(m) at_=m end,PopModelMatrix=function() at_=nil end} render={MaterialOverride=function(m) over_=m end,SuppressEngineLighting=function(on) unlit_=on end,SetMaterial=function(m) bound=m end,SetColorModulation=function() end,SetBlend=function() end}
 function EyePos() return Vector(0,0,64) end function EyeVector() return Vector(1,0,0) end
 local Look={Traced=true,NEAR=1600,Pass=function() end,Place=function() end,Shine=function() end,Lit=function(f) log[#log+1]="lit" f(false) end,
     Upload=function(o,n) local m={n=n,Draw=function(m) assert(not m.gone and at_) log[#log+1]=bound.name end,Destroy=function(m) assert(not m.gone) m.gone=true end} meshes[#meshes+1]=m return m end} NLGlass.Look=Look
 -- (the real game: a client's SetMaterial does nothing to what is the server's, so a prop is drawn with another material laid over it)
-function drum:SetMaterial() error("does nothing on a client") end function drum:DrawModel() self.seen=over_ and over_.name or self.material end
-local function seen(e) if e.RenderOverride then e:RenderOverride(1) else e:DrawModel(1) end assert(over_==nil,"nothing else is drawn with it") return e.seen end
+function drum:SetMaterial() error("does nothing on a client") end function drum:DrawModel(flags) self.seen,self.flags=over_ and over_.name or self.material,flags end
+local function fix(e) over_={name=e:GetMaterial()} e:DrawModel(16) over_=nil end drum.RenderOverride=fix bit=bit or require("bit") -- (the package's fixes draw every prop with the server's material)
+local function seen(e) if e.RenderOverride then e:RenderOverride(1) else e:DrawModel(1) end assert(over_==nil and not unlit_,"nothing else is drawn with it") return e.seen end
 local C=include("nlglass/optics_client.lua") assert(C.EVERY==.1) C.EVERY=0
 local function frame() time,frames,log=time+1/60,frames+1,{} run("Think") run("PostDrawTranslucentRenderables",false,false) flush() end
 local function idle() return next(hooks.Think or {})==nil and next(hooks.PostDrawTranslucentRenderables or {})==nil end
@@ -412,9 +413,9 @@ local function hear(m) reading={unpack(m,2)} receive[m[1]]() end
 frame() assert(idle() and #told==0,"nothing is there: nothing runs") 
 for i=1,3 do hear(list_[i]) end assert(C.looks==101) for index in pairs(C.props) do if index~=drum.index then C.Prop(index,"") end end assert(C.looks==1)
 local stand=drum.material frame() assert(#told==1 and told[1][1][1]==0 and told[1][1][3]==1.333 and seen(drum)==stand,"the renderer first") frame() frame()
-assert(seen(drum)=="nlglass_optic_prop_00" and drum.material==stand,"and then its slot's material: "..drum.seen) frame() assert(#told==1,"told once")
+assert(seen(drum)=="nlglass_optic_prop_00" and drum.material==stand,"and then its slot's material: "..drum.seen) assert(drum.flags==17 and drum.RTXCustomDraw,"without the engine's light") frame() assert(#told==1,"told once")
 drum.dormant=true frame() drum.dormant=nil frame() assert(seen(drum)=="nlglass_optic_prop_00","out of sight and back")
-drum.material="another/paint" frame() assert(seen(drum)=="another/paint" and not drum.RenderOverride,"another tool's paint") drum.material=stand frame() assert(seen(drum)=="nlglass_optic_prop_00") local reads,get=0,drum.GetMaterial function drum:GetMaterial() reads=reads+1 return get(self) end C.EVERY=.1 for _=1,60 do frame() end assert(reads>=9 and reads<=11,"looked at ten times a second: "..reads) C.EVERY=0 drum.GetMaterial=nil function drum:GetMaterial() return self.material end
+drum.material="another/paint" frame() assert(seen(drum)=="another/paint" and drum.RenderOverride==fix and not drum.RTXCustomDraw,"another tool's paint") drum.material=stand frame() assert(seen(drum)=="nlglass_optic_prop_00") local reads,get=0,drum.GetMaterial function drum:GetMaterial() reads=reads+1 return get(self) end C.EVERY=.1 for _=1,60 do frame() end assert(reads>=9 and reads<=11,"looked at ten times a second: "..reads) C.EVERY=0 drum.GetMaterial=nil function drum:GetMaterial() return self.material end
 hear({"nlglass_optic",drum.index,X.Encode(X.Look("gold"))}) frame() drum.material=X.StandIn(X.Look("gold")) frame() frame() frame() assert(seen(drum)=="nlglass_optic_prop_01" and told[2][2][2]==1,"another look, another slot")
 for k,v in pairs({Enter=0}) do assert(C[k]) end C.Enter(lens) frame() frame() assert(#log==0) frame() assert(#log==1 and log[1]=="nlglass_optic_body_02" and #meshes==1 and lens.parts,"a body: drawn when its slot is known, and there for traces")
 local twin=ents.Create("nlglass_optic_biconvex") twin:SetOptic(lens:GetOptic()) C.Enter(twin) frame() assert(#log==2 and #meshes==1 and log[1]==log[2],"one mesh, one slot for both")
@@ -431,5 +432,5 @@ C.Ghost(X.Look("flint"),"magnifier",O.Defaults("magnifier"),Vector(60,0,0),flat)
 answer={nil,"the renderer is an older one",false} C.slots.changed=true for _=1,4 do frame() end assert(C.known==false and log[1]=="nlglass/clear" and seen(drum)=="phoenix_storms/chrome",log[1].." "..drum.seen)
 answer={nil,"not yet",true} C.slots.changed=true frame() n=#told frame() assert(#told==n) time=time+1 answer={true} frame() assert(#told==n+1 and C.known,"asked again a second later")
 -- all is given back
-C.Leave(lens) C.Leave(twin) hear({"nlglass_optic",drum.index,""}) frame() frame() frame() assert(idle() and not drum.RenderOverride,"nothing runs any more") for _,m in ipairs(meshes) do assert(m.gone) end
+C.Leave(lens) C.Leave(twin) hear({"nlglass_optic",drum.index,""}) frame() frame() frame() assert(idle() and drum.RenderOverride==fix and not drum.RTXCustomDraw,"nothing runs any more") for _,m in ipairs(meshes) do assert(m.gone) end
 print("engine OK")

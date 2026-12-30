@@ -11,7 +11,7 @@ local function percent(v) return string.format("%.3f",v/100) end
 K.SETTINGS={
     {"rtx_glass_caustics","2",3,"Light that glass, lenses and mirrors bend, gather and throw on what is near: 0 off, 1 low, 2 medium, 3 high","rtx.gmod.caustics.quality",function(v) return string.format("%d",math.floor(v+.5)) end},
     {"rtx_glass_caustics_strength","100",200,"How bright that light is, percent","rtx.gmod.caustics.strength",percent},
-    {"rtx_glass_caustics_colours","100",300,"How far that light fans out into the colours of the rainbow, percent (100: as in nature)","rtx.gmod.caustics.dispersion",percent},
+    {"rtx_glass_caustics_colours","150",300,"How far that light fans out into the colours of the rainbow, percent (100: as in nature)","rtx.gmod.caustics.dispersion",percent},
     {"rtx_glass_caustics_lamps","1",1,"Lamps and flashlights do it, too (0: only the sun and the moon)","rtx.gmod.caustics.lamps",function(v) return v>0 and "True" or "False" end},
 }
 for _,s in ipairs(K.SETTINGS) do

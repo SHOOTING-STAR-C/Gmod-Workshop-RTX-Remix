@@ -176,23 +176,28 @@ end
 ---------------------------------------------------------------- props
 -- The server has given a prop the game's own glass or metal; here it is drawn with the slot's material over that. (Garry's Mod keeps to the server's material on
 -- what is the server's: SetMaterial and SetSubMaterial do nothing here.) When it shows another material than that, another tool has painted it since: that holds.
-local over,drawn=render.MaterialOverride,{}
+-- The package's own fixes draw every prop with the server's material and, for the path tracer, without the engine's light on its corners. A prop of ours is drawn here
+-- in the same way instead: RTXCustomDraw tells them so.
+local over,unlit,drawn=render.MaterialOverride,render.SuppressEngineLighting,{}
 local function draw_prop(ent,flags)
-    local by=drawn[ent]
-    if by then over(by) ent:DrawModel(flags) over() else ent:DrawModel(flags) end
+    local traced=V.by==1
+    if traced then unlit(true) flags=bit.bor(flags or 0,STUDIO_STATIC_LIGHTING or 16) end
+    over(drawn[ent]) ent:DrawModel(flags or 0) over()
+    if traced then unlit(false) end
 end
 local function undress(r)
     local ent=r.ent
     r.shows=nil
     if not ent then return end
     drawn[ent]=nil
-    if IsValid(ent) and ent.RenderOverride==draw_prop then ent.RenderOverride=nil end
+    if IsValid(ent) and ent.RenderOverride==draw_prop then ent.RenderOverride,ent.RTXCustomDraw=r.before,r.custom end
+    r.before,r.custom=nil,nil
 end
 function V.Prop(index,text)
     local old,look=V.props[index],X.Decode(text)
     if old then V.props[index],V.looks=nil,V.looks-1 end
     if look then -- (what it shows of us stays until its new slot can be drawn with)
-        V.props[index],V.looks={index=index,look=look,key=X.Encode(look),stand=X.StandIn(look),ent=old and old.ent,shows=old and old.shows},V.looks+1
+        V.props[index],V.looks={index=index,look=look,key=X.Encode(look),stand=X.StandIn(look),ent=old and old.ent,shows=old and old.shows,before=old and old.before,custom=old and old.custom},V.looks+1
         V.due=0 V.Stir()
     else
         if old then undress(old) end
@@ -210,9 +215,9 @@ local function dress(r,now,frame,by)
     end
     if by==1 and slot.ready>frame then V.due=0 return end -- (as before until the renderer knows it)
     local want=material(slot,true,by)
-    if want==r.shows then return end
-    if ent.RenderOverride and ent.RenderOverride~=draw_prop then return end -- (somebody else draws it)
-    r.shows,drawn[ent],ent.RenderOverride=want,want.material,draw_prop
+    if want==r.shows then return end -- (whoever has laid another way to draw it over ours since keeps it)
+    if ent.RenderOverride~=draw_prop then r.before,r.custom=ent.RenderOverride,ent.RTXCustomDraw end
+    r.shows,drawn[ent],ent.RenderOverride,ent.RTXCustomDraw=want,want.material,draw_prop,true
 end
 net.Receive("nlglass_optic",function() local index=net.ReadUInt(13) V.Prop(index,net.ReadString()) end)
 -- (all of them for whoever joins: client.lua asks for them together with the panes)

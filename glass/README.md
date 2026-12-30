@@ -161,7 +161,7 @@ the rest each player's own.
 | `rtx_glass_lamps` | 100 | lamps in the mirror of glass and water, and as glints on shards, percent (`rtx.gmod.lampGlints`) |
 | `rtx_glass_caustics` | 2 | the light that glass, lenses and mirrors gather: 0 off, 1 low, 2 medium, 3 high (`rtx.gmod.caustics.quality`) |
 | `rtx_glass_caustics_strength` | 100 | how bright it is, percent (`rtx.gmod.caustics.strength`) |
-| `rtx_glass_caustics_colours` | 100 | how far it fans out into the rainbow, percent, up to 300 (`rtx.gmod.caustics.dispersion`) |
+| `rtx_glass_caustics_colours` | 150 | how far it fans out into the rainbow, percent, up to 300 (100: as real glass does; the default is a little more, which looks better) (`rtx.gmod.caustics.dispersion`) |
 | `rtx_glass_caustics_lamps` | 1 | lamps and flashlights do it, too (`rtx.gmod.caustics.lamps`) |
 
 `rtx_glass_settings_version` counts one-time repairs of saved settings (`S.MigrateSettings`): the numbers of the earlier
