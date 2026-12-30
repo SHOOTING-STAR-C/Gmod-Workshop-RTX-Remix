@@ -36,7 +36,9 @@
 ## Measured (2026-12-30)
 
 Silent runs of a probe on gm_construct and gm_flatgrass, single player, without RTX: the public build 27128702, then the x86-64 branch with cheaper rays, then the public build again. The dev branch's engine was only checked as a file.
-**Not run: a server, the dev branch. Nobody has listened to it in the game yet.**
+With the RTX package, on gm_construct: the x86-64 branch and the dev branch (build 27327625) each took and placed every shot of a test. On a server with two players,
+without the package on the server and then with it, both players' modules ran; the second player's took 145 of 213 sounds, the rest were music, menus or without a place.
+**Nobody has listened to it in the game yet.**
 
 - **Nothing lost.** On x86-64 all 16 checks passed: sounds of the server and of scripts, on things and at places, loops whose pitch and volume change and that are stopped, map ambience, a character, an explosion,
   a falling barrel, the player's gun, a menu sound, a second map. In the public run two of them had wrong expectations in the probe, so the barrel and the menu sound are proven on x86-64 only. Every sound was
