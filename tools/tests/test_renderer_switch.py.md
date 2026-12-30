@@ -3,9 +3,9 @@
 The switch between RTX path tracing and Vanilla (Source), offline.
 
 The multiplayer cases include a guest with and without the mirror channel. The reload cases include the host's
-controller with a guest's menu, a missing map hook during restart and a switch already in progress.
-Only actual renderer changes and the initial
-view should reach the host. The menu tests cover a request for single-sample targets before the first upscaled frame.
+controller with a guest's menu, with and without a second copy of the map pack, a missing map hook during
+restart and a switch already in progress. Only actual renderer changes and the initial view should reach the
+host. The menu tests cover a request for single-sample targets before the first upscaled frame.
 
 ```powershell
 python -m unittest discover -s tools/tests -p test_renderer_switch.py

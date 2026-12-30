@@ -102,7 +102,7 @@ class RendererSwitchTests(unittest.TestCase):
             'agency', 'agency-leave', 'agency-stock', 'agency-other', 'agency-replaced', 'agency-changed',
             'tags', 'tags-flat', 'tags-expired', 'tags-paused', 'tags-leave', 'tags-error', 'tags-unrelated',
             'remaster', 'remaster-tags', 'remaster-early', 'remaster-launch', 'remaster-stuck',
-            'remaster-reload', 'remaster-reload-gap', 'remaster-reload-stuck', 'remaster-guest',
+            'remaster-reload', 'remaster-reload-gap', 'remaster-reload-stuck', 'remaster-guest', 'remaster-guest-pack',
             'writes', 'writes-older', 'writes-error', 'covered', 'taken', 'freeze-click', 'card', 'card-other', 'card-none',
             'server', 'server-host', 'server-launch', 'server-stuck', 'server-leave',
             'server-mirror', 'server-unmodified'))

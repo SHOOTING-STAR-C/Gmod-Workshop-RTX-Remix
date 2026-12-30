@@ -4,6 +4,10 @@ The reload scenarios cover both orders of a click and a renderer change. In `rem
 reads the guest menu's deadline, and a click after a request for Source has no effect. In `remaster-reload-gap` the
 pack removes its PreRender hook during the restart. The controller must wait even during that gap.
 
+In `remaster-guest-pack`, the guest also has the subscribed pack. Its private hook replaces the
+callback on the shared map table. Both guest scenarios check the pause and exactly one resume,
+including the wait between multiplayer renderer switches.
+
 The mocked game behind [test_renderer_switch.py](test_renderer_switch.py.md). It runs the real
 [renderer controller](../../companion/nativeloader/lua/autorun/client/nativeloader_renderer.lua.md) and plays one scenario.
 

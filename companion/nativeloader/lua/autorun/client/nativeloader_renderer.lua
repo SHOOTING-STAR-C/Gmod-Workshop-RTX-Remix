@@ -1,11 +1,119 @@
 -- One local switch for the lifetime of this game process. An ordinary Remix start still selects RTX.
 -- RasterV1 reads the renderer that submitted the last frame, separately from a pending request.
 if NativeLoaderRTXStart and not NativeLoaderRTXStart() then return end
--- A guest of a host with this package runs the host's copy first and this computer's own after it (ADR 0584). Two
--- controllers would each save the other's Source settings as the player's, so the first one stays.
-if NATIVELOADER_VERIFIED_MULTIPLAYER and NativeLoaderRenderer then return end
 if not nlengineguard or type(nlengineguard.RasterV1) ~= "function" then return end
 local ID = "nativeloader_renderer"
+local leaving
+
+-- A remaster's PreRender can immediately undo Source's sky and visibility
+-- settings. Match the active hook to its owner, not an arbitrary table left
+-- over from a previous map. The older Backrooms script has no stock mode.
+local function findRemaster()
+    if not hook.GetTable then return end
+    -- For a map's first seconds the load accelerator measures the callbacks: its function stands in the place of each.
+    local guard = NativeLoaderRenderGuard
+    local measured = guard and guard.timed or {}
+    for id, callback in pairs(hook.GetTable().PreRender or {}) do
+        local name = type(id) == "string" and id:match("^([A-Z0-9]+RTX)_EngineSettings$")
+        local map = name and name ~= "BRRTX" and rawget(_G, name)
+        callback = measured[callback] or callback
+        if type(map) == "table" and type(callback) == "function" and rawget(map, "ApplyEngineSettings") == callback
+            and type(rawget(map, "RestoreEngineSettings")) == "function" and type(rawget(map, "scopedSaved")) == "table"
+            and not map.stock and (not map.map or map.map == game.GetMap())
+            and (name ~= "AGRTX" or game.GetMap() == "gm_csgoagency") then
+            return name, map
+        end
+    end
+end
+local function run(state, name, on)
+    local call = rawget(state.owner, name)
+    if type(call) ~= "function" then return end
+    local ok, problem = pcall(call, on)
+    if not ok then MsgN("[nativeloader] " .. state.name .. "." .. name .. " at the switch: " .. tostring(problem)) end
+end
+local DRAWS = "PreDrawTranslucentRenderables"
+local function suspendMap()
+    local name, map = findRemaster()
+    if not map then return end
+    local state = { name = name, owner = map, stock = map.stock, timers = {}, draws = {} }
+    map.stock = true
+    -- For its first minutes a remaster applies its settings and hides its glow sprites again and again. The timers of
+    -- Construct and Flatgrass ignore stock mode and would bind their textures to the native materials in the middle of a
+    -- Source visit.
+    for _, task in ipairs({ name .. "_Settings", name .. "_Sprites" }) do
+        if (timer.TimeLeft(task) or 0) > 0 then
+            -- Pause can change the timer without returning true.
+            -- A negative remaining time is the engine's acknowledgement.
+            timer.Pause(task)
+            if (timer.TimeLeft(task) or 0) < 0 then state.timers[#state.timers + 1] = task end
+        end
+    end
+    -- What it draws itself is there for Remix. Not all of it knows stock mode: its mirrors are grey boards in Source.
+    for id, draw in pairs(hook.GetTable()[DRAWS] or {}) do
+        if type(id) == "string" and id:sub(1, #name + 1) == name .. "_" then state.draws[id] = draw end
+    end
+    for id in pairs(state.draws) do hook.Remove(DRAWS, id) end
+    run(state, "HideSprites", false)
+    return state
+end
+
+-- What a remaster leaves out or takes back in stock mode, by the names of the functions of its own start, and in their
+-- order. Its textures and hidden faces need none of this: the render guard writes them again.
+local RESUME = { "HideSprites", "ApplySettings", "UpdateCity", "StripDetails", "OpaqueMaterials", "SyncTagCategories" }
+local function resumeMap(state)
+    if not state or rawget(_G, state.name) ~= state.owner then return end
+    local map = state.owner
+    local owned = map.stock == true
+    if owned then map.stock = state.stock end
+    if leaving then return end
+    for _, task in ipairs(state.timers) do
+        if (timer.TimeLeft(task) or 0) < 0 then timer.UnPause(task) end
+    end
+    local draws = hook.GetTable()[DRAWS] or {}
+    for id, draw in pairs(state.draws) do
+        if not draws[id] then hook.Add(DRAWS, id, draw) end
+    end
+    -- Only after the fixed materials are back and before the first traced frame. Never
+    -- modify world materials while disconnecting.
+    if not (owned and map.started) then return end
+    for _, name in ipairs(RESUME) do run(state, name, true) end
+    -- The RTX fixes go through all materials again from now on, some at each frame, and give a solid colour a texture of
+    -- their own. A remaster that has a better one puts it back every two seconds at first and every thirty later. After a
+    -- switch it does so ten times a second for a while, at the end of a frame: asking for a material waits for the game's
+    -- render thread, which has nothing left to do then.
+    if type(rawget(map, "KeepMapTextures")) ~= "function" then return end
+    local ends, due = CurTime() + 10, 0
+    hook.Add("PostRender", ID, function()
+        local now = CurTime()
+        if now < due then return end
+        due = now + 0.1
+        if now > ends or map.stock or rawget(_G, state.name) ~= map then hook.Remove("PostRender", ID) return end
+        run(state, "KeepMapTextures", true)
+    end)
+end
+
+-- A guest keeps the host's controller (ADR 0643). The guest's own map pack may have replaced
+-- ApplyEngineSettings in the same table but registered it on a private hook. Only this copy can
+-- match that hook. Follow the active controller's events without starting a second controller.
+-- findRemaster skips a pack the host already suspended.
+if NATIVELOADER_VERIFIED_MULTIPLAYER and NativeLoaderRenderer then
+    local paused
+    hook.Add("NativeLoaderRendererChanged", ID .. "_guest_map", function(traced)
+        if traced then
+            resumeMap(paused)
+            paused = nil
+        elseif not paused then
+            paused = suspendMap()
+        end
+    end)
+    hook.Add("ShutDown", ID .. "_guest_map", function()
+        leaving = true
+        resumeMap(paused)
+        paused = nil
+    end)
+    return
+end
+
 local control = nlengineguard.RasterV1
 local shaders = nlengineguard.SourceShadersV1
 local profile = nlengineguard.SourceProfileV1
@@ -15,7 +123,7 @@ local enabled = CreateClientConVar("nativeloader_rtx", "1", false, false,
 -- map to finish initialising before applying it to a fresh set of lighting and visibility settings.
 local startSource = select(7, control()) == true and not NLVR
 if startSource then enabled:SetBool(false) end
-local ready, leaving, saved, enterFrame, shadowsAt, shadowsFrame, resumeAt, resumeFrame, returning
+local ready, saved, enterFrame, shadowsAt, shadowsFrame, resumeAt, resumeFrame, returning
 local nextCheck, changedAt, dirty = 0, 0, false
 -- The choice this controller is carrying out (true is Source), whether somebody changed it on this map, when the last
 -- such change began and when it was complete. `before`: the same of the change before it.
@@ -191,26 +299,6 @@ local function tell(now)
     hook.Run("NativeLoaderShaderChanged", source)
 end
 
--- A remaster's PreRender can immediately undo Source's sky and visibility
--- settings. Match the active hook to its owner, not an arbitrary table left
--- over from a previous map. The older Backrooms script has no stock mode.
-local function findRemaster()
-    if not hook.GetTable then return end
-    -- For a map's first seconds the load accelerator measures the callbacks: its function stands in the place of each.
-    local guard = NativeLoaderRenderGuard
-    local measured = guard and guard.timed or {}
-    for id, callback in pairs(hook.GetTable().PreRender or {}) do
-        local name = type(id) == "string" and id:match("^([A-Z0-9]+RTX)_EngineSettings$")
-        local map = name and name ~= "BRRTX" and rawget(_G, name)
-        callback = measured[callback] or callback
-        if type(map) == "table" and type(callback) == "function" and rawget(map, "ApplyEngineSettings") == callback
-            and type(rawget(map, "RestoreEngineSettings")) == "function" and type(rawget(map, "scopedSaved")) == "table"
-            and not map.stock and (not map.map or map.map == game.GetMap())
-            and (name ~= "AGRTX" or game.GetMap() == "gm_csgoagency") then
-            return name, map
-        end
-    end
-end
 -- Remasters start three seconds after the map, a moment after this controller is ready, and what a start leaves out in
 -- stock mode (settings, sun, lights) never comes later. Let one that is about to start finish first. The same after a
 -- reload from the spawn menu, which says until when that may take (!nativeloader_map_reload.lua).
@@ -222,73 +310,6 @@ local function remasterStarts()
     return not map.started and type(rawget(map, "Start")) == "function"
         and CurTime() < math.max(ready + 3, deadline)
 end
-local function run(state, name, on)
-    local call = rawget(state.owner, name)
-    if type(call) ~= "function" then return end
-    local ok, problem = pcall(call, on)
-    if not ok then MsgN("[nativeloader] " .. state.name .. "." .. name .. " at the switch: " .. tostring(problem)) end
-end
-local DRAWS = "PreDrawTranslucentRenderables"
-local function suspendMap()
-    local name, map = findRemaster()
-    if not map then return end
-    local state = { name = name, owner = map, stock = map.stock, timers = {}, draws = {} }
-    map.stock = true
-    -- For its first minutes a remaster applies its settings and hides its glow sprites again and again. The timers of
-    -- Construct and Flatgrass ignore stock mode and would bind their textures to the native materials in the middle of a
-    -- Source visit.
-    for _, task in ipairs({ name .. "_Settings", name .. "_Sprites" }) do
-        if (timer.TimeLeft(task) or 0) > 0 then
-            -- Pause can change the timer without returning true.
-            -- A negative remaining time is the engine's acknowledgement.
-            timer.Pause(task)
-            if (timer.TimeLeft(task) or 0) < 0 then state.timers[#state.timers + 1] = task end
-        end
-    end
-    -- What it draws itself is there for Remix. Not all of it knows stock mode: its mirrors are grey boards in Source.
-    for id, draw in pairs(hook.GetTable()[DRAWS] or {}) do
-        if type(id) == "string" and id:sub(1, #name + 1) == name .. "_" then state.draws[id] = draw end
-    end
-    for id in pairs(state.draws) do hook.Remove(DRAWS, id) end
-    run(state, "HideSprites", false)
-    return state
-end
-
--- What a remaster leaves out or takes back in stock mode, by the names of the functions of its own start, and in their
--- order. Its textures and hidden faces need none of this: the render guard writes them again.
-local RESUME = { "HideSprites", "ApplySettings", "UpdateCity", "StripDetails", "OpaqueMaterials", "SyncTagCategories" }
-local function resumeMap(state)
-    if not state or rawget(_G, state.name) ~= state.owner then return end
-    local map = state.owner
-    local owned = map.stock == true
-    if owned then map.stock = state.stock end
-    if leaving then return end
-    for _, task in ipairs(state.timers) do
-        if (timer.TimeLeft(task) or 0) < 0 then timer.UnPause(task) end
-    end
-    local draws = hook.GetTable()[DRAWS] or {}
-    for id, draw in pairs(state.draws) do
-        if not draws[id] then hook.Add(DRAWS, id, draw) end
-    end
-    -- Only after the fixed materials are back and before the first traced frame. Never
-    -- modify world materials while disconnecting.
-    if not (owned and map.started) then return end
-    for _, name in ipairs(RESUME) do run(state, name, true) end
-    -- The RTX fixes go through all materials again from now on, some at each frame, and give a solid colour a texture of
-    -- their own. A remaster that has a better one puts it back every two seconds at first and every thirty later. After a
-    -- switch it does so ten times a second for a while, at the end of a frame: asking for a material waits for the game's
-    -- render thread, which has nothing left to do then.
-    if type(rawget(map, "KeepMapTextures")) ~= "function" then return end
-    local ends, due = CurTime() + 10, 0
-    hook.Add("PostRender", ID, function()
-        local now = CurTime()
-        if now < due then return end
-        due = now + 0.1
-        if now > ends or map.stock or rawget(_G, state.name) ~= map then hook.Remove("PostRender", ID) return end
-        run(state, "KeepMapTextures", true)
-    end)
-end
-
 local function enter()
     enterFrame = FrameNumber()
     if shaders and not settings.complete then

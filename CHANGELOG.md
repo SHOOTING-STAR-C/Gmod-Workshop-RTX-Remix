@@ -17,6 +17,8 @@ Versions follow the loader's CMake project version once it ships; until then eve
 - Rebuilding the menu keeps your pack selected and preserves the five-second wait between
   reloads. If you switch to Vanilla during a reload, the game waits for the pack to restart
   ([ADR 0664](docs/decisions/0664-one-map-reload-per-click.md)).
+- When you and the host have the same map pack, its RTX settings pause in Vanilla and return
+  with path tracing ([ADR 0666](docs/decisions/0666-pause-the-guests-map-pack.md)).
 
 ### Every change is released by a person (2026-12-29)
 

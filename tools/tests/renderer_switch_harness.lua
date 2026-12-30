@@ -517,7 +517,7 @@ if case("copy") then
     print("PASS " .. scenario)
     return
 end
-if scenario == "remaster-guest" then
+if scenario == "remaster-guest" or scenario == "remaster-guest-pack" then
     -- A guest of a host that has the package and a map pack. The host's copies run first, as any server's Lua does, and
     -- its controller stays in charge. This computer's own files come through the real loader/client/bootstrap.lua: their
     -- controller stands aside, and their menu entry (!nativeloader_map_reload.lua) reloads the host's pack.
@@ -548,16 +548,31 @@ if scenario == "remaster-guest" then
         ["companion/autorun/client/nativeloader_renderer.lua"] = text(script),
         ["companion/nativeloader/i18n.lua"] = "return { L = function(label) return label end }",
     }
+    local subscribed = scenario == "remaster-guest-pack"
+    if subscribed then
+        -- Both copies of Flatgrass reuse CFRTX. Its latest function lives in the guest's private hook table.
+        own["flat/autorun/gm_flatgrass_rtx.lua"] = [[
+            CFRTX = CFRTX or {}
+            local apply = CFRTX.ApplyEngineSettings
+            function CFRTX.ApplyEngineSettings() return apply() end
+            hook.Add("PreRender", "CFRTX_EngineSettings", CFRTX.ApplyEngineSettings)
+            concommand.Add("cfrtx_reload", function()
+                CFRTX.started = false
+                timer.Simple(3, CFRTX.Start)
+            end)
+        ]]
+    end
     __NATIVELOADER_CLIENT_API = {
         private_hooks_probe = true, carrier_probe = true, mark_convar = function() end,
         list = function() local keys = {} for key in pairs(own) do keys[#keys + 1] = key end return keys end,
         read = function(key) return own[key] end,
-        finish = function(loaded, errors, why) assert(loaded == 2 and errors == 0, why) done = true end,
+        finish = function(loaded, errors, why) assert(loaded == (subscribed and 3 or 2) and errors == 0, why) done = true end,
     }
     dofile(root .. "loader/client/bootstrap.lua")
     assert(done and NativeLoaderRenderer == hosts, "the host's controller is not the one in charge")
     step(130)
     assert(remaster.started and #entries == 1 and not commands.cfrtx_reload, "no entry for the host's pack")
+    assert(entries[1].NativeLoaderVerifiedReload, "the guest's verified handler must own the entry")
     -- Before the first acknowledgement the menu is still enabled, but the renderer has committed to Source.
     native.requested = true
     entries[1].DoClick()
@@ -573,8 +588,14 @@ if scenario == "remaster-guest" then
         assert(CurTime() < untilTime, "the host's pack never restarted")
         assert(remaster.started or not native.requested, "Source was drawn before the host's pack had started again")
     end
-    step(40)
-    assert(native.source and remaster.stock and NativeLoaderRasterActive, "Source never came")
+    step(80)
+    assert(native.source and NativeLoaderRasterActive, "Source never came")
+    assert(remaster.stock and remaster.sprites == "shown", "the guest's map pack is still active in Source")
+    local applied = remaster.settings
+    variables.nativeloader_rtx:SetBool(true)
+    step(520)
+    assert(not native.active and not NativeLoaderRasterActive and not remaster.stock, "no return to RTX")
+    assert(remaster.sprites == "hidden" and remaster.settings == applied + 1, "resume the pack exactly once")
     print("PASS " .. scenario)
     return
 end

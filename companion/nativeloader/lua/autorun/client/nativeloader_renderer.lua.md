@@ -86,8 +86,10 @@ next one back for 20 seconds from its beginning, so the way back to path tracing
 switch that waits can be taken back, and in single-player and on one's own listen server there is no such pause.
 
 A guest of a host with this package runs the host's copy of this file first and this computer's own after it
-([ADR 0584](../../../../../docs/decisions/0584-a-guest-fetches-the-characters-that-stand-there.md)). The second one stands
-aside. The flags are then in the game's own global table, where every script of the package reads them.
+([ADR 0584](../../../../../docs/decisions/0584-a-guest-fetches-the-characters-that-stand-there.md)). The first copy
+alone controls the renderer and publishes the flags. The second listens for renderer changes so that it can
+pause and resume a map whose current PreRender hook is private to the guest. A map already paused by the
+first copy is left alone ([ADR 0666](../../../../../docs/decisions/0666-pause-the-guests-map-pack.md)).
 
 ## Source's own upscaler and frame generation
 
