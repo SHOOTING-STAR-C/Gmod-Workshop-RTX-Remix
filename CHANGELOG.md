@@ -6,6 +6,11 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### Every change is released by a person (2026-12-29)
+
+- **Changes are pull requests on GitHub now, and only a person merges them.** Until now an agent could send a change to
+  players by itself once the tests had passed ([ADR 0661](docs/decisions/0661-only-a-person-merges-to-main.md)).
+
 ### Vanilla (Source) with the game's own shaders
 
 - **With RTX path tracing off, the map now draws with the game's own DirectX 9 shaders:** normal

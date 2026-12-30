@@ -3,7 +3,8 @@
 R20-A release announcement: after a GitHub loader release exists, its maintainer edits
 `companion/nativeloader/resource/loader-release.json` to that released version and the exact
 `https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v<version>` page, runs the
-Release gate, commits and pushes main. The Workshop package then carries the reminder. Keep this
+Release gate and opens a pull request. Once a person has merged it
+([ADR 0661](../../docs/decisions/0661-only-a-person-merges-to-main.md)), the Workshop package carries the reminder. Keep this
 hand-edited record at 0.14.0 during 0.15.0 development; CMake is not its source. Publishing a new
 bootstrap and updating this record are separate release steps. The record adds no manifest key
 or minimum loader requirement ([ADR 0115](../../docs/decisions/0115-released-loader-record-and-reminders.md)).

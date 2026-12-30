@@ -1067,7 +1067,7 @@ releasing the lock. Evidence belongs under the R20-A worktree's `out/r20a/`.
 **Release step:** CMake's version is the build version, not the announcement. Only after GitHub's
 `v<version>` release exists, edit `companion/nativeloader/resource/loader-release.json` to its version
 and exact `https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/releases/tag/v<version>` URL, run
-the Release checks, commit and push main. Its Workshop build carries the new reminder. Do not
+the Release checks and open a pull request. The Workshop build after its merge carries the new reminder. Do not
 derive the record from CMake or bump it before publication; do not raise `requires_loader` for it.
 See [ADR 0115](decisions/0115-released-loader-record-and-reminders.md) and
 [ADR 0116](decisions/0116-multiplayer-entry-warning.md).

@@ -6,6 +6,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0661](0661-only-a-person-merges-to-main.md) | Only a person merges to `main`: agents open pull requests and never push, merge or auto-merge it (the user, 2026-12-29); the Workshop half of 0019 stands | Accepted 2026-12-29 |
 | [0656](0656-restore-the-private-listen-test-setting.md) | Restore the default client Lua setting after private listen tests when the user's file omits it | PR #64, 2026-12-29 |
 | [0655](0655-keep-model-decals-on-a-shader-change.md) | Hold the global model decal clear during a live shader change | PR #64, 2026-12-29 |
 | [0654](0654-mirrors-follow-each-viewer.md) | Apply the mirror filter per viewer and keep the guest cooldown | PR #64, 2026-12-29 |
@@ -106,7 +107,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 | [0016](0016-one-workshop-item-kept-current.md) | Item 3829070317 carries one combined RTX package (runtime and fixes); commits and merges on `main` and pushes of `main` keep it current through git hooks | Accepted 2026-10-28 (the user) |
 | [0017](0017-release-bundle-and-ci.md) | GitHub builds the loader on every push; the release bundle (winmm.dll, a README and a default `config.json` that allows item 3829070317) is extracted into the game folder | Accepted 2026-10-28 (the user); its artifact retention amended by 0113, its triggers by 0114 (a `v*` tag or a person) |
 | [0018](0018-rtx-sessions-in-a-borderless-window.md) | RTX sessions run in a borderless window the size of the primary display, unless the player chose a window mode: the Remix runtime crashes on exclusive-fullscreen mode switches | Accepted 2026-10-28 |
-| [0019](0019-agents-push-main-and-update-workshop.md) | Agents push `main` and update the project's Workshop items without asking; other branches, tags, force pushes and visibility still need the user | Accepted 2026-10-28 (the user) |
+| [0019](0019-agents-push-main-and-update-workshop.md) | Agents push `main` and update the project's Workshop items without asking; other branches, tags, force pushes and visibility still need the user | Accepted 2026-10-28 (the user); pushing `main` superseded by 0661 |
 | [0020](0020-classic-rtx-settings-as-defaults.md) | The classic RTX install's settings are the package's defaults: Remix's in its defaults layer, the RTX add-ons' as first-run defaults in the companion | Accepted 2026-10-29 (the user); its frame-generation defaults amended by 0037; RTX Water and the glass left the table (0540, 0551) |
 | [0021](0021-remix-defaults-in-one-low-layer.md) | Remix defaults ship as one low `DXVK_CONFIG_FILE` layer; `DXVK_RTX_CONFIG_FILE` stays unset, so the player's saved `rtx.conf` and `user.conf` win; forced windowed mode | Accepted 2026-10-29; supersedes 0008's layer-order assumption; its list-length consequence amended by 0036 |
 | [0022](0022-companion-rtx-session-guard.md) | The companion guards RTX sessions against add-ons that undo them, gathers the RTX menus into one tab with more Remix settings, and carries an illustrated guide | Accepted 2026-10-29 (the user); startup replay superseded by [0044](0044-remix-settings-persistence.md) |
