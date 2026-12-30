@@ -2,6 +2,7 @@
 lost when a file is cut into parts, and how many jobs somebody at the computer leaves. In made-up repositories."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -86,6 +87,15 @@ class Repository(unittest.TestCase):
 
 
 class SelectionTests(Repository):
+    def test_a_name_that_no_test_has(self):
+        checks = check.Checks(self.root, self.cache, True, self.said.append)
+        checks.units, checks.remembered = [], []
+        try:
+            self.assertEqual(checks.unknown(['test_reads', 'test_l*']), [])
+            self.assertEqual(checks.unknown(['test_reads,test_lists', 'test_reads']), ['test_reads,test_lists'])
+        finally:
+            checks.memory.close()
+
     def test_a_pass_counts_until_something_it_read_changes(self):
         everything = ['test_*']
         self.assertEqual(self.go(only=everything), (['test_lists', 'test_reads', 'test_runs'], [], 0, []))
@@ -283,6 +293,14 @@ class CourtesyTests(unittest.TestCase):
                     self.assertEqual(courtesy.by_people()[0], jobs)
             with mock.patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}):
                 self.assertEqual(courtesy.by_people()[0], 32)
+
+    def test_the_build_script_gets_its_number(self):
+        """tools/build.ps1 asks for it from another folder; without an answer CMake would take every processor."""
+        line = re.search(r"python ((?:-\w+ )+)\(Join-Path \$PSScriptRoot 'lib\\courtesy\.py'\) --number",
+                         (REPO / 'tools/build.ps1').read_text(encoding='utf-8-sig'))
+        done = subprocess.run([sys.executable, *line[1].split(), str(REPO / 'tools/lib/courtesy.py'), '--number'],
+                              cwd=tempfile.gettempdir(), capture_output=True, text=True)
+        self.assertRegex(done.stdout.strip(), r'^[1-9]\d*$', done.stderr[-300:])
 
     @unittest.skipUnless(os.name == 'nt', 'asks Windows for the free memory')
     def test_short_memory_means_fewer_jobs(self):

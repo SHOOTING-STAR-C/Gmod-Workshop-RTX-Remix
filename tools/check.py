@@ -82,6 +82,11 @@ class Checks:
         return [p for p in self.checkout.names.values() if TEST_FILE.fullmatch(p)
                 and not {'__pycache__', 'out', 'build'} & set(p.split('/'))]
 
+    def unknown(self, only):
+        """The names among `only` that no test has: neither a test file nor a native test that was planned."""
+        names = [Path(p).stem for p in self.test_files()] + [u.label for u in self.units]
+        return [p for p in only if not any(fnmatch.fnmatch(n, p) for n in names)]
+
     def plan_tests(self, changed, only=None):
         """Which test files a change can break, what of them is remembered, and the units for the rest."""
         self.modules, self.passed, self.by_folder, left = {}, {}, 0, 0
@@ -526,6 +531,10 @@ def main(argv=None):
                 print('Nothing changed since %s.' % args.base)
                 return 0
             notes.append(checks.native(changed, jobs, args.plan))
+        strange = checks.unknown(args.only) if args.only else []
+        if strange:
+            print('FAILED: no test is named %s (names stand apart, without commas)' % ', '.join(strange))
+            return 2
         left = checks.plan_tests(changed, args.only)
         if args.all:
             checks.plan_conventions()
