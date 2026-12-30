@@ -241,6 +241,7 @@ extern "C" void nl_reloaded(void*, const char* only) {
   IShaderSystemInternal* const shaders = &g_shaders;
   g_state.shader = shaders->FindShader("LightmappedGeneric");
   g_state.level = nl_ask_int(config(), 32);
+  if (g_state.reading) g_state.reading();
   textures->ReleaseTextures();
   textures->RestoreRenderTargets();
   textures->RestoreNonRenderTargetTextures();

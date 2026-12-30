@@ -1,10 +1,12 @@
 // The material switch end to end (material_mode.h) in a process of its own, against stand-ins of the game's modules
 // (fake_source.cpp): what each refusal leaves behind, what the hardware configuration answers to whom in each family,
 // which shader a name gets, when the game's materials are made again, and which copy of the engine guard hooks.
+#include "fake_file_system.h"
 #include "fake_source.h"
 #include "material_mode.h"
 #include "nl_test.h"
 #include "raster_mode.h"
+#include "read_ahead.h"
 #include "source_marker.h"
 
 #include <windows.h>
@@ -757,6 +759,58 @@ TEST_CASE("material switch: textures stay where they are through a reload") {
     reinterpret_cast<void (*)(void*, const char*)>(slots(game.system)[69 + game.more])(game.system, nullptr);
     CHECK(game.state->released == (again ? 3 : 1) && game.state->dropped == 3);
   }
+}
+
+// The file system's stand-in has tests of its own (test_read_ahead.cpp). Here a packed map belongs to the game.
+namespace {
+int g_wrong = 0, g_replaced = 0;
+void read_models() {
+  const auto files = GetModuleHandleW(L"filesystem_stdio.dll");
+  void* const archive = function<fake_files::Archive>(files, "nl_archive")();
+  void* const read = slots(archive)[7];
+  g_replaced += read != static_cast<void*>(function<fake_files::Code>(files, "nl_code")());
+  unsigned char bytes[5000];
+  for (int file = 0; file < 30; ++file) {
+    const std::int64_t at = fake_files::kBegin + 30 + file * (5000 + 40);
+    g_wrong += reinterpret_cast<fake_files::Read>(read)(archive, file, bytes, 5000, 5000, at) != 5000 ||
+               bytes[4999] != fake_files::byte_of(file, 4999);
+  }
+}
+}  // namespace
+TEST_CASE("material switch: the files of a packed map are read ahead, in its own reloads only") {
+  const auto files = LoadLibraryW(NL_FILE_SYSTEM_FIXTURE);
+  if (!files) throw std::runtime_error("the stand-in file system is missing");
+  {
+    Game game;
+    const auto idle = [] {
+      for (int i = 0; i < 400 && !nl::engine_guard::read_ahead::idle(); ++i) Sleep(10);
+      return nl::engine_guard::read_ahead::idle();
+    };
+    nl::engine_guard::read_ahead::limits_for_test(1 << 20, 20);
+    function<fake_files::Clear>(files, "nl_clear")();
+    for (int i = 0; i < 30; ++i) {
+      char name[40];
+      std::snprintf(name, sizeof(name), "models/m%02d.vvd", i);
+      function<fake_files::Add>(files, "nl_add")(name, 5000, fake_files::kLzma);
+    }
+    game.state->reading = &read_models;
+    CHECK(mode::install(Realm::menu));
+    game.raster(kSource);
+    for (const auto family : {Family::source, Family::fixed}) {
+      g_wrong = g_replaced = 0;
+      mode::request(family);
+      game.frame();
+      CHECK(mode::request() == family && g_wrong == 0 && g_replaced == 1);
+      const auto counts = nl::engine_guard::read_ahead::counts();
+      CHECK(counts.ahead + counts.asked == 30);
+      CHECK(idle());
+    }
+    // The game's own reload reads as ever.
+    g_wrong = g_replaced = 0;
+    reinterpret_cast<void (*)(void*, const char*)>(slots(game.system)[69])(game.system, nullptr);
+    CHECK(g_wrong == 0 && g_replaced == 0);
+  }
+  FreeLibrary(files);
 }
 
 TEST_CASE("material switch: a texture manager of another build costs only time") {

@@ -14,6 +14,7 @@
 #include "mesh_fields.h"
 #include "queue_check.h"
 #include "raster_mode.h"
+#include "read_ahead.h"
 #include "render_recipes.h"
 #include "shader_names.h"
 #include "shadow_depth.h"
@@ -489,6 +490,8 @@ void rebuild(void* self) {
     {
       // The device stays, so its textures do too. What only one family uses is read when a material asks for it.
       const texture_keep::Held textures;
+      // Every model's files are read again, which takes seconds where a map holds them packed.
+      const read_ahead::During files(fixed);
       // Nor is there anything to tell other copies of the game, or to wait for from any window.
       const window_messages::Silent windows(g.broadcast);
       const ModelDecalsHeld model_marks;
@@ -504,8 +507,12 @@ void rebuild(void* self) {
     if (g.clear_lists) g.clear_lists();
     if (threaded) allow(self, true, -1);
     g.stale = false;
-    if (g.log) g.log("[NativeLoader] %s materials ready in %llu ms\n",
-        fixed ? "Fixed-function RTX" : "Source DX9", GetTickCount64() - start);
+    if (g.log) {
+      g.log("[NativeLoader] %s materials ready in %llu ms\n", fixed ? "Fixed-function RTX" : "Source DX9",
+            GetTickCount64() - start);
+      if (const auto files = read_ahead::counts(); files.ahead)
+        g.log("[NativeLoader] Files of a packed map: %u read ahead, %u in turn\n", files.ahead, files.asked);
+    }
   }
   g.changing = false;
 }
@@ -729,6 +736,9 @@ const char* add_switch(const Frame& frame, bool constants) {
   if (!queue_check::launched_with(L"-nl_reload_textures"))
     reads = texture_keep::prepare(GetModuleHandleW(L"materialsystem.dll"), slot<const void*>(g.materials, frame.at(68)));
   if (reads && g.log) g.log("[NativeLoader] A renderer switch reads every texture again: %s\n", reads);
+  const char* packed = "switched off";
+  if (!queue_check::launched_with(L"-nl_no_read_ahead")) packed = read_ahead::prepare(GetModuleHandleW(L"filesystem_stdio.dll"));
+  if (packed && g.log) g.log("[NativeLoader] A renderer switch on a packed map takes longer: %s\n", packed);
   const Image engine = image_of(GetModuleHandleW(L"engine.dll"));
   g.clear_model_decals = model_decals(GetModuleHandleW(L"engine.dll"));
   if (!g.clear_model_decals.address && g.log) g.log("[NativeLoader] Model decals can be lost on a renderer switch\n");
