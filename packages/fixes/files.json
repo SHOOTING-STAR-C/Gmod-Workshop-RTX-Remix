@@ -592,10 +592,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "bf8a77b9a0d46a387b3f60ac7695f718da32978e",
+    "commit": "9c2343f9def0bf6bae2f35cc45fca16b7d99b7e5",
     "dirty": false
    },
-   "imported": "2026-12-30T15:49:52+00:00"
+   "imported": "2026-12-30T15:57:25+00:00"
   },
   "garrysmod/garrysmod/addons/Glass-Rewrite-Remix/lua/autorun/server/glass_debris.lua": {
    "source": "<repo>\\out\\worktrees\\r5-glass\\out\\tmp\\glass-stage\\Glass-Rewrite-Remix\\lua\\autorun\\server\\glass_debris.lua",
@@ -897,10 +897,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "bf8a77b9a0d46a387b3f60ac7695f718da32978e",
+    "commit": "9c2343f9def0bf6bae2f35cc45fca16b7d99b7e5",
     "dirty": false
    },
-   "imported": "2026-12-30T15:49:52+00:00"
+   "imported": "2026-12-30T15:57:25+00:00"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_native.lua": {
    "source": "<repo>\\out\\tmp\\import\\fixes\\garrysmod\\garrysmod\\addons\\rtx_water\\lua\\rtx_water\\cl_native.lua",
@@ -5807,20 +5807,20 @@
    "stored_sha256": "9e9b88dc704e07b882e73e13bc55d6f5e1d049e361513d603c8b1e9224a7428b"
   },
   "modules/gmcl_RTXFixesBinary_win64.dll": {
-   "size": 2310144,
-   "sha256": "56d8c2ef5320a979481e5d4d46fc0d1d95c5c130b5c2929ea843b6b6059c82f5",
-   "mtime_ns": 1798645791730620200,
+   "size": 2310656,
+   "sha256": "24d9224ad039b169317ccb7155fb4362a7b0a51b5be8eb701ea61d42347c8cd4",
+   "mtime_ns": 1798646244336174600,
    "stored": "xz",
-   "stored_size": 772984,
-   "stored_sha256": "4466bff2e171cb4dbd81ccec8dacc3c63a9f90559587fca1731b45f8a6663f2e"
+   "stored_size": 773244,
+   "stored_sha256": "91352f83661ef5ebab2054146a56b4e35ef5098e88851efe9cf3913999431e7a"
   },
   "modules/gmcl_RTXFixesBinaryMain_win64.dll": {
-   "size": 2301952,
-   "sha256": "5df972e7b3ab867fc30c7c541eadd4725557422b57917cab4439ddba8d3bdef0",
-   "mtime_ns": 1798645791616109900,
+   "size": 2302464,
+   "sha256": "2ec77ba237964488a75a666cc0ba0ecacedbd0691e6c6b9d62e029fb7a5275e6",
+   "mtime_ns": 1798646244227383900,
    "stored": "xz",
-   "stored_size": 766696,
-   "stored_sha256": "7cd7ddf8b396639cb6410606833687a8f8220daa9bdb634ea2e60e96b81d86c8"
+   "stored_size": 767512,
+   "stored_sha256": "b0fcd7d25adb951f3cb0dd194a9c45c011fc40f6a23ec10c72aa686134bf97b8"
   },
   "modules/gmcl_rtxwater_win64.dll": {
    "size": 663552,
