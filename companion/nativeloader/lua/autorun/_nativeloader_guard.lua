@@ -1547,11 +1547,12 @@ do
     function policy.incompatibleMaterial(mat)
         if mat == nil then return false end
         if policy.inertMaterials[mat] or creationHints[mat] or policy.lost(mat) then return true end
-        if checks[mat] ~= nil then return checks[mat] end
-        -- A tactical map binds Sobel directly. Judge it here, where a renderer change
-        -- clears the answer, so CreateMaterial does not keep a refusal in Source.
+        -- A HUD can bind Sobel between the shader switch and its notification in Think.
+        -- Cache the shader name and the stable checks, never the renderer's answer.
         local shader = shaderName(mat)
-        local denied = (shader == "sobel" and not NativeLoaderDX9Active) or policy.shader(shader)
+        if shader == "sobel" and not NativeLoaderDX9Active then return true end
+        if checks[mat] ~= nil then return checks[mat] end
+        local denied = policy.shader(shader)
         if not denied then
             local ok, method = pcall(function() return mat.GetString end)
             if ok and type(method) == "function" then
@@ -1570,7 +1571,7 @@ do
     function policy.suspect(mat)
         if mat == nil then return false end
         if policy.inertMaterials[mat] or policy.lost(mat) or policy.incompatibleMaterial(mat) then return true end
-        if checks[mat] == false then plain[mat] = true end
+        if checks[mat] == false and shaderNames[mat] ~= "sobel" then plain[mat] = true end
         return false
     end
     -- Material introspection and VFS existence describe real engine objects/files. A caller can ask

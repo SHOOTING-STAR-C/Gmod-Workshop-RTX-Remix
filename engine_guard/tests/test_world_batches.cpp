@@ -84,14 +84,20 @@ void engine(void* list, int sort_group, int depth_mode, void* material) {
       g_drawn.lost = true;
       break;
     }
-    unsigned written = 0;
-    for (int at = group.head; at >= 0; at = header.blocks[at].next)
+    unsigned written = 0, vertices = 0;
+    int last = -1;
+    for (int at = group.head; at >= 0; at = header.blocks[at].next) {
+      last = at;
       for (int s = 0; s < header.blocks[at].count; ++s) {
         g_drawn.surfaces.push_back(header.blocks[at].surfaces[s]);
+        vertices += header.blocks[at].surfaces[s][3];
         written += header.blocks[at].surfaces[s][3] - 2u;
       }
+    }
+    CHECK(last == group.tail);
     if (!one_by_one) {
       CHECK(written == group.triangles);
+      CHECK(vertices == group.vertices);
       largest = std::max(largest, written);
     }
   }
@@ -146,6 +152,16 @@ TEST_CASE("world batches: a group whose 16-bit count of triangles has wrapped is
   CHECK(!g_drawn.lost && g_drawn.surfaces.size() == 9000);
 }
 
+TEST_CASE("world batches: a few thousand many-sided faces can wrap the triangle count too") {
+  List list;
+  auto& group = list.group(4096, 18);  // 65,536 triangles exactly
+  list.group(3, 4);
+  CHECK(group.triangles == 0);
+  CHECK(draw(list.close()) == 1);
+  CHECK(!g_drawn.lost && g_drawn.surfaces.size() == 4099);
+  CHECK(g_drawn.largest[0] <= batches::kMostTriangles);
+}
+
 TEST_CASE("world batches: a long list of groups is drawn in several calls") {
   List list;
   for (int i = 0; i < 620; ++i) list.group(1, 4);
@@ -165,7 +181,7 @@ TEST_CASE("world batches: what is drawn one by one, and what does not add up, is
   CHECK(draw(list.close()) == 0);
   CHECK(!g_drawn.lost && g_drawn.surfaces.size() == 7576 && g_drawn.calls == std::vector<int>{1});
 
-  for (int fault = 0; fault < 5; ++fault) {
+  for (int fault = 0; fault < 13; ++fault) {
     List broken;
     auto& group = broken.group(7576, 4);
     void* const at = broken.close();
@@ -174,6 +190,14 @@ TEST_CASE("world batches: what is drawn one by one, and what does not add up, is
     if (fault == 2) broken.blocks[5].count = 16;
     if (fault == 3) broken.blocks[5].next = static_cast<std::int16_t>(broken.blocks.size());
     if (fault == 4) broken.blocks[5].next = 2;  // a circle
+    if (fault == 5) broken.blocks[0].surfaces[0] = nullptr;
+    if (fault == 6) broken.blocks[400].surfaces[2] = nullptr;  // after a cut
+    if (fault == 7) (*broken.surfaces[123])[3] = 1;
+    if (fault == 8) --group.tail;
+    if (fault == 9) broken.blocks.back().next = -2;
+    if (fault == 10) broken.items[0] = nullptr;
+    if (fault == 11) broken.blocks[400].surfaces[2] = reinterpret_cast<const std::uint8_t*>(std::uintptr_t{1});
+    if (fault == 12) broken.header.blocks = reinterpret_cast<Block*>(std::uintptr_t{1});
     const auto before = broken.blocks;
     int calls = 0;
     static int* counter;
@@ -189,6 +213,11 @@ TEST_CASE("world batches: what is drawn one by one, and what does not add up, is
   CHECK(batches::draw(count, empty.close(), 0, 0, nullptr) == 0 && batches::draw(count, empty.close(), 4, 0, nullptr) == 0 &&
         batches::draw(count, empty.close(), -1, 0, nullptr) == 0 && batches::draw(count, nullptr, 0, 0, nullptr) == 0);
   CHECK(without == 4);
+  CHECK(batches::draw(count, reinterpret_cast<void*>(std::uintptr_t{1}), 0, 0, nullptr) == 0);
+  CHECK(without == 5);
+  List next;
+  next.group(4200, 18);
+  CHECK(draw(next.close()) == 1 && !g_drawn.lost && g_drawn.surfaces.size() == 4200);
 }
 
 namespace {

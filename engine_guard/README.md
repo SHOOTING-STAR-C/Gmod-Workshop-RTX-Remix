@@ -120,7 +120,12 @@ the client realm by the early view of `includes/init.lua`, which also covers rem
 - **What a material says about its draw ([ADR 0658](../docs/decisions/0658-the-material-says-what-a-tint-is-for.md)).** The
   runtime sees a tint and a texture, not which texels the material wants tinted (`$blendtintbybasealpha`), nor how wide it
   opens the pupil of an EyeRefract eye (`$dilation`). It asks, and `source_material.cpp` looks at the material that the
-  shader API is drawing with. The names of a material's variables are compared once, their values are read each time.
+  shader API is drawing with. It caches names by their engine symbols and reads the current variables on every
+  queried draw, even when a reload reused all the old addresses. See [ADR 0663](../docs/decisions/0663-check-the-current-draw.md).
+  An undefined variable keeps its default. The material callback is installed once per module, also when
+  a second module finds the first one in charge. [ADR 0668](../docs/decisions/0668-validate-live-material-values-and-map-splits.md)
+  records the getter and list checks. Set `NL_ENGINE_DLL` to test the engine and the two adjacent shader and
+  material libraries on disk. The tests map the images as data.
   Without an answer the runtime takes the texture's alpha for a mask, as it always did.
   `nlengineguard.source_material` says how that went.
 - **Game folder (ADR 0309).** Both executable layouts load this module from `garrysmod/lua/bin`.

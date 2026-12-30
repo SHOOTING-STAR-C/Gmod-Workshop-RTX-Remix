@@ -7,6 +7,18 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-30 UTC · Codex · [PR #72 review](../decisions/0663-check-the-current-draw.md)** on
+  `codex/compat-65-71` after `65ac49c7e`. Reproduced and fixed triangle overflow on many-sided
+  faces, stale variable addresses and both Sobel transitions. The focused cases pass and the
+  public, dev and x86-64 engine checks match. Both engine guard modules were rebuilt.
+  The public client drew the missing room on Vague and kept the map in 786 frames with
+  both camera add-ons. The plate comparison exposed a [client-only override](../decisions/0665-local-model-materials-in-rtx.md)
+  that the traced draw dropped. The repeat matched Source on all eight tint choices.
+  [0668](../decisions/0668-validate-live-material-values-and-map-splits.md) covers undefined
+  values and unreadable lists. [0669](../decisions/0669-share-the-sky-camera-classification.md)
+  covers the post-clear camera in patch 0254. The dedicated sky test passed 2,502 checks.
+  Evidence is under `out/review7273`. Check the final package alongside PR #73 and leave merging to the owner.
+
 - **2026-12-29 UTC · Claude · GitHub issues [65](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/65),
   [67](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/67),
   [68](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/68) and

@@ -38,18 +38,14 @@ struct Work {
   }
 };
 
-std::uint32_t triangles(const Block& block) noexcept {
-  std::uint32_t sum = 0;
-  for (int i = 0; i < block.count; ++i) sum += block.surfaces[i][3] - 2u;
-  return sum;
-}
-
 // Cuts one group into parts of at most kMostTriangles. The engine's numbers have to be those of the surfaces found.
 bool divide(Block* blocks, int block_count, const Group& whole, Work& work) {
   const auto cuts = work.cuts.size(), parts = work.parts.size();
   std::uint32_t all_triangles = 0, all_surfaces = 0, here = 0, surfaces = 0;
   Group part = whole;
   const auto finish = [&] {
+    // Each face has two more vertices than triangles. One part has at most 3 * kMostTriangles vertices.
+    part.vertices = static_cast<std::uint16_t>(here + 2 * surfaces);
     part.triangles = static_cast<std::uint16_t>(here);
     part.surfaces = static_cast<std::uint16_t>(surfaces);
     work.parts.push_back(part);
@@ -59,13 +55,23 @@ bool divide(Block* blocks, int block_count, const Group& whole, Work& work) {
   bool sound = true;
   int steps = 0;
   for (int at = whole.head; at >= 0;) {
-    if (at >= block_count || ++steps > block_count || blocks[at].count < 0 || blocks[at].count > 15) {
+    if (at >= block_count || ++steps > block_count || blocks[at].count < 1 || blocks[at].count > 15) {
       sound = false;
       break;
     }
     Block& block = blocks[at];
-    const auto more = triangles(block);
+    std::uint32_t more = 0;
+    for (int i = 0; i < block.count; ++i) {
+      const auto* face = block.surfaces[i];
+      if (!face || face[3] < 3) {
+        sound = false;
+        break;
+      }
+      more += face[3] - 2u;
+    }
+    if (!sound) break;
     if (surfaces && here + more > kMostTriangles) {
+      part.tail = static_cast<std::int16_t>(last - blocks);
       finish();
       work.cuts.push_back({&last->next, last->next});
       part.head = static_cast<std::int16_t>(at);
@@ -77,9 +83,15 @@ bool divide(Block* blocks, int block_count, const Group& whole, Work& work) {
     last = &block;
     at = block.next;
   }
-  finish();
-  if (sound && static_cast<std::uint16_t>(all_triangles) == whole.triangles &&
-      static_cast<std::uint16_t>(all_surfaces) == whole.surfaces) return true;
+  if (sound && last && last->next == -1 && last - blocks == whole.tail &&
+      static_cast<std::uint16_t>(all_triangles) == whole.triangles &&
+      static_cast<std::uint16_t>(all_surfaces) == whole.surfaces) {
+    if (parts != work.parts.size()) {
+      part.tail = whole.tail;
+      finish();
+    }
+    return true;
+  }
   work.cuts.resize(cuts);
   work.parts.resize(parts);
   return false;
@@ -90,10 +102,11 @@ bool prepare(void* list, const Groups& groups, Work& work) {
   const int block_count = *reinterpret_cast<const int*>(static_cast<const std::uint8_t*>(list) + kBlockCount);
   if (!blocks || block_count <= 0) return false;
   for (int i = 0; i < groups.count; ++i) {
+    if (!groups.items[i]) return false;
     const Group& group = *groups.items[i];
-    if (group.triangles <= kMostTriangles && group.surfaces < kManySurfaces) continue;
+    if (group.triangles <= kMostTriangles && group.surfaces && group.surfaces < kManySurfaces) continue;
     if (group.head < 0 || group.head >= block_count || blocks[group.head].count < 1 ||
-        (blocks[group.head].surfaces[0][0] & kDynamic)) continue;
+        !blocks[group.head].surfaces[0] || (blocks[group.head].surfaces[0][0] & kDynamic)) continue;
     const auto first = work.parts.size();
     if (!divide(blocks, block_count, group, work)) continue;
     const auto count = work.parts.size() - first;
@@ -114,6 +127,17 @@ bool prepare(void* list, const Groups& groups, Work& work) {
   return true;
 }
 
+// Only preparation reads unfamiliar lists. Keep SEH out of the vector-owning code and the engine call.
+// The outer C++ handler remains responsible for allocation failures.
+bool try_prepare(void* list, const Groups& groups, Work& work) {
+  __try {
+    return groups.items && groups.count > 0 && prepare(list, groups, work);
+  } __except ((GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION || GetExceptionCode() == EXCEPTION_IN_PAGE_ERROR)
+                  ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
+    return false;
+  }
+}
+
 Work g_work;
 std::atomic_flag g_working;  // one thread draws the world; a call inside another one goes to the engine as it is
 }  // namespace
@@ -127,7 +151,7 @@ unsigned draw(Draw engine, void* list, int sort_group, int depth_mode, void* mat
   bool in_parts = false;
   g_work.clear();
   try {
-    in_parts = groups.items && groups.count > 0 && prepare(list, groups, g_work);
+    in_parts = try_prepare(list, groups, g_work);
   } catch (...) {
   }
   unsigned divided = 0;

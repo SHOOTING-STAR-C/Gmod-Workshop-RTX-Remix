@@ -47,8 +47,8 @@ inline constexpr std::uint8_t kDynamic = 0x80;    // a surface that is drawn ano
 
 inline constexpr std::uint32_t kMostTriangles = 32768 / 3;
 inline constexpr int kMostGroups = 250;
-// A group counts its triangles in 16 bits. One with this many surfaces can hold more, so they are counted again.
-inline constexpr std::uint16_t kManySurfaces = 8192;
+// The first face count at which a 16-bit triangle count can wrap. A face's vertex count is one byte.
+inline constexpr std::uint16_t kManySurfaces = UINT16_MAX / (UINT8_MAX - 2) + 1;
 
 // What the engine's function takes: the list, which of the four sort groups, a mode for the depth pass, a material or null.
 using Draw = void (*)(void* list, int sort_group, int depth_mode, void* material);

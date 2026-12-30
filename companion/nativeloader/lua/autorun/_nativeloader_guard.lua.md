@@ -453,7 +453,8 @@ level. The version indicator is independent of these capabilities.
 
 Direct Sobel bindings in HUDs use the same RTX refusal as other unsupported draws, including new materials with
 the Sobel shader. Only the current binding is skipped. A plain material draws immediately afterwards. Switching
-to Source rechecks the same objects and allows the effect, including those created while RTX was on.
+to Source allows the effect, including on materials created while RTX was on. Each Sobel binding reads the
+current shader mode because a HUD can draw before the next Think announces a change.
 
 Every `IMaterial` write that passes the checks is also reported, with the file of its caller, to
 [`_nativeloader_material_writes.lua`](_nativeloader_material_writes.lua.md), whether the guard is on or off:

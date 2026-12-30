@@ -140,16 +140,26 @@ end
 -- Sub-material overrides change rarely; an entity's list is read again twice a second. Its slots and materials lie in
 -- turn from 1 on, `count` of each. Entities spawned together come due a little apart, never later than half a second.
 local overrideLists = setmetatable({}, { __mode = "k" })
-local function SubMaterialOverrides(ent, methods, bindings)
+-- A client-only model can have empty network strings after SetMaterial or SetSubMaterial.
+-- Keep its local overrides in both renderers, using the index we already read for scheduling.
+local function LocalBindings(list)
+    if list.clientOnly or NativeLoaderRasterActive then
+        return NativeLoaderRenderGuard and NativeLoaderRenderGuard.LocalModelMaterial
+    end
+end
+local function SubMaterialOverrides(ent, methods)
     local now = RealTime()
     local model = (methods.GetModel or ENTITY.GetModel)(ent)
     local list = overrideLists[ent]
-    if list and now < list.refresh and list.model == model then return list end
+    if list and now < list.refresh and list.model == model then return list, LocalBindings(list) end
     if not list then
         list = { model = model, refresh = 0, count = 0 }
         overrideLists[ent] = list
     end
-    list.model, list.refresh = model, now + 0.5 - (ENTITY.EntIndex(ent) % 16) * 0.01
+    local index = ENTITY.EntIndex(ent)
+    list.clientOnly = index == -1
+    list.model, list.refresh = model, now + 0.5 - (index % 16) * 0.01
+    local bindings = LocalBindings(list)
     local getSubMaterial, count, last = methods.GetSubMaterial or ENTITY.GetSubMaterial, 0, list.count
     for slot = 0, SlotCount(ent, model, now, methods) - 1 do
         local sub = getSubMaterial(ent, slot)
@@ -161,7 +171,7 @@ local function SubMaterialOverrides(ent, methods, bindings)
     end
     for i = count * 2 + 1, last * 2 do list[i] = nil end
     list.count = count
-    return list
+    return list, bindings
 end
 
 -- RenderOverride bypasses the usual local-player veto. Remember only the
@@ -190,24 +200,21 @@ hook.Add("PostRender", "RTXLocalWorld", endWorld)
 
 local function DrawFix(self, flags)
     local traced = not NativeLoaderRasterActive
-    local bindings
     if traced then
         if ownBody and (self == ownBody or self == ownWeapon or self == ownAttachment) and not render.GetRenderTarget() then return end
         if cv_experimental_manuallight:GetBool() then return end
         render.SuppressEngineLighting(cv_disablevertexlighting:GetBool())
-    else
-        bindings = NativeLoaderRenderGuard and NativeLoaderRenderGuard.LocalModelMaterial
     end
     -- Handle material overrides
     local methods = getmetatable(self) or ENTITY
     local material = (methods.GetMaterial or ENTITY.GetMaterial)(self)
+    local subs, bindings = SubMaterialOverrides(self, methods)
     if material == "" and bindings then material = bindings(self, -1) or "" end
     if material ~= "" then
         render.MaterialOverride(OverrideMaterial(material))
     end
 
     -- Handle submaterials
-    local subs = SubMaterialOverrides(self, methods, bindings)
     local count = subs.count
     for i = 1, count do
         render.MaterialOverrideByIndex(subs[i * 2 - 1], subs[i * 2])

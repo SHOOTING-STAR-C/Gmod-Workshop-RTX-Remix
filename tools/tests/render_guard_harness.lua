@@ -928,12 +928,20 @@ elseif scenario=="shaders" then
     surface.SetMaterial(stock) surface.DrawTexturedRect(0,0,64,64) eq(surfaceDraws,0)
     surface.SetMaterial(Material("normal")) surface.DrawTexturedRect(0,0,64,64) eq(surfaceDraws,1)
     NativeLoaderDX9Active=true
+    eq(render.SetMaterial(stock),stock,"Source can bind Sobel before the next Think")
     hook.Run("NativeLoaderShaderChanged",true)
     for _,edge in ipairs({stock,made}) do
         eq(render.SetMaterial(edge),edge,"Source takes its original Sobel material")
         eq(render.DrawScreenQuad(),"quad")
     end
     NativeLoaderDX9Active=false
+    -- The controller drops the flag before the shader change. A HUD can run before the notification.
+    for _,edge in ipairs({stock,made}) do
+        eq(guard.QueryCapability("material-bind",edge),false,"a cached Source answer must not reach RTX")
+        eq(render.SetMaterial(edge)==edge,false,"no cached native Sobel binding during the return")
+        eq(render.DrawScreenQuad(),nil)
+        surface.SetMaterial(edge) surface.DrawTexturedRect(0,0,64,64) eq(surfaceDraws,1)
+    end
     hook.Run("NativeLoaderShaderChanged",false)
     render.SetMaterial(stock) eq(render.DrawScreenQuad(),nil,"Sobel refused after switching back")
     cv.nativeloader_guard:SetString("0")

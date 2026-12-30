@@ -190,4 +190,5 @@ ends the process when it does.
 another kind once, with the guard on and off, and none for a colour, a frame or an alpha.
 
 `shaders` also binds stock and created Sobel materials through the HUD drawing APIs, then draws a plain material.
-It checks both sides of a live renderer switch and the guard's off switch.
+It checks both directions of a live switch, including HUD draws before the shader change notification, and
+the guard's off switch.

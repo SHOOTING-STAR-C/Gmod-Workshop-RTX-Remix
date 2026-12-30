@@ -17804,3 +17804,37 @@ Read in `engine.dll` of the public, dev and x86-64 builds, and from map files; n
   neighbours while they are alike is a bad one, also while the view turns. Stills every half second missed all of them.
 - **`RemixConfig.SetConfigVariable` returns false** for an option outside its list, such as those of the sky's detection. A test
   sets any `rtx.*` with `RTXDebug.Remix.SetConfig(name, value, value to restore)`, behind the developer gate.
+
+## PR 72 regression cases, 30 December 2026 UTC
+
+- In `engine_guard/tests/test_world_batches.cpp`, 4,096 faces of 18 vertices give
+  196,608 indices. The original test draw wrote 65,536 triangles against a recorded zero.
+  With [0663](decisions/0663-check-the-current-draw.md) all 4,099 faces including the
+  following group arrive once, and each group fits the 32,768-index buffer.
+- Replacing the middle variable at the same address in `tests/test_source_material.cpp`
+  left the old no-tint answer and lost a pupil value of 0.75. Reading the current name
+  symbol in `engine_guard/source_material.cpp` gives the full tint and 0.75.
+- The controller changes `NativeLoaderDX9Active` before notifying listeners. The
+  `shaders` case in `tools/tests/render_guard_harness.lua` reproduced both a refused
+  Source binding and an allowed RTX binding in that interval before the correction.
+- On Construct, `out/review7273/tests/combo/poc/models` captured the same eight
+  client-only plates at 1920 by 1080. Before [0665](decisions/0665-local-model-materials-in-rtx.md)
+  the first plate had a median RGB of (141, 132, 123) in a 60 by 60 patch centred
+  9% across and 22% down the RTX frame. Source used the assigned red material.
+  `DrawFix` in `remixlua/cl/cl_rtx_misc.lua` only requested the saved assignment
+  on the Source path.
+
+## PR 72 native checks, 30 December 2026 UTC
+
+On the public, dev and x86-64 copies, `CMaterialVar::IsDefined` at slot 17 tests the low four bits
+at offset 0x24 against type 6. The integer and float getters read offsets 0x10 and 0x14. The
+`ShaderApi030` interface uses the second table of `CShaderAPIDx8`, 42 pointer widths past its
+primary table in all three test images. The live guard gets that table from the engine. See
+`engine_guard/source_material.cpp` and the mapped-image check in
+`engine_guard/tests/test_source_material.cpp`. The earlier test that read an undefined
+`$allowdiffusemodulation` as zero failed both tint assertions.
+
+In the runtime fork, `src/dxvk/rtx_render/rtx_types.cpp` around line 482 rejects skinned draws,
+blended draws without depth writes and identity transforms. The caller also excludes ray-traced
+targets. The previous depth-clear check in `src/d3d9/d3d9_source_sky.h` missed the first two.
+The shared classification passed 2,502 checks in the dedicated unit build.

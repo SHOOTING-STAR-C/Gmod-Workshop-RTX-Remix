@@ -10,6 +10,7 @@
 #include "rtxmaterial_api.h"
 
 #include <cstdint>
+#include <string_view>
 
 namespace nl::engine_guard::source_material {
 
@@ -23,6 +24,13 @@ struct Game {
 // Fills in what the bound material says. 0 when it cannot be told: no material, another class, or memory that is no material.
 // On the thread that draws, inside a draw of Direct3D 9.
 int describe(const Game& game, rtxmaterial_Draw* draw) noexcept;
+
+// Check the getter bodies without executing game code. Empty or truncated views do not qualify.
+struct VariableCode {
+  std::string_view name, symbol, defined, integer, real;
+};
+bool returns_bound(std::string_view get, std::string_view bind) noexcept;
+bool reads_variables(const VariableCode& code) noexcept;
 
 // Finds the objects, only where every function that is used has the code it has in the game's three builds. Null when found.
 const char* look(Game& to) noexcept;

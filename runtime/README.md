@@ -5,6 +5,15 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## Eligible cameras after a depth clear, 30 December 2026
+
+[Patch 0254](patches/0254-Use-the-classified-camera-to-resolve-a-sky-depth-cle.patch)
+gives the depth-clear check the optional camera position used to classify each draw.
+A skinned model or a blended effect with depth writes off leaves the clear pending.
+This keeps a weapon pass from hiding the map and keeps a real 3D sky visible.
+The [decision](../docs/decisions/0669-share-the-sky-camera-classification.md)
+describes the cases in `test_source_sky`.
+
 ## Tints, irises and the sky's camera (0252, 0253), 29 December 2026
 
 For GitHub issues 68 and 65. The fork's own `docs/fork-touchpoints.md` lists every place they touch, in its last two sections.
