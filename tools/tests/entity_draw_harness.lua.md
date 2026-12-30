@@ -7,7 +7,7 @@ Runs two files of the RTX fixes without a game, against stand-ins for the engine
 | Scenario | File | Checks |
 |---|---|---|
 | `draws` | `cl_rtx_misc.lua` | The engine calls of one draw and their order; a changed model at once, a changed sub-material within half a second; a function another add-on gave players of their own; no garbage and no frame that reads every entity's slots again |
-| `switch` | `cl_rtx_misc.lua` | What each entity draws with on the way to Source and back: an add-on's own draw, a brush, a lamp that clears its draw itself, entities that appear in Source, a draw its owner replaces there, a map that starts in Source; a traced draw asks the render guard for nothing; the vertex lighting setting acts on a card with shaders; halos pass only with the DX9 shaders and are wrapped once; `rtx_fixnow` leaves Source alone, and `rtx_experimental_manuallight` turns the map's light off for path tracing only |
+| `switch` | `cl_rtx_misc.lua` | Draw ownership for add-ons, brushes, lamps and late entities across renderer changes. A traced networked prop skips the guard lookup. A client-only model keeps its whole and per-slot overrides until cleared. The test also covers vertex lighting, halos, `rtx_fixnow` and `rtx_experimental_manuallight`. |
 | `trace` | `cl_rtx_misc.lua` | Nothing: prints every engine call of a random session (`seed`), to compare two versions of the file |
 | `collector` | `customrender/render_core.lua` | 4,000 frames with 60 KB of garbage each: a collection begins about every 8 MB, not every frame; the heap stays bounded |
 | `collector_off` | same | `rtx_rendercore_gc_step 0`: no forced step |

@@ -1,0 +1,256 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 20:13:40 -0700
+Subject: [PATCH] Use the classified camera to resolve a sky depth clear
+
+A skinned draw, a blended effect without depth writes or an offscreen view can follow a depth clear before the next world draw. Feed the sky detector exactly the optional camera the classifier used, and exercise both false positives and missed skies over consecutive frames.
+---
+ docs/fork-touchpoints.md           |  6 +++
+ src/d3d9/d3d9_rtx.cpp              | 12 ++----
+ src/d3d9/d3d9_source_sky.h         | 10 ++---
+ src/dxvk/rtx_render/rtx_types.cpp  | 35 +++++++---------
+ src/dxvk/rtx_render/rtx_types.h    |  8 ++--
+ tests/rtx/unit/test_source_sky.cpp | 64 ++++++++++++++++++++++++------
+ 6 files changed, 86 insertions(+), 49 deletions(-)
+
+diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
+index 221193048..963693695 100644
+--- a/docs/fork-touchpoints.md
++++ b/docs/fork-touchpoints.md
+@@ -5194,3 +5194,9 @@ after that draw. `rtx.skyAutoDetectNeedsDepthClear` (on by default) switches the
+ - **`src/d3d9/d3d9_rtx.h`**, **`d3d9_rtx.cpp`** - the option, `NoteDepthClear`, and **inline** in `prepareDrawCallState` after the
+   search for the sky and in `EndFrame` where the cameras of the frame are kept for the next one.
+ - **`RtxOptions.md`**, **`tests/rtx/unit/meson.build`** - the option and the unit test.
++
++The camera returned by `DrawCallState::setupCategoriesForHeuristics` in
++`src/dxvk/rtx_render/rtx_types.cpp` and `rtx_types.h` is also the input of
++`SourceSkyCamera::draws`. Only the camera that classifies the draw can resolve a
++depth clear. Skinned draws, alpha blending without depth writes, identity
++matrices and offscreen views leave it pending.
+diff --git a/src/d3d9/d3d9_rtx.cpp b/src/d3d9/d3d9_rtx.cpp
+index 6ce589e85..5ca8c7d56 100644
+--- a/src/d3d9/d3d9_rtx.cpp
++++ b/src/d3d9/d3d9_rtx.cpp
+@@ -1401,14 +1401,10 @@ namespace dxvk {
+     m_activeDrawCallState.zEnable = d3d9State().renderStates[D3DRS_ZENABLE] == D3DZB_TRUE;
+     
+     // Now that the DrawCallState is complete, we can use heuristics for detection
+-    m_activeDrawCallState.setupCategoriesForHeuristics(m_textureCategories,
+-                                                       m_seenCameraPositionsPrev.size(),
+-                                                       m_seenCameraPositions);
+-    // NV-DXVK start (GMod): whether a clear before this draw ended the 3D sky
+-    if (!m_activeDrawCallState.isDrawingToRaytracedRenderTarget) {
+-      m_skyCamera.draws(m_activeDrawCallState.getTransformData().worldToView, m_seenCameraPositions,
+-                        RtxOptions::skyAutoDetectUniqueCameraDistance());
+-    }
++    // NV-DXVK start (GMod): only a camera used by sky detection can decide what a depth clear meant.
++    const auto skyCamera = m_activeDrawCallState.setupCategoriesForHeuristics(
++      m_textureCategories, m_seenCameraPositionsPrev.size(), m_seenCameraPositions, m_activeDrawCallState.futureSkinningData.valid());
++    m_skyCamera.draws(skyCamera, m_seenCameraPositions, RtxOptions::skyAutoDetectUniqueCameraDistance());
+     // NV-DXVK end
+ 
+     if (RtxOptions::fogIgnoreSky() && m_activeDrawCallState.categories.test(InstanceCategories::Sky)) {
+diff --git a/src/d3d9/d3d9_source_sky.h b/src/d3d9/d3d9_source_sky.h
+index 4d4007a6f..be7b58b02 100644
+--- a/src/d3d9/d3d9_source_sky.h
++++ b/src/d3d9/d3d9_source_sky.h
+@@ -1,10 +1,10 @@
+ // Copyright (c) 2026 native-loader contributors. SPDX-License-Identifier: MIT
+ #pragma once
+ 
++#include <optional>
+ #include <utility>
+ #include <vector>
+ 
+-#include "../util/util_matrix.h"
+ #include "../util/util_vector.h"
+ 
+ namespace dxvk {
+@@ -27,12 +27,12 @@ namespace dxvk {
+       }
+     }
+ 
+-    // A draw to the screen. `seen` holds its camera by now, as the translation of the view matrix, unless it has none.
+-    void draws(const Matrix4& worldToView, const std::vector<Vector3>& seen, float uniqueDistance) {
+-      if (m_state != State::Cleared || seen.empty() || isIdentityExact(worldToView)) {
++    // Skinned draws and translucent effects must leave the clear pending for the next eligible camera.
++    void draws(const std::optional<Vector3>& camera, const std::vector<Vector3>& seen, float uniqueDistance) {
++      if (m_state != State::Cleared || seen.empty() || !camera) {
+         return;
+       }
+-      const bool isFirst = lengthSqr(worldToView[3].xyz() - seen.front()) < uniqueDistance * uniqueDistance;
++      const bool isFirst = lengthSqr(*camera - seen.front()) < uniqueDistance * uniqueDistance;
+       m_state = isFirst ? State::Drawing : State::Sky;
+     }
+ 
+diff --git a/src/dxvk/rtx_render/rtx_types.cpp b/src/dxvk/rtx_render/rtx_types.cpp
+index 9e6d74714..0afeb4db6 100644
+--- a/src/dxvk/rtx_render/rtx_types.cpp
++++ b/src/dxvk/rtx_render/rtx_types.cpp
+@@ -584,19 +584,10 @@ namespace dxvk {
+   };
+ 
+   SkyDetectionSource shouldBakeSky(const DrawCallState& drawCallState,
+-                     const TextureCategorySets& sets,
+-                     bool hasSkinning,
+-                     uint32_t prevFrameSeenCamerasCount,
+-                     std::vector<Vector3>& seenCameraPositions) {           
+-    const auto drawCallCameraPos =
+-      drawCallState.isDrawingToRaytracedRenderTarget
+-        ? std::optional<Vector3>{}
+-        : makeCameraPosition(
+-            drawCallState.getTransformData().worldToView,
+-            drawCallState.zWriteEnable,
+-            drawCallState.getMaterialData().blendMode.enableBlending,
+-            hasSkinning);
+-
++                                   const TextureCategorySets& sets,
++                                   const std::optional<Vector3>& drawCallCameraPos,
++                                   uint32_t prevFrameSeenCamerasCount,
++                                   std::vector<Vector3>& seenCameraPositions) {
+     auto l_addIfUnique = [&seenCameraPositions](const std::optional<Vector3>& newCameraPos) {
+       if (!newCameraPos) {
+         return;
+@@ -648,18 +639,20 @@ namespace dxvk {
+            TerrainBaker::needsTerrainBaking();
+   }
+ 
+-  void DrawCallState::setupCategoriesForHeuristics(const TextureCategorySets& sets,
+-                                                   uint32_t prevFrameSeenCamerasCount,
+-                                                   std::vector<Vector3>& seenCameraPositions) {
+-    const SkyDetectionSource skySource = shouldBakeSky(*this,
+-                                                       sets,
+-                                                       futureSkinningData.valid(),
+-                                                       prevFrameSeenCamerasCount,
+-                                                       seenCameraPositions);
++  std::optional<Vector3> DrawCallState::setupCategoriesForHeuristics(
++      const TextureCategorySets& sets,
++      uint32_t prevFrameSeenCamerasCount,
++      std::vector<Vector3>& seenCameraPositions,
++      bool hasSkinning) {
++    const auto camera = isDrawingToRaytracedRenderTarget
++      ? std::optional<Vector3>{}
++      : makeCameraPosition(getTransformData().worldToView, zWriteEnable, getMaterialData().blendMode.enableBlending, hasSkinning);
++    const SkyDetectionSource skySource = shouldBakeSky(*this, sets, camera, prevFrameSeenCamerasCount, seenCameraPositions);
+     setCategory(InstanceCategories::Sky, skySource != SkyDetectionSource::None);
+     skyAutoDetected = (skySource == SkyDetectionSource::AutoDetect);
+ 
+     setCategory(InstanceCategories::Terrain, shouldBakeTerrain(*this, sets));
++    return camera;
+   }
+ 
+   BlasEntry::BlasEntry(const DrawCallState& input_)
+diff --git a/src/dxvk/rtx_render/rtx_types.h b/src/dxvk/rtx_render/rtx_types.h
+index 6da7efea1..e39ed2154 100644
+--- a/src/dxvk/rtx_render/rtx_types.h
++++ b/src/dxvk/rtx_render/rtx_types.h
+@@ -1096,9 +1096,11 @@ struct DrawCallState {
+ 
+   TextureCategoryPath setupCategoriesForTexture(TextureCategorySets& sets, XXH64_hash_t imageHash, bool useMemo);
+   void setupCategoriesForGeometry();
+-  void setupCategoriesForHeuristics(const TextureCategorySets& sets,
+-                                    uint32_t prevFrameSeenCamerasCount,
+-                                    std::vector<Vector3>& seenCameraPositions);
++  // Return the same camera used for sky classification so a depth clear can ignore ineligible draws.
++  std::optional<Vector3> setupCategoriesForHeuristics(const TextureCategorySets& sets,
++                                                      uint32_t prevFrameSeenCamerasCount,
++                                                      std::vector<Vector3>& seenCameraPositions,
++                                                      bool hasSkinning);
+ 
+   template<typename... InstanceCategories>
+   bool testCategoryFlags(InstanceCategories... cat) const { return categories.any(cat...); }
+diff --git a/tests/rtx/unit/test_source_sky.cpp b/tests/rtx/unit/test_source_sky.cpp
+index 947ebd76c..139f64610 100644
+--- a/tests/rtx/unit/test_source_sky.cpp
++++ b/tests/rtx/unit/test_source_sky.cpp
+@@ -21,13 +21,16 @@ namespace {
+     TextureCategorySets sets;
+     bool needsClear = true;
+ 
+-    bool passesForSky(const Vector3& camera, bool depthTest, bool depthWrite) {
++    bool passesForSky(const Vector3& camera, bool depthTest, bool depthWrite,
++                      bool skinned = false, bool blended = false, bool offscreen = false) {
+       DrawCallState draw;
+       draw.modifyTransformData().worldToView[3] = Vector4(-camera.x, -camera.y, -camera.z, 1.0f);
+       draw.zEnable = depthTest;
+       draw.zWriteEnable = depthWrite;
+-      draw.setupCategoriesForHeuristics(sets, uint32_t(before.size()), seen);
+-      sky.draws(draw.getTransformData().worldToView, seen, RtxOptions::skyAutoDetectUniqueCameraDistance());
++      draw.modifyMaterialData().blendMode.enableBlending = blended;
++      draw.isDrawingToRaytracedRenderTarget = offscreen;
++      const auto position = draw.setupCategoriesForHeuristics(sets, uint32_t(before.size()), seen, skinned);
++      sky.draws(position, seen, RtxOptions::skyAutoDetectUniqueCameraDistance());
+       return draw.testCategoryFlags(InstanceCategories::Sky);
+     }
+     bool drawsSkybox(const Vector3& camera) { return passesForSky(camera, false, false); }
+@@ -156,24 +159,61 @@ int main() {
+     }
+   }
+ 
+-  // A draw without a camera of its own decides nothing.
+   {
+     SourceSkyCamera sky;
+-    const std::vector<Vector3> seen = { Vector3(1.0f, 2.0f, 3.0f) };
+-    Matrix4 other;
+-    other[3] = Vector4(50.0f, 0.0f, 0.0f, 1.0f);
++    const std::vector<Vector3> seen = { view(0) };
+     sky.clearedDepth({});
+-    sky.draws(other, seen, 1.0f);
++    sky.draws(skyCamera(0), seen, 1.0f);
+     require(!sky.endFrame(), "a clear before the first camera", 0);
+     sky.clearedDepth(seen);
+-    sky.draws(Matrix4(), seen, 1.0f);
+-    require(!sky.endFrame(), "an identity matrix after the clear", 0);
++    sky.draws(std::nullopt, seen, 1.0f);
++    require(!sky.endFrame(), "an ignored draw after the clear", 0);
+     sky.clearedDepth(seen);
+-    sky.draws(Matrix4(), seen, 1.0f);
+-    sky.draws(other, seen, 1.0f);
++    sky.draws(std::nullopt, seen, 1.0f);
++    sky.draws(skyCamera(0), seen, 1.0f);
+     require(sky.endFrame() && !sky.endFrame(), "the camera after it, for one frame", 0);
+   }
+ 
++  // With a weapon clear and no sky, an ignored draw through the body's camera must not hide the map.
++  // With a real sky, an ignored draw through its camera must not consume the clear before the view.
++  enum class Noise { Skinned, Blended, Identity, Offscreen };
++  for (const auto noise : { Noise::Skinned, Noise::Blended, Noise::Identity, Noise::Offscreen }) {
++    for (const bool hasSky : { false, true }) {
++      Game game;
++      for (int frame = 0; frame < 8; ++frame) {
++        const Vector3 first = hasSky ? skyCamera(frame) : view(frame);
++        const Vector3 second = bodyCamera(frame, 15.0f);
++        game.clearDepth();
++        require(game.drawsWorld(first) == (hasSky && frame > 0), "the first camera of the next frame", frame);
++        if (!hasSky) {
++          require(!game.drawsWorld(second), "the body is in the view", frame);
++        }
++        game.clearDepth();
++        const auto count = game.seen.size();
++        const Vector3 ignored = noise == Noise::Identity ? Vector3(0.0f) : (hasSky ? first : second);
++        game.passesForSky(ignored, true, noise != Noise::Blended, noise == Noise::Skinned,
++                          noise == Noise::Blended, noise == Noise::Offscreen);
++        require(game.seen.size() == count, "an ignored draw contributed a camera", frame);
++        require(!game.drawsWorld(view(frame)), "only the view can resolve this clear", frame);
++        game.endFrame();
++        require(game.before.size() == (hasSky ? 2u : 1u), "incorrect camera history after a clear", frame);
++      }
++    }
++  }
++
++  // A blended draw that writes depth is still eligible, as is an unblended draw with no depth writes.
++  for (const bool blended : { false, true }) {
++    Game game;
++    game.drawsWorld(skyCamera(0));
++    game.clearDepth();
++    game.passesForSky(view(0), true, blended, false, blended);
++    game.endFrame();
++    require(game.before.size() == 2, "an eligible draw was skipped after the clear", 0);
++    require(game.drawsWorld(skyCamera(1)), "the sky survives", 1);
++    game.endFrame();
++    require(!game.drawsWorld(view(2)), "the clear only counted once", 2);
++  }
++
+   std::cout << "test_source_sky: " << checks << " checks passed\n";
+   return 0;
+ }

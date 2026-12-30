@@ -913,6 +913,39 @@ elseif scenario=="shaders" then
     denied(function()render.RedownloadAllLightmaps()end) eq(depthCalls,1,"depth getter is legal; rebuild is inert")
     render.SetMaterial(Material("normal")) render.MaterialOverride(nil) render.DrawScreenQuad()
     eq(quadCalls,1)
+    -- A HUD can use the engine's Sobel material directly, without going through DrawSobel.
+    nativeMaterials["pp/sobel"]=material("Sobel",nil,"pp/sobel")
+    local stock=Material("pp/sobel")
+    local made=CreateMaterial("outline","sObEl",{})
+    for _,edge in ipairs({stock,made}) do
+        eq(guard.QueryCapability("material-bind",edge),false,"Sobel rejected for RTX")
+        eq(render.SetMaterial(edge)==edge,false,"no native Sobel binding")
+        eq(render.DrawScreenQuad(),nil,"no Sobel draw")
+        eq(render.SetMaterial(Material("normal")),Material("normal"))
+        eq(render.DrawScreenQuad(),"quad","next plain material draws")
+    end
+    eq(quadCalls,3)
+    surface.SetMaterial(stock) surface.DrawTexturedRect(0,0,64,64) eq(surfaceDraws,0)
+    surface.SetMaterial(Material("normal")) surface.DrawTexturedRect(0,0,64,64) eq(surfaceDraws,1)
+    NativeLoaderDX9Active=true
+    eq(render.SetMaterial(stock),stock,"Source can bind Sobel before the next Think")
+    hook.Run("NativeLoaderShaderChanged",true)
+    for _,edge in ipairs({stock,made}) do
+        eq(render.SetMaterial(edge),edge,"Source takes its original Sobel material")
+        eq(render.DrawScreenQuad(),"quad")
+    end
+    NativeLoaderDX9Active=false
+    -- The controller drops the flag before the shader change. A HUD can run before the notification.
+    for _,edge in ipairs({stock,made}) do
+        eq(guard.QueryCapability("material-bind",edge),false,"a cached Source answer must not reach RTX")
+        eq(render.SetMaterial(edge)==edge,false,"no cached native Sobel binding during the return")
+        eq(render.DrawScreenQuad(),nil)
+        surface.SetMaterial(edge) surface.DrawTexturedRect(0,0,64,64) eq(surfaceDraws,1)
+    end
+    hook.Run("NativeLoaderShaderChanged",false)
+    render.SetMaterial(stock) eq(render.DrawScreenQuad(),nil,"Sobel refused after switching back")
+    cv.nativeloader_guard:SetString("0")
+    eq(render.SetMaterial(stock),stock) eq(render.DrawScreenQuad(),"quad","guard off")
 elseif scenario=="renderer_switch" then
     -- The switch between path tracing and Source reads the same material objects again, with other shaders. What the guard
     -- thinks of one is asked anew then, and only then.

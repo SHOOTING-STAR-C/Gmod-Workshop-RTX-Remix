@@ -100,17 +100,33 @@ if scenario == "switch" then
     check(theirs.RenderOverride == fix and brush.RenderOverride == fix, "path tracing leaves out an entity")
     owned.RenderOverride = nil -- a lamp clears it itself: it has a draw of its own
     local function draw(ent, ...) log = {} ent.RenderOverride(ent, ...) return table.concat(log, "|") end
-    -- Path tracing asks nothing of the guard: that is for client-only models in Source.
+    -- A networked prop does not need the guard in a traced draw.
     local asked = 0
-    NativeLoaderRenderGuard = {LocalModelMaterial = function() asked = asked + 1 end}
+    local localProp = make(-1, "class C_BaseFlex")
+    local assigned = {[-1] = "!made_tint", [0] = "!made_slot"}
+    NativeLoaderRenderGuard = {LocalModelMaterial = function(ent, slot)
+        asked = asked + 1
+        if ent == localProp then return assigned[slot] end
+    end}
     draw(prop, 1) now = now + 1 draw(prop, 1)
     check(asked == 0, "a traced draw asks the guard for materials " .. asked .. " times")
+    local tinted = "suppress false|override !made_tint|slot 0 !made_slot|draw -1 17|override nil|slot nil nil|suppress false"
+    check(draw(localProp, 1) == tinted, "a traced client-only model dropped its material")
+    check(draw(prop, 1) == "suppress false|draw 1 17|override nil|suppress false", "the tint reached a networked prop")
+    local state = tables[localProp]
+    state.material, state.subs[0], now = "engine", "slot", now + 0.6
+    check(draw(localProp, 1) == "suppress false|override engine|slot 0 slot|draw -1 17|override nil|slot nil nil|suppress false",
+        "a saved override replaced a value the engine reported")
+    state.material, state.subs[0], now = "", nil, now + 0.6
     local function toSource() NativeLoaderRasterActive = true changed(false) end
     local function toTracing() NativeLoaderRasterActive = false changed(true) end
     toSource()
     check(prop.RenderOverride == fix and theirs.RenderOverride == addons and brush.RenderOverride == nil and owned.RenderOverride == nil,
         "Source with path tracing's draw on an add-on's entity, a brush or a lamp")
+    asked = 0
     draw(prop, 1)
+    check(draw(localProp, 1) == "override !made_tint|slot 0 !made_slot|draw -1 1|override nil|slot nil nil",
+        "Source lost the client's overrides")
     check(asked > 0, "Source does not ask for a client-only model's material")
     -- What appears in Source, and what its owner changes there.
     local lateOwn, lateBrush = own("late"), make(6, "func_brush")
@@ -120,6 +136,10 @@ if scenario == "switch" then
     local second = own("second")
     fickle.RenderOverride = second
     toTracing()
+    check(draw(localProp, 1) == tinted, "lost the client's overrides on the return")
+    assigned[-1], assigned[0] = nil, nil
+    now = now + 0.6
+    check(draw(localProp, 1) == "suppress false|draw -1 17|override nil|suppress false", "kept a cleared override")
     check(theirs.RenderOverride == fix and brush.RenderOverride == fix, "path tracing without its draw after the return")
     check(late.RenderOverride == fix and lateBrush.RenderOverride == fix, "an entity that appeared in Source")
     check(owned.RenderOverride == nil, "the return gives a draw to an entity whose owner has cleared it")

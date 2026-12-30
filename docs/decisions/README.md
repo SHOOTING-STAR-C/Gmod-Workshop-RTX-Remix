@@ -6,6 +6,13 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 
 | # | Decision | Status |
 |---|---|---|
+| [0669](0669-share-the-sky-camera-classification.md) | Use the same eligible camera for the sky decision and the depth clear | PR #72, 2026-12-30 |
+| [0668](0668-validate-live-material-values-and-map-splits.md) | Keep defaults for undefined material variables, register the callback once and validate the map list before splitting it | PR #72, 2026-12-30 |
+| [0665](0665-local-model-materials-in-rtx.md) | Apply the saved material of a client-only model in both renderers when the engine reports an empty slot | PR #72, 2026-12-30 |
+| [0663](0663-check-the-current-draw.md) | Count faces that could overflow and check the current shader and material parameters at draw time | PR #72, 2026-12-30 |
+| [0662](0662-every-surface-of-a-map-is-drawn.md) | The engine guard hands the engine a large group of a map's surfaces in parts, so no floor or wall is missing with RTX | Accepted 2026-12-29, GitHub issue 67 |
+| [0659](0659-a-second-camera-is-no-sign-of-a-3d-sky.md) | A frame had a 3D sky only when the depth buffer was cleared between its first camera and another one, so an add-on's own camera no longer makes the map pass for the sky | Accepted 2026-12-29, GitHub issue 65 |
+| [0658](0658-the-material-says-what-a-tint-is-for.md) | The runtime asks the engine guard which texels a material wants tinted and how wide a pupil is; an iris has the size the game gives it | Accepted 2026-12-29, GitHub issue 68 |
 | [0657](0657-content-packs-upload-through-the-reviewed-publisher-and-test-on-the-default-branch.md) | Content packs upload through the reviewed publisher copy (no Steam registry value) and are tested on the default branch only | Accepted 2026-12-29, the user's word |
 | [0656](0656-restore-the-private-listen-test-setting.md) | Restore the default client Lua setting after private listen tests when the user's file omits it | PR #64, 2026-12-29 |
 | [0655](0655-keep-model-decals-on-a-shader-change.md) | Hold the global model decal clear during a live shader change | PR #64, 2026-12-29 |

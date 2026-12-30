@@ -16,9 +16,10 @@ engine lighting. Spawn icons leave this choice alone. The existing `rtx_toggle_r
 command uses the package controller when available and keeps its own toggle with older packages.
 
 The draw fix keeps whole-entity and per-slot material overrides in both renderers. In Source it uses
-the original studio flags and lighting, and asks the render guard for the materials of client-only
-models, whose network getter is empty. A traced draw does not ask. Mirrors stay on the engine's
-normal brush draw.
+the original studio flags and lighting. Client-only models can have empty network getters even
+after an add-on sets a material. Both renderers use the guard's saved bindings for those models.
+The sub-material cache records the entity index check on refresh, so a traced networked prop
+needs no extra engine call or guard lookup. Mirrors stay on the engine's normal brush draw.
 
 An entity with a draw of its own, and every brush entity, gives the fix up while Source draws and gets
 it back on the return. An entity that appeared in Source gets it then too. An owner that has changed or
