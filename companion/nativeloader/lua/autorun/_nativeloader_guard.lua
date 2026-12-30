@@ -631,6 +631,9 @@ lua/entities/mmdhl_ragdoll/cl_init.lua
 lua/entities/mmdhl_ragdoll/init.lua
 lua/entities/mmdhl_ragdoll/shared.lua
 lua/entities/mmdhl_ragdoll/tool_api.lua
+lua/entities/nlglass_optic/cl_init.lua
+lua/entities/nlglass_optic/init.lua
+lua/entities/nlglass_optic/shared.lua
 lua/entities/nlglass_pane/cl_init.lua
 lua/entities/nlglass_pane/init.lua
 lua/entities/nlglass_pane/shared.lua
@@ -801,6 +804,7 @@ lua/nativeloader/renderer_options.lua
 lua/nativeloader/sky_model.lua
 lua/nativeloader/solid_hair.lua
 lua/nativeloader/weather_presets.lua
+lua/nlglass/caustics.lua
 lua/nlglass/client.lua
 lua/nlglass/config.lua
 lua/nlglass/damage.lua
@@ -825,6 +829,11 @@ lua/nlglass/i18n.lua
 lua/nlglass/i18n_data.lua
 lua/nlglass/look.lua
 lua/nlglass/menu.lua
+lua/nlglass/optics.lua
+lua/nlglass/optics_client.lua
+lua/nlglass/optics_panel.lua
+lua/nlglass/optics_server.lua
+lua/nlglass/optics_shapes.lua
 lua/nlglass/protocol.lua
 lua/nlglass/server.lua
 lua/nlglass/shape.lua
@@ -936,6 +945,7 @@ lua/weapons/gmod_tool/stools/mmdhl_separator.lua
 lua/weapons/gmod_tool/stools/portal_creator_tool.lua
 lua/weapons/gmod_tool/stools/portal_fitter_tool.lua
 lua/weapons/gmod_tool/stools/portal_resizer_tool.lua
+lua/weapons/gmod_tool/stools/nlglass_optics.lua
 lua/weapons/gmod_tool/stools/procedural_glass_tool.lua
 lua/weapons/gmod_tool/stools/remix_rt_light_bonemerge.lua
 lua/weapons/gmod_tool/stools/remix_rt_light_cylinder.lua
