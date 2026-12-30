@@ -5,6 +5,23 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## Fire, smoke, steam, dust and explosions (0261, 0262), 30 December 2026
+
+[Patch 0261](patches/0261-Move-the-rays-that-light-see-through-particles-into-.patch)
+moves the rays by which see-through particles ask for light into a header of their own (`scene_light_rays.slangh`), so that the next patch can ask
+the same way. No picture changes.
+
+[Patch 0262](patches/0262-Simulate-fire-smoke-steam-dust-and-explosions.patch)
+simulates matter that burns, rises and goes round walls in up to eight boxes, on the graphics card, wherever an application tells of a fire, a
+smoke or an explosion: `rtxfluid_SetSource`, `rtxfluid_Explode`, `rtxfluid_SetBodies` and six more exports (`rtx_fluid_api.h`;
+[`fluid/native`](../fluid/native/README.md) has a copy, and a test compares the two). Rays to the sun, the sky and lamps light it, its flames are
+lamps, shadow rays and mirrors meet it, and it is laid over the picture before that is scaled up
+([ADR 0700](../docs/decisions/0700-fire-and-smoke-are-simulated-in-the-renderer.md)). Sprites that the application names by their texture are left out beside
+an effect that is simulated. New options `rtx.gmod.fluid.enable`, `quality` (2), `amount`, `smokeTime`, `fireBrightness`, `fireLight`, `embers`, `budget`, `maxDistance`
+and `shadows`. It takes common binding 419 and none of the G-buffer. The levels of `GlassLightArgs::enableMatter` become bits, so that rough glass and smoke do not bring each other into the ray tracing shaders. Without matter nothing runs, and 8 seconds later no memory is held; none is
+held either while Source draws. Both patches change shaders. `test_fluid_plan` covers boxes, memory, rates, lights and what is left out; the fork's
+`docs/fork-touchpoints.md` lists the places it touches.
+
 ## The G-buffer passes end before the clouds begin (0260), 30 December 2026
 
 [Patch 0260](patches/0260-End-the-G-buffer-passes-before-the-clouds-begin.patch)
