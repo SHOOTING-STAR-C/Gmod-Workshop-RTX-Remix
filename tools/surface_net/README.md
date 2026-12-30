@@ -11,7 +11,7 @@ Trains the small network that says what a game texture is made of
 4. [`student.py`](student.py.md): train the small network (about 40 minutes).
 5. [`export.py`](export.py.md): write `rtx_surface_net.dat`.
 6. [`judge.py`](judge.py.md): export and see what the exported network says of the reviewed textures.
-7. [`weigh.py`](weigh.py.md): fit how much the picture counts against the names, and copy the constants to the converter.
+7. [`weigh.py`](weigh.py.md): fit how much the picture counts against the names (the struct `Weighing` in the converter).
 
 [`common.py`](common.py.md) holds what the steps share. It wants a graphics card with 32 GB (an A100: the times above);
 with smaller batches 15 GB are enough. It runs on a rented machine or on Google Colab, never needs the game, and its default

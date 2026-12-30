@@ -1,4 +1,4 @@
-"""How names and the picture are weighed against each other: fits the constants of Decide() in surface_net.cpp.
+"""How names and the picture are weighed against each other: fits the struct Weighing in surface_net.cpp.
 
 Every sample is a reviewed texture: what it is, what its names said and where they said it, and the network's shares of
 the families. A right claim counts 1, a claim of a family that looks alike .6, silence 0, a wrong claim -2, and a wrong
@@ -20,7 +20,7 @@ ALIKE = [('concrete', 'plaster'), ('concrete', 'asphalt'), ('concrete', 'stone')
 SHINY = {ID[f] for f in ('metal', 'tile', 'marble')}
 NOTHING = {ID['skin'], ID['other']}
 WEAK = {'Object', 'SurfaceProp', 'ModelProp'}
-# the constants as they are in surface_net.cpp, and the ranges they are sought in
+# the numbers as they are in surface_net.cpp, and the ranges they are sought in
 START = {'Place': .71, 'Substance': .94, 'Folder': .94, 'Object': .88, 'SurfaceProp': .81, 'ModelProp': .82,
          'Weight': 1.2, 'Chance': .205, 'Enough': .59, 'Contradicted': .123, 'Dull': .90, 'Shiny': .88, 'Silences': .83,
          'AloneDull': .59, 'AloneShiny': .85}
