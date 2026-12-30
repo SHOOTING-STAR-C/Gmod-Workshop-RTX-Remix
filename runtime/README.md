@@ -19,7 +19,7 @@ lamps, shadow rays and mirrors meet it, and it is laid over the picture before t
 ([ADR 0700](../docs/decisions/0700-fire-and-smoke-are-simulated-in-the-renderer.md)). Sprites that the application names by their texture are left out beside
 an effect that is simulated. New options `rtx.gmod.fluid.enable`, `quality` (2), `amount`, `smokeTime`, `fireBrightness`, `fireLight`, `embers`, `budget`, `maxDistance`
 and `shadows`. It takes common binding 419 and none of the G-buffer. The levels of `GlassLightArgs::enableMatter` become bits, so that rough glass and smoke do not bring each other into the ray tracing shaders. Without matter nothing runs, and 8 seconds later no memory is held; none is
-held either while Source draws. Both patches change shaders. `test_fluid_plan` covers boxes, memory, rates, lights and what is left out; the fork's
+held either while Source draws. Both patches change shaders. `test_fluid_plan` covers boxes, memory, rates, lights, numbers that come back late and what is left out; the fork's
 `docs/fork-touchpoints.md` lists the places it touches.
 
 ## The G-buffer passes end before the clouds begin (0260), 30 December 2026
