@@ -22,9 +22,9 @@ BINARY = re.compile(r'^build ([^|:]*?\.(?:exe|dll))\b[^:]*:', re.M | re.I)
 class Native:
     """One checkout's Release build. `env` is an environment with the compiler, CMake and Ninja on its path."""
 
-    def __init__(self, checkout, reach, env, say):
+    def __init__(self, checkout, reach, env, say, preset=PRESET):
         self.checkout, self.reach, self.env, self.say = checkout, reach, env, say
-        self.build = Path(checkout.root) / 'out' / 'build' / PRESET
+        self.build = Path(checkout.root) / 'out' / 'build' / preset
         self.cache, self.headers = {}, None
 
     def program(self, name):
@@ -107,7 +107,7 @@ class Native:
                                if p.lower() in self.checkout.ids})
 
     def run(self, names, commands, jobs, folder):
-        """Builds what these tests need and runs them: (seconds of the build, {test: (passed, seconds, output)})."""
+        """Builds what these tests need and runs them: (seconds of the build, what test() returns)."""
         began = time.monotonic()
         targets = sorted({b for n in names for b in self.binaries(commands[n])})
         if targets:
@@ -115,11 +115,18 @@ class Native:
                                   capture_output=True, text=True, encoding='utf-8', errors='replace')
             if done.returncode:
                 raise RuntimeError('the build failed:\n' + done.stdout[-4000:])
-        built, report = time.monotonic() - began, Path(folder) / 'ctest.xml'
+        return time.monotonic() - began, self.test(names, jobs, folder)
+
+    def test(self, names, jobs, folder) -> dict[str, tuple[bool, float, str, str]]:
+        """Runs registered tests with CTest: name -> (passed or skipped, seconds, output, CTest's word for it)."""
+        report = Path(folder) / 'ctest.xml'
         env = dict(self.env, TEMP=str(folder), TMP=str(folder))
         subprocess.run([self.program('ctest'), '-R', '^(%s)$' % '|'.join(map(re.escape, names)), '-j', str(jobs),
                         '--output-junit', str(report), '--output-on-failure'], cwd=self.build, env=env, capture_output=True)
         found = {}
         for case in xml.etree.ElementTree.parse(report).getroot().iter('testcase'):
-            found[case.get('name')] = (case.get('status') == 'run', float(case.get('time') or 0), case.findtext('system-out') or '')
-        return built, found
+            word, skipped = case.get('status'), case.find('skipped')
+            by_choice = word == 'notrun' and skipped is not None and skipped.get('message', '').startswith('SKIP_')
+            found[case.get('name')] = (word == 'run' and case.find('failure') is None or by_choice, float(case.get('time') or 0),
+                                       case.findtext('system-out') or '', word)
+        return found

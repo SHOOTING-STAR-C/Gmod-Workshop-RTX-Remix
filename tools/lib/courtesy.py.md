@@ -8,10 +8,11 @@ How much of this computer a check or a build may take. The user could not work b
 | Nobody | 12, or half of the processors if that is less |
 | GitHub's build server | All |
 
-`step_back()` gives the process idle priority, which all it starts inherits. `room()` is false while less than 4 GiB of memory are free.
+Fewer when memory is short: 4 GiB stay free, and each job may need one. `step_back()` gives the process idle priority, which all it starts inherits. `room()` is false while less than 4 GiB of memory are free.
 
 ```powershell
-python tools\lib\courtesy.py    # prints the number of jobs, and the reason on stderr
+python tools\lib\courtesy.py            # 4 at once: somebody is at the computer
+python tools\lib\courtesy.py --number   # 4 (what build.ps1 asks)
 ```
 
 **Exit:** 0. It changes nothing.

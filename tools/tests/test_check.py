@@ -220,9 +220,16 @@ class CourtesyTests(unittest.TestCase):
             for game, away, jobs in ((True, 1e6, 4), (False, 10.0, 4), (False, 1e6, 12)):
                 with mock.patch.object(courtesy, 'game_running', lambda game=game: game), \
                         mock.patch.object(courtesy, 'seconds_away', lambda away=away: away):
-                    self.assertEqual(courtesy.jobs()[0], jobs)
+                    self.assertEqual(courtesy.by_people()[0], jobs)
             with mock.patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}):
-                self.assertEqual(courtesy.jobs()[0], 32)
+                self.assertEqual(courtesy.by_people()[0], 32)
+
+    @unittest.skipUnless(os.name == 'nt', 'asks Windows for the free memory')
+    def test_short_memory_means_fewer_jobs(self):
+        with mock.patch.object(courtesy, 'by_people', lambda: (12, 'nobody')):
+            for free, jobs in ((60000, 12), (courtesy.SPARE + 3 * courtesy.EACH, 3), (100, 1)):
+                with mock.patch.object(courtesy.machine_load, 'free_memory', lambda free=free: (free, 99999)):
+                    self.assertEqual(courtesy.jobs()[0], jobs)
 
 
 class NativeTests(Repository):

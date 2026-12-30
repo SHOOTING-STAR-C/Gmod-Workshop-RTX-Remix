@@ -1,7 +1,7 @@
 """How much of this computer a check or a build may take. Somebody who works or plays on it comes first: then a few jobs
 at idle priority, else up to half of the processors, never more than LIMIT. See courtesy.py.md.
 
-usage: python tools/lib/courtesy.py        # prints the number of jobs, and why on stderr
+usage: python tools/lib/courtesy.py [--number]    # prints the number of jobs, and why; --number: only the number
 """
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import sys
 LIMIT, FEW = 12, 4
 AWAY = 300.0                 # seconds without a key or the mouse after which nobody is at the computer
 SPARE = 4096                 # MiB of memory left alone: below it nothing new starts
+EACH = 1024                  # MiB a job may need: a compiler on a large source file
 USERS_GAME = '\\steamapps\\common\\garrysmod\\'   # the game a person plays; test copies lie in other folders
 IDLE_PRIORITY_CLASS = 0x40
 
@@ -62,7 +63,13 @@ def game_running() -> bool:
 
 
 def jobs() -> tuple[int, str]:
-    """(jobs, why): what may run at the same time now."""
+    """(jobs, why): what may run at the same time now, by the people, the processors and the memory."""
+    count, why = by_people()
+    fit = max(1, (min(machine_load.free_memory()) - SPARE) // EACH) if os.name == 'nt' else count
+    return (fit, 'little memory is free') if fit < count else (count, why)
+
+
+def by_people() -> tuple[int, str]:
     count = os.cpu_count() or 2
     if os.environ.get('GITHUB_ACTIONS') == 'true':
         return count, 'a build server'
@@ -87,5 +94,4 @@ def step_back() -> None:
 
 if __name__ == '__main__':
     number, why = jobs()
-    print(why, file=sys.stderr)
-    print(number)
+    print(number if '--number' in sys.argv[1:] else f'{number} at once: {why}')

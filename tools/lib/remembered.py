@@ -213,7 +213,7 @@ class Reach:
     looked up in the checkout. Used for what cannot be traced; it says too much rather than too little."""
 
     def __init__(self, checkout: Checkout):
-        self.checkout, self.known, self.texts = checkout, {}, {}
+        self.checkout, self.known, self.scanned, self.words = checkout, {}, {}, {}
 
     def place(self, word, folders):
         """A word as a path of the checkout: from its top, or from one of the folders."""
@@ -291,7 +291,7 @@ class Reach:
     def of_test(self, path):
         """What a test that was never traced may read: what it, its helpers and its harnesses name, and the tools it
         imports (those as files: what they read in turn is found once the test has run)."""
-        found, todo, seen, texts, top = set(), [path], set(), [], path
+        found, todo, seen, words, top = set(), [path], set(), set(), path
         home = os.path.dirname(path).lower()
         while todo:
             path = todo.pop()
@@ -301,12 +301,17 @@ class Reach:
             found.add(('r', path))
             if os.path.dirname(path).lower() != home or os.path.splitext(path)[1].lower() not in SCRIPTS:
                 continue
-            text = self.checkout.text(path)
-            texts.append(strings_of(text) if path.lower().endswith('.py') else text)
-            named = self.named(texts[-1], (home, os.path.dirname(home)), bool(SCANS.search(text)))
+            if path not in self.scanned:       # a helper or a harness serves many tests
+                text = self.checkout.text(path)
+                strings, folders = strings_of(text) if path.lower().endswith('.py') else text, (home, os.path.dirname(home))
+                named = self.named(strings, folders, bool(SCANS.search(text)))
+                last = {w.replace('\\', '/').rpartition('/')[2].lower() for w in WORD.findall(strings)}
+                self.scanned[path] = named, [p for k, p in named if k == 'r'] + list(self.modules(text, folders)), last
+            named, more, last = self.scanned[path]
             found |= named
-            todo += [p for k, p in named if k == 'r'] + list(self.modules(text, (home, os.path.dirname(home))))
-        self.texts[top] = '\n'.join(texts)
+            words |= last
+            todo += more
+        self.words[top] = words
         return found
 
     def first_choice(self, path, changed):
@@ -314,10 +319,8 @@ class Reach:
         has, whether it only names a folder that holds one)."""
         named = self.of_test(path)
         hits = set(touches(self.checkout, [n for n in named if n[0] == 'r'], changed))
-        for name in changed:
-            last = os.path.basename(name)
-            if len(self.checkout.places(last)) == 1 and re.search(r'(?<![\w.-])%s(?![\w-])' % re.escape(last), self.texts[path]):
-                hits.add(name)
+        hits |= {name for name in changed if os.path.basename(name).lower() in self.words[path]
+                 and len(self.checkout.places(os.path.basename(name))) == 1}
         return sorted(hits), not hits and bool(touches(self.checkout, named, changed))
 
     def of_child(self, child, scripts):

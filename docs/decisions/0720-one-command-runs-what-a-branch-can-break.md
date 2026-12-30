@@ -16,7 +16,10 @@ Every worktree ran all of it again for a change of one Lua file, and twelve jobs
 2. A pass is remembered by the content of what the test read and by the tools, in one file for all worktrees. Failures are not.
 3. What a program did that cannot be traced is taken from the names in its command and scripts, too much rather than too little.
 4. Somebody at the computer comes first: idle priority, four jobs while a person or the game is there, twelve otherwise.
-5. Uploads and releases keep the complete `tools\test.ps1`, which uses remembered passes only when told.
+5. Uploads and releases keep the complete `tools\test.ps1`. It runs the same way, side by side and with every test accounted for, and uses
+   remembered passes only when told (`-Reuse`). What it finds is remembered, so no other complete run is ever needed to teach the command.
+6. A test file without a record is chosen when it names a changed file's path or a file name no other file has. Those that only name its folder
+   are counted in the report, not run.
 
 ## What else was considered
 

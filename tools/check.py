@@ -33,16 +33,17 @@ import remembered  # noqa: E402
 
 LONG = 15.0              # seconds: a test file that takes longer is cut into parts of about this length
 TIMEOUT = 1500
+SHORT = 12               # more test files than this are told in one line
 TEST_FILE = re.compile(r'tools/(?:[^/]+/)*tests/test[^/]*\.py')
 COMPILER_SCRIPT = ("$ErrorActionPreference = 'Stop'; Import-Module '%s'; Enter-VsDevEnv; $found = @{}; "
                    "Get-ChildItem env: | ForEach-Object { $found[$_.Name] = $_.Value }; $found | ConvertTo-Json -Compress")
 
 
 class Unit:
-    """One program to run: a label, how long it should take, the call that runs it."""
+    """One program to run: a label, how long it should take, the call that runs it, how many jobs it is worth."""
 
-    def __init__(self, label, seconds, call):
-        self.label, self.seconds, self.call = label, seconds, call
+    def __init__(self, label, seconds, call, slots=1):
+        self.label, self.seconds, self.call, self.slots = label, seconds, call, slots
         self.result, self.error = None, None
 
 
@@ -58,6 +59,7 @@ class Checks:
         (self.root / 'out' / 'tmp').mkdir(parents=True, exist_ok=True)
         self.scratch = Path(tempfile.mkdtemp(prefix='c', dir=self.root / 'out' / 'tmp'))
         self.lines, self.failures, self.count, self.compiler = [], [], 0, None
+        self.brief, self.short, self.counted = False, [], {'passed': 0, 'skipped': {}}
         self.lock = threading.Lock()
 
     # ------------------------------------------------------------ what changed
@@ -204,6 +206,13 @@ class Checks:
         if module['covered']:
             text += ' (%d of them remembered)' % len(module['covered'])
         broken = len({b[0] for b in module['bad']})
+        self.counted['passed'] += good
+        for result in results.values():
+            if result[0] == 'skip':
+                self.counted['skipped'][result[2]] = self.counted['skipped'].get(result[2], 0) + 1
+        if self.brief and not broken:
+            self.short.append((Path(module['path']).stem, good, skipped, module['seconds']))
+            return
         self.line(not broken, text + (', %d FAILED' % broken if broken else ''), module['seconds'], module['bad'])
 
     # ------------------------------------------------------------ the other checks
@@ -314,6 +323,49 @@ class Checks:
             sum(r[1] for r in results.values()), bad)
         return None
 
+    def plan_ctest(self, preset, jobs, only=None):
+        """Every registered test of a build that build.ps1 has just made, as one unit: CTest keeps apart the tests that
+        must not meet. A pass of the Release build is remembered like any other."""
+        build = native_checks.Native(self.checkout, self.reach, with_compiler(dict(os.environ), self.compiler_environment()),
+                                     self.say, preset)
+        commands = {n: c for n, c in build.tests().items() if only is None or any(fnmatch.fnmatch(n, p) for p in only)}
+        records = preset == native_checks.PRESET and build.configured()
+        done = {}
+        if records and self.reuse:
+            for name, command in commands.items():
+                signed = [[k, p, self.checkout.sign(k, p)] for k, p in build.inputs(command)]
+                if any(e['inputs'] == signed and e['tools'] == self.tools for e in self.memory.all('ctest ' + name)):
+                    done[name] = True
+        names = [n for n in commands if n not in done]
+        if done:
+            self.remembered.append('%d native tests' % len(done))
+
+        def call():
+            folder = self.scratch / 'n'
+            folder.mkdir(parents=True)
+            began = time.monotonic()
+            results = build.test(names, max(2, jobs), folder)
+            return {'names': names, 'commands': commands, 'build': build, 'records': records, 'results': results,
+                    'seconds': time.monotonic() - began}
+        if names:
+            self.units.append(Unit('ctest', 1e6, call, max(1, jobs // 2)))
+
+    def ctest_done(self, unit):
+        got, results = unit.result, unit.result['results']
+        bad = [[n, 'FAILED', tail(results[n][2])] if n in results else [n, 'never ran', ''] for n in got['names']
+               if n not in results or not results[n][0]]
+        for name in got['names'] if got['records'] else ():
+            if name in results and results[name][0] and results[name][3] == 'run':
+                found = [[k, p, self.checkout.sign(k, p)] for k, p in got['build'].inputs(got['commands'][name])]
+                if not any(self.checkout.changed_since_taken(p) for k, p, _ in found if k == 'r'):
+                    self.memory.put('ctest ' + name, self.tools, {'inputs': found, 'seconds': results[name][1]})
+        skipped = [n for n in results if results[n][3] != 'run' and results[n][0]]
+        slow = sorted(((r[1], n) for n, r in results.items()), reverse=True)[:3]
+        self.line(not bad, 'native: %d of %d registered tests passed%s; the longest: %s' % (
+            len(got['names']) - len(bad) - len(skipped), len(got['names']),
+            ' (%d skipped: %s)' % (len(skipped), ', '.join(skipped)) if skipped else '',
+            ', '.join('%s %.0f s' % (n, s) for s, n in slow)), got['seconds'], bad)
+
     def unknown_native(self, native, known):
         """Whether a changed native source is in no remembered test's inputs: then the build has to say who uses it."""
         seen = {p.lower() for e in known.values() for k, p, _ in e['inputs'] if k == 'r'}
@@ -345,20 +397,22 @@ class Checks:
         while waiting or running:
             if limit is None and time.monotonic() - checked > 3:
                 allowed, checked = courtesy.jobs()[0], time.monotonic()
-            while waiting and running < allowed and (not running or courtesy.room()):
+            while waiting and (not running or running + waiting[0].slots <= allowed and courtesy.room()):
+                running += waiting[0].slots
                 threading.Thread(target=work, args=(waiting.pop(0),), daemon=True).start()
-                running += 1
             try:
                 unit = done.get(timeout=1.0)
             except queue.Empty:
                 continue
-            running -= 1
+            running -= unit.slots
             if unit.error is not None:
                 self.line(False, unit.label, 0.0, [[unit.label, 'this script failed', repr(unit.error)]])
             elif unit.label in self.modules:
                 self.tests_done(unit)
                 if not self.modules[unit.label]['units']:
                     self.tests_line(self.modules[unit.label])
+            elif unit.label == 'ctest':
+                self.ctest_done(unit)
             else:
                 self.command_done(unit)
 
@@ -435,8 +489,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--root', type=Path, default=TOOLS.parent, help='the checkout to check (default: this one)')
     parser.add_argument('--base', default='origin/main', help='what the branch is compared with (default origin/main)')
-    parser.add_argument('--only', nargs='+', metavar='TEST', help='these test files (names or patterns), whatever changed')
+    parser.add_argument('--only', nargs='+', metavar='TEST', help='these test files (names or patterns), whatever changed; with --all --ctest also of the native tests')
     parser.add_argument('--plan', action='store_true', help='say what would run and why, run nothing')
+    parser.add_argument('--all', action='store_true', help='every test file (tools\\test.ps1); nothing remembered counts without --reuse')
+    parser.add_argument('--ctest', metavar='PRESET', help='with --all: also every registered test of this build')
+    parser.add_argument('--reuse', action='store_true', help='with --all: count remembered passes')
     parser.add_argument('--fresh', action='store_true', help='run what is remembered too')
     parser.add_argument('--jobs', type=int, help='how many at once (default: by who else uses the computer)')
     parser.add_argument('--cache', type=Path, help="where passes are kept (default: the main checkout's out/cache)")
@@ -447,18 +504,23 @@ def main(argv=None):
             return code
     began = time.monotonic()
     courtesy.step_back()
-    checks = Checks(args.root, args.cache, not args.fresh, lambda text: print(text, flush=True))
+    checks = Checks(args.root, args.cache, args.reuse if args.all else not args.fresh, lambda text: print(text, flush=True))
+    checks.brief = args.all
     checks.units, checks.remembered = [], []
     try:
         jobs, why = (args.jobs, 'as asked') if args.jobs else courtesy.jobs()
-        changed, notes = {} if args.only else checks.changed(args.base), []
-        if not args.only:
+        changed, notes = None if args.all else {} if args.only else checks.changed(args.base), []
+        if args.all and args.ctest and not args.plan:
+            checks.plan_ctest(args.ctest, jobs, args.only)
+        if not args.only and not args.all:
             if not changed:
                 print('Nothing changed since %s.' % args.base)
                 return 0
             notes.append(checks.native(changed, jobs, args.plan))
         left = checks.plan_tests(changed, args.only)
-        if not args.only:
+        if args.all:
+            checks.plan_conventions()
+        elif not args.only:
             checks.plan_conventions()
             notes.append('package parts without a change' if checks.plan_packages(changed) else 'package parts (none changed)')
             if checks.by_folder:
@@ -477,12 +539,24 @@ def main(argv=None):
             return 0
         if checks.units:
             print('%d checks, %d at once (%s)' % (len({u.label for u in checks.units}), jobs, why), flush=True)
+        checks.brief = checks.brief or len(checks.modules) > SHORT
         checks.run(args.jobs)
+        if checks.short and not args.all:
+            print('- ok %d test files, %d tests passed%s: %s' % (
+                len(checks.short), sum(s[1] for s in checks.short), ', %d skipped' % sum(s[2] for s in checks.short)
+                if any(s[2] for s in checks.short) else '', ', '.join(sorted(s[0].removeprefix('test_') for s in checks.short))))
         done = [Path(p).stem for p in checks.passed]
         if done or checks.remembered:
             tests = sum(len(m['covered']) for m in checks.passed.values())
             print('- ok remembered from unchanged inputs: %s' % ', '.join(checks.remembered + (
                 ['%d tests in %s' % (tests, ', '.join(done) if len(done) < 9 else '%d test files' % len(done))] if done else [])))
+        if args.all:
+            for module in checks.passed.values():
+                checks.tests_line(module)
+            skipped = checks.counted['skipped']
+            print('- Python: %d tests passed in %d files' % (checks.counted['passed'], len(checks.modules) + len(checks.passed)))
+            for reason, count in sorted(skipped.items(), key=lambda kv: -kv[1]):
+                print('- skipped, not passed: %d tests: %s' % (count, reason))
         if notes:
             print('- not run: ' + '; '.join(notes))
         print('%s in %s' % ('FAILED: ' + ', '.join(checks.failures[:8]) if checks.failures else 'All passed', spell(time.monotonic() - began)))

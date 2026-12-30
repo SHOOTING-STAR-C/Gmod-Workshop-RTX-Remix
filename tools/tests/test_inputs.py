@@ -117,6 +117,18 @@ class InputsTests(unittest.TestCase):
                 inputs.store_large(self.src / 'large.bin', self.root / 'large.xz', 3)
             self.assertEqual(subprocess.run([xz, '-dc', str(self.root / 'large.xz')], capture_output=True, check=True).stdout, data)
 
+    def test_a_renderer_with_shaders_of_another_tree_is_not_stored(self):
+        dll = self.root / 'build' / 'src' / 'd3d9' / 'd3d9.dll'
+        dll.parent.mkdir(parents=True)
+        dll.write_bytes(b'MZ')
+        mark = self.root / 'build' / inputs.SEEDED
+        mark.write_text('{}', encoding='utf-8')
+        with self.assertRaisesRegex(inputs.InputsError, 'taken over from another tree'):
+            inputs.import_files('runtime', [], [(dll, 'files/d3d9.dll')], None, False, self.packages, quiet, 1)
+        self.assertFalse(self.packages.exists())
+        mark.unlink()
+        self.assertEqual(inputs.import_files('runtime', [], [(dll, 'files/d3d9.dll')], None, False, self.packages, quiet, 1)['stored'], 1)
+
     def test_content_that_is_stored_already_is_not_compressed_again(self):
         data = b''.join(hashlib.sha256(str(i).encode()).digest() for i in range(3000))
         (self.src / 'one.bin').write_bytes(data)

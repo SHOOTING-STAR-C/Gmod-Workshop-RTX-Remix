@@ -48,6 +48,7 @@ PART_DOCS = {INDEX, 'README.md', 'LICENSE', 'LICENSE.txt', 'COPYING'}
 PART_DOC_DIRS = {'licenses'}
 PLAIN_LIMIT = 1 << 20
 CHUNK = 1 << 20
+SEEDED = 'seeded_shaders.json'   # runtime/seed_shaders.py's mark in a build folder
 XZ_PRESET = 6
 # A larger file is compressed in blocks of this size side by side: xz's preset 6 takes ten minutes for the renderer's
 # 723 MB on one processor (ADR 0723). Measured on 192 MB of it: 0.6 % larger with blocks of 24 MiB, 0.1 % with 64.
@@ -674,6 +675,10 @@ def import_files(part: str, roots: list[tuple[Path, str]], files: list[tuple[Pat
         add(dst, src)
     if not wanted:
         raise InputsError(f'nothing to import into {part}')
+    for src in wanted.values():      # <build>/src/d3d9/d3d9.dll of a build that took over another tree's shaders (ADR 0721)
+        if src.name.lower() == 'd3d9.dll' and len(src.parents) > 2 and (src.parents[2] / SEEDED).is_file():
+            raise InputsError(f'{src} was built with shaders taken over from another tree ({SEEDED} beside its build): what is '
+                              'stored is built whole. Run runtime\\build_runtime.ps1 without -NoImport')
     for rel in wanted:
         top = rel.split('/')[0]
         if (top in PART_DOCS and '/' not in rel) or (top in PART_DOC_DIRS and '/' in rel):
