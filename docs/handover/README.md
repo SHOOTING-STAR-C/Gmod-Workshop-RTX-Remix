@@ -7,6 +7,17 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-30 UTC · Claude · A shorter switch on maps with packed files**, on `claude/frosty-dubinsky-6633fc`, on top of `claude/fluid-effects`
+  ([0740](../decisions/0740-a-packed-maps-files-are-unpacked-ahead-of-a-switch.md), [0741](../decisions/0741-a-switch-computes-no-light-of-props-in-advance.md)).
+  In the engine guard: `read_ahead.*` unpacks a map's files ahead of the engine while a switch's reload runs, `prop_light.*` has the light of
+  static props computed once instead of four times. gm_frutiger_aero went from 14 seconds to 3 (to Source) and from 9 to 2 (to RTX).
+  Seen in hidden starts at 1080p: twenty round trips on that map, three on gm_construct and gm_csgoagency with the packaged modules and with the
+  new ones, two on the dev and on the x86-64 build. A second reader found one fault, in the menu's script, and it is repaired. Facts:
+  [RESEARCH](../RESEARCH.md#what-a-switch-reads-from-a-packed-map-30-december-2026). `check.py` passes: 76 Python test files, 69 native tests, five of
+  them only in a checkout with a short path. **Not run:** the complete `tools\test.ps1`, a server, more than one map with packed files.
+  **Next:** the same threads for the first load of such a map; the fixes' worker, which reads some 250 textures of a packed map again after each
+  return to RTX.
+
 - **2026-12-30 UTC · Claude · [Surface materials](../decisions/0672-surface-pbr-from-names-and-pictures.md)** on
   `claude/topbr-materials` after `d792dad13`. The fixes module converts every opaque texture of maps, props, weapons, hands, characters
   and vehicles from its names and, by a small network ([0673](../decisions/0673-a-small-network-judges-pictures.md)), its picture;

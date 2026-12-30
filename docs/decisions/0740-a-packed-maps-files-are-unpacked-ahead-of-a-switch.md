@@ -50,7 +50,16 @@ While the reload of a switch runs, a few threads unpack the map's files a little
 
 ## Consequences
 
-@@TABLE@@
+gm_frutiger_aero, public build, 1920x1080. The longest time that the picture stood still in a switch:
 
+| | before | with this record |
+|---|---:|---:|
+| to Source, the first time on a map | 13.5 s | 5.9 s |
+| to Source later | 11.2 to 11.8 s | 3.8 to 4.0 s |
+| to RTX | 9.1 to 9.5 s | 3.6 to 4.0 s |
+
+- Most of what is left on this map was the light of its 3,204 props.
+  [0741](0741-a-switch-computes-no-light-of-props-in-advance.md) goes on from here, and has the twenty round trips.
+- gm_construct and gm_csgoagency hold no packed file. Nothing of this runs there.
 - The first map load of such a map is as slow as before. The same threads could shorten it.
 - A switch keeps up to twelve processors busy for about a second on such a map.

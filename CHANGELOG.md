@@ -6,6 +6,15 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ## [Unreleased]
 
+### A shorter switch on large maps (2026-12-30)
+
+- **Switching between RTX and Vanilla (Source) stops the game for much less time on large maps.** On gm_frutiger_aero it was 14
+  seconds to Vanilla and 9 back. Now it is about 3 and 2. The files of such a map are packed, and the game unpacked the
+  same ones again at every switch, one after the other. Now several processors do it together, only while you switch, and
+  nothing of it stays in memory.
+- Maps with many props switch faster too, packed or not. The game worked out the light on every prop up to four times in a
+  switch, and now does it once. The picture stays the same.
+
 ### Quicker work on the project (2026-12-30)
 
 - Repaired: a build without a given number of jobs took every processor, because the script that answers for the person at the computer

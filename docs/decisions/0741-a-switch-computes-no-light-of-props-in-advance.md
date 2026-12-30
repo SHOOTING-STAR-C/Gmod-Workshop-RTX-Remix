@@ -49,7 +49,25 @@ all lightmaps again then. It finds the light there, or computes it. So one time 
 
 ## Consequences
 
-@@TABLE@@
+gm_frutiger_aero, public build, 1920x1080. "In all" counts the pauses right before and after the longest one as well:
 
+| | before both records | with 0740 | with this record too |
+|---|---:|---:|---:|
+| to Source, the first time on a map, longest | 13.5 s | 5.9 s | 3.8 s |
+| to Source later, longest | 11.2 to 11.8 s | 3.8 to 4.0 s | 2.9 to 3.2 s |
+| to Source later, in all | 13.8 to 14.2 s | 6.1 to 6.2 s | 3.1 to 3.4 s |
+| to RTX, longest | 9.1 to 9.5 s | 3.6 to 4.0 s | 1.6 to 1.7 s |
+
+- Twenty round trips more in the same game: no crash, every switch within these times, and the game's memory in Source
+  between 10.4 and 10.6 GB from the first to the last.
+- The Source picture of the map is the same to the pixel but for clouds and what moves.
 - With path tracing the one time that is left costs 0.03 seconds, for `r_radiosity` is 0 then and no rays are needed.
 - Another reload than a switch's, for a changed video setting for example, computes the light as before.
+
+Maps without packed files, three round trips each, the longest pause before both records and with them. The first switch on
+a map stays at 1.7 to 1.8 seconds:
+
+| | to Source later | to RTX later |
+|---|---:|---:|
+| gm_construct | 0.45 to 0.47 s, now 0.37 to 0.43 s | 0.39 to 0.43 s, now 0.29 to 0.30 s |
+| gm_csgoagency | 0.65 to 0.66 s, now 0.54 to 0.57 s | 0.57 to 0.60 s, now 0.40 to 0.45 s |

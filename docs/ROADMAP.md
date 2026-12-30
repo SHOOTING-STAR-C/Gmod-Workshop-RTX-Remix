@@ -1,5 +1,10 @@
 # Roadmap
 
+**2026-12-30 UTC · A shorter switch on maps with packed files, on `claude/frosty-dubinsky-6633fc`**
+([0740](decisions/0740-a-packed-maps-files-are-unpacked-ahead-of-a-switch.md), [0741](decisions/0741-a-switch-computes-no-light-of-props-in-advance.md)).
+gm_frutiger_aero stands still for 3 seconds instead of 14 to Source, and for 2 instead of 9 to RTX. Open: the first load of
+such a map, which unpacks the same way.
+
 **2026-12-30 UTC · [3D audio](decisions/0690-3d-audio-beside-the-games-mixer.md) built on `claude/ray-traced-audio`.** Measured
 in the game without RTX. To do before it ships: listen to it, then a run with the RTX package, on a server and on the dev branch.
 
