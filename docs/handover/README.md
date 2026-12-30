@@ -11,11 +11,13 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   `3f52a846e`. The guest now keeps its callback and cooldown across a menu rebuild. Reloads wait
   for the current view and leave other add-ons' commands alone. With Flatgrass on both clients the
   [guest's private hook](../decisions/0666-pause-the-guests-map-pack.md) also needs to pause the map.
-  The focused menu and renderer tests pass. Evidence is under `out/review7273`. Repeat the two-player
-  check on the combined package before the owner's merge.
+  The private host and subscribed guest passed on `4afe44c8c` with the renderer fixes in
+  `5b1741637`. The follow-up handles repeated registrations, pack errors, nested scripts and
+  the supplied menu bar. All 21 focused tests pass. Evidence is under `out/review7273`.
+  Keep the pull request open for the owner's merge.
 
 - **2026-12-29 UTC · Claude · [Map packs on servers with Nova Defender](../decisions/0660-a-map-packs-reload-command-stays-off-servers.md)**
-  on `claude/map-pack-reload-commands`, from `main` `03bf7d260`. 26 map packs on the Workshop register
+  on `claude/map-pack-reload-commands`, updated to `main` `c72c692e1`. 26 map packs on the Workshop register
   `<prefix>rtx_reload`, which Nova Defender reports as a cheat's command. The RTX package now keeps it off servers and has
   the action in the spawn menu's bar, so no pack needs an upload. One Lua file of the companion, no binary. Played with
   gm_flatgrass RTX: on a dedicated server with Nova Defender 1.12.0 from the x86-64 branch and from the public build, each

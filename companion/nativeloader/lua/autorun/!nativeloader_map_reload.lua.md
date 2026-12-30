@@ -18,12 +18,16 @@ Workshop items of their own. This file spares each of them an update, and covers
 | Single-player | The command stays, beside the menu entry |
 
 On both loading paths the name must end in `rtx_reload` and the function must come from
-`autorun/<name>_rtx.lua` or a Lua file in the folder `<name>_rtx`. A similarly named tool keeps its command.
+`autorun/<name>_rtx.lua`, `autorun/client/<name>_rtx.lua` or a Lua file below the folder `<name>_rtx`.
+Pack names can include hyphens. A similarly named tool keeps its command, as does a function of unknown origin.
 
 **The menu entry** calls the function that the pack registered, as the console would. It answers again after five seconds, and
 for the first time five seconds after the map's start: most packs start three seconds after either, and another reload
 before that would do the same work twice. Rebuilding the menu keeps the guest's own handler and the original
 deadline even if the host's hook runs last. A map without a pack has no entry, and no menu for it.
+The hook uses the menu bar it receives. A pack that raises a Lua error reports it in the console and the
+remaining packs still reload. In multiplayer the companion collects repeated registrations at the end
+of the reload and once more on the next frame, including after a failed callback.
 
 **Vanilla (Source).** While it draws, the packs rest and the entry is grey. A switch to it that is asked for in the middle of a
 reload waits until the pack has started, else the pack would start in Source. For that the entry leaves the end of its five

@@ -37,6 +37,14 @@ class MapReloadTests(unittest.TestCase):
     def test_on_the_players_own_server_only_the_packs_command_goes(self):
         self.run_case('own_server')
 
+    def test_reload_errors_and_repeated_registrations(self):
+        self.run_case('own_server_again')
+
+    def test_client_autoruns_nested_pack_paths_and_the_supplied_menu_bar(self):
+        for scenario in ('own_server_paths', 'remote_paths', 'own_server_bar'):
+            with self.subTest(scenario=scenario):
+                self.run_case(scenario)
+
     def test_a_pack_whose_own_folder_registers_it(self):
         # Cathedral of Mercury and Korolevskiy Theater: <name>_rtx/runtime.lua, not the autorun.
         for scenario in ('single_folder', 'own_server_folder', 'remote_folder'):

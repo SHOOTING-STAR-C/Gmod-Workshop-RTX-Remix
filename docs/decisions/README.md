@@ -7,6 +7,7 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 | # | Decision | Status |
 |---|---|---|
 | [0657](0657-content-packs-upload-through-the-reviewed-publisher-and-test-on-the-default-branch.md) | Content packs upload through the reviewed publisher copy (no Steam registry value) and are tested on the default branch only | Accepted 2026-12-29, the user's word |
+| [0667](0667-map-reload-callbacks.md) | Handle each map reload separately and collect repeated registrations through the following frame | PR #73, 2026-12-30 |
 | [0666](0666-pause-the-guests-map-pack.md) | The guest pauses a map pack whose active hook the host's renderer controller cannot see | PR #73, 2026-12-30 |
 | [0664](0664-one-map-reload-per-click.md) | Share the guest's reload deadline with the active renderer, and keep the same pack selected on a rebuilt menu bar | PR #73, 2026-12-30 |
 | [0661](0661-only-a-person-merges-to-main.md) | Only a person merges to `main`: agents open pull requests and never push, merge or auto-merge it (the user, 2026-12-29); the Workshop half of 0019 stands | Accepted 2026-12-29 |

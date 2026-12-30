@@ -19,6 +19,8 @@ Versions follow the loader's CMake project version once it ships; until then eve
   ([ADR 0664](docs/decisions/0664-one-map-reload-per-click.md)).
 - When you and the host have the same map pack, its RTX settings pause in Vanilla and return
   with path tracing ([ADR 0666](docs/decisions/0666-pause-the-guests-map-pack.md)).
+- If one pack fails to reload, the console names it and the other packs still reload.
+  Packs that register their action again keep it on the menu in multiplayer.
 
 ### Every change is released by a person (2026-12-29)
 

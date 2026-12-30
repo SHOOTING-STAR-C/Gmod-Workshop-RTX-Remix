@@ -14,6 +14,10 @@ written like the published ones, with GMod's hooks, console commands and spawn m
   must keep the same deadline and the guest's own callback.
 - `remote_unrelated` checks that a verified tool with a similar command and a pack's separate settings action
   keep their original callbacks. Neither adds a reload entry.
+- `own_server_again` registers replacement callbacks immediately and on the next frame, then raises an error.
+  The other pack must still reload and the latest callback must be available on the next click.
+- `own_server_bar` supplies a replacement menu bar before it becomes the global one and tests a function with
+  no source information. The `*_paths` cases use a hyphenated client autorun and a nested pack script.
 - **The anti-cheat** is a stand-in for Nova Defender 1.12.0: it replaces `concommand.Add` with a function that notes each
   name, and looks through `concommand.GetTable`.
 

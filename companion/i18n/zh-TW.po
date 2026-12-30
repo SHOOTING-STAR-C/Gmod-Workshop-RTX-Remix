@@ -22,7 +22,7 @@ msgstr ""
 "上次啟動 Garry's Mod 時未能完成 Lua 啟動，停在了 %s。\n"
 "如果再次發生，請停用該附加元件。"
 
-#: nativeloader/lua/autorun/!nativeloader_map_reload.lua:76
+#: nativeloader/lua/autorun/!nativeloader_map_reload.lua:86
 #, c-format
 msgid "Reload %s RTX"
 msgstr "重新載入 %s RTX"

@@ -17,6 +17,8 @@ through the real `loader/client/bootstrap.lua`.
 | `test_a_pack_that_registers_as_the_map_starts` | The same for a pack that registers in `InitPostEntity` |
 | `test_a_server_that_has_the_pack_too` | One entry reloads the player's own pack when present. A new menu bar keeps the handler and the five-second wait. |
 | `test_other_verified_commands_do_not_become_menu_actions` | The command suffix and the callback's source must both match a map reload. |
+| `test_reload_errors_and_repeated_registrations` | A broken callback is reported, another pack still runs and immediate and deferred replacements stay on the menu. |
+| `test_client_autoruns_nested_pack_paths_and_the_supplied_menu_bar` | Both loading paths recognize nested and hyphenated pack scripts. A replacement menu bar works before it becomes the global bar. |
 | `test_every_published_pack` | All 24 reload commands of the published packs |
 | `test_the_entry_rests_while_source_draws` | Grey and without effect in Vanilla (Source), back with path tracing |
 | `test_nothing_without_rtx_and_nothing_but_the_file_in_the_server_realm` | The RTX gate, and the server realm |

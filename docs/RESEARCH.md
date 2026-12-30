@@ -14,6 +14,13 @@ handler owned the entry. In that run the pack started 3.04 game seconds after th
 at 5.30 seconds, but `CFRTX.stock` was still false. The second copy of the pack replaced
 `ApplyEngineSettings` and the host's public hook no longer matched it. See
 [0666](decisions/0666-pause-the-guests-map-pack.md) and `out/review7273/peersc/guest-report.json`.
+The repeat with the private listener (`peersd/guest-report.json`) kept the host's controller and
+the guest's verified callback. It recorded stock mode during Source, rejected a click there and
+restored the map in RTX. Both clients quit normally.
+
+The `own_server_again` case of `tools/tests/map_reload_harness.lua` exercises a pack that registers
+its command again in the callback and one frame later. Only collecting at the start of the click
+misses both. [0667](decisions/0667-map-reload-callbacks.md) records the bounded follow-up.
 
 For [ADR 0660](decisions/0660-a-map-packs-reload-command-stays-off-servers.md). Nova Defender 1.12.0, the public checkout.
 

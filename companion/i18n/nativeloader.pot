@@ -20,7 +20,7 @@ msgid ""
 "If that happens again, disable that add-on."
 msgstr ""
 
-#: nativeloader/lua/autorun/!nativeloader_map_reload.lua:76
+#: nativeloader/lua/autorun/!nativeloader_map_reload.lua:86
 #, c-format
 msgid "Reload %s RTX"
 msgstr ""

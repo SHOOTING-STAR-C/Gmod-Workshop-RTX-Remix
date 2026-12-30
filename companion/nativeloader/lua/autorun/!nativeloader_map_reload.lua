@@ -13,10 +13,12 @@ local reloads, ready, option = {}, 0
 -- The verified environment also runs tools and other add-ons. Only a pack's actual reload belongs on this menu.
 local function mapReload(name, run)
     if not isstring(name) or not string.find(string.lower(name), "rtx_reload$") or not isfunction(run) then return false end
-    local info = debug.getinfo(run, "S")
-    if not info or not isstring(info.source) then return false end
+    local ok, info = pcall(debug.getinfo, run, "S")
+    if not ok or not info or not isstring(info.source) then return false end
     local source = string.gsub(string.lower(info.source), "\\", "/")
-    return string.find(source, "/autorun/[%w_]+_rtx%.lua$") or string.find(source, "/[%w_]+_rtx/[^/]+%.lua$")
+    return string.find(source, "/autorun/[%w_%-]+_rtx%.lua$")
+        or string.find(source, "/autorun/client/[%w_%-]+_rtx%.lua$")
+        or string.find(source, "/[%w_%-]+_rtx/.+%.lua$")
 end
 
 -- Another player's server. The verified multiplayer initializer runs the packs' Lua in an environment of its own, in
@@ -62,12 +64,20 @@ local function reload()
     ready = now + PAUSE
     if controller then controller.mapReloadEnds = ready end
     collect()
-    for name, run in SortedPairs(reloads) do run(LocalPlayer(), name, {}, "") end
+    for name, run in SortedPairs(reloads) do
+        local ok, problem = pcall(run, LocalPlayer(), name, {}, "")
+        if not ok then MsgN("[nativeloader] map reload " .. name .. " failed (" .. tostring(problem) .. ")") end
+    end
+    -- A pack may include its registration again, immediately or on the next frame.
+    if not game.SinglePlayer() then
+        collect()
+        timer.Simple(0, collect)
+    end
 end
 
-local function offer()
+local function offer(bar)
     collect()
-    local bar = menubar and menubar.Control
+    bar = bar or (menubar and menubar.Control)
     if not next(reloads) or not IsValid(bar) then return end
     local menu = bar:AddOrGetMenu("RTX Remix")
     option = menu.NativeLoaderMapReload

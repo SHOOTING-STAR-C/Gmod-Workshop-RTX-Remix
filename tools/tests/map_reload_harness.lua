@@ -29,7 +29,8 @@ local function wait(seconds) now = now + seconds end
 local frame = {}
 timer = {Simple = function(delay, fn) if delay == 0 then frame[#frame + 1] = fn end end}
 local function nextFrame() local due = frame frame = {} for _, fn in ipairs(due) do fn() end end
-function MsgN() end
+local messages = {}
+function MsgN(text) messages[#messages + 1] = tostring(text) end
 function GetConVar() end
 function ConVarExists() return false end
 local rtx = scenario ~= "rtx_off"
@@ -217,14 +218,66 @@ elseif scenario == "own_server" then
     wait(5)
     click()
     eq(ran(), "2/1", "the entry reloads the pack")
+    eq(nova(), "fox_reload", "only the unrelated command remains after a click")
     buildBar()
     eq(entry().text, ENTRY, "a spawn menu that was built again has the entry")
+elseif scenario == "own_server_again" then
+    local recurring = [=[
+        local function deferred() RUN.stops = RUN.stops + 10 end
+        local function immediate() RUN.stops = RUN.stops + 1 end
+        concommand.Add("againrtx_reload", function()
+            concommand.Add("againrtx_reload", immediate)
+            timer.Simple(0, function() concommand.Add("againrtx_reload", deferred) end)
+            error("broken pack")
+        end)
+    ]=]
+    gameLoads({["gm_again_rtx.lua"] = {"@lua/autorun/gm_again_rtx.lua", recurring},
+               ["gm_test_rtx.lua"] = {"@lua/autorun/gm_test_rtx.lua", PACK}})
+    wait(5)
+    click()
+    eq(nova(), "", "a failed reload left a new command behind")
+    eq(ran(), "2/1", "another pack still reloads after the failure")
+    assert(table.concat(messages, " "):find("broken pack", 1, true), "the failed reload was not reported")
+    nextFrame()
+    eq(nova(), "", "a deferred registration survived the next frame")
+    wait(5)
+    click()
+    eq(ran(), "3/12", "the menu keeps the most recent callback")
+elseif scenario == "own_server_paths" or scenario == "remote_paths" then
+    local autorun = [=[concommand.Add("one_rtx_reload", function() RUN.stops = RUN.stops + 1 end)]=]
+    local nested = [=[concommand.Add("two_rtx_reload", function() RUN.stops = RUN.stops + 10 end)]=]
+    if remote then
+        buildBar()
+        serverRuns({["one/autorun/client/gm-test_rtx.lua"] = autorun,
+                    ["two/autorun/two_rtx.lua"] = 'include("two-test_rtx/client/menu/entry.lua")',
+                    ["two/two-test_rtx/client/menu/entry.lua"] = nested})
+    else
+        gameLoads({["one.lua"] = {"@lua/autorun/client/gm-test_rtx.lua", autorun},
+                   ["two.lua"] = {"@lua/two-test_rtx/client/menu/entry.lua", nested}})
+    end
+    eq(nova(), "", "the client autorun and the nested file are both pack scripts")
+    wait(5)
+    click()
+    eq(RUN.stops, 11)
+elseif scenario == "own_server_bar" then
+    gameLoads(ownFiles())
+    local old, bar = menubar.Control, newBar()
+    hook.Run("PopulateMenuBar", bar)
+    assert(bar.Menus["RTX Remix"] and bar.Menus["RTX Remix"] ~= old.Menus["RTX Remix"], "ignored the supplied bar")
+    local get = debug.getinfo
+    debug.getinfo = function() return nil end
+    concommand.Add("strayrtx_reload", function() error("unknown origin") end)
+    hook.Run("PopulateMenuBar", bar)
+    debug.getinfo = get
+    assert(commands.strayrtx_reload, "a missing origin must be left alone")
 elseif scenario == "single_folder" or scenario == "own_server_folder" then
     gameLoads({["gm_hall_rtx.lua"] = {"@addons/gm_hall_rtx/lua/autorun/gm_hall_rtx.lua", HALL}})
     eq(nova(), single and "hall_rtx_reload" or "", "a pack whose own folder registers the command")
     wait(5)
     click()
     eq(ran(), "2/1")
+    nextFrame()
+    eq(nova(), single and "hall_rtx_reload" or "", "command ownership after the reload")
 elseif scenario == "remote_folder" then
     buildBar()
     serverRuns({["gm-hall-rtx/autorun/gm_hall_rtx.lua"] = HALL, ["gm-hall-rtx/gm_hall_rtx/runtime.lua"] = RUNTIME})
