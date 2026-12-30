@@ -67,7 +67,7 @@ void Flow::style(float rough, float deep, float through) {
 }
 
 unsigned Flow::hit(const Hit& what) {
-  const unsigned drops = Blood::room(report_.drops + coming_, what.drops);
+  const unsigned drops = Blood::room(drops_ + coming_, what.drops);
   Order o;
   o.kind = Order::Throw, o.hit = what;
   if (!drops || !what.at.valid() || !what.way.valid(2) || !give(o)) return 0;
@@ -77,7 +77,7 @@ unsigned Flow::hit(const Hit& what) {
 bool Flow::fling(Vec at, Vec velocity, float radius, std::uint8_t colour) {
   Order o;
   o.kind = Order::Fling, o.at = at, o.normal = velocity, o.a = radius, o.i = colour;
-  return report_.drops + coming_ < kMostDrops && at.valid() && velocity.valid(1e5f) && give(o);
+  return drops_ + coming_ < kMostDrops && at.valid() && velocity.valid(1e5f) && give(o);
 }
 bool Flow::stream(std::uint32_t id, const Stream& says) {
   Order o;
@@ -97,6 +97,7 @@ void Flow::let_go(std::uint32_t thing, Vec velocity) {
 
 const Flow::Report& Flow::report() {
   wait();
+  drops_ = report_.drops;
   report_.busy = report_.busy || !orders_.empty();
   return report_;
 }
@@ -120,7 +121,7 @@ void Flow::go(float seconds, const Look& look, unsigned asks) {
   wait();
   taken_.swap(orders_);
   orders_.clear();
-  coming_ = 0;
+  drops_ = report_.drops + coming_, coming_ = 0;
   seconds_ = seconds, look_ = look, most_ = asks;
   if (!thread_.joinable()) thread_ = std::thread([this] { work(); });
   {
@@ -133,7 +134,7 @@ void Flow::go(float seconds, const Look& look, unsigned asks) {
 void Flow::clear() {
   wait();
   orders_.erase(std::remove_if(orders_.begin(), orders_.end(), [](const Order& o) { return o.kind != Order::Colour && o.kind != Order::Style; }), orders_.end());
-  coming_ = 0;
+  drops_ = coming_ = 0;
   blood_->clear();
   blood_->baked();
   view_.hide();
