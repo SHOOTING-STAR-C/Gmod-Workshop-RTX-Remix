@@ -20,6 +20,12 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   Pools lie still beside a lake ([0713](../decisions/0713-each-water-of-a-map-by-itself.md)): judged offline on 65 maps, and seen in a second start on a map with
   two pools and on gm_construct. The renderer with 0255 to 0257 is imported. Next: somebody looks at a sea map.
 
+- **2026-12-30 UTC · Claude · [Light through glass, lenses and mirrors](../decisions/0680-light-through-glass-is-followed-from-the-lamps.md)
+  and the tool [Glass & Optics](../decisions/0681-optical-things-are-made-with-one-tool.md)** on `claude/optics-caustics`, runtime patches 0258 and 0259. A test
+  program of the renderer alone against a brute-force tracer, and two hidden starts on gm_construct at 4K: a rainbow on the hangar's brick, the table of
+  lenses, the mirror's patch, props of glass, ice and gold, the flashlight at night, both ways of the renderer switch. One body costs 0.2 to 0.4 ms.
+  Next: somebody plays with the tool on a server with a second player, and looks at the spot of a ball from close by, where the cells still show faintly.
+
 - **2026-12-30 UTC · Claude · Checks and packages that repeat no work**, on `claude/faster-checks` from `d35c76c45`
   ([0720](../decisions/0720-one-command-runs-what-a-branch-can-break.md) to [0723](../decisions/0723-a-packages-bytes-are-worked-on-once.md)).
   `tools\check.ps1` runs what a branch can break and remembers each pass by content for all worktrees, `tools\steam\overlay.py` tries

@@ -410,7 +410,7 @@ local C=include("nlglass/optics_client.lua") assert(C.EVERY==.1) C.EVERY=0
 local function frame() time,frames,log=time+1/60,frames+1,{} run("Think") run("PostDrawTranslucentRenderables",false,false) flush() end
 local function idle() return next(hooks.Think or {})==nil and next(hooks.PostDrawTranslucentRenderables or {})==nil end
 local function hear(m) reading={unpack(m,2)} receive[m[1]]() end
-frame() assert(idle() and #told==0,"nothing is there: nothing runs") 
+frame() assert(idle() and #told==0,"nothing is there: nothing runs")
 for i=1,3 do hear(list_[i]) end assert(C.looks==101) for index in pairs(C.props) do if index~=drum.index then C.Prop(index,"") end end assert(C.looks==1)
 local stand=drum.material frame() assert(#told==1 and told[1][1][1]==0 and told[1][1][3]==1.333 and seen(drum)==stand,"the renderer first") frame() frame()
 assert(seen(drum)=="nlglass_optic_prop_00" and drum.material==stand,"and then its slot's material: "..drum.seen) assert(drum.flags==17 and drum.RTXCustomDraw,"without the engine's light") frame() assert(#told==1,"told once")
