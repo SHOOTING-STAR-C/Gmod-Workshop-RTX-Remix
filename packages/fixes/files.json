@@ -392,10 +392,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "64e491a4b51916b6e4b966a8df4526a8c4f94cb4",
+    "commit": "145171c3a106d9ab91ca7479fab14b77b35f5a0d",
     "dirty": false
    },
-   "imported": "2026-12-30T11:41:51+00:00"
+   "imported": "2026-12-30T14:29:00+00:00"
   },
   "garrysmod/garrysmod/addons/Glass-Rewrite-Remix/README.md": {
    "source": "<repo>\\out\\worktrees\\r5-glass\\out\\tmp\\glass-stage\\Glass-Rewrite-Remix\\README.md",
@@ -3995,9 +3995,9 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua": {
-   "size": 18270,
-   "sha256": "c8ac11258220b96959014f5d034fc37381b36dcf327b74f561b0b110a774325a",
-   "mtime_ns": 1798630911099897000,
+   "size": 18412,
+   "sha256": "00ae2f4afccffbbac3b742846d232845ad8f85fe1e478d033ef751b543f797d1",
+   "mtime_ns": 1798640939785980800,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_mist.lua": {
