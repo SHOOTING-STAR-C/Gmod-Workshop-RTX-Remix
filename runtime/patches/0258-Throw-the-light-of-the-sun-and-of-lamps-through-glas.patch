@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: SheepyLord <37598021+SheepyLord@users.noreply.github.com>
 Date: Wed, 30 Dec 2026 05:25:23 -0700
-Subject: [PATCH 258/259] Throw the light of the sun and of lamps through glass
+Subject: [PATCH 258/260] Throw the light of the sun and of lamps through glass
  and off mirrors
 
 Follow it once a frame on a lattice before each body, cut where neighbors part, and store where it lands in pages in the world, color by color.

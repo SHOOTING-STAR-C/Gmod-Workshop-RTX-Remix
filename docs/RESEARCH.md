@@ -17986,7 +17986,12 @@ Read in `engine.dll` of the public, dev and x86-64 builds, and from map files; n
   of a bottle, a hand or an arm of glass consists of such triangles, and in direct sun it was white as chalk; `rtx.gmod.glassEdgeGlints` 0 showed it as clear
   glass. Glass that mirrors more than 5 % head on (index 1.6 and up) counts there as the dull facet of a crack. Optical bodies are exempt from both.
 - **Light goes straight through a thin wall in this renderer**, whatever the roughness: that dulls only what the wall mirrors. A rough wall has to bend it:
-  in through one facet, out through another, the prism between them turns the ray by the index less one times their angle.
+  in through one facet, out through another. Both slopes together are like one 1.6 times as large; in the plane of the wall it shifts the ray by that times
+  sqrt(n^2 - 1 + cos^2) - cos, within 3 % of two refractions for the median angle, also from 60 degrees to the side.
+- **Two builds of the renderer can differ by 0.8 ms a frame without any pass being longer.** On NVIDIA a few instructions more in a shader, even in code that
+  does not run, decided whether the frame at a shore took 10.2 or 11.0 ms. The pass timer hides it, for its queries end the state. One barrier behind the G-buffer
+  passes ended it ([ADR 0682](decisions/0682-the-g-buffer-passes-end-before-the-clouds-begin.md)). So compare builds with the timer off, and suspect the
+  order of the passes before the code that changed.
 
 ## Foam on the water (2026-12-30, Claude; [ADR 0710](decisions/0710-foam-covers-a-share-of-the-water-and-opens-by-holes.md), [ADR 0711](decisions/0711-the-renderer-makes-foam-where-water-breaks.md))
 

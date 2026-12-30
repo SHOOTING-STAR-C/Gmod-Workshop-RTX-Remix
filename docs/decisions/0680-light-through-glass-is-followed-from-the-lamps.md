@@ -75,6 +75,6 @@ lens 1 to 4 %, over a ball's spot 6 %, and a prism's patch within 1 % of direct 
 - One branch at each face after the first, at most 5, 8 or 12 faces.
 - No beams in fog, and the colours part in the light that is thrown, not in the view through the glass.
 - Hollow bodies throw no light and cast no shadow, as all thin glass of the package. What one sees through them is right: a rough one blurs an edge behind it
-  over 56 and 156 pixels where a brute-force tracer has 56 and 145 (20 and 40 % rough).
+  over 53 and 146 pixels where a brute-force tracer has 56 and 145 (20 and 40 % rough).
 - Beside a brighter light a lamp is left out for a body on which it is less than a hundredth of all.
 - With very many bodies the patterns get softer; a faint pattern of the cells can be seen in the spot of a ball from close by.

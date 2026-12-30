@@ -5,6 +5,13 @@ build input it was made from. The sections below are dated notes, the newest fir
 imported" in one says how things stood that day. To change the runtime, read
 [Changing the runtime](#changing-the-runtime).
 
+## The G-buffer passes end before the clouds begin (0260), 30 December 2026
+
+[Patch 0260](patches/0260-End-the-G-buffer-passes-before-the-clouds-begin.patch)
+is one memory barrier, of all stages and all accesses, behind the G-buffer passes. Without it some builds took 11.0 ms for a frame that others drew in
+10.2, by a few instructions in shaders that did not run ([ADR 0682](../docs/decisions/0682-the-g-buffer-passes-end-before-the-clouds-begin.md)). Bit 8 of
+`rtx.overlapPasses` leaves it out for tests. No shader changes.
+
 ## Light through glass and off mirrors (0258, 0259), 30 December 2026
 
 [Patch 0258](patches/0258-Throw-the-light-of-the-sun-and-of-lamps-through-glas.patch)
@@ -18,7 +25,8 @@ was. Nothing runs and no memory is held without such a body near a lamp. The for
 checks it against textbook cases.
 
 [Patch 0259](patches/0259-Let-rough-glass-blur-what-is-behind-it.patch)
-lets rough glass blur what is behind it. Both change shaders. No binding of the G-buffer is taken; 105 to 107 of the direct and 66 to 68 of the
+lets rough glass blur what is behind it, a solid body as well as a thin wall. The shaders contain that only while there is such glass: `enableMatter` of
+`GlassLightArgs` has the level `GLASS_LIGHT_ROUGH` then. It also spares optical bodies the bright rims of broken panes. Both change shaders. No binding of the G-buffer is taken; 105 to 107 of the direct and 66 to 68 of the
 indirect integration are.
 
 ## Pools lie still beside a lake (0257), 30 December 2026
@@ -518,7 +526,7 @@ The user's request of 2026-12-23: more frames, fewer stops, less memory, the sam
 `rtx.trackRotatingVertexBuffers`, `rtx.opacityMicromap.building.perTriangleLevels`, `rtx.bakeShaderOptions`,
 `rtx.atmosphere.starMapReadInBackground` and the four of `rtx.texturemanager` (`useTransferQueue`, `hashBeforeFirstDraw`,
 `prefetchReplacements`, `uploadBeforeFirstDraw`), all True; `rtx.opacityMicromap.building.texelsPerMicroTriangle` (1),
-`rtx.opacityMicromap.bindToChangingGeometry` (False), and for tests `rtx.overlapPasses` (all bits) and
+`rtx.opacityMicromap.bindToChangingGeometry` (False), and for tests `rtx.overlapPasses` (all bits but 8) and
 `rtx.profiler.gpu.window` (0). `dxvk.memoryByLifetime` (True) and the chunk sizes are DXVK's own launch options, which
 that list does not hold.
 
