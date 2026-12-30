@@ -21,8 +21,9 @@ An MMD camera path is made round one body. "Auto camera height" raised or lowere
 2. **Round where the dancer is, not round the start.** What the motion moves a body by does not grow with the body: root motion carries
    every dancer the same way, and the pelvis bone only follows the entity's own scale. The travel comes from the built dance, averaged over
    a second within each scene, so that the camera does not sway with the hips. A stage's height counts in the same way, a jump does not.
-3. **Where this computer does not pose the dancer, its place is read from its skeleton.** That is so for an imported character at another
-   "Model size", whose dance is built once for all sizes, and before the first frame of a dance.
+3. **The server sends that way** together with the height corrections of the dance, for a dance with a camera and a dancer more than 3 % larger or
+   smaller. The player's computer cannot know it by itself: it has a dance's frames only in the session that built them, and never those of an
+   imported character at another "Model size". Until the way is there, in the countdown, the camera goes by the dancer's skeleton.
 4. **The player's own camera scales, turn and offsets act after it**, as before. With "Auto camera height" off the path stays as made.
    The vertical correction of Z override is kept in both cases.
 
@@ -34,4 +35,5 @@ with every bow and nod.
 - Seen in a game with four dancers ([numbers](../RESEARCH.md#the-size-of-mmds-camera-paths-30-december-2026)): the head is within 0.07 of half
   a picture height of the author's place, half of the time, where it was 0.19 to 0.59 off. Its size is within 3 %, where it was up to 2.4 times.
 - Whoever had made up for the old error with a camera offset has to set that back to 0.
-- The message from the server is unchanged. A server without this change sends 64 for a body it cannot measure, which gives 14 % more.
+- The server's message has the way at its end, where an older client does not look. With an older server the camera goes by the skeleton all
+  through the dance: right on level ground, too high on a stage. A dance of 6,300 frames adds a few kilobytes, and to few dancers.

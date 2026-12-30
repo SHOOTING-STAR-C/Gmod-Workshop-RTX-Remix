@@ -636,19 +636,21 @@ if CLIENT then
             ground.reference, ground.scale, ground.fps, ground.gap = net.ReadFloat(), net.ReadFloat(), net.ReadFloat(), net.ReadFloat()
             ground.unit = net.ReadFloat()
         end
+        -- The way of the dance, for the camera round a dancer of another size (camera_way below).
+        if net.BytesLeft and net.BytesLeft() > 0 and net.ReadBool() then
+            local way = {}
+            for part = 1, 3 do
+                local unit, size = net.ReadFloat(), net.ReadUInt(16)
+                way[part] = Ground.Decode(util.Decompress(net.ReadData(size) or "", count * 3) or "", count, unit)
+            end
+            ground.way = way[1] and way[2] and way[3] and way or nil
+        end
         ground.offsets = text and Ground.Decode(text, count, ground.unit) or nil
         Ground.Received[index] = ground
     end)
 
     function Ground.ForEntity(ent)
         return Ground.Received[ent:EntIndex()]
-    end
-
-    -- The way of a dance that this client poses itself (sh_core.lua).
-    local function path_of(ent)
-        local playback = MMDVMDNPC.LocalPlaybacks and MMDVMDNPC.LocalPlaybacks[ent]
-        local bone = playback and ent.LookupBone and ent:LookupBone(PREFIX .. "Pelvis")
-        return bone and MMDVMDNPC.BuiltTravelPath(playback.built, bone) or nil
     end
 
     -- How the imported camera's path is taken for this dancer: how many times as large, what to add to it then, and what to
@@ -659,16 +661,15 @@ if CLIENT then
     -- body, though: root motion moves every dancer alike, the pelvis bone as the entity's own scale has it. So the path is
     -- taken round where the dancer is in this frame, and on a stage from the stage's floor.
     -- With Z override the view gets the vertical correction of the pose writer as well, automatic or not.
-    -- placeX, placeY: where the dancer is now, for one that this client does not pose (another's dance, the countdown).
+    -- placeX, placeY: where the dancer is now, for as long as the server has not sent its way (or never does: an older one).
     function Ground.CameraFit(ent, track, frame, auto, placeX, placeY)
         if not IsValid(ent) or track.debug then return 1, 0, 0, 0, 0 end
         local g = Ground.ForEntity(ent)
         if not g or not g.reference then return 1, 0, 0, 0, 0 end
         local scale = g.scale or 1
         local offsets = g.locked and g.offsets and #g.offsets > 0 and g.offsets or nil
-        local path = auto and path_of(ent) or nil
-        local count = offsets and #offsets or path and #path.x or 0
-        if path and #path.x ~= count then path = nil end
+        local way = auto and g.way or nil
+        local count = offsets and #offsets or way and #way[1] or 0
         local lift = auto and Ground.Choices() and g.gap or 0
         local a, b, t = 1, 1, 0
         if count > 0 then
@@ -677,7 +678,8 @@ if CLIENT then
             a = floor(index)
             b = min(a + 1, count)
             -- A cut can move the whole set in one frame. Hold until the new key.
-            local cut = offsets and abs(offsets[b] - offsets[a]) > 8 or path and path.cuts[path.first + b - 1]
+            local cut = offsets and abs(offsets[b] - offsets[a]) > 8
+            for part = 1, way and 3 or 0 do cut = cut or abs(way[part][b] - way[part][a]) > 8 end
             t = cut and 0 or index - a
         end
         if offsets then lift = g.gap + (Ground.Offset(g, nil, a, b, t, CurTime()) - g.base) * scale end
@@ -687,11 +689,10 @@ if CLIENT then
         local root = GetConVar("mmd_vmd_npc_root_motion_origin")
         local moved = (not root or root:GetBool()) and 1 or scale
         local x, y, z = (placeX or 0) / moved, (placeY or 0) / moved, 0
-        if path then
-            local height = offsets and path.z or path.level
-            x = path.x[a] + (path.x[b] - path.x[a]) * t
-            y = path.y[a] + (path.y[b] - path.y[a]) * t
-            z = height[a] + (height[b] - height[a]) * t
+        if way then
+            x = way[1][a] + (way[1][b] - way[1][a]) * t
+            y = way[2][a] + (way[2][b] - way[2][a]) * t
+            z = way[3][a] + (way[3][b] - way[3][a]) * t
         end
         return size, (moved - size) * x, (moved - size) * y, (scale - size) * z, lift
     end
@@ -919,12 +920,38 @@ local function send(state)
         net.WriteFloat(math.max(1, tonumber(state.built.fps) or 30))
         net.WriteFloat(ground.gap or 0)
         net.WriteFloat(ground.unit or 1)
+        net.WriteBool(data ~= nil and ground.way ~= nil)
+        for _, part in ipairs(data and ground.way or {}) do
+            net.WriteFloat(part.unit)
+            net.WriteUInt(#part.data, 16)
+            net.WriteData(part.data, #part.data)
+        end
     net.Send(ply)
+end
+
+-- The way of the dance, for the imported camera round a dancer of another size than MMD's (CameraFit): each frame's travel over
+-- the floor, and a height: the floor it dances on, or under Z override, which takes stages and jumps out, the pelvis' own.
+-- nil when no camera asks or the size makes no difference. Every frame has been read by the time the heights are there.
+local function camera_way(state)
+    local ground = state.ground
+    if not ground.reference or not istable(state.motion) or not istable(state.motion.camera) then return nil end
+    local scale = ground.rest and ground.rest.scale or 1
+    if abs(ground.reference / Ground.CameraHead - 1) < 0.03 and abs(scale - 1) < 0.03 then return nil end
+    local path = MMDVMDNPC.BuiltTravelPath(state.built, ground.pelvisBone)
+    if not path or #path.x ~= #ground.offsets then return nil end
+    local way, bytes = {}, 0
+    for part, values in ipairs({ path.x, path.y, ground.locked and path.z or path.level }) do
+        local unit = Ground.Range(values)
+        way[part] = { unit = unit, data = util.Compress(Ground.Encode(values, unit)) }
+        bytes = bytes + #way[part].data
+    end
+    return bytes < 40000 and way or nil
 end
 
 local function use_result(state, result)
     state.ground.offsets, state.ground.data, state.ground.since = result.offsets, result.data, CurTime()
     state.ground.unit = result.unit
+    state.ground.way = camera_way(state)
     send(state)
 end
 

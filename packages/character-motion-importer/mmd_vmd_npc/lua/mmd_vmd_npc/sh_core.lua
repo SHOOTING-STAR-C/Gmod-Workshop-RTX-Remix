@@ -452,8 +452,8 @@ end
 -- round a dancer of another size than the one it was made for (sh_ground.lua,
 -- CameraFit): x and y the travel over the floor without the sway around it, z
 -- the pelvis height as built, level how high the floor is that it dances on (a
--- stage; a jump is none). Indexed like built.frames, with the first absolute
--- frame and the cuts; nil without frames. Cached per built table.
+-- stage; a jump is none). Indexed like built.frames; nil without frames.
+-- Cached per built table.
 do
     local pathCache = setmetatable({}, { __mode = "k" })
 
@@ -467,7 +467,7 @@ do
         if n <= 0 then return nil end
         local cuts = MMDVMDNPC.BuiltPoseCuts(built, pelvisBone)
         local first, half = math.floor(tonumber(built.frame_start) or 0), MMDVMDNPC.TravelPathHalfWindow
-        local path = { bone = pelvisBone, first = first, cuts = cuts, x = {}, y = {}, z = pelvis.z, level = {} }
+        local path = { bone = pelvisBone, x = {}, y = {}, z = pelvis.z, level = {} }
         local from, low = 1, {}
         for index = 2, n + 1 do
             if index > n or cuts[first + index - 1] then

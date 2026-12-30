@@ -12,8 +12,10 @@ standard model. This file is included by the add-on and has no command or exit c
 many times as large to take an imported path, what to add to it, and what to lift the view
 by at the end ([ADR 0742](../../../../../docs/decisions/0742-an-imported-camera-is-taken-as-large-as-the-dancer.md)).
 The size is the standing head height divided by `Ground.CameraHead` (56.15 units). The
-dancer's way comes from the built dance, or from `placeX` and `placeY`, its place now, for
-a dancer that this client does not pose.
+server sends the dancer's way with the heights: per frame its travel over the floor and
+that floor's height. It does so only for a dance with a camera and a dancer that is more
+than 3 % larger or smaller. Until then, and with an older server, `placeX` and `placeY`,
+the dancer's place now, stand in.
 
 Ground lock uses the full correction on the first measured frame so a raised
 stage cannot lift the dancer and camera during the ordinary easing period.

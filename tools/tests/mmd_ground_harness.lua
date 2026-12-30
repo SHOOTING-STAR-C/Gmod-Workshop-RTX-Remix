@@ -304,10 +304,15 @@ local function camera(cl)
     near(path.level[100], 0, 1e-9, "bent knees are no lower floor")
     near(path.level[600], 40 - 10, 10.1, "the stage")
     near(path.level[446], path.level[420], 6, "a jump is no stage")
-    local function picture(size, scale, frame, root, posed)
+    -- As the server sends it: hundredths of a unit.
+    local function sent(values)
+        local unit = C.Ground.Range(values)
+        return C.Ground.Decode(C.Ground.Encode(values, unit), #values, unit)
+    end
+    local way, raw = { sent(path.x), sent(path.y), sent(path.level) }, { sent(path.x), sent(path.y), sent(path.z) }
+    local function picture(size, scale, frame, root, known)
         cl.CreateConVar("mmd_vmd_npc_root_motion_origin", "1").value = root and "1" or "0"
-        C.Ground.Received = { [7] = { reference = C.Ground.CameraHead * size * scale, scale = scale, fps = 30, gap = 0, base = 0, since = 0 } }
-        C.LocalPlaybacks = posed and { [ent] = { built = built } } or nil
+        C.Ground.Received = { [7] = { reference = C.Ground.CameraHead * size * scale, scale = scale, fps = 30, gap = 0, base = 0, since = 0, way = known and way or nil } }
         local moved = root and 1 or scale
         local ax, ay = path.x[frame + 1], path.y[frame + 1]
         local s, x, y, z, lift = C.Ground.CameraFit(ent, track, frame, true, ax * moved, ay * moved)
@@ -323,16 +328,23 @@ local function camera(cl)
                 for _, frame in ipairs({ 0, 150, 299, 420, 599 }) do
                     local what = "size " .. size .. ", scale " .. scale .. ", frame " .. frame .. ": "
                     local x, y, z = picture(size, scale, frame, root, true)
-                    near(x, 90, 1e-6, what .. "before the dancer") near(y, 15, 1e-6, what .. "to its side") near(z, 58, 1e-6, what .. "at its face")
+                    near(x, 90, 0.02, what .. "before the dancer") near(y, 15, 0.02, what .. "to its side") near(z, 58, 0.02, what .. "at its face")
                     x, y = picture(size, scale, frame, root, false)
-                    near(x, 90, 1e-6, what .. "before one that another poses") near(y, 15, 1e-6, what .. "to its side")
+                    near(x, 90, 1e-6, what .. "before one whose way is not known") near(y, 15, 1e-6, what .. "to its side")
                 end
             end
         end
+        -- With Z override the dancer stays on the ground where the stage was, and bends its knees as deep as its own legs are long.
+        local offsets = {}
+        for f = 0, 599 do offsets[f + 1] = -10 * (1 - math.cos(f / 20)) * 0.5 * size - path.z[f + 1] end
+        C.Ground.Received = { [7] = { reference = C.Ground.CameraHead * size, scale = 1, fps = 30, gap = 3, base = 0, since = 0, locked = true, offsets = offsets, way = raw } }
+        for _, frame in ipairs({ 0, 150, 299, 420, 599 }) do
+            local s, _, _, z, lift = C.Ground.CameraFit(ent, track, frame, true, 0, 0)
+            near(((path.level[frame + 1] > 1 and 40 or 0) + 58) * s + z + lift, 58 * size + 3, 0.03 * size, "size " .. size .. ", frame " .. frame .. ": the face over a locked floor")
+        end
     end
     -- MMD's own size keeps the author's path as it is, a debug view always, and so does the switch.
-    C.LocalPlaybacks = { [ent] = { built = built } }
-    C.Ground.Received = { [7] = { reference = C.Ground.CameraHead, scale = 1, fps = 30, gap = 0, base = 0, since = 0 } }
+    C.Ground.Received = { [7] = { reference = C.Ground.CameraHead, scale = 1, fps = 30, gap = 0, base = 0, since = 0, way = way } }
     local function untouched(what, ...)
         local s, x, y, z, lift = C.Ground.CameraFit(...)
         check(s == 1 and x == 0 and y == 0 and z == 0 and lift == 0, what .. " changes the path")
@@ -928,7 +940,7 @@ elseif scenario == "capture" or scenario == "writers" or scenario == "camera" th
         S.LookupReferenceSequenceInfo, S.LookupReferenceSequence = S.LookupRequiredReferenceSequenceInfo, function() return 0 end
         S.NormalizeMotionID = function(id) return id end
         S.Skeletons = { RigForModel = function() return rig_of(body, G.HullInset * 1.195, 2.4) end }
-        S.LoadMotion = function() return { frameStart = 0, frameEnd = 299, fps = 30 } end
+        S.LoadMotion = function() return { frameStart = 0, frameEnd = 299, fps = 30, camera = {} } end
         S.LoadMotionForPlayback = S.LoadMotion
         S.BuiltLoaders = {}
         S.ReadBuilt = function() return nil end
@@ -990,6 +1002,11 @@ elseif scenario == "capture" or scenario == "writers" or scenario == "camera" th
                     playing = true
                     check(state.ground.offsets ~= nil, "the heights were not ready when the dance began")
                     check(C.Ground.Received[7] and C.Ground.Received[7].offsets, "the player's client has no heights")
+                    -- This body is no MMD body in size, so the camera is told the way of the dance (issue 89).
+                    local size, way = state.ground.reference / S.Ground.CameraHead, C.Ground.Received[7].way
+                    check(math.abs(size - 1) > 0.03 and way and #way[1] == 300 and #way[3] == 300, "the camera is not told the way, size " .. size)
+                    local path = S.BuiltTravelPath(built, state.ground.pelvisBone)
+                    for _, i in ipairs({ 1, 150, 300 }) do near(way[1][i], path.x[i], 0.01, "its travel") near(way[3][i], path.level[i], 0.01, "its floor") end
                     C.LocalPlaybacks = { [seen] = { built = built, ent = seen, started = state.started, nextTick = 0, lastServerSync = clock } }
                 end
                 C.LocalPlaybacks[seen].lastServerSync = clock

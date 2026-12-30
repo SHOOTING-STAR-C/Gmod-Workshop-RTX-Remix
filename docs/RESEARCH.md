@@ -11,6 +11,7 @@ For [ADR 0742](decisions/0742-an-imported-camera-is-taken-as-large-as-the-dancer
 - **An imported character at another "Model size"** keeps `GetModelScale()` 1: each size has a compiled model of its own (55.08 at size 1, 110.19 at 2).
   A dance is built once for all sizes and names the first model, so `start_local_playback` (`cl_menu.lua`) refuses it for the others, and the
   player's own computer does not pose them. It shows the server's pose.
+- **A client has a dance's frames** (`ClientBuiltCache`) only in the session that built it. Loaded from disk later, they stay with the server.
 - **Measured** in one game (public build 27128702, RTX, 1920 x 1080), four dancers with the bundled dance, some 200 moments in 40 seconds: how far the
   head bone is from where the unchanged path has it on the bundled character, in half picture heights (median / 95 %), and how large the body is.
 
@@ -22,7 +23,9 @@ For [ADR 0742](decisions/0742-an-imported-camera-is-taken-as-large-as-the-dancer
   | citizen with a model scale of 2, 128.3 | 0.19 / 1.70 | 2.39 | 0.04 / 0.18 | 1.03 |
 
   The view moves as evenly as the path does (change of speed from picture to picture, 95 %: 0.18 units for both), also for the size that this computer
-  does not pose.
+  does not pose. That run had built the dances, and the camera went by the skeleton where the player's computer did not know the dance. In a later
+  start that had built none, with the way sent by the server (6,305 frames): size 2 is 0.12 / 0.25 off where it was 0.37 / 0.81, and 1.03 times
+  as large as meant where it was 2.02.
 
 ## Map grass that only looks solid, 30 December 2026
 
@@ -36,7 +39,8 @@ For [ADR 0743](decisions/0743-what-the-game-lets-through-holds-no-broken-glass.m
   highest is at 478.3.
 - **Terrain patches.** `minTess` of a displacement (`ddispinfo_t`, offset 24) holds collision choices when its high bit is set: 2 "No Physics
   Collision", 4 "No Hull Collision", 8 "No Ray Collision". Of 97 installed maps six have patches with the first two set, up to 164 of 239 in one: tarps,
-  posters, tree cards, cables, clouds.
+  posters, tree cards, cables, clouds. The new reader leaves out exactly their triangles (35,904 to 34,208 on one map, 384 to 0 on another) and takes the
+  same ones as before from a map without such patches.
 
 ## What a switch reads from a packed map, 30 December 2026
 

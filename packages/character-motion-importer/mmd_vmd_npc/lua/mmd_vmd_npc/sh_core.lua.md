@@ -12,4 +12,4 @@ feeding the last frame's correction back into the target.
 
 BuiltTravelPath gives the way a built dance takes the dancer: its travel over the floor
 without the sway of the hips, the pelvis height as built, and the height of the floor it
-dances on. The imported camera goes along with it (see [sh_ground.lua](sh_ground.lua.md)).
+dances on. The server sends it for the imported camera (see [sh_ground.lua](sh_ground.lua.md)).
