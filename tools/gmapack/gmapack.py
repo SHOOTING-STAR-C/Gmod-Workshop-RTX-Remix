@@ -39,6 +39,8 @@ Extract options
 """
 
 import argparse
+import concurrent.futures
+import hashlib
 import json
 import os
 import stat
@@ -243,9 +245,11 @@ class Crc32Writer:
     def __init__(self, fh):
         self.fh = fh
         self.crc = 0
+        self.sha256 = hashlib.sha256()
 
     def write(self, data):
         self.crc = zlib.crc32(data, self.crc)
+        self.sha256.update(data)
         return self.fh.write(data)
 
     def tell(self):
@@ -375,8 +379,10 @@ def _write_archive(raw, args, files, timestamp, title, desc, atype, tags):
     w_str(out, args.author)
     out.write(struct.pack("<i", 1))
 
-    for number, (rel, full, size) in enumerate(files, 1):
-        crc = 0 if args.nocrc else file_crc(full)
+    # The index comes before the data, so every file is read once for its CRC32 first: a few at a time.
+    with concurrent.futures.ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+        crcs = [0] * len(files) if args.nocrc else list(pool.map(file_crc, [full for _, full, _ in files]))
+    for number, ((rel, full, size), crc) in enumerate(zip(files, crcs), 1):
         expected_crcs[full] = crc
         out.write(struct.pack("<I", number))
         w_str(out, rel)
@@ -405,7 +411,7 @@ def _write_archive(raw, args, files, timestamp, title, desc, atype, tags):
             print("  %-70s %10d" % (display_text(rel)[:70], size))
 
     out.write(struct.pack("<I", 0 if args.nocrc else (out.crc & 0xFFFFFFFF)))
-    return total
+    return total, out.sha256.hexdigest()
 
 
 def _publish_file(temp_path, out_path, force):
@@ -519,7 +525,7 @@ def create(args):
         raw = os.fdopen(fd, "wb")
         fd = None
         with raw:
-            total = _write_archive(
+            total, sha256 = _write_archive(
                 raw, args, files, ts, title, desc, atype, tags)
         _publish_file(temp_path, out_path, args.force)
         temp_path = None
@@ -531,6 +537,7 @@ def create(args):
     print("Wrote %s" % display_text(out_path))
     print("  %d files, %d bytes of content, %d bytes total"
           % (len(files), total, os.path.getsize(out_path)))
+    print("  sha256 %s" % sha256)
 
 
 # ------------------------------------------------------------------- read ---
