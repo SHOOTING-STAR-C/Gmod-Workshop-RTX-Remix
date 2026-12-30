@@ -14,6 +14,7 @@ builds differ. See package_workshop.py.md.
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import hashlib
 import json
 import os
@@ -23,8 +24,11 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-import recipe_inputs
-import windows_imports
+
+sys.path.insert(1, str(Path(__file__).resolve().parent / 'lib'))
+import courtesy  # noqa: E402
+import recipe_inputs  # noqa: E402
+import windows_imports  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'tools' / 'gmapack'))
@@ -115,10 +119,21 @@ class Part:
         """Where a folder part keeps the file of a package path."""
         return self.path / (package_layout.archive_name(rel, self.folder) if self.folder else rel)
 
-    def copy(self, rel: str, target: Path, info: dict) -> None:
-        """Copies one listed file to `target`; its size and SHA-256 must match the part's manifest."""
+    def copy(self, rel: str, target: Path, info: dict, link: bool = False) -> None:
+        """Copies one listed file to `target`; its size and SHA-256 must match the part's manifest. `link`: the target is
+        packed and deleted, so another name for a folder part's file does (3.8 GB less to write); it is hashed the same."""
         digest, size = hashlib.sha256(), 0
         target.parent.mkdir(parents=True, exist_ok=True)
+        source = None if self.gma else self.file(rel)
+        if link and source and source.is_file() and not source.is_symlink():
+            try:
+                os.link(source, target)
+            except OSError:
+                pass             # another volume: copied below
+            else:
+                if target.stat().st_size != info.get('size') or sha256_file(target) != info.get('sha256'):
+                    raise CombineError(f'{self.path}: {rel} does not match its manifest (size or SHA-256)')
+                return
         with open(target, 'wb') as out:
             if self.gma:
                 entry = self.entries.get(rel.lower())
@@ -135,7 +150,6 @@ class Part:
                     size += len(chunk)
                     remaining -= len(chunk)
             else:
-                source = self.file(rel)
                 if not source.is_file() or source.is_symlink():
                     raise CombineError(f'{self.path}: {rel} is listed but not a plain file')
                 with open(source, 'rb') as handle:
@@ -288,6 +302,7 @@ def combine(parts: list[Path], ident: str, version: str, name: str | None, addon
                 recipe_inputs.validate(reserved, nlctl or find_nlctl())
             except recipe_inputs.RecipeError as error:
                 raise CombineError(str(error)) from error
+            copies = []
             for part in opened:
                 for rel, info in part.manifest.get('files', {}).items():
                     if rel != MANIFEST:
@@ -298,8 +313,13 @@ def combine(parts: list[Path], ident: str, version: str, name: str | None, addon
                         if rel == recipe_inputs.PREFIX + name and name in reserved:
                             target.parent.mkdir(parents=True, exist_ok=True)
                             target.write_bytes(reserved[name])
-                        else:
+                        elif part.gma:       # one open archive: its files one after another
                             part.copy(rel, target, info)
+                        else:
+                            copies.append((part, rel, target, info))
+            with concurrent.futures.ThreadPoolExecutor(courtesy.jobs()[0]) as pool:
+                for done in [pool.submit(part.copy, rel, target, info, out is None) for part, rel, target, info in copies]:
+                    done.result()
             # ADR 0423: a native file with a static import of a function only Windows 11 has does not load on Windows 10,
             # nor does anything that links it (RTX IO 0.6.39557084's rtxio.dll took every Windows 10 player's RTX). A
             # delay-load one fails only when it is called, so it is reported.
@@ -352,9 +372,9 @@ def combine(parts: list[Path], ident: str, version: str, name: str | None, addon
                     pack.append('--force')
                 if layout == package_layout.VANILLA:
                     pack.append('--strict')  # gmapack refuses a name off Garry's Mod's whitelist too
-                done = subprocess.run(pack, capture_output=True, text=True)
-                if done.returncode:
-                    raise CombineError('gmapack could not pack the package: ' + (done.stdout + done.stderr).strip()[-1500:])
+                done_pack = subprocess.run(pack, capture_output=True, text=True)
+                if done_pack.returncode:
+                    raise CombineError('gmapack could not pack the package: ' + (done_pack.stdout + done_pack.stderr).strip()[-1500:])
                 summary['gma'] = str(gma)
                 summary['gma_bytes'] = gma.stat().st_size
                 # The archive itself, as the loader will read it (review finding 30).
@@ -362,7 +382,8 @@ def combine(parts: list[Path], ident: str, version: str, name: str | None, addon
                     done = subprocess.run([str(checker), 'manifest', str(gma)], capture_output=True, text=True)
                     if done.returncode:
                         raise CombineError('nlctl refuses the packed archive: ' + (done.stdout + done.stderr).strip()[-1500:] + hint)
-                summary['gma_sha256'] = sha256_file(gma)
+                # Counted while the archive was written. Reading 3.8 GB again only gave what Windows still had in memory.
+                summary['gma_sha256'] = done_pack.stdout.rsplit('sha256 ', 1)[1].split()[0]
             if out:
                 if out.exists():
                     shutil.rmtree(out)
