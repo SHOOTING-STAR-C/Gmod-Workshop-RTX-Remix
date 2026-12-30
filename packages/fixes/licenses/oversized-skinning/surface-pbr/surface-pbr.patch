@@ -1910,10 +1910,10 @@ index 0000000000000000000000000000000000000000..ca1da6306a6e1bef0d56680db3251af9
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_maps.h b/source/material_pipeline/to_pbr/surface_maps.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..170decb66386465fae65fe0ea3d665dc7a622cb0
+index 0000000000000000000000000000000000000000..0543b8d04ee15192ee1a80226a9a248064a737b0
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_maps.h
-@@ -0,0 +1,361 @@
+@@ -0,0 +1,371 @@
 +#pragma once
 +
 +// GPL-2.0. Relief, roughness and metal of a surface from its colours (the native loader's ADR 0672).
@@ -2201,6 +2201,8 @@ index 0000000000000000000000000000000000000000..170decb66386465fae65fe0ea3d665dc
 +        }
 +    }
 +
++    height = Plane(); // Not needed any more, and large.
++
 +    // Roughness and metal.
 +    const Range tone(light, .18f), wide(coarse[3], .25f);
 +    const bool looked = seen.rough.v.size() == n, metalSeen = seen.metal.v.size() == n;
@@ -2234,16 +2236,24 @@ index 0000000000000000000000000000000000000000..170decb66386465fae65fe0ea3d665dc
 +            if (metalSeen && (maskSays || !recipe.metalNeedsMask)) metal *= Smooth(seen.metal.v[i], .10f, .45f); // What the picture says is no metal is none.
 +        }
 +        if (maskSays) rough = rough * (1 - recipe.mask * .45f * mask) + recipe.mask * .10f * (1 - mask);
-+        if (looked) { // Where the network is sure, some of the way to what it saw; never shinier than this kind of surface gets.
-+            const float saw = (std::max)(seen.rough.v[i], recipe.roughLow);
-+            rough += (saw - rough) * seen.sure.v[i] * (saw < rough ? seen.down : seen.up);
++        metal *= sure * options.metal;
++        out.rough.v[i] = rough;
++        out.metal.v[i] = metal;
++        metalSum += metal; metalLow = (std::min)(metalLow, metal); metalHigh = (std::max)(metalHigh, metal);
++    }
++    middle = Plane(); busy = Plane();
++    // Where the network is sure, the roughness goes some of the way to what it saw. It sees spots, not grain: it moves the level around a texel, and
++    // the fine pattern of the texture stays on top. Never shinier than this kind of surface gets.
++    const Plane around = !looked ? Plane() : w >= 16 && h >= 16 ? Enlarge(Blur(Half(Half(out.rough)), 1.4f, repeats), w, h, repeats) : out.rough;
++    for (std::size_t i = 0; i < n; ++i) {
++        float rough = out.rough.v[i];
++        if (looked) {
++            const float saw = (std::max)(seen.rough.v[i], recipe.roughLow), low = (std::min)(rough, recipe.roughLow);
++            rough = (std::max)(rough + (saw - around.v[i]) * seen.sure.v[i] * (saw < around.v[i] ? seen.down : seen.up), low);
 +        }
 +        rough = NeutralRoughness + (rough - NeutralRoughness) * sure;
 +        rough = options.shine >= 0 ? rough * (1 - .45f * options.shine) : rough + (.92f - rough) * -options.shine * .85f;
-+        metal *= sure * options.metal;
 +        out.rough.v[i] = (std::min)((std::max)(rough, .03f), 1.f);
-+        out.metal.v[i] = metal;
-+        metalSum += metal; metalLow = (std::min)(metalLow, metal); metalHigh = (std::max)(metalHigh, metal);
 +    }
 +    out.metalMean = float(metalSum / n);
 +    double spread = 0;
@@ -4239,10 +4249,10 @@ index f4f4c57f8121b59d5f9bee0a0c86fdcce5e07375..4f20b6a2c5f36102358ac8a5d6780d7a
  // @param stream - Output stream
 diff --git a/tests/surface_pbr_test.cpp b/tests/surface_pbr_test.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..5f5955387f29989479211398a8be96ee5a49e3ae
+index 0000000000000000000000000000000000000000..7f18a5baef2dcf5371f2ffeb311503f9d922424d
 --- /dev/null
 +++ b/tests/surface_pbr_test.cpp
-@@ -0,0 +1,407 @@
+@@ -0,0 +1,412 @@
 +// GPL-2.0. The surface converter (the native loader's ADR 0672) without the game: texture hashes, names, material files,
 +// maps that claim nothing without evidence, and the converter on a small game made up in memory.
 +// cl /std:c++17 /EHsc /W4 /WX /DNOMINMAX tests\surface_pbr_test.cpp source\material_pipeline\to_pbr\surface_converter.cpp
@@ -4392,6 +4402,11 @@ index 0000000000000000000000000000000000000000..5f5955387f29989479211398a8be96ee
 +        for (std::size_t i = 0; i < m.metal.v.size(); i += 53) { CHECK(m.metal.v[i] == 0); most = (std::max)(most, found.metal.v[i]); least = (std::max)(least, none.metal.v[i]); }
 +        CHECK((Class(c) == Class::Gear ? most > .5f : most == 0) && least == 0); // on gear alone, and never where it is dark.
 +    }
++    Seen level; // One that sees the same roughness everywhere moves the level of it, and the texture's own pattern stays.
++    level.rough = Plane(64, 64, .8f); level.sure = Plane(64, 64, 1); level.up = level.down = 1;
++    const auto look = [](const Maps& m) { double mean = 0, square = 0; for (float r : m.rough.v) { mean += r; square += double(r) * r; } mean /= m.rough.v.size(); return std::make_pair(mean, std::sqrt(square / m.rough.v.size() - mean * mean)); };
++    const auto own = look(plain), moved = look(Make(p, Class::Concrete, 1, {}, level, {}, true));
++    CHECK(std::fabs(own.first - .8) > .02 && std::fabs(moved.first - .8) < .015 && own.second > .02 && moved.second > own.second * .7);
 +    const Files f = Pack(tile);
 +    CHECK(f.normal.size() == 148 + 64 * 64 + 32 * 32 + 16 * 16 + 8 * 8 + 16 + 16 + 16 && f.rough.size() * 2 == f.normal.size() + 148);
 +}
