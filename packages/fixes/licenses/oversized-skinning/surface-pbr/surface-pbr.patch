@@ -76,7 +76,7 @@ index f6b2843fcfe56716ca50762932de9af208d4a210..83110562510188bb3dc272906b047cde
      std::vector<std::pair<std::string, std::string>> keys;
 diff --git a/source/material_pipeline/to_pbr/surface_class.h b/source/material_pipeline/to_pbr/surface_class.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..01b80d1f16ff938e02f561ce67c20037b5d2ac62
+index 0000000000000000000000000000000000000000..d275fc960d52de5277a4c47f1312b658f92d4191
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_class.h
 @@ -0,0 +1,360 @@
@@ -141,22 +141,22 @@ index 0000000000000000000000000000000000000000..01b80d1f16ff938e02f561ce67c20037
 +    {"leather",       .36f, .66f, 1.0f,  .80f, 1.0f, .4f, 0.f,  false},
 +    {"paper",         .68f, .93f, 1.0f,  .30f, 0.8f, .1f, 0.f,  false},
 +    {"sign",          .35f, .62f, 1.0f,  .25f, 0.5f, .3f, 0.f,  false},
-+    {"wood",          .38f, .72f, 1.0f,  .80f, 1.0f, .4f, 0.f,  false},
++    {"wood",          .44f, .78f, 1.0f,  .80f, 1.0f, .4f, 0.f,  false},
 +    {"wood floor",    .26f, .56f, 1.0f,  .70f, 1.0f, .6f, 0.f,  false},
-+    {"tile",          .10f, .46f, 1.4f,  .80f, 1.0f, .7f, 0.f,  false},
++    {"tile",          .12f, .50f, 1.4f,  .80f, 1.0f, .7f, 0.f,  false},
 +    {"ceramic",       .08f, .28f, 1.0f,  .35f, 1.0f, .5f, 0.f,  false},
 +    {"marble",        .06f, .26f, 1.4f,  .25f, 0.8f, .7f, 0.f,  false},
-+    {"metal",         .24f, .60f, 1.0f,  .75f, 1.0f, .6f, .85f, false},
-+    {"painted metal", .30f, .62f, 1.0f,  .65f, 1.0f, .6f, 0.f,  false},
++    {"metal",         .28f, .64f, 1.0f,  .75f, 1.0f, .6f, .85f, false},
++    {"painted metal", .36f, .68f, 1.0f,  .65f, 1.0f, .6f, 0.f,  false},
 +    {"chrome",        .05f, .18f, 1.0f,  .25f, 0.5f, .0f, 1.0f, false},
-+    {"plastic",       .30f, .62f, 1.0f,  .40f, 1.0f, .6f, 0.f,  false},
++    {"plastic",       .36f, .68f, 1.0f,  .40f, 1.0f, .6f, 0.f,  false},
 +    {"rubber",        .62f, .90f, 1.0f,  .70f, 1.0f, .3f, 0.f,  false},
 +    {"foliage",       .52f, .84f, 1.0f,  .60f, 1.0f, .1f, 0.f,  false},
 +    {"bark",          .75f, .96f, 1.0f, 1.10f, 1.0f, .0f, 0.f,  false},
 +    {"snow",          .45f, .80f, 1.0f,  .80f, 1.0f, .1f, 0.f,  false},
 +    {"ice",           .05f, .24f, 1.0f,  .50f, 0.8f, .3f, 0.f,  false},
-+    {"skin",          .42f, .70f, 1.0f,  .30f, 1.0f, .3f, 0.f,  false},
-+    {"hair",          .40f, .66f, 1.0f,  .40f, 0.6f, .2f, 0.f,  false},
++    {"skin",          .54f, .76f, 1.0f,  .15f, 1.0f, .3f, 0.f,  false},
++    {"hair",          .48f, .70f, 1.0f,  .40f, 0.6f, .2f, 0.f,  false},
 +    {"clothing",      .52f, .92f, 1.0f,  .60f, 1.0f, .4f, .80f, true},
 +    {"gear",          .22f, .66f, 1.0f,  .60f, 1.0f, .6f, .90f, true},
 +    {"vehicle",       .16f, .60f, 1.0f,  .40f, 1.0f, .6f, .80f, true},
@@ -442,10 +442,10 @@ index 0000000000000000000000000000000000000000..01b80d1f16ff938e02f561ce67c20037
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_converter.cpp b/source/material_pipeline/to_pbr/surface_converter.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..e3e32ffbd18deb4460dc83e42d731f4708719f45
+index 0000000000000000000000000000000000000000..b98852f043fda98b848a8812443adfc37e526076
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_converter.cpp
-@@ -0,0 +1,742 @@
+@@ -0,0 +1,743 @@
 +// GPL-2.0. See surface_converter.h.
 +
 +#include "surface_converter.h"
@@ -590,6 +590,7 @@ index 0000000000000000000000000000000000000000..e3e32ffbd18deb4460dc83e42d731f47
 +                              settings.options.shine != m_settings.options.shine || settings.options.metal != m_settings.options.metal;
 +        changed = settings.kinds != m_settings.kinds;
 +        m_settings = settings;
++        m_on = settings.kinds != 0;
 +        if (pictures) ++m_settingsNumber;
 +        for (auto& t : m_textures) {
 +            Texture& x = t.second;
@@ -1190,10 +1191,10 @@ index 0000000000000000000000000000000000000000..e3e32ffbd18deb4460dc83e42d731f47
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_converter.h b/source/material_pipeline/to_pbr/surface_converter.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..aa9fcc2987e14ac4ddd5bbba378de52d0f633b8b
+index 0000000000000000000000000000000000000000..188f4bb15226cbe5eb529d0f06da63dde07e8e7a
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_converter.h
-@@ -0,0 +1,206 @@
+@@ -0,0 +1,207 @@
 +#pragma once
 +
 +// GPL-2.0. The surface converter (the native loader's ADR 0672): what makes PBR materials of a map's and its models' own
@@ -1322,7 +1323,7 @@ index 0000000000000000000000000000000000000000..aa9fcc2987e14ac4ddd5bbba378de52d
 +    std::unordered_map<uint64_t, Finished> Snapshot() const;
 +    View Look(const std::string& material) const;
 +    Counts Count() const;
-+    bool Busy() const { return m_active.load() != 0 || m_queued.load() != 0; }
++    bool Busy() const { return m_active.load() != 0 || (m_on.load() && m_queued.load() != 0); } // What waits while it is off does not count.
 +
 +    // Stops the threads; the finished stay for Snapshot. Set or StartMap start them again.
 +    void Stop();
@@ -1392,6 +1393,7 @@ index 0000000000000000000000000000000000000000..aa9fcc2987e14ac4ddd5bbba378de52d
 +    uint64_t m_diskBytes = 0;
 +    bool m_stop = false, m_choicesRead = false;
 +    std::atomic<uint32_t> m_active{0}, m_queued{0};
++    std::atomic<bool> m_on{false};      // Whether any kind is wanted.
 +};
 +
 +// The names of a model's materials that exist, and its surface property (studiohdr_t); false when it is no model.
@@ -1787,10 +1789,10 @@ index 0000000000000000000000000000000000000000..daa6e24058b12114c489f2845b0a1eba
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_maps.h b/source/material_pipeline/to_pbr/surface_maps.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..c9f63b0ca578bbd1af16882699b14d3bdd96a77b
+index 0000000000000000000000000000000000000000..4fd833d2f585dff9bec52e4e883b768d292a8f32
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_maps.h
-@@ -0,0 +1,351 @@
+@@ -0,0 +1,355 @@
 +#pragma once
 +
 +// GPL-2.0. Relief, roughness and metal of a surface from its colours (the native loader's ADR 0672).
@@ -2047,12 +2049,17 @@ index 0000000000000000000000000000000000000000..c9f63b0ca578bbd1af16882699b14d3b
 +    // Relief.
 +    const float fromColour = recipe.relief * options.relief * sure * (extras.bump ? .45f : 1.f), fromBump = recipe.bump * (std::min)(options.relief, 1.5f);
 +    constexpr float Steepest = 1.6f;
++    // Paint and glaze are smooth: on them faint differences of colour are only colour, and only clear edges (joints, folds
++    // of sheet metal, boards) are relief.
++    const Finish finish = FinishOf(cls);
++    const float faint = finish == Finish::Polished ? .06f : finish == Finish::Bare ? .03f : 0.f, clear = faint * 4.f;
 +    for (uint32_t y = 0; y < h; ++y) {
 +        const float *up = height.row(y ? y - 1 : repeats ? h - 1 : 0), *down = height.row(y + 1 < h ? y + 1 : repeats ? 0 : h - 1), *here = height.row(y);
 +        float *sx = out.sx.row(y), *sy = out.sy.row(y);
 +        for (uint32_t x = 0; x < w; ++x) {
 +            const float left = here[x ? x - 1 : repeats ? w - 1 : 0], right = here[x + 1 < w ? x + 1 : repeats ? 0 : w - 1];
 +            float a = (left - right) * .5f * fromColour, b = (up[x] - down[x]) * .5f * fromColour;
++            if (faint > 0) { const float edge = Smooth(std::sqrt(a * a + b * b), faint, clear); a *= edge; b *= edge; }
 +            if (extras.bump) {
 +                const uint8_t* p = extras.bump->rgba.data() + (std::size_t(y) * w + x) * 4;
 +                float nx = p[0] / 127.5f - 1, ny = p[1] / 127.5f - 1, nz = p[2] / 127.5f - 1;
@@ -2070,7 +2077,6 @@ index 0000000000000000000000000000000000000000..c9f63b0ca578bbd1af16882699b14d3b
 +
 +    // Roughness and metal.
 +    const Range tone(light, .18f), wide(coarse[3], .25f);
-+    const Finish finish = FinishOf(cls);
 +    const bool looked = seen.rough.v.size() == n, metalSeen = seen.metal.v.size() == n;
 +    bool maskSays = false;
 +    float maskLow = 0, maskWidth = 1;
@@ -2101,9 +2107,9 @@ index 0000000000000000000000000000000000000000..c9f63b0ca578bbd1af16882699b14d3b
 +            if (metalSeen) metal *= recipe.metalNeedsMask && !maskSays ? Smooth(seen.metal.v[i], .75f, .95f) : Smooth(seen.metal.v[i], .10f, .45f);
 +        }
 +        if (maskSays) rough = rough * (1 - recipe.mask * .45f * mask) + recipe.mask * .10f * (1 - mask);
-+        if (looked) { // Where the network is sure, half the way to what it saw.
-+            const float k = seen.sure.v[i] * .5f;
-+            rough += (seen.rough.v[i] - rough) * k;
++        if (looked) { // Where the network is sure, half the way to what it saw; never shinier than this kind of surface gets.
++            const float saw = (std::max)(seen.rough.v[i], recipe.roughLow);
++            rough += (saw - rough) * seen.sure.v[i] * (saw < rough ? .3f : .5f);
 +        }
 +        rough = NeutralRoughness + (rough - NeutralRoughness) * sure;
 +        rough = options.shine >= 0 ? rough * (1 - .45f * options.shine) : rough + (.92f - rough) * -options.shine * .85f;
@@ -2144,10 +2150,10 @@ index 0000000000000000000000000000000000000000..c9f63b0ca578bbd1af16882699b14d3b
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/surface_net.cpp b/source/material_pipeline/to_pbr/surface_net.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..06189e256f445019aba84b0959a97a6d6cf9ce76
+index 0000000000000000000000000000000000000000..26d0f5ac2ef5ade036dbadb2117e7ccefd381a8e
 --- /dev/null
 +++ b/source/material_pipeline/to_pbr/surface_net.cpp
-@@ -0,0 +1,426 @@
+@@ -0,0 +1,435 @@
 +// GPL-2.0. See surface_net.h. The layers here are those of tools/surface_net/train.py's Net, in the same order.
 +
 +#include "surface_net.h"
@@ -2193,7 +2199,8 @@ index 0000000000000000000000000000000000000000..06189e256f445019aba84b0959a97a6d
 +struct Conv { int in = 0, out = 0, step = 1; std::vector<float> w, b; }; // w: out x in x 9
 +
 +struct Weights {
-+    Conv a, b1, b2, c1, c2, d1, d2, e1, e2, e3, ud, d3, uc, c3, ub, b3;
++    Conv a, b1, c1, d1, e1, ud, d3, uc, c3, ub, b3;
++    std::array<std::vector<Conv>, 4> deep; // The convolutions that follow at each size, on the way down.
 +    std::vector<float> g, gb, o, ob, k, kb; // Linear layers and the last 1x1 convolution.
 +    uint32_t number = 0;
 +    std::array<float, Families> golden{};
@@ -2300,7 +2307,7 @@ index 0000000000000000000000000000000000000000..06189e256f445019aba84b0959a97a6d
 +    return out;
 +}
 +
-+// The weights' file: "NLSN", a layout number, five widths, the check values of the golden picture, then each layer in order
++// The weights' file: "NLSN", a layout number, five widths, how many convolutions follow at the four sizes, the check values of the golden picture, then each layer in order
 +// with a scale and a bias for every output and its values in 8 bits; a CRC-32 of all of it at the end.
 +class Reader {
 +public:
@@ -2368,11 +2375,18 @@ index 0000000000000000000000000000000000000000..06189e256f445019aba84b0959a97a6d
 +    Reader r(file);
 +    uint32_t mark = 0, layout = 0;
 +    std::array<uint16_t, 5> n{};
-+    if (!r.Get(mark) || mark != 0x4E534C4Eu || !r.Get(layout) || layout != 1 || !r.Get(n) || !r.Get(w.golden)) return false;
++    std::array<uint16_t, 4> many{};
++    if (!r.Get(mark) || mark != 0x4E534C4Eu || !r.Get(layout) || layout != 1 || !r.Get(n) || !r.Get(many) || !r.Get(w.golden)) return false;
 +    for (const uint16_t width : n) if (width < 8 || width > 512) return false;
++    for (const uint16_t count : many) if (count > 16) return false;
 +    const int A = n[0], B = n[1], C = n[2], D = n[3], E = n[4];
-+    if (!(r.Layer(w.a, 5, A, 2) && r.Layer(w.b1, A, B, 1) && r.Layer(w.b2, B, B, 1) && r.Layer(w.c1, B, C, 2) && r.Layer(w.c2, C, C, 1) &&
-+          r.Layer(w.d1, C, D, 2) && r.Layer(w.d2, D, D, 1) && r.Layer(w.e1, D, E, 2) && r.Layer(w.e2, E, E, 1) && r.Layer(w.e3, E, E, 1) &&
++    const auto deep = [&](std::size_t level, int width) {
++        w.deep[level].resize(many[level]);
++        for (Conv& c : w.deep[level]) if (!r.Layer(c, width, width, 1)) return false;
++        return true;
++    };
++    if (!(r.Layer(w.a, 5, A, 2) && r.Layer(w.b1, A, B, 1) && deep(0, B) && r.Layer(w.c1, B, C, 2) && deep(1, C) &&
++          r.Layer(w.d1, C, D, 2) && deep(2, D) && r.Layer(w.e1, D, E, 2) && deep(3, E) &&
 +          r.Tensor(std::size_t(E), std::size_t(E) * 2, w.g, w.gb) && r.Layer(w.ud, E, D, 1) && r.Layer(w.d3, D, D, 1) && r.Layer(w.uc, D, C, 1) &&
 +          r.Layer(w.c3, C, C, 1) && r.Layer(w.ub, C, B, 1) && r.Layer(w.b3, B, B, 1) && r.Tensor(std::size_t(OutPlanes), std::size_t(B), w.o, w.ob) &&
 +          r.Tensor(Families, std::size_t(E), w.k, w.kb) && r.Done())) return false;
@@ -2410,8 +2424,9 @@ index 0000000000000000000000000000000000000000..06189e256f445019aba84b0959a97a6d
 +    for (int y = 0; y < In; ++y) for (int i = 0; i < In; ++i) x.row(3, y)[i] = (x.row(3, y)[i] - float(mean)) * scale;
 +    x.Edges();
 +
-+    const Feature b = Run(w.b2, Run(w.b1, Run(w.a, x, add), add), add), c = Run(w.c2, Run(w.c1, b, add), add), d = Run(w.d2, Run(w.d1, c, add), add);
-+    Feature e = Run(w.e3, Run(w.e2, Run(w.e1, d, add), add), add);
++    const auto deep = [&](std::size_t level, Feature f) { for (const Conv& c : w.deep[level]) f = Run(c, f, add); return f; };
++    const Feature b = deep(0, Run(w.b1, Run(w.a, x, add), add)), c = deep(1, Run(w.c1, b, add)), d = deep(2, Run(w.d1, c, add));
++    Feature e = deep(3, Run(w.e1, d, add));
 +    std::vector<float> pooled(std::size_t(e.c) * 2), g(std::size_t(e.c));
 +    for (int k = 0; k < e.c; ++k) {
 +        float total = 0, most = e.row(k, 0)[0];
@@ -2911,7 +2926,7 @@ index 0000000000000000000000000000000000000000..e521b6c7b58c303da2a15775685ff358
 +} // namespace ToPBR
 +} // namespace MaterialPipeline
 diff --git a/source/material_pipeline/to_pbr/to_pbr.cpp b/source/material_pipeline/to_pbr/to_pbr.cpp
-index cf464c11e11135004dabdca613a899fc5652fc8a..8ae26916f6828558c0f856d4e8e0c06f3a8bf2d8 100644
+index cf464c11e11135004dabdca613a899fc5652fc8a..f242ee555e1987e56997b1eb1b22c74cc16a19bb 100644
 --- a/source/material_pipeline/to_pbr/to_pbr.cpp
 +++ b/source/material_pipeline/to_pbr/to_pbr.cpp
 @@ -12,10 +12,12 @@
@@ -3067,7 +3082,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..8ae26916f6828558c0f856d4e8e0c06f
      m_stats = {};
      
      // Clear persistent ineligible cache and delete the file
-@@ -4573,30 +4659,103 @@ bool TextureProcessor::ProcessSingleMaterial(const std::string& materialName) {
+@@ -4573,30 +4659,105 @@ bool TextureProcessor::ProcessSingleMaterial(const std::string& materialName) {
      if (!m_initialized || !IsEnabled() || MaterialFilter::IsNonSceneMaterialName(materialName)) return false;
      // R19 (ADR 0112): work starts only while the player's setting is on; a material name is a path
      // inside the game's folders.
@@ -3106,7 +3121,9 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..8ae26916f6828558c0f856d4e8e0c06f
 +void TextureProcessor::SyncSurfaces() {
 +    if (!m_surfaces) return;
 +    const auto now = std::chrono::steady_clock::now();
-+    const Surface::Settings wanted = PlayerSurfaces(), current = m_surfaces->Current();
++    Surface::Settings wanted = PlayerSurfaces();
++    const Surface::Settings current = m_surfaces->Current();
++    if (m_paused) wanted.kinds = 0;
 +    if (!(wanted == m_settingsSeen)) { m_settingsSeen = wanted; m_settingsSince = now; }
 +    if (wanted == current || (wanted.kinds == current.kinds && now - m_settingsSince < std::chrono::milliseconds(600))) return;
 +    m_surfaces->Set(wanted);
@@ -3183,7 +3200,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..8ae26916f6828558c0f856d4e8e0c06f
  }
  
  // R19 (ADR 0112): imported game maps likewise follow the player's rtx_topbr_game_maps.
-@@ -4681,9 +4840,10 @@ void TextureProcessor::PumpSnapshots() {
+@@ -4681,9 +4842,10 @@ void TextureProcessor::PumpSnapshots() {
      const auto now = std::chrono::steady_clock::now();
      if (now - m_lastSettingCheck >= std::chrono::milliseconds(250)) {
          m_lastSettingCheck = now;
@@ -3196,7 +3213,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..8ae26916f6828558c0f856d4e8e0c06f
      }
      StartWorkerThread();
      if (!IsEnabled()) return;
-@@ -4724,6 +4884,14 @@ void TextureProcessor::OnNewMaterialDetected(const std::string& materialName, ui
+@@ -4724,6 +4886,14 @@ void TextureProcessor::OnNewMaterialDetected(const std::string& materialName, ui
      if (MaterialFilter::IsNonSceneMaterialName(materialName)) {
          return;
      }
@@ -3211,7 +3228,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..8ae26916f6828558c0f856d4e8e0c06f
      
      // Skip already processed - unless this is a new frame hash of an animated
      // material (e.g. water) that finished processing before all frames rendered.
-@@ -4782,6 +4950,8 @@ bool TextureProcessor::WriteModUSDA() {
+@@ -4782,6 +4952,8 @@ bool TextureProcessor::WriteModUSDA() {
                                             &state.cache);
          state.scanned = true;
          state.time = scanNow;
@@ -3220,7 +3237,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..8ae26916f6828558c0f856d4e8e0c06f
          const std::string reason = state.result.complete ? std::string() : state.result.reason;
          if (reason != state.logged) {
              state.logged = reason;
-@@ -4797,23 +4967,44 @@ bool TextureProcessor::WriteModUSDA() {
+@@ -4797,23 +4969,44 @@ bool TextureProcessor::WriteModUSDA() {
          std::lock_guard<std::recursive_mutex> lock(m_mutex);
          visible = FallbackGuard::Select(m_processedMaterialInfo, worldEnabled, gameEnabled, guard);
      }
@@ -3270,7 +3287,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..8ae26916f6828558c0f856d4e8e0c06f
      return true;
  }
  
-@@ -4915,6 +5106,7 @@ void TextureProcessor::WorkerThreadFunc() {
+@@ -4915,6 +5108,7 @@ void TextureProcessor::WorkerThreadFunc() {
              Warning("[MaterialPipeline::ToPBR] Damaged game registry; starting empty and preserving old bytes on save\n");
          saveRegistry();
      }
@@ -3278,7 +3295,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..8ae26916f6828558c0f856d4e8e0c06f
      while (!m_shutdownRequested.load()) {
          WorkItem job;
          GameJob gameJob;
-@@ -4940,8 +5132,8 @@ void TextureProcessor::WorkerThreadFunc() {
+@@ -4940,8 +5134,8 @@ void TextureProcessor::WorkerThreadFunc() {
              if (MaterialFilter::IsNonSceneMaterialName(metadataName) || Policy::IsImportedMaterialName(metadataName)) {
                  { std::lock_guard<std::recursive_mutex> lock(m_mutex); m_processedMaterials.insert(metadataName); }
                  { std::lock_guard<std::mutex> lock(m_queueMutex); m_queuedMaterials.erase(metadataName); }
@@ -3289,7 +3306,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..8ae26916f6828558c0f856d4e8e0c06f
                  std::lock_guard<std::mutex> lock(m_queueMutex); m_queuedMaterials.erase(metadataName);
              } else {
                  auto prepared=std::make_shared<PreparedSnapshot>(); prepared->name=metadataName;
-@@ -5161,12 +5353,24 @@ void TextureProcessor::WorkerThreadFunc() {
+@@ -5161,12 +5355,24 @@ void TextureProcessor::WorkerThreadFunc() {
          }
          const double workMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-workStart).count();
          m_maxDecodeMs.store((std::max)(m_maxDecodeMs.load(),workMs));
@@ -3317,7 +3334,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..8ae26916f6828558c0f856d4e8e0c06f
          m_backgroundProcessing.store(false);
      }
      if (SUCCEEDED(com)) CoUninitialize();
-@@ -5216,6 +5420,7 @@ int TextureProcessor::QueueMaterialsForProcessing() {
+@@ -5216,6 +5422,7 @@ int TextureProcessor::QueueMaterialsForProcessing() {
      
      // Start worker thread if not running
      StartWorkerThread();
@@ -3325,7 +3342,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..8ae26916f6828558c0f856d4e8e0c06f
      
      // Reset processed count for this batch
      m_lastProcessedCount.store(0, std::memory_order_relaxed);
-@@ -5248,8 +5453,7 @@ int TextureProcessor::QueueMaterialsForProcessing() {
+@@ -5248,8 +5455,7 @@ int TextureProcessor::QueueMaterialsForProcessing() {
                  m_processedMaterials.insert(matName);
                  continue;
              }
@@ -3335,7 +3352,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..8ae26916f6828558c0f856d4e8e0c06f
  
              auto processedIt = m_processedMaterials.find(matName);
              if (processedIt != m_processedMaterials.end()) {
-@@ -5381,13 +5585,13 @@ LUA_FUNCTION(ToPBR_IsInitialized) {
+@@ -5381,13 +5587,13 @@ LUA_FUNCTION(ToPBR_IsInitialized) {
      return 1;
  }
  
@@ -3351,16 +3368,26 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..8ae26916f6828558c0f856d4e8e0c06f
      processor.SetEnabled(false);
      return false;
  }
-@@ -5418,7 +5622,7 @@ LUA_FUNCTION(ToPBR_SetEnabled) {
-     bool enabled = LUA->GetBool(1);
+@@ -5415,14 +5621,11 @@ LUA_FUNCTION(ToPBR_SetEnabled) {
+         return 0;
+     }
+     
+-    bool enabled = LUA->GetBool(1);
++    // ADR 0672: false pauses the conversion, which the game's Lua asks for while the game draws with its own shaders. R19
++    // (ADR 0112): true only ends the pause; whether anything is converted is the player's rtx_pbr.
      auto& processor = MaterialPipeline::ToPBR::TextureProcessor::Instance();
-     const bool was = processor.IsEnabled();
+-    const bool was = processor.IsEnabled();
 -    // R19 (ADR 0112): true takes effect only while the player's rtx_topbr_enabled is on.
-+    // R19 (ADR 0112): true takes effect only while the player's rtx_pbr is on.
-     processor.SetEnabled(enabled);
-     if (was != processor.IsEnabled() && processor.IsDebugOutputEnabled()) {
-         Msg("[MaterialPipeline::ToPBR] ToPBR conversion %s\n", processor.IsEnabled() ? "ENABLED" : "DISABLED");
-@@ -5585,10 +5789,10 @@ LUA_FUNCTION(ToPBR_ConvertTexture) {
+-    processor.SetEnabled(enabled);
+-    if (was != processor.IsEnabled() && processor.IsDebugOutputEnabled()) {
+-        Msg("[MaterialPipeline::ToPBR] ToPBR conversion %s\n", processor.IsEnabled() ? "ENABLED" : "DISABLED");
+-    }
++    processor.PauseSurfaces(!LUA->GetBool(1));
++    processor.SyncSurfaces();
+     return 0;
+ }
+ 
+@@ -5585,10 +5788,10 @@ LUA_FUNCTION(ToPBR_ConvertTexture) {
      const char* path = LUA->GetString(1);
      bool isNormalMap = LUA->IsType(2, GarrysMod::Lua::Type::Bool) ? LUA->GetBool(2) : false;
  
@@ -3373,7 +3400,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..8ae26916f6828558c0f856d4e8e0c06f
          LUA->PushString("0x0");
          return 1;
      }
-@@ -5917,7 +6121,6 @@ LUA_FUNCTION(ToPBR_ProcessSingleMaterial) {
+@@ -5917,7 +6120,6 @@ LUA_FUNCTION(ToPBR_ProcessSingleMaterial) {
      }
      
      const char* matName = LUA->GetString(1);
@@ -3381,7 +3408,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..8ae26916f6828558c0f856d4e8e0c06f
      bool result = MaterialPipeline::ToPBR::TextureProcessor::Instance().ProcessSingleMaterial(matName);
      LUA->PushBool(result);
      return 1;
-@@ -5938,58 +6141,90 @@ LUA_FUNCTION(ToPBR_NeedsUSDAUpdate) {
+@@ -5938,58 +6140,90 @@ LUA_FUNCTION(ToPBR_NeedsUSDAUpdate) {
  // =========================================================================
  
  LUA_FUNCTION(ToPBR_QueueMaterialsForProcessing) {
@@ -3509,7 +3536,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..8ae26916f6828558c0f856d4e8e0c06f
  
  LUA_FUNCTION(ToPBR_IsProcessingInBackground) {
      LUA->PushBool(MaterialPipeline::ToPBR::TextureProcessor::Instance().IsProcessingInBackground());
-@@ -6117,15 +6352,23 @@ void InitializeToPBRLuaBindings(GarrysMod::Lua::ILuaBase* LUA) {
+@@ -6117,15 +6351,23 @@ void InitializeToPBRLuaBindings(GarrysMod::Lua::ILuaBase* LUA) {
      LUA->PushCFunction(ToPBR_QueueMaterialsForProcessing);
      LUA->SetField(-2, "QueueMaterialsForProcessing");
  
@@ -3543,7 +3570,7 @@ index cf464c11e11135004dabdca613a899fc5652fc8a..8ae26916f6828558c0f856d4e8e0c06f
      LUA->PushCFunction(ToPBR_IsProcessingInBackground);
      LUA->SetField(-2, "IsProcessingInBackground");
 diff --git a/source/material_pipeline/to_pbr/to_pbr.h b/source/material_pipeline/to_pbr/to_pbr.h
-index d26a03629d4f2f03906ffbc482954aed9ad5e763..8b7d940c5f6d26dcb33e7f46df96ede21ba1ef94 100644
+index d26a03629d4f2f03906ffbc482954aed9ad5e763..6fcb942f67f9acd757425c8e13ee61c1299d70e9 100644
 --- a/source/material_pipeline/to_pbr/to_pbr.h
 +++ b/source/material_pipeline/to_pbr/to_pbr.h
 @@ -21,7 +21,7 @@
@@ -3574,7 +3601,7 @@ index d26a03629d4f2f03906ffbc482954aed9ad5e763..8b7d940c5f6d26dcb33e7f46df96ede2
      void SetEnabled(bool enabled);
      void PumpSnapshots();
      void SetGameEnabled(bool enabled);
-@@ -377,11 +378,17 @@ public:
+@@ -377,11 +378,18 @@ public:
      bool RescanGameSource(const std::string& source, const std::string& prefix);
      bool IsEnabled() const { return m_enabled.load(std::memory_order_relaxed); }
  
@@ -3587,6 +3614,7 @@ index d26a03629d4f2f03906ffbc482954aed9ad5e763..8b7d940c5f6d26dcb33e7f46df96ede2
 +    // ADR 0672). Where and how is the player's rtx_pbr_... settings, which SyncSurfaces reads on the game thread; the
 +    // game's Lua only names what there is: the map, models by what they are on. Game thread, all of these.
 +    void SyncSurfaces();
++    void PauseSurfaces(bool paused) { m_paused = paused; } // While the game draws with its own shaders.
 +    bool StartMap(const std::string& map);
 +    void OfferModel(const std::string& model, uint32_t kinds);
 +    void OfferMaterials(const std::vector<std::pair<std::string, uint32_t>>& names);
@@ -3597,7 +3625,7 @@ index d26a03629d4f2f03906ffbc482954aed9ad5e763..8b7d940c5f6d26dcb33e7f46df96ede2
  
      // Enable/disable auto-processing of new materials
      void SetAutoProcessing(bool enabled) { m_autoProcessing = enabled; }
-@@ -675,7 +682,23 @@ private:
+@@ -675,7 +683,24 @@ private:
      bool m_gameRegistrySaveWarned = false; // Worker-only, once per module session across worker restarts.
      std::atomic<bool> m_gameEnabled{false};
      std::chrono::steady_clock::time_point m_lastSettingCheck{}; // Game thread: PumpSnapshots' player-setting check.
@@ -3605,6 +3633,7 @@ index d26a03629d4f2f03906ffbc482954aed9ad5e763..8b7d940c5f6d26dcb33e7f46df96ede2
 +    // ADR 0672. The converter lives from Initialize to Shutdown; its hooks run on its own threads.
 +    std::unique_ptr<Surface::Converter> m_surfaces;
 +    std::string m_map;                                            // Game thread.
++    bool m_paused = false;                                        // Game thread.
 +    std::shared_ptr<const std::unordered_set<uint64_t>> m_authored; // What other mods replace, as last scanned; atomic access.
 +    // The materials with a handler of their own (community PBR formats, see-through glass), as the converter names them:
 +    // only they take the road through the texture tracker.
@@ -3809,10 +3838,10 @@ index f4f4c57f8121b59d5f9bee0a0c86fdcce5e07375..4f20b6a2c5f36102358ac8a5d6780d7a
  // @param stream - Output stream
 diff --git a/tests/surface_pbr_test.cpp b/tests/surface_pbr_test.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..0bc825a4c398af30b4f00ddb1d404c9c9a8bfa28
+index 0000000000000000000000000000000000000000..11e5c18ca2933eeeb69008062013834e87af7605
 --- /dev/null
 +++ b/tests/surface_pbr_test.cpp
-@@ -0,0 +1,231 @@
+@@ -0,0 +1,239 @@
 +// GPL-2.0. The surface converter (the native loader's ADR 0672) without the game: texture hashes, names, material files,
 +// maps that claim nothing without evidence, and the converter on a small game made up in memory.
 +// cl /std:c++17 /EHsc /W4 /WX /DNOMINMAX tests\surface_pbr_test.cpp source\material_pipeline\to_pbr\surface_converter.cpp
@@ -3931,7 +3960,15 @@ index 0000000000000000000000000000000000000000..0bc825a4c398af30b4f00ddb1d404c9c
 +        else (void)0;
 +    }
 +    const Maps tile = Make(p, Class::Tile, 1, {}, {}, {}, true);
++    const Maps plain = Make(p, Class::Concrete, 1, {}, {}, {}, true);
++    CHECK(std::fabs(tile.sx.v[16 * 64 + 20]) < .01f && std::fabs(tile.sx.v[16 * 64 + 31]) > .1f && plain.sx.v[16 * 64 + 20] != 0); // Glaze is smooth, its joints are not.
 +    CHECK(tile.rough.v[33 * 64 + 33 - 32] > tile.rough.v[16 * 64 + 16] + .1f); // Joints are rougher than the glaze.
++    Seen shiny; // A network that sees metal and polish everywhere, and is sure of it.
++    shiny.metal = Plane(64, 64, 1); shiny.rough = Plane(64, 64, 0); shiny.sure = Plane(64, 64, 1);
++    for (const Class c : {Class::Concrete, Class::Brick, Class::Ground, Class::Fabric, Class::Skin}) {
++        const Maps m = Make(p, c, 1, {}, shiny, {}, true);
++        for (std::size_t i = 0; i < m.rough.v.size(); i += 53) CHECK(m.rough.v[i] > RecipeOf(c).roughLow - .02f && m.metal.v[i] == 0);
++    }
 +    const Files f = Pack(tile);
 +    CHECK(f.normal.size() == 148 + 64 * 64 + 32 * 32 + 16 * 16 + 8 * 8 + 16 + 16 + 16 && f.rough.size() * 2 == f.normal.size() + 148);
 +}
