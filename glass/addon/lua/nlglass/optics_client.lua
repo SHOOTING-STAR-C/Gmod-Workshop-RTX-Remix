@@ -58,6 +58,9 @@ function V.Tell()
     for _,slot in ipairs(V.slots.all) do add(slot) end
     add(ghost.slot)
     local ok,why,later=module.SetOptics(rows)
+    if ok and V.known==false then -- it takes them only now: what was drawn otherwise so far waits for the picture in which it has them
+        for _,slot in ipairs(V.slots.all) do slot.ready=FrameNumber()+V.SOON end
+    end
     V.known,V.why=ok==true,why
     if not ok and later then V.again=RealTime()+1 end -- (the renderer is not ready yet)
 end
