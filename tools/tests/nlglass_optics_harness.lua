@@ -3,6 +3,7 @@
 -- luajit nlglass_optics_harness.lua <glass/addon/lua> physics                     their collision: convex parts, inside and thick enough
 -- luajit nlglass_optics_harness.lua <glass/addon/lua> looks                       the text, nature's numbers, focal lengths, weights, slots, where a body stands
 -- luajit nlglass_optics_harness.lua <glass/addon/lua> engine                      tool, entity, server and a player's computer on a game of paper
+-- luajit nlglass_optics_harness.lua <glass/addon/lua> page                        the tool's page and the group on the settings page
 -- luajit nlglass_optics_harness.lua <glass/addon/lua> dump <shape> [numbers...]   its glass as text, a line a triangle: nine places, nine normals
 local root,mode=assert(arg[1],"the add-on's lua folder").."/nlglass/",assert(arg[2],"what to do")
 local O=dofile(root.."optics_shapes.lua")
@@ -237,6 +238,62 @@ if mode=="looks" then
         near(low,O.GAP,1e-6,s.id.." stands")
     end end end end
     print("looks OK") return
+end
+-- The tool's page, and the group on the settings page, on controls of paper: what is moved there reaches the one text, and what the text says is shown.
+if mode=="page" then
+    local time,late,convars,words=100,{},{nlglass_optics_optic="",nlglass_optics_stands="1",nlglass_optics_frozen="1",rtx_water_caustics="100"},{}
+    function RealTime() return time end timer={Simple=function(_,f) late[#late+1]=f end} function IsValid(v) return type(v)=="table" and not v.gone end
+    function GetConVar(n) return convars[n] and {GetString=function() return convars[n] end,GetInt=function() return tonumber(convars[n]) end,GetFloat=function() return tonumber(convars[n]) end} end
+    function CreateClientConVar(n,d) convars[n]=d return GetConVar(n) end
+    function RunConsoleCommand(n,v) late[#late+1]=function() assert(convars[n],n) convars[n]=v end end
+    function Color(r,g,b) return {r=r,g=g,b=b,a=255} end function math.Clamp(v,a,b) return math.max(a,math.min(b,v)) end
+    surface={SetFont=function() end,GetTextSize=function() return 10,13 end,SetDrawColor=function(r,g,b) assert(r and g and b) end,DrawRect=function(x,y,w,h) assert(w>=0 and h>=0) end} draw={RoundedBox=function() end}
+    language={Add=function(k,v) words[k]=v end} file={Exists=function() return false end}
+    local spoken={} NLGlass.I18n={L=function(t) assert(type(t)=="string" and t~="","words") spoken[t]=true return t end,Phrase=function(k,t) words[k]=t end} NLGlass.Config={Debris={}}
+    local all={}
+    local function control(kind) local c={kind=kind,items={},on=true} all[#all+1]=c
+        function c:SetEnabled(v) self.on=v end function c:GetChildren() return {} end function c:SetAlpha() end function c:IsHovered() return false end function c:SetTall(v) self.tall=v end function c:GetTall() return self.tall end
+        function c:SetText(t) self.text=t end function c:GetText() return self.text end function c:SetName(t) self.text=t end function c:SetTooltip(t) self.tip=t end function c:SetSize() end function c:SetPos() end function c:InvalidateParent() end
+        function c:GetValue() return self.value end function c:GetChecked() return self.value==true end function c:SetValue(v) if self.value==v then return end self.value=v if self.OnValueChanged then self:OnValueChanged(v) end if self.OnChange then self:OnChange(v) end end
+        return c end
+    vgui={Create=function(kind,parent) local c=control(kind)
+        if kind=="DForm" then
+            function c:Help(t) local l=control("words") l.text=t self.items[#self.items+1]=l return l end c.ControlHelp=c.Help
+            function c:NumSlider(t,cv,lo,hi,dec) assert(lo<hi and dec) local s_=control("slider") s_.name,s_.cv,s_.lo,s_.hi=self.items[#self.items] and self.items[#self.items].text,cv,lo,hi self.items[#self.items+1]=s_ return s_ end
+            function c:CheckBox(t,cv) local b=control("check") b.name,b.cv=t,cv self.items[#self.items+1]=b return b end
+            function c:ComboBox() local b=control("combo") b.choices={} function b:AddChoice(t,v,sel) self.choices[#self.choices+1]=v if sel then self.chosen=v end end function b:ChooseOptionID(i) self.chosen=self.choices[i] if self.OnSelect then self:OnSelect(i,"",self.chosen) end end self.items[#self.items+1]=b return b end
+            function c:Button(t) local b=control("button") b.name=t self.items[#self.items+1]=b return b end
+            function c:AddItem(i) self.items[#self.items+1]=i end function c:Clear() for _,i in ipairs(self.items) do i.gone=true end self.items={} end
+        elseif kind=="DColorMixer" then for _,n in ipairs({"SetAlphaBar","SetPalette","SetWangs"}) do c[n]=function() end end function c:SetColor(v) self.color=v if self.ValueChanged then self:ValueChanged(v) end end function c:GetColor() return self.color end end
+        return c end}
+    local P=dofile(root.."optics_panel.lua") local page=vgui.Create("DForm") page.items={} P.Build(page)
+    local function step() for _=1,3 do time=time+.4 local now=late late={} for _,f in ipairs(now) do f() end page:Think() end end step()
+    local function find(kind,name) for i=#all,1,-1 do local c=all[i] if c.kind==kind and not c.gone and (not name or c.name==name) then return c end end error(kind.." "..tostring(name)) end
+    local function text() return X.Decode(convars.nlglass_optics_optic) end
+    -- each material: its own numbers, what it does not have is grey, and it draws itself
+    local buttons={} for _,c in ipairs(all) do if c.kind=="DButton" and c.tip then buttons[#buttons+1]=c c:Paint(34,34) end end assert(#buttons==16)
+    local i=0 for _,p in ipairs(X.Looks) do if not p.quiet then i=i+1 assert(buttons[i].tip==p.name) buttons[i]:DoClick() step() local look=text() assert(X.Encode(look)==X.Encode(X.Look(p.id)),p.id)
+        for name,on in pairs({["Refraction"]=not p.metal,["Roughness (%)"]=true,["Thickness of the walls"]=false}) do assert(find("slider",name).on==on,p.id..": "..name) end assert(math.abs(find("slider","Refraction").value-look.index)<.006) end end
+    buttons[1]:DoClick() step()
+    find("slider","Refraction"):SetValue(2.004) find("slider","Depth of the colour (%)"):SetValue(250.4) find("DColorMixer"):SetColor(Color(1,2,3)) find("check","Hollow, as a bulb or a bottle"):SetValue(true) step()
+    local look=text() assert(look.index==2.004 and look.density==250 and look.b==3 and look.wall==1) assert(find("slider","Thickness of the walls").on and not find("slider","Colours of the rainbow (%)").on) find("slider","Thickness of the walls"):SetValue(3) step() assert(text().wall==3)
+    find("button","As in nature"):DoClick() step() assert(X.Encode((text()))==X.Encode(X.Look("crown"))) assert(not find("check","Hollow, as a bulb or a bottle").value)
+    -- each shape: its sizes, remembered, where its light meets
+    local function choose(id) for _,c in ipairs(all) do if c.kind=="combo" and not c.gone and #c.choices==11 then c:OnSelect(0,"",id) return end end end
+    for _,s_ in ipairs(O.Shapes) do
+        if s_.id~="prism" then choose(s_.id) end step()
+        local _,shape,sizes=text() assert(shape==s_.id,shape) for k,d in ipairs(s_.sizes) do assert(sizes[k]==d[2] and find("slider",d[6]).value==d[2]) end
+        find("slider",s_.sizes[1][6]):SetValue(s_.sizes[1][3]) step() assert(select(3,text())[1]==s_.sizes[1][3])
+    end
+    choose("sphere") step() assert(select(3,text())[1]==4,"as it was left") find("button","Usual size"):DoClick() step() assert(select(3,text())[1]==40)
+    -- somebody else writes the text: the page follows
+    convars.nlglass_optics_optic="1 gold 1.5 100 ffe59e 100 3 0 prism 90 44 100" step() assert(find("slider","Angle at its edge (degrees)").value==100 and not find("slider","Refraction").on and P.shape=="prism") convars.nlglass_optics_optic="rubbish" step() assert(P.shape=="prism")
+    local said={} for _,s_ in ipairs(O.Shapes) do for _,id in ipairs({"crown","diamond","gold"}) do said[P.Focus(X.Look(id),s_.id,O.Defaults(s_.id))]=true end end look=X.Look("crown") look.wall=1 said[P.Focus(look,"sphere",{40})]=true look.wall,look.index=0,1 said[P.Focus(look,"sphere",{40})]=true
+    local n=0 for _ in pairs(said) do n=n+1 end assert(said["Sunlight meets 92 units (2.3 m) behind it."] and n>=9,"nine ways to say it: "..n)
+    -- the settings
+    local K=dofile(root.."caustics.lua") local settings=vgui.Create("DForm") K.Rows(settings) local form=settings.items[1] local box for _,c in ipairs(form.items) do if c.kind=="combo" then box=c end end
+    assert(box.chosen==2 and #NLGlass.Config.Debris==4) box:Think() assert(form.items[6].on) box:OnSelect(0,"",0) step() box:Think() assert(convars.rtx_glass_caustics=="0" and box.chosen==0) for _,c in ipairs(form.items) do if c.cv and c.cv:find("caustics_") then assert(not c.on,c.cv) end if c.cv=="rtx_water_caustics" then assert(c.on) end end
+    print("page OK") return
 end
 -- The tool, the entity, the server's list and a player's computer, on a game of paper.
 local V={} V.__index=V function Vector(x,y,z) return setmetatable({x=x or 0,y=y or 0,z=z or 0},V) end

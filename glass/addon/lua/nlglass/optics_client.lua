@@ -306,7 +306,7 @@ function V.Clear()
     for index in pairs(V.props) do V.Prop(index,"") end
     forget() V.slots.Clear() V.Stir()
 end
-hook.Add("ShutDown","NLGlass.OpticsClear",V.Clear)
+hook.Add("ShutDown","NLGlass.OpticsClear",function() V.Clear() if V.known then V.module.SetOptics({}) end end) -- (the renderer outlives the map)
 hook.Add("EntityRemoved","NLGlass.OpticsProps",function(ent) -- (looked up again by its number if it comes back)
     local r=V.looks>0 and V.props[ent:EntIndex()]
     if r and r.ent==ent then r.ent,r.given,r.shows=nil,nil,nil end

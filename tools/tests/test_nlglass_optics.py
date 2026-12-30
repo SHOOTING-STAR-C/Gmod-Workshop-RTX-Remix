@@ -35,6 +35,9 @@ class OpticsLuaTests(unittest.TestCase):
     def test_tool_entity_server_and_client(self):
         self.assertIn('engine OK', self.run_mode('engine'))
 
+    def test_the_tools_page_and_the_settings(self):
+        self.assertIn('page OK', self.run_mode('page'))
+
     def test_a_mesh_as_text(self):
         rows = self.run_mode('dump', 'prism').splitlines()
         self.assertEqual([len(row.split()) for row in rows], [18] * 8)
