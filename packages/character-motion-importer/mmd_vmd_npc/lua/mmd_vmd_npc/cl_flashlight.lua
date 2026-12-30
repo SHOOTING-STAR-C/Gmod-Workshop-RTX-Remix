@@ -71,7 +71,7 @@ local RTX_BRIGHTNESS_DIVISOR = 4
 local Gain = include("mmd_vmd_npc/cl_light_gain.lua")
 if not istable(Gain) then Gain = nil end
 
-CreateClientConVar("mmd_vmd_npc_flashlight_shadow_focus", "1", true, false,
+CreateClientConVar("mmd_vmd_npc_flashlight_shadow_focus", "0", true, false,
     "Focus the RTX key light for visible shadows. Zero restores the original wide light.")
 
 CreateClientConVar("mmd_vmd_npc_flashlight_angle_yaw", "0", true, false, "RTX beam angle in degrees, positive to the right", -45, 45)
@@ -692,7 +692,7 @@ local function apply_flashlight()
         if MMDVMDNPC[KEY.ptField] then destroy_projected(KEY) end
         local scale = brightness / RTX_BRIGHTNESS_DIVISOR
         local halfAngle = math.Clamp(fov * 0.5, 1, 89)
-        if Gain and Gain.ShadowBeam and convar_bool("mmd_vmd_npc_flashlight_shadow_focus", true) then
+        if Gain and Gain.ShadowBeam and convar_bool("mmd_vmd_npc_flashlight_shadow_focus", false) then
             local centered = offRight == 0 and offUp == 0
             local boost, normal
             if centered and not aimPoint then aimPoint, normal = sightPoint(cameraPos, dir, LocalPlayer()) end
