@@ -183,7 +183,7 @@ end
 S.switch = function()
     basin(0, 0, 1300, 700, 0, 120, "tile/tilefloor013a", "tile/tilewall009a", 12) basin(3000, 0, 4000, 700, 0, 120, "tile/tilefloor013a", "tile/tilewall009a", 90, 100)
     map("a") assert(told:find("^1 650") or told:find(";1 650"), "calm") CALM = false K.Tell() eq(told, "2 3500 350 0.00 3000 0 4000 700", "no wind under a roof all the same") CALM = true
-    W.source, told = true, "x" K.Tell() eq(told, "x", "nothing is told while Source draws")
+    W.source, told = true, "x" K.Tell() eq(told, "x", "nothing is told while Source draws") eq(K.told, nil, "it waits for RTX, which tells what has no answer yet")
 end
 
 -- Water in the 3D skybox is not the map's, and what the camera there cannot see is.

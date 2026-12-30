@@ -2415,10 +2415,10 @@
    "git": {
     "repository": "<repo>",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "64e491a4b51916b6e4b966a8df4526a8c4f94cb4",
+    "commit": "8ecc97fe0902542a0200566b37de2003232f8f8e",
     "dirty": false
    },
-   "imported": "2026-12-30T11:41:51+00:00"
+   "imported": "2026-12-30T12:26:26+00:00"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_kinds.lua.md": {
    "source": "<repo>\\out\\tmp\\import\\fixes\\garrysmod\\garrysmod\\addons\\rtx_water\\lua\\rtx_water\\cl_kinds.lua.md",
@@ -3977,9 +3977,9 @@
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_kinds.lua": {
-   "size": 20019,
-   "sha256": "88ad5f97f386885999ef0acec94ee54d45b3d69cbfaffd0a2e0091aedf4616f0",
-   "mtime_ns": 1798630910945521800,
+   "size": 20121,
+   "sha256": "cfcf52386effb8e4f0cb4d0eefee74902e8489e610aac3b48d26ab7b109ed303",
+   "mtime_ns": 1798633586313119800,
    "stored": "plain"
   },
   "garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_kinds.lua.md": {

@@ -349,7 +349,8 @@ function K.Of(b) return b.chosen or b.named or b.kind end
 
 -- Tells the renderer which bodies lie still, and which have a roof.
 function K.Tell()
-	if not K.bodies or not W.running or W.source then return end
+	-- (what cannot be told now waits: W.Refresh tells it when RTX draws the picture again)
+	if not K.bodies or not W.running or W.source then K.told = nil return end
 	local calm, places = not W.cv.poolsCalm or W.cv.poolsCalm:GetBool(), {}
 	for _, b in ipairs(K.bodies) do
 		local flags = ((calm and K.Of(b) == "pool") and CALM or 0) + (b.roof and ROOF or 0)
