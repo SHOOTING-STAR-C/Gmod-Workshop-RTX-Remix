@@ -102,9 +102,9 @@ Pictures at 1920 by 1080 in a test copy of the public build, runtime 0254, RTX 5
 - `learnIrradiance` is compiled into the ray tracing shaders (ADR 0527): the first switch in a session costs 7 s of compiling in the background, during
   which the general shaders run. Timings need both sets made ready first.
 
-### A live change of the cache's quality preset loses the graphics device (not repaired)
+### A live change of the cache's quality preset lost the graphics device (repaired by runtime patch 0263)
 
-- **Players can reach it.** "Graphics preset" on the add-on's RTX tab sets `rtx.graphicsPreset` in the running game (`push` in `nativeloader_menu.lua`), and
+- **Players could reach it.** "Graphics preset" on the add-on's RTX tab sets `rtx.graphicsPreset` in the running game (`push` in `nativeloader_menu.lua`), and
   the renderer then changes the cache's preset (`applyIndirectPreset` in `rtx_options.cpp`). With `nativeloader_remix_reapply 1`, which is off by default, a saved
   choice is set again 4 s after each map start. The package uploaded on 30 December at 05:43 UTC (renderer 8b72b905) has both.
 - **11 of 12 live changes lost the device** and ended the game, in eleven starts on `gm_construct`:
@@ -131,13 +131,29 @@ Pictures at 1920 by 1080 in a test copy of the public build, runtime 0254, RTX 5
   tried. The machine was busy, so by the rule this run is a pointer and no proof.
 - **With the cache off during the change nothing is lost:** eight changes in a row (`rtx.integrateIndirectMode` 0, the preset, 2 again), each with a new
   network, went well. The next one, made directly, lost the device in the same start. The machine was quiet.
-- **The cause, as the code reads:** the training rounds set the training resolution, and that sets the size of the training buffers.
+- **The cause:** the training rounds set the training resolution, and that sets the size of the training buffers.
   `NrcContext::tryReallocateBuffer` lets go of the old buffer at once. A frame keeps only those buffers alive that it takes through `getBufferSlice`, and
   `TrainingRadiance` and `TrainingRadianceParams` are used by the library's commands alone. So frames still under way use memory that is gone. The context's destructor
   waits for the card, for this reason in its own comment, so a new context (another resolution, the cache off and on) is safe. The library keeps its own old networks
   long enough (`fork_nrc::Networks`). This code is NVIDIA's.
-- **To repair:** let every frame keep all of the context's buffers alive (`trackResource` in `NrcContext::queryAndTrain`), or wait for the card before a buffer is
-  replaced. No renderer with such a repair was built. Without a new renderer the tab could switch the cache off around the change.
+- **Repaired** by runtime patch 0263 ([ADR 0731](decisions/0731-the-radiance-caches-buffers-live-as-long-as-the-frames-that-use-them.md)): each command list with commands of
+  the library holds all of its buffers (`NrcContext::keepBuffersForFrame`). Two starts on `gm_construct` at 1080p:
+
+  | | patches to 0262 (5777ee60) | patches to 0263 (1132a1d5) |
+  |---|---|---|
+  | The tab's setting changed | device lost at the first change | 24 changes, 18 of them to another preset of the cache, alive |
+  | The cache's preset, one by one and three at a time | | 21 and 24 changes, alive |
+  | Training rounds, path length, smallest feature alone | | 10, 10 and 6 changes, alive |
+  | Errors of the graphics driver | 105 | 0 |
+  | Frame time | 3.48, 3.48, 3.49 ms | 3.39, 3.35, 3.38 ms |
+
+  The first start was on a quiet machine. Light at the doorway after three changes: 1.25 steps of 255 off the picture without the cache, while two such pictures differ by 1.04
+  (single pixels, not the blocks of the tables above). The packaged file, f6fd3d12, has the same code; it was built again after the fork's list of touched files
+  got its entry. 8 more changes through the tab in a start of its own did no harm either.
+- **Memory after many changes:** the renderer's own stays the same (1083 MB allocated, 188 MB of buffers, before and after 21 changes). What the driver counts grew from 1980 to
+  2759 MB, 37 MB for each network: the library keeps an old one until the new one has lived longer (runtime patch 0153). After all 95 changes it
+  was 5007 MB, and 2283 MB once the last network had lived 45 seconds. What stays above the start is probably the shaders prepared for the other presets and for the mode
+  without the cache.
 - Started with a preset, as the loader's low and medium tiers do, the game runs. The fault of the see-through texels is small there: 1.0 and 0.7 off at the doorway as
   shipped, 0.7 and 0.6 without the division.
 

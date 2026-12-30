@@ -18,6 +18,14 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   **Next:** the same threads for the first load of such a map; the fixes' worker, which reads some 250 textures of a packed map again after each
   return to RTX.
 
+- **2026-12-30 UTC · Claude · Another graphics preset while you play** ([0731](../decisions/0731-the-radiance-caches-buffers-live-as-long-as-the-frames-that-use-them.md)), on
+  `claude/preset-crash`. "Graphics preset" on the RTX tab, changed in a running game, lost the graphics device. Runtime patch 0263 keeps the radiance
+  cache's buffers until the frames that use them are done; the renderer is built from patches 0001 to 0263.
+  **Evidence:** 95 live changes in one start without a loss, 24 of them through the tab; the renderer before lost the device at the first
+  ([RESEARCH](../RESEARCH.md#a-live-change-of-the-caches-quality-preset-lost-the-graphics-device-repaired-by-runtime-patch-0263)).
+  **Not run:** the complete `tools\test.ps1`, a package build, the x86-64 and dev branches. **Next:** the owner's merge. NVIDIA's own source has the
+  same gap; telling them is the owner's decision.
+
 - **2026-12-30 UTC · Claude · Warm light in the shade** ([0730](../decisions/0730-the-radiance-cache-learns-the-light-itself.md)), on
   `claude/stoic-murdock-50f8c9`. The fading light in the shade from the [review of pull request 64](pr64-review-report.md#known-limits): NVIDIA's radiance cache
   learnt light divided by a surface's colour times its opacity, and see-through hair upset it. One line in the generated renderer layer switches the
@@ -27,11 +35,7 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   round: the cache could divide by reflectance plus transparency instead. Beside it: `tools\steam\overlay.py --branch` does not find
   `config/dxvk/01_classic_remix_defaults.conf` for a changed `layers/classic_remix_defaults.conf`, because the package gives layers a number; name the
   place by hand until that is repaired.
-  **Found and not repaired, and players can reach it:** "Graphics preset" on the add-on's RTX tab, changed in the running game, loses the graphics device and ends the
-  game, with either setting and on the published renderer
-  ([RESEARCH](../RESEARCH.md#a-live-change-of-the-caches-quality-preset-loses-the-graphics-device-not-repaired)). As the code reads, the renderer lets go of the cache's
-  training buffers while earlier frames still use them. **For the next renderer round:** keep them alive per frame in `NrcContext::queryAndTrain`, or wait for the
-  card before they are replaced.
+  **Found there:** another graphics preset in a running game lost the graphics device; repaired since, see the entry above.
 
 - **2026-12-30 UTC · Claude · [Surface materials](../decisions/0672-surface-pbr-from-names-and-pictures.md)** on
   `claude/topbr-materials` after `d792dad13`. The fixes module converts every opaque texture of maps, props, weapons, hands, characters
