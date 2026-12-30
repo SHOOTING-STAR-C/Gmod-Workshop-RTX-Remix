@@ -9,8 +9,8 @@ The direct and the indirect integration read it, and shadow rays to these lamps 
 such bodies. Nothing runs without one.
 ---
  RtxOptions.md                                 |    5 +
- docs/Caustics.md                              |   76 +
- docs/fork-touchpoints.md                      |   33 +
+ docs/Caustics.md                              |   80 +
+ docs/fork-touchpoints.md                      |   36 +
  i18n/fr.po                                    |   50 +
  i18n/ja.po                                    |   50 +
  i18n/ko.po                                    |   50 +
@@ -26,11 +26,14 @@ such bodies. Nothing runs without one.
  src/dxvk/meson.build                          |    6 +
  src/dxvk/rtx_render/rtx_accel_manager.cpp     |    4 +
  src/dxvk/rtx_render/rtx_accel_manager.h       |    4 +
- src/dxvk/rtx_render/rtx_context.cpp           |    6 +-
- src/dxvk/rtx_render/rtx_fork_caustics.cpp     |  874 ++++++++++
- src/dxvk/rtx_render/rtx_fork_caustics.h       |   57 +
- src/dxvk/rtx_render/rtx_fork_optics.cpp       |  147 ++
+ src/dxvk/rtx_render/rtx_context.cpp           |    9 +-
+ src/dxvk/rtx_render/rtx_fork_caustics.cpp     |  857 +++++++++
+ src/dxvk/rtx_render/rtx_fork_caustics.h       |   60 +
+ .../rtx_render/rtx_fork_caustics_shares.h     |  141 ++
+ src/dxvk/rtx_render/rtx_fork_matter.h         |    2 +-
+ src/dxvk/rtx_render/rtx_fork_optics.cpp       |  157 ++
  src/dxvk/rtx_render/rtx_fork_optics.h         |   29 +
+ src/dxvk/rtx_render/rtx_gmod_raster.cpp       |    1 +
  src/dxvk/rtx_render/rtx_instance_manager.cpp  |    4 +-
  src/dxvk/rtx_render/rtx_material_data.h       |    4 +
  src/dxvk/rtx_render/rtx_materials.h           |   40 +-
@@ -39,7 +42,7 @@ such bodies. Nothing runs without one.
  .../rtx_pathtracer_integrate_direct.cpp       |    9 +
  .../rtx_pathtracer_integrate_indirect.cpp     |    5 +
  src/dxvk/rtx_render/rtx_remix_api.cpp         |   18 +
- src/dxvk/rtx_render/rtx_scene_manager.cpp     |   22 +-
+ src/dxvk/rtx_render/rtx_scene_manager.cpp     |   25 +-
  .../shaders/rtx/algorithm/glass_light.slangh  |   63 +-
  .../shaders/rtx/algorithm/glass_light_args.h  |    2 +-
  .../rtx/algorithm/integrator_direct.slangh    |   20 +
@@ -47,11 +50,11 @@ such bodies. Nothing runs without one.
  .../shaders/rtx/algorithm/visibility.slangh   |   10 +-
  .../surface_material/surface_material.h       |    6 +-
  .../translucent_surface_material.slangh       |    3 +-
- .../rtx/pass/caustics/caustics.comp.slang     | 1509 +++++++++++++++++
+ .../rtx/pass/caustics/caustics.comp.slang     | 1525 +++++++++++++++++
  .../shaders/rtx/pass/caustics/caustics_args.h |   57 +
  .../pass/caustics/caustics_binding_indices.h  |   32 +
  .../rtx/pass/caustics/caustics_gather.slangh  |   89 +
- .../rtx/pass/caustics/caustics_optics.h       |  285 ++++
+ .../rtx/pass/caustics/caustics_optics.h       |  295 ++++
  .../rtx/pass/caustics/caustics_pages.slangh   |   68 +
  .../rtx/pass/caustics/caustics_pass_args.h    |   61 +
  .../integrate_direct_binding_indices.h        |    3 +
@@ -61,12 +64,14 @@ such bodies. Nothing runs without one.
  src/dxvk/shaders/rtx/pass/raytrace_args.h     |    4 +
  .../shaders/rtx/utility/shared_constants.h    |    2 +
  src/mdl/Base/AperturePBR_Translucent.mdl      |   23 +
- tests/rtx/unit/meson.build                    |    5 +
- tests/rtx/unit/test_caustics_optics.cpp       |  264 +++
- 55 files changed, 4311 insertions(+), 13 deletions(-)
+ tests/rtx/unit/meson.build                    |   10 +
+ tests/rtx/unit/test_caustics_optics.cpp       |  291 ++++
+ tests/rtx/unit/test_caustics_shares.cpp       |  144 ++
+ 59 files changed, 4663 insertions(+), 16 deletions(-)
  create mode 100644 docs/Caustics.md
  create mode 100644 src/dxvk/rtx_render/rtx_fork_caustics.cpp
  create mode 100644 src/dxvk/rtx_render/rtx_fork_caustics.h
+ create mode 100644 src/dxvk/rtx_render/rtx_fork_caustics_shares.h
  create mode 100644 src/dxvk/rtx_render/rtx_fork_optics.cpp
  create mode 100644 src/dxvk/rtx_render/rtx_fork_optics.h
  create mode 100644 src/dxvk/rtx_render/rtx_optics_api.h
@@ -79,6 +84,7 @@ such bodies. Nothing runs without one.
  create mode 100644 src/dxvk/shaders/rtx/pass/caustics/caustics_pages.slangh
  create mode 100644 src/dxvk/shaders/rtx/pass/caustics/caustics_pass_args.h
  create mode 100644 tests/rtx/unit/test_caustics_optics.cpp
+ create mode 100644 tests/rtx/unit/test_caustics_shares.cpp
 
 diff --git a/RtxOptions.md b/RtxOptions.md
 index 83c68b5f5..cde8123a2 100644
@@ -98,10 +104,10 @@ index 83c68b5f5..cde8123a2 100644
  |rtx.gmod.glassEdgeGlints|float|2|0|16|How bright the sun, the moon and lamps show on the edges, faces and cracks of closed bodies of glass: broken panes and shards\. 1 is real glass, 0 turns it off\.|
 diff --git a/docs/Caustics.md b/docs/Caustics.md
 new file mode 100644
-index 000000000..3d8aea051
+index 000000000..e19163255
 --- /dev/null
 +++ b/docs/Caustics.md
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,80 @@
 +# Light Through Glass
 +
 +Lenses, prisms, balls of crystal and mirrors throw light onto what stands around them: a bright spot behind a lens, a rainbow behind a prism, a
@@ -138,14 +144,17 @@ index 000000000..3d8aea051
 +rainbow has no steps. All bands together are white, and one thread writes all of them.
 +
 +The lists of cells to cut and of images to write have a fixed size. Each lattice has a share of them by the brightness of its light and its size in
-+sight, and one that asks for more, such as a cut gem, keeps its cells coarser (`shareRefinement`). When the pages run short the texels grow. The counts
-+of a few frames ago decide, so a still scene comes to rest and does not flicker.
++sight, and one that asks for more, such as a cut gem, keeps its cells coarser (`rtx_fork_caustics_shares.h`). When the pages run short the texels grow.
++The counts of a few frames ago decide, and what once was too fine for a share is not tried again while nothing moves: a still scene comes to rest.
++
++No thread writes more than a few texels, whatever a photon says of the size of its image: light that grazes the ground for miles is left out.
 +
 +## What it costs
 +
 +| | Video memory | Followed |
 +|---|---|---|
 +| Nothing of glass or metal within the range | 0, given back after 300 frames | never |
++| Source draws the game | 0, given back at once | never |
 +| Bodies that no light reaches | that of the quality | every eighth frame |
 +| Nothing moves, low and medium | 7 and 14 MiB | every second frame, for what may walk through the light |
 +| Else | 7, 14 or 26 MiB | every frame |
@@ -176,13 +185,14 @@ index 000000000..3d8aea051
 +- A body that is not closed throws light as if thin where a face is missing.
 +- Fog does not show the beams.
 +
-+`test_caustics_optics` checks the arithmetic against textbook cases. With the environment variable `RTX_CAUSTICS_STATS` set, the log says every
++Skinned bodies, such as ragdolls, get their lattice around the box of their bones. `test_caustics_optics` checks the arithmetic against textbook cases,
++and `test_caustics_shares` plays scenes through the shares. With the environment variable `RTX_CAUSTICS_STATS` set, the log says every
 +hundred frames how full the lists are.
 diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
-index b0b5f319a..4772e4b2d 100644
+index b0b5f319a..d8b5b6e37 100644
 --- a/docs/fork-touchpoints.md
 +++ b/docs/fork-touchpoints.md
-@@ -5239,3 +5239,36 @@ Which bodies of water are pools the game says, one place for each of them ([docs
+@@ -5239,3 +5239,39 @@ Which bodies of water are pools the game says, one place for each of them ([docs
  - **`src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh`** - **inline**: water of a kind that lies still
    does not take the normal map.
  - **`src/dxvk/meson.build`**, **`tests/rtx/unit/meson.build`**, **`RtxOptions.md`**.
@@ -198,11 +208,12 @@ index b0b5f319a..4772e4b2d 100644
 +
 +- `src/dxvk/rtx_render/rtx_optics_api.h` — the exports' C types (a byte-identical copy goes with the modules that call them);
 +  `rtx_optics_exports.h` — their declarations. `rtx_fork_optics.cpp/.h` — the list, and the materials made of it.
-+- `src/dxvk/rtx_render/rtx_fork_caustics.cpp/.h` — chooses bodies and lamps, owns the memory and runs the passes.
++- `src/dxvk/rtx_render/rtx_fork_caustics.cpp/.h` — chooses bodies and lamps, owns the memory and runs the passes. `rtx_fork_caustics_shares.h` — how
++  the lattices share the lists of a fixed size.
 +- `src/dxvk/shaders/rtx/pass/caustics/caustics_optics.h` — the optics, plain code also compiled by the test; `caustics.comp.slang` — the passes;
 +  `caustics_pages.slangh` — where the light lies; `caustics_gather.slangh` — reads it; `caustics_args.h`, `caustics_pass_args.h`,
 +  `caustics_binding_indices.h`.
-+- `docs/Caustics.md`; `tests/rtx/unit/test_caustics_optics.cpp`.
++- `docs/Caustics.md`; `tests/rtx/unit/test_caustics_optics.cpp`, `test_caustics_shares.cpp`.
 +
 +### Upstream files touched
 +
@@ -214,9 +225,11 @@ index b0b5f319a..4772e4b2d 100644
 +  **`shared_constants.h`**, **`surface_material.h`**, **`translucent_surface_material.slangh`** — the inputs `optic_body`, `optic_dispersion` and
 +  `optic_roughness`; the color of an optical body counts over its whole way.
 +- **`src/dxvk/rtx_render/rtx_scene_manager.cpp`** — **inline** in `determineMaterialData` and `submitExternalDraw`: materials of the list.
-+  **`rtx_instance_manager.cpp`**, **`rtx_accel_manager.cpp/.h`** — which surfaces throw light.
++  **`rtx_instance_manager.cpp`**, **`rtx_accel_manager.cpp/.h`** — which surfaces throw light. In `submitExternalDraw` the boxes of the submeshes are no
++  longer united: meshes of the API have a box now, for the lattices, and it must not keep their instances out of sight.
 +- **`src/dxvk/shaders/rtx/pass/raytrace_args.h`** — `RaytraceArgs::caustics`; **`src/dxvk/rtx_render/rtx_context.cpp`** — fills it, and runs the
-+  pass at the start of `dispatchPathTracing`. **`src/dxvk/dxvk_objects.h`**, **`src/dxvk/dxvk_device.cpp`** — `metaCaustics()`.
++  pass at the start of `dispatchPathTracing`; the pass counts for `GlassLightArgs::enableMatter`. **`src/dxvk/rtx_render/rtx_gmod_raster.cpp`** — gives its
++  memory back while Source draws. **`src/dxvk/dxvk_objects.h`**, **`src/dxvk/dxvk_device.cpp`** — `metaCaustics()`.
 +- **`src/d3d9/d3d9.def`**, **`src/d3d9/d3d9_rtx_shim.cpp`** — the exports. **`src/dxvk/imgui/dxvk_imgui.cpp`** — the menu's "Light Through Glass".
 +- **`RtxOptions.md`**, **`src/dxvk/meson.build`**, **`tests/rtx/unit/meson.build`**.
 diff --git a/i18n/fr.po b/i18n/fr.po
@@ -831,20 +844,24 @@ index 6de4cf3a5..44b5b5a2c 100644
    // dirty on the next incremental rebuild so tryBindOpacityMicromap runs.
    bool m_ommBindPending = false;
 diff --git a/src/dxvk/rtx_render/rtx_context.cpp b/src/dxvk/rtx_render/rtx_context.cpp
-index 80d3ac3c8..2ade064c1 100644
+index 80d3ac3c8..f70ca6f09 100644
 --- a/src/dxvk/rtx_render/rtx_context.cpp
 +++ b/src/dxvk/rtx_render/rtx_context.cpp
-@@ -1887,7 +1887,8 @@ namespace dxvk {
+@@ -1887,9 +1887,11 @@ namespace dxvk {
        constants.lampGlints.count = 0;
      }
      const bool hasSolidGlass = getSceneManager().getAccelManager().hasSolidGlass();
 -    constants.glassLight.active = MatterOptions::glassLight() && hasSolidGlass ? 1u : 0u;
 +    m_common->metaCaustics().prepare(*this, constants.caustics);
-+    constants.glassLight.active = MatterOptions::glassLight() && hasSolidGlass ? 1u : constants.caustics.enableCaustics != 0 ? 2u : 0u;
++    constants.glassLight.active = MatterOptions::glassLight() && hasSolidGlass ? 1u : constants.caustics.active != 0 ? 2u : 0u;
      constants.glassLight.pattern = std::max(MatterOptions::glassLightPattern(), 0.0f);
-     constants.glassLight.enableMatter = m_matterWatch.update(isAnyWet || hasSolidGlass || constants.particleLight.active != 0) ? 1u : 0u;
+-    constants.glassLight.enableMatter = m_matterWatch.update(isAnyWet || hasSolidGlass || constants.particleLight.active != 0) ? 1u : 0u;
++    constants.glassLight.enableMatter = m_matterWatch.update(isAnyWet || hasSolidGlass || constants.particleLight.active != 0 ||
++      constants.caustics.active != 0) ? 1u : 0u;
      ViewDistanceOptions::fillShaderParams(constants.viewDistanceArgs, RtxOptions::getMeterToWorldUnitScale());
-@@ -2303,6 +2304,9 @@ namespace dxvk {
+     constants.alphaBlendSurfacePackMult = RtxOptions::getMeterToWorldUnitScale();
+ 
+@@ -2303,6 +2305,9 @@ namespace dxvk {
      // NV-DXVK start: the light under the game's water (rtx_fork_water.h)
      m_common->metaWater().dispatch(*this);
      // NV-DXVK end
@@ -856,10 +873,10 @@ index 80d3ac3c8..2ade064c1 100644
      if (rtOutput.m_raytraceArgs.sparseRenderingArgs.mode != SparseRenderingMode::Off) {
 diff --git a/src/dxvk/rtx_render/rtx_fork_caustics.cpp b/src/dxvk/rtx_render/rtx_fork_caustics.cpp
 new file mode 100644
-index 000000000..25e2e84ec
+index 000000000..7094fc7b4
 --- /dev/null
 +++ b/src/dxvk/rtx_render/rtx_fork_caustics.cpp
-@@ -0,0 +1,874 @@
+@@ -0,0 +1,857 @@
 +// SPDX-License-Identifier: MIT
 +#include "rtx_fork_caustics.h"
 +
@@ -872,8 +889,10 @@ index 000000000..25e2e84ec
 +#include "dxvk_device.h"
 +#include "dxvk_scoped_annotation.h"
 +#include "rtx_context.h"
++#include "rtx_fork_caustics_shares.h"
 +#include "rtx_options.h"
 +#include "rtx_scene_manager.h"
++#include "rtx_visible_set_serialize.h"
 +#include "rtx_vr_eye.h"
 +#include "rtx_render/rtx_shader_manager.h"
 +#include "../imgui/imgui.h"
@@ -1005,6 +1024,17 @@ index 000000000..25e2e84ec
 +      return 0.2126f * color.x + 0.7152f * color.y + 0.0722f * color.z;
 +    }
 +
++    // The box of a body in its own space. A skinned one's is its bind pose, which its bones move: the same conditions as in VisibleSetExporter.
++    AxisAlignedBoundingBox bodyBox(const DrawCallState& drawCall) {
++      const RasterGeometry& geometry = drawCall.getGeometryData();
++      const SkinningData& skinning = drawCall.getSkinningState();
++      const bool isSkinned = skinning.numBones > skinning.minBoneIndex && skinning.numBones <= skinning.pBoneMatrices.size() &&
++        geometry.numBonesPerVertex > 0 && geometry.blendWeightBuffer.defined();
++      return isSkinned
++        ? skinBoundingBox(geometry.boundingBox, skinning.pBoneMatrices.data() + skinning.minBoneIndex, skinning.numBones - skinning.minBoneIndex)
++        : geometry.boundingBox;
++    }
++
 +    // An axis at right angles to a direction, along another one as far as that goes.
 +    Vector3 acrossAxis(const Vector3& direction, const Vector3& wanted) {
 +      const Vector3 flat = wanted - direction * dot(wanted, direction);
@@ -1024,6 +1054,7 @@ index 000000000..25e2e84ec
 +    void dispatch(RtxContext& ctx, const Resources::RaytracingOutput& rtOutput);
 +    void bind(RtxContext& ctx, uint32_t keysSlot, uint32_t texelsSlot, uint32_t presenceSlot);
 +    void showImguiSettings();
++    void release();
 +
 +  private:
 +    struct Lamp;
@@ -1039,21 +1070,17 @@ index 000000000..25e2e84ec
 +    std::vector<uint32_t> m_groups;
 +    CausticsPassArgs m_passArgs = {};
 +    CausticsArgs m_args = {};
-+    // How much coarser than wanted a lattice stays, by its body, lamp and way
-+    struct Share {
-+      float coarseness = 1.f;
-+      uint32_t changed = 0;
-+      uint32_t used = 0;
-+      bool isDark = false;
-+    };
-+    std::unordered_map<uint64_t, Share> m_shares;
++    // By a lattice's body, lamp and way
++    CausticsShares m_shares { kMaxFramesInFlight + 1 };
 +    std::vector<uint64_t> m_beamKeys;
 +    std::vector<float> m_weights;
 +    std::vector<uint64_t> m_sentKeys[kMaxFramesInFlight];
 +    std::vector<uint32_t> m_counts;
-+    // Wider texels than wanted, when the pages would not do
-+    float m_texelScale = 1.f;
-+    uint32_t m_texelScaleChanged = 0;
++    // What dark lattices would take that are not followed in this frame: others must not have it now and then.
++    uint32_t m_groupsKept = 0;
++    uint32_t m_beamsKept = 0;
++    // The brightest light on a body whose light is followed
++    float m_brightest = 0.f;
 +    // What the last dispatch worked from, and whether it left any light
 +    std::vector<uint8_t> m_lastInput;
 +    std::vector<uint8_t> m_input;
@@ -1096,6 +1123,10 @@ index 000000000..25e2e84ec
 +
 +  void RtxCaustics::showImguiSettings() {
 +    m_pPass->showImguiSettings();
++  }
++
++  void RtxCaustics::release() {
++    m_pPass->release();
 +  }
 +
 +  struct RtxCaustics::Pass::Lamp {
@@ -1172,19 +1203,20 @@ index 000000000..25e2e84ec
 +      const uint32_t lastWay = body.isMetal ? CAUSTICS_WAY_MIRRORED : ways - 1;
 +      for (uint32_t way = firstWay; way <= lastWay; ++way) {
 +        const uint64_t key = (body.id << 6) | (lampIndex << 2) | way;
-+        const auto known = m_shares.find(key);
-+        if (known != m_shares.end() && known->second.isDark && (frame + key % 5) % kDarkFrames != 0) {
-+          known->second.used = frame;
-+          body.lamps |= 1u << lampIndex;
-+          continue;
-+        }
 +        // What the faces of glass mirror is a faint copy.
 +        const uint32_t wanted = body.isMetal || way == CAUSTICS_WAY_THROUGH ? cells : cells / 4;
 +        const float side = std::sqrt(extent.x * extent.y / float(wanted));
 +        const uint32_t groupsU = std::clamp(uint32_t(std::lround(extent.x / (side * CAUSTICS_GROUP))), 1u, 12u);
 +        const uint32_t groupsV = std::clamp(uint32_t(std::lround(extent.y / (side * CAUSTICS_GROUP))), 1u, 12u);
-+        if (m_beams.size() >= CAUSTICS_BEAMS || m_groups.size() + size_t(groupsU) * groupsV > mostGroups) {
++        if (m_beams.size() + m_beamsKept >= CAUSTICS_BEAMS || m_groups.size() + m_groupsKept + size_t(groupsU) * groupsV > mostGroups) {
 +          return;
++        }
++        m_brightest = std::max(m_brightest, brightness);
++        if (m_shares.isDark(key) && (frame + key % 5) % kDarkFrames != 0) {
++          body.lamps |= 1u << lampIndex;
++          m_groupsKept += groupsU * groupsV;
++          ++m_beamsKept;
++          continue;
 +        }
 +
 +        CausticsBeam beam = {};
@@ -1259,6 +1291,9 @@ index 000000000..25e2e84ec
 +    m_beamKeys.clear();
 +    m_weights.clear();
 +    m_groups.clear();
++    m_groupsKept = 0;
++    m_beamsKept = 0;
++    m_brightest = 0.f;
 +    m_args = CausticsArgs {};
 +    m_quality = std::min(quality(), 3u);
 +
@@ -1276,7 +1311,10 @@ index 000000000..25e2e84ec
 +          continue;
 +        }
 +        const RtInstance& instance = *found.pInstance;
-+        const AxisAlignedBoundingBox& box = instance.getBlas()->input.getGeometryData().boundingBox;
++        if (instance.getBlas() == nullptr) {
++          continue;
++        }
++        const AxisAlignedBoundingBox box = bodyBox(instance.getBlas()->input);
 +        if (!box.isValid()) {
 +          continue;
 +        }
@@ -1392,11 +1430,16 @@ index 000000000..25e2e84ec
 +      }
 +    }
 +
-+    if (chosen.empty()) {
++    const auto leaveOut = [&]() {
 +      if (m_texelBuffer != nullptr && frame - m_lastFrame > kReleaseFrames) {
 +        releaseBuffers();
 +      }
++      m_args = CausticsArgs {};
++      m_beams.clear();
 +      args = m_args;
++    };
++    if (chosen.empty()) {
++      leaveOut();
 +      return;
 +    }
 +
@@ -1404,8 +1447,7 @@ index 000000000..25e2e84ec
 +      const uint32_t mainWay = body.isMetal ? CAUSTICS_WAY_MIRRORED : CAUSTICS_WAY_THROUGH;
 +      uint32_t index = 0;
 +      for (const Lamp& lamp : chosen) {
-+        const auto known = m_shares.find((body.id << 6) | ((lamp.isFar ? 0 : ++index) << 2) | mainWay);
-+        if (known == m_shares.end() || !known->second.isDark) {
++        if (!m_shares.isDark((body.id << 6) | ((lamp.isFar ? 0 : ++index) << 2) | mainWay)) {
 +          body.light += luminance(lamp.light) / (lamp.isFar ? 1.f : std::max(lengthSqr(body.center - lamp.position), 1.f));
 +        }
 +      }
@@ -1415,27 +1457,20 @@ index 000000000..25e2e84ec
 +    const uint32_t ways = m_quality == 1 ? 1u : budget.ways;
 +    // The sun has the first bit, whether it shines or not.
 +    uint32_t nextLamp = 1;
-+    float brightest = 0.f;
 +    for (const Lamp& lamp : chosen) {
 +      const uint32_t index = lamp.isFar ? 0 : nextLamp++;
 +      addBeams(lamp, index, bodies, lamp.isFar ? budget.cells : budget.cells / 2, ways, frame);
 +      if (lamp.isFar) {
 +        m_args.hasSun = 1;
 +        m_args.sunDirection = -lamp.direction;
-+        brightest = std::max(brightest, luminance(lamp.light));
 +      } else {
 +        const Vector3 place = lamp.position;
 +        m_args.lamps[index - 1] = vec4(place.x, place.y, place.z, lamp.radius * 1.5f + 0.1f);
 +        m_args.lampCount = index;
-+        for (const Body& body : bodies) {
-+          brightest = std::max(brightest, luminance(lamp.light) / std::max(lengthSqr(body.center - lamp.position), 1.f));
-+        }
 +      }
 +    }
-+    if (std::none_of(bodies.begin(), bodies.end(), [](const Body& body) { return body.lamps != 0; }) || !(brightest > 0.f)) {
-+      m_args = CausticsArgs {};
-+      m_beams.clear();
-+      args = m_args;
++    if (std::none_of(bodies.begin(), bodies.end(), [](const Body& body) { return body.lamps != 0; }) || !(m_brightest > 0.f)) {
++      leaveOut();
 +      return;
 +    }
 +
@@ -1461,10 +1496,10 @@ index 000000000..25e2e84ec
 +      }
 +      ++count;
 +    }
-+    m_args.enableCaustics = 1;
++    m_args.active = 1;
 +    m_args.bodyCount = count;
 +    m_args.pageMask = budget.pages - 1;
-+    m_args.unit = brightest / CAUSTICS_FIXED_ONE;
++    m_args.unit = m_brightest / CAUSTICS_FIXED_ONE;
 +    // The grid moves by whole cells.
 +    Vector3 origin;
 +    for (uint32_t i = 0; i < 3; ++i) {
@@ -1477,7 +1512,7 @@ index 000000000..25e2e84ec
 +    m_passArgs = CausticsPassArgs {};
 +    m_passArgs.blockCapacity = budget.blocks;
 +    m_passArgs.maxFaces = budget.faces;
-+    m_passArgs.texelPerDistance = 2.f * tanHalfHeight / height * budget.texels * m_texelScale;
++    m_passArgs.texelPerDistance = 2.f * tanHalfHeight / height * budget.texels * m_shares.texelScale();
 +    m_passArgs.dispersion = dispersion();
 +    m_passArgs.tolerance = 0.5f;
 +    m_passArgs.maxBands = budget.bands;
@@ -1486,72 +1521,30 @@ index 000000000..25e2e84ec
 +    args = m_args;
 +  }
 +
-+  // The lists of blocks and of images must not run full: which cells still found room would differ from frame to frame, and one cut gem would take
-+  // it from all others. So each lattice has a share, and one that asks for more keeps its cells coarser.
++  // Tells the lattices how coarse their cells stay, by what they asked for a few frames ago.
 +  void RtxCaustics::Pass::shareRefinement(uint32_t frame) {
-+    constexpr float kRoom = 0.85f;
-+    // As long as it takes until a change shows in the counts
-+    constexpr uint32_t kFramesBetween = kMaxFramesInFlight + 1;
 +    const Budget& budget = kBudgets[m_quality];
-+
-+    // What the lattices asked for a few frames ago, as a part of the whole room
 +    const uint32_t slot = device()->getCurrentFrameId() % kMaxFramesInFlight;
-+    std::memcpy(m_counts.data(), m_readBackBuffer->mapPtr(slot * CAUSTICS_COUNTS * sizeof(uint32_t)), CAUSTICS_COUNTS * sizeof(uint32_t));
-+    const float tileRoom = float(budget.splats * kTilesPerSplat);
-+    // Images are not counted for each lattice. Where they need more of their room than the pages that they cover, that goes for all.
-+    const float tiles = std::max(float(m_counts[CAUSTICS_COUNT_TILES + 3]) / tileRoom, 1e-6f);
-+    const float images = std::max(float(m_counts[CAUSTICS_COUNT_SPLATS]) / float(budget.splats) / tiles, 1.f);
-+    std::unordered_map<uint64_t, float> asked;
-+    for (size_t i = 0; i < m_sentKeys[slot].size(); ++i) {
-+      const uint32_t* pCounts = &m_counts[CAUSTICS_COUNT_BEAMS + CAUSTICS_COUNTS_PER_BEAM * i];
-+      asked[m_sentKeys[slot][i]] = std::max(float(pCounts[0]) / float(budget.blocks), float(pCounts[1]) / tileRoom * images);
-+      m_shares[m_sentKeys[slot][i]].isDark = pCounts[2] == 0;
++    // Nothing was followed in that frame when it has no keys: then nothing is known, which is not the same as nothing asked.
++    if (!m_sentKeys[slot].empty()) {
++      std::memcpy(m_counts.data(), m_readBackBuffer->mapPtr(slot * CAUSTICS_COUNTS * sizeof(uint32_t)), CAUSTICS_COUNTS * sizeof(uint32_t));
++      const float tileRoom = float(budget.splats * kTilesPerSplat);
++      // Images are not counted for each lattice. Where they need more of their room than the pages that they cover, that goes for all.
++      const float tiles = std::max(float(m_counts[CAUSTICS_COUNT_TILES + 3]) / tileRoom, 1e-6f);
++      const float images = std::max(float(m_counts[CAUSTICS_COUNT_SPLATS]) / float(budget.splats) / tiles, 1.f);
++      std::vector<CausticsShares::Asked> asked;
++      asked.reserve(m_sentKeys[slot].size());
++      for (size_t i = 0; i < m_sentKeys[slot].size(); ++i) {
++        const uint32_t* pCounts = &m_counts[CAUSTICS_COUNT_BEAMS + CAUSTICS_COUNTS_PER_BEAM * i];
++        asked.push_back({ m_sentKeys[slot][i],
++          std::max(float(pCounts[0]) / float(budget.blocks), float(pCounts[1]) / tileRoom * images), pCounts[2] != 0 });
++      }
++      m_sentKeys[slot].clear();
++      m_shares.learn(asked, float(m_counts[CAUSTICS_COUNT_PAGES]) / float(budget.pages), frame);
 +    }
-+    m_sentKeys[slot].clear();
-+
-+    // A page that finds no room is lost light. Well before that the texels grow.
-+    const float full = float(m_counts[CAUSTICS_COUNT_PAGES]) / float(budget.pages);
-+    if (frame - m_texelScaleChanged >= kFramesBetween && (full > 0.6f || (full < 0.35f && full > 0.f && m_texelScale > 1.f))) {
-+      m_texelScale = std::clamp(m_texelScale * (full > 0.6f ? 1.25f : 0.9f), 1.f, 8.f);
-+      m_texelScaleChanged = frame;
-+    }
-+    if (m_beams.empty()) {
-+      return;
-+    }
-+
-+    const float heaviest = std::max(*std::max_element(m_weights.begin(), m_weights.end()), 1e-20f);
-+    float weights = 0.f;
-+    for (float& weight : m_weights) {
-+      weight = std::max(weight / heaviest, 0.02f);
-+      weights += weight;
-+    }
-+    // What those leave that need less than their share goes to the others.
-+    float spare = 0.f;
-+    float hungry = 0.f;
++    const std::vector<float> coarseness = m_shares.divide(m_beamKeys, m_weights, frame);
 +    for (size_t i = 0; i < m_beams.size(); ++i) {
-+      Share& share = m_shares[m_beamKeys[i]];
-+      share.used = frame;
-+      const float fair = kRoom * m_weights[i] / weights;
-+      if (share.coarseness <= 1.f && asked[m_beamKeys[i]] <= fair) {
-+        spare += fair - asked[m_beamKeys[i]];
-+      } else {
-+        hungry += m_weights[i];
-+      }
-+    }
-+    for (size_t i = 0; i < m_beams.size(); ++i) {
-+      Share& share = m_shares[m_beamKeys[i]];
-+      const float quota = kRoom * m_weights[i] / weights + (hungry > 0.f ? spare * m_weights[i] / hungry : 0.f);
-+      const float over = asked[m_beamKeys[i]] / quota;
-+      if (frame - share.changed >= kFramesBetween && (over > 1.f || (over < 0.75f && share.coarseness > 1.f))) {
-+        share.coarseness = std::clamp(share.coarseness * (over > 1.f ? std::min(std::sqrt(1.1f * over), 3.f) : std::max(std::sqrt(over * 1.15f), 0.85f)), 1.f, 32.f);
-+        share.changed = frame;
-+      }
-+      m_beams[i].coarseness = share.coarseness;
-+    }
-+    if (m_shares.size() > 4 * CAUSTICS_BEAMS) {
-+      for (auto it = m_shares.begin(); it != m_shares.end();) {
-+        it = frame - it->second.used > 600 ? m_shares.erase(it) : std::next(it);
-+      }
++      m_beams[i].coarseness = coarseness[i];
 +    }
 +  }
 +
@@ -1606,8 +1599,14 @@ index 000000000..25e2e84ec
 +    m_buffersQuality = 0;
 +  }
 +
++  void RtxCaustics::Pass::release() {
++    m_args = CausticsArgs {};
++    m_beams.clear();
++    releaseBuffers();
++  }
++
 +  void RtxCaustics::Pass::dispatch(RtxContext& ctx, const Resources::RaytracingOutput& rtOutput) {
-+    if (m_args.enableCaustics == 0 || vreye::active() == 1) {
++    if (m_args.active == 0 || vreye::active() == 1) {
 +      return;
 +    }
 +
@@ -1619,6 +1618,7 @@ index 000000000..25e2e84ec
 +    m_input.clear();
 +    note(m_beams.data(), m_beams.size() * sizeof(CausticsBeam));
 +    note(&m_passArgs, sizeof(m_passArgs));
++    note(&m_args, sizeof(m_args));
 +    const Matrix4d worldToView = camera.getWorldToView(false);
 +    note(&worldToView, sizeof(worldToView));
 +    const bool isSame = m_quality < 3 && m_input == m_lastInput;
@@ -1708,7 +1708,7 @@ index 000000000..25e2e84ec
 +      }
 +      Logger::info(str::format("caustics stats: ", m_beams.size(), " lattices, ", m_groups.size(), " groups, blocks ", m_counts[3], " and ", m_counts[7],
 +        " of ", kBudgets[m_quality].blocks, ", images ", m_counts[CAUSTICS_COUNT_SPLATS], " of ", kBudgets[m_quality].splats, ", pages ",
-+        m_counts[CAUSTICS_COUNT_TILES + 3], ", pages of light ", m_counts[CAUSTICS_COUNT_PAGES], " of ", kBudgets[m_quality].pages, ", texels x", m_texelScale,
++        m_counts[CAUSTICS_COUNT_TILES + 3], ", pages of light ", m_counts[CAUSTICS_COUNT_PAGES], " of ", kBudgets[m_quality].pages, ", texels x", m_shares.texelScale(),
 +        ", coarseness (blocks tiles):", shares));
 +    }
 +  }
@@ -1727,7 +1727,7 @@ index 000000000..25e2e84ec
 +  }
 +
 +  void RtxCaustics::Pass::bind(RtxContext& ctx, uint32_t keysSlot, uint32_t texelsSlot, uint32_t presenceSlot) {
-+    const bool isThere = m_args.enableCaustics != 0;
++    const bool isThere = m_args.active != 0;
 +    ctx.bindResourceBuffer(keysSlot, isThere ? DxvkBufferSlice(m_keyBuffer) : DxvkBufferSlice());
 +    ctx.bindResourceBuffer(texelsSlot, isThere ? DxvkBufferSlice(m_texelBuffer) : DxvkBufferSlice());
 +    ctx.bindResourceBuffer(presenceSlot, isThere ? DxvkBufferSlice(m_presenceBuffer) : DxvkBufferSlice());
@@ -1736,10 +1736,10 @@ index 000000000..25e2e84ec
 +}
 diff --git a/src/dxvk/rtx_render/rtx_fork_caustics.h b/src/dxvk/rtx_render/rtx_fork_caustics.h
 new file mode 100644
-index 000000000..67be269a0
+index 000000000..5eec09b73
 --- /dev/null
 +++ b/src/dxvk/rtx_render/rtx_fork_caustics.h
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,60 @@
 +// SPDX-License-Identifier: MIT
 +#pragma once
 +
@@ -1774,6 +1774,9 @@ index 000000000..67be269a0
 +
 +    void showImguiSettings();
 +
++    // Gives the memory back at once: Source draws the game now.
++    void release();
++
 +  private:
 +    RTX_OPTION_ARGS("rtx.gmod.caustics", uint32_t, quality, 2,
 +                    "Light through glass: lenses, prisms and other optical bodies gather and spread the light of the sun and of lamps, and mirrors throw it back.\n"
@@ -1797,12 +1800,172 @@ index 000000000..67be269a0
 +  };
 +
 +}
+diff --git a/src/dxvk/rtx_render/rtx_fork_caustics_shares.h b/src/dxvk/rtx_render/rtx_fork_caustics_shares.h
+new file mode 100644
+index 000000000..9b8f65f2f
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_fork_caustics_shares.h
+@@ -0,0 +1,141 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++#include <unordered_map>
++#include <vector>
++
++namespace dxvk {
++
++  // The lists of the caustics have a fixed size. They must not run full: which cells still found room would differ from frame to frame, and one cut gem
++  // would take it from all others. So each lattice has a share by its weight, and one that asks for more keeps its cells coarser. When pages run
++  // short, the texels grow. Nothing here needs a device: test_caustics_shares plays scenes through it.
++  class CausticsShares {
++  public:
++    // What a lattice asked for in a dispatch, as a part of all the room there is, and whether any light of it landed
++    struct Asked {
++      uint64_t key;
++      float part;
++      bool hasLight;
++    };
++
++    // `framesBetween`: as long as it takes until a change shows in what is read back.
++    explicit CausticsShares(uint32_t framesBetween) : m_framesBetween(framesBetween) { }
++
++    // Takes the counts of a dispatch a few frames ago. A frame without one says nothing about what is asked: this is not called then.
++    void learn(const std::vector<Asked>& asked, float fullPages, uint32_t frame) {
++      for (const Asked& one : asked) {
++        Share& share = m_shares[one.key];
++        // While nothing moves the same coarseness asks for the same. If not, what was too fine before may do now.
++        if (std::abs(one.part - share.asked) > 0.05f * std::max(one.part, share.asked) && frame - share.changed > 2 * m_framesBetween) {
++          share.tooFine = 0.f;
++          share.tooFineQuota = 0.f;
++        }
++        share.asked = one.part;
++        share.isDark = !one.hasLight;
++        share.isFresh = true;
++      }
++      // A page that finds no room is lost light. Well before that the texels grow.
++      if (frame - m_texelChanged >= m_framesBetween) {
++        const float before = m_texelScale;
++        if (fullPages > 0.6f) {
++          m_texelScale = std::min(m_texelScale * 1.25f, 8.f);
++        } else if (fullPages < 0.35f && fullPages > 0.f) {
++          m_texelScale = std::max(m_texelScale * 0.9f, 1.f);
++        }
++        m_texelChanged = m_texelScale != before ? frame : m_texelChanged;
++      }
++    }
++
++    // How much coarser than wanted each lattice of this frame stays, 1 or more
++    std::vector<float> divide(const std::vector<uint64_t>& keys, const std::vector<float>& weights, uint32_t frame) {
++      constexpr float kRoom = 0.85f;
++      std::vector<float> coarseness(keys.size(), 1.f);
++      // A dark one, which is only tried now and then, must not change what the others get.
++      float heaviest = 1e-20f;
++      for (size_t i = 0; i < keys.size(); ++i) {
++        m_shares[keys[i]].used = frame;
++        heaviest = std::max(heaviest, weights[i]);
++      }
++      const auto weightOf = [&](size_t i) { return m_shares[keys[i]].isDark ? 0.f : std::max(weights[i] / heaviest, 0.02f); };
++      float all = 0.f;
++      for (size_t i = 0; i < keys.size(); ++i) {
++        all += weightOf(i);
++      }
++      // What those leave that need less than their share goes to the others.
++      float spare = 0.f;
++      float hungry = 0.f;
++      for (size_t i = 0; i < keys.size() && all > 0.f; ++i) {
++        const Share& share = m_shares[keys[i]];
++        const float fair = kRoom * weightOf(i) / all;
++        if (share.coarseness <= 1.f && share.asked <= fair) {
++          spare += fair - share.asked;
++        } else {
++          hungry += weightOf(i);
++        }
++      }
++      for (size_t i = 0; i < keys.size(); ++i) {
++        Share& share = m_shares[keys[i]];
++        const float weight = weightOf(i);
++        if (share.isFresh && weight > 0.f && frame - share.changed >= m_framesBetween) {
++          const float quota = kRoom * weight / all + (hungry > 0.f ? spare * weight / hungry : 0.f);
++          const float over = share.asked / quota;
++          float wanted = share.coarseness;
++          if (over > 1.f) {
++            share.tooFine = quota > 1.1f * share.tooFineQuota ? share.coarseness : std::max(share.tooFine, share.coarseness);
++            share.tooFineQuota = quota;
++            wanted *= std::min(std::sqrt(1.1f * over), 3.f);
++          } else if (over < 0.75f) {
++            // Not back to what was too fine for this share: that would go on for ever.
++            const float least = quota > 1.1f * share.tooFineQuota ? 1.f : share.tooFine * 1.03f;
++            wanted = std::max(wanted * std::max(std::sqrt(over * 1.15f), 0.85f), least);
++          }
++          wanted = std::clamp(wanted, 1.f, 32.f);
++          if (wanted > share.coarseness * 1.005f || wanted < share.coarseness * 0.995f) {
++            share.coarseness = wanted;
++            share.changed = frame;
++          }
++        }
++        share.isFresh = false;
++        coarseness[i] = share.coarseness;
++      }
++      if (m_shares.size() > 512) {
++        for (auto it = m_shares.begin(); it != m_shares.end();) {
++          it = frame - it->second.used > 600 ? m_shares.erase(it) : std::next(it);
++        }
++      }
++      return coarseness;
++    }
++
++    // Whether no light of a lattice landed when it was last followed: most often it lies in the shade.
++    bool isDark(uint64_t key) const {
++      const auto found = m_shares.find(key);
++      return found != m_shares.end() && found->second.isDark;
++    }
++
++    // Wider texels than wanted, when the pages would not do
++    float texelScale() const {
++      return m_texelScale;
++    }
++
++  private:
++    struct Share {
++      float coarseness = 1.f;
++      float asked = 0.f;
++      float tooFine = 0.f;     // a coarseness that asked for more than its share
++      float tooFineQuota = 0.f; // and how large that was
++      uint32_t changed = 0;
++      uint32_t used = 0;
++      bool isDark = false;
++      bool isFresh = false;    // counts have come since the last division
++    };
++
++    std::unordered_map<uint64_t, Share> m_shares;
++    uint32_t m_framesBetween;
++    float m_texelScale = 1.f;
++    uint32_t m_texelChanged = 0;
++  };
++
++}
+diff --git a/src/dxvk/rtx_render/rtx_fork_matter.h b/src/dxvk/rtx_render/rtx_fork_matter.h
+index d16053bbf..56c6499ae 100644
+--- a/src/dxvk/rtx_render/rtx_fork_matter.h
++++ b/src/dxvk/rtx_render/rtx_fork_matter.h
+@@ -6,7 +6,7 @@
+ #include "rtx_option.h"
+ 
+ namespace dxvk {
+-  // Whether closed bodies of glass, sprites to light or wet things are about. The path tracing shaders are compiled with the answer
++  // Whether closed bodies of glass, mirrors that throw light, sprites to light or wet things are about. The path tracing shaders are compiled with the answer
+   // (GlassLightArgs::enableMatter), so that a scene without any of them has the shaders it had before. It stays true for half a minute after
+   // the last of them: a change takes a compile in the background, meanwhile the general shaders are used.
+   class MatterWatch {
 diff --git a/src/dxvk/rtx_render/rtx_fork_optics.cpp b/src/dxvk/rtx_render/rtx_fork_optics.cpp
 new file mode 100644
-index 000000000..c9ce4445a
+index 000000000..1bbb2a485
 --- /dev/null
 +++ b/src/dxvk/rtx_render/rtx_fork_optics.cpp
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,157 @@
 +// SPDX-License-Identifier: MIT
 +#include "rtx_fork_optics.h"
 +
@@ -1904,22 +2067,32 @@ index 000000000..c9ce4445a
 +    if (version == 0) {
 +      return nullptr;
 +    }
-+    std::lock_guard lock(s_tableMutex);
-+    if (version != s_tableVersion) {
-+      std::vector<rtxoptics_Material> list;
-+      {
-+        std::lock_guard listLock(s_mutex);
-+        list = s_list;
++    // Every draw asks. Each thread keeps the table, so that only a new list takes a lock.
++    static thread_local std::shared_ptr<const Table> t_table;
++    static thread_local uint32_t t_version = 0;
++    if (version != t_version) {
++      std::lock_guard lock(s_tableMutex);
++      if (version != s_tableVersion) {
++        std::vector<rtxoptics_Material> list;
++        {
++          std::lock_guard listLock(s_mutex);
++          list = s_list;
++        }
++        auto table = std::make_shared<Table>();
++        for (const rtxoptics_Material& material : list) {
++          table->insert_or_assign(material.texture, makeMaterial(material));
++        }
++        s_table = std::move(table);
++        s_tableVersion = version;
 +      }
-+      auto table = std::make_shared<Table>();
-+      for (const rtxoptics_Material& material : list) {
-+        table->insert_or_assign(material.texture, makeMaterial(material));
-+      }
-+      s_table = std::move(table);
-+      s_tableVersion = version;
++      t_table = s_table;
++      t_version = version;
 +    }
-+    const auto found = s_table->find(texture);
-+    return found != s_table->end() ? found->second : nullptr;
++    if (t_table->empty()) {
++      return nullptr;
++    }
++    const auto found = t_table->find(texture);
++    return found != t_table->end() ? found->second : nullptr;
 +  }
 +
 +  RtSurface::Optic throwsCaustics(const MaterialData& material, Vector3& color, float& roughness) {
@@ -1985,6 +2158,18 @@ index 000000000..139696929
 +  }
 +
 +}
+diff --git a/src/dxvk/rtx_render/rtx_gmod_raster.cpp b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+index dfed36018..398ddbd8e 100644
+--- a/src/dxvk/rtx_render/rtx_gmod_raster.cpp
++++ b/src/dxvk/rtx_render/rtx_gmod_raster.cpp
+@@ -245,6 +245,7 @@ namespace dxvk {
+       ctx.unbindPathTracer();
+       common->getResources().releaseRaytracingOutput(&ctx);
+       common->metaRayReconstruction().release();
++      common->metaCaustics().release();
+       common->memoryManager().freeUnusedChunks();
+     }
+     Logger::info(str::format("[Source raster] ", raster ? "active" : "returned to RTX",
 diff --git a/src/dxvk/rtx_render/rtx_instance_manager.cpp b/src/dxvk/rtx_render/rtx_instance_manager.cpp
 index 02b2814d5..9444cc5c9 100644
 --- a/src/dxvk/rtx_render/rtx_instance_manager.cpp
@@ -2316,7 +2501,7 @@ index 6fbfe5375..e12920fc4 100644
      static_assert(sizeof(src.indices_values[0]) == 4);
      dst.indexBuffer = dxvk::RasterBuffer { indexSlice, 0, sizeof(uint32_t), VK_INDEX_TYPE_UINT32 };
 diff --git a/src/dxvk/rtx_render/rtx_scene_manager.cpp b/src/dxvk/rtx_render/rtx_scene_manager.cpp
-index df934511c..09b52b56a 100644
+index df934511c..52384ebd8 100644
 --- a/src/dxvk/rtx_render/rtx_scene_manager.cpp
 +++ b/src/dxvk/rtx_render/rtx_scene_manager.cpp
 @@ -31,6 +31,7 @@
@@ -2379,8 +2564,18 @@ index df934511c..09b52b56a 100644
  
          state.drawCall.modifyMaterialData().setHashOverride(material->getHash());
  
+@@ -4238,7 +4258,8 @@ namespace dxvk {
+         }
+       }
+ 
+-      geometryBBox.unionWith(submeshes[i].boundingBox);
++      // NV-DXVK (GMod): not united with submeshes[i].boundingBox. Meshes of the API have a box for the lattices of the caustics; as the box of a
++      // replacement it would keep their instances when the application stops to draw them out of sight.
+     }
+ 
+     replacementInstance->frameLastSeen = m_device->getCurrentFrameId();
 diff --git a/src/dxvk/shaders/rtx/algorithm/glass_light.slangh b/src/dxvk/shaders/rtx/algorithm/glass_light.slangh
-index 045c88f73..8cacb340b 100644
+index 045c88f73..068df6ae1 100644
 --- a/src/dxvk/shaders/rtx/algorithm/glass_light.slangh
 +++ b/src/dxvk/shaders/rtx/algorithm/glass_light.slangh
 @@ -40,6 +40,46 @@ uint glassLightFaces(GlassLight light)
@@ -2436,7 +2631,7 @@ index 045c88f73..8cacb340b 100644
  
 +  // The light of optical bodies lands where the caustics say (caustics.comp.slang), so none goes straight on.
 +  float straight = 1.0f;
-+  if (cb.caustics.enableCaustics)
++  if (cb.caustics.active != 0)
 +  {
 +    if ((material.flags & TRANSLUCENT_SURFACE_MATERIAL_FLAG_OPTIC) != 0 && rayInteraction.frontHit)
 +    {
@@ -2481,7 +2676,7 @@ index 07c811e27..46641d2ce 100644
    // 1 while anything of these is about or was in the last half minute: closed bodies of glass, sprites to light, wet things, lamps to
    // mirror. Its name lets it be compiled in (rtx_fork_shader_options.h), so that a scene without them has the shaders it had before.
 diff --git a/src/dxvk/shaders/rtx/algorithm/integrator_direct.slangh b/src/dxvk/shaders/rtx/algorithm/integrator_direct.slangh
-index 855d3b509..a147f3c3f 100644
+index 855d3b509..43b3f53e3 100644
 --- a/src/dxvk/shaders/rtx/algorithm/integrator_direct.slangh
 +++ b/src/dxvk/shaders/rtx/algorithm/integrator_direct.slangh
 @@ -46,6 +46,7 @@
@@ -2498,7 +2693,7 @@ index 855d3b509..a147f3c3f 100644
  #endif
 +
 +    // NV-DXVK start (GMod): the light that glass and mirrors throw comes on top of every light sample: their own shadow is dark for these lamps.
-+    if (cb.caustics.enableCaustics)
++    if (cb.glassLight.enableMatter != 0 && cb.caustics.active != 0)
 +    {
 +      vec3 causticsDirection;
 +      const vec3 causticsLight = causticsGather(
@@ -2519,7 +2714,7 @@ index 855d3b509..a147f3c3f 100644
  
    // Output direct lighting radiance information
 diff --git a/src/dxvk/shaders/rtx/algorithm/integrator_indirect.slangh b/src/dxvk/shaders/rtx/algorithm/integrator_indirect.slangh
-index 490cd991f..f4fd9e3a4 100644
+index 490cd991f..d2464ecaf 100644
 --- a/src/dxvk/shaders/rtx/algorithm/integrator_indirect.slangh
 +++ b/src/dxvk/shaders/rtx/algorithm/integrator_indirect.slangh
 @@ -37,6 +37,7 @@
@@ -2536,7 +2731,7 @@ index 490cd991f..f4fd9e3a4 100644
        }
 +
 +      // NV-DXVK start (GMod): the light that glass and mirrors throw there, which the surface sends on (caustics.comp.slang)
-+      if (cb.caustics.enableCaustics)
++      if (cb.glassLight.enableMatter != 0 && cb.caustics.active != 0)
 +      {
 +        vec3 causticsDirection;
 +        const vec3 causticsLight = causticsGather(surfaceInteraction.position, surfaceInteraction.geometryNormal, causticsDirection);
@@ -2604,10 +2799,10 @@ index 340efaf07..2c62ca12e 100644
    }
 diff --git a/src/dxvk/shaders/rtx/pass/caustics/caustics.comp.slang b/src/dxvk/shaders/rtx/pass/caustics/caustics.comp.slang
 new file mode 100644
-index 000000000..6eeedf3b9
+index 000000000..37c0d99ad
 --- /dev/null
 +++ b/src/dxvk/shaders/rtx/pass/caustics/caustics.comp.slang
-@@ -0,0 +1,1509 @@
+@@ -0,0 +1,1525 @@
 +// SPDX-License-Identifier: MIT
 +//
 +//!variant caustics_trace.comp
@@ -3563,14 +3758,15 @@ index 000000000..6eeedf3b9
 +      lowest = min(firstMiddle, lastMiddle) - reach;
 +      highest = max(firstMiddle, lastMiddle) + reach;
 +      const float widest = 2.0f * kLargestReach * (splat.colors > 1 ? 2.0f : 1.0f);
-+      while (max(highest.x - lowest.x, highest.y - lowest.y) > widest * texel && level < CAUSTICS_LEVELS - 1)
++      if (!causticsFitLevel(max(highest.x - lowest.x, highest.y - lowest.y), widest, CAUSTICS_LEVELS - 1, level, texel))
 +      {
-+        ++level;
-+        texel *= 2.0f;
++        // Light that grazes a plane for miles is too faint to be missed.
++        break;
 +      }
 +
++      // Every loop over texels is bound by these two, whatever the numbers say.
 +      const int2 low = int2(floor(lowest / texel));
-+      const int2 high = int2(floor(highest / texel));
++      const int2 high = clamp(int2(floor(highest / texel)), low, low + 55);
 +      const int2 lowPage = low >> 3;
 +      const vec2 corner = vec2(lowPage * CAUSTICS_PAGE);
 +      const float toTexels = 1.0f / texel;
@@ -3604,7 +3800,7 @@ index 000000000..6eeedf3b9
 +      }
 +
 +      const uint2 across = uint2(high - low + 1);
-+      if (across.x * across.y * (splat.colors + 3) <= kMostHere || (isFull && all(across <= 6)) || level >= CAUSTICS_LEVELS - 1)
++      if (across.x * across.y * (splat.colors + 3) <= kMostHere || (isFull && all(across <= 6)))
 +      {
 +        writeHere(picture, lowPage, low, high, level, side, packedDirection);
 +        isWritten = true;
@@ -3613,12 +3809,21 @@ index 000000000..6eeedf3b9
 +      {
 +        isWritten = true;
 +      }
++      else if (level >= CAUSTICS_LEVELS - 1)
++      {
++        break;
++      }
 +      else
 +      {
 +        // The lists are full: a coarser image, small enough to be written here
 +        isFull = true;
 +        level = min(level + max(uint(ceil(log2(float(max(across.x, across.y)) / 5.0f))), 1u), CAUSTICS_LEVELS - 1);
 +      }
++    }
++
++    if (!isWritten)
++    {
++      continue;
 +    }
 +
 +    // The levels that lie here, for who reads. Few images are larger than a cell of that grid.
@@ -3768,6 +3973,12 @@ index 000000000..6eeedf3b9
 +      splat.lastPosition = splat.firstPosition;
 +      splat.lastU = splat.firstU;
 +      splat.lastV = splat.firstV;
++      // It may land far from the middle of the spectrum, and be spread much farther there.
++      const float most = max(light.x, max(light.y, light.z));
++      if (!(most >= kFaintest * max(length(cross(splat.firstU, splat.firstV)), landing.blur * landing.blur)))
++      {
++        continue;
++      }
 +      splat.firstColor = i;
 +      splat.colors = 1;
 +      splat.smear = sideAt(record, 2, distance, splat.direction, splat.normal) * (dispersion * 0.27f * each);
@@ -4119,7 +4330,7 @@ index 000000000..6eeedf3b9
 +#endif
 diff --git a/src/dxvk/shaders/rtx/pass/caustics/caustics_args.h b/src/dxvk/shaders/rtx/pass/caustics/caustics_args.h
 new file mode 100644
-index 000000000..df9efc26b
+index 000000000..9284b8c54
 --- /dev/null
 +++ b/src/dxvk/shaders/rtx/pass/caustics/caustics_args.h
 @@ -0,0 +1,57 @@
@@ -4158,7 +4369,7 @@ index 000000000..df9efc26b
 +// Part of the constants of the ray tracing passes.
 +struct CausticsArgs {
 +  // The name makes the passes that read the light compile without it while there is none (rtx_fork_shader_options.h).
-+  uint enableCaustics;
++  uint active;             // read only where glassLight.enableMatter is set: that is what the shaders are compiled with
 +  uint pageMask;           // pages less one
 +  float unit;              // the light of one step of the fixed-point sums
 +  uint bodyCount;
@@ -4315,10 +4526,10 @@ index 000000000..9f79248f2
 +}
 diff --git a/src/dxvk/shaders/rtx/pass/caustics/caustics_optics.h b/src/dxvk/shaders/rtx/pass/caustics/caustics_optics.h
 new file mode 100644
-index 000000000..5f966c129
+index 000000000..2a46fad7a
 --- /dev/null
 +++ b/src/dxvk/shaders/rtx/pass/caustics/caustics_optics.h
-@@ -0,0 +1,285 @@
+@@ -0,0 +1,295 @@
 +// SPDX-License-Identifier: MIT
 +#pragma once
 +
@@ -4562,6 +4773,16 @@ index 000000000..5f966c129
 +  const float inverseArea = isLine ? 0.0f : 1.0f / area;
 +  peak = inverseArea < 0.0f ? -inverseArea : inverseArea;
 +  return vec4(v.y * inverseArea, -v.x * inverseArea, -u.y * inverseArea, u.x * inverseArea);
++}
++
++// Goes on to coarser levels until an image of this extent is no wider than `widest` texels. False when no level is coarse enough, or when the extent is
++// no number: a loop over such an image could go on for as long as the card allows.
++CAUSTICS_FN bool causticsFitLevel(float extent, float widest, uint lastLevel, CAUSTICS_INOUT(uint) level, CAUSTICS_INOUT(float) texel) {
++  for (uint i = 0u; i < 32u && !(extent <= widest * texel) && level < lastLevel; ++i) {
++    level = level + 1u;
++    texel = texel * 2.0f;
++  }
++  return extent <= widest * texel;
 +}
 +
 +// The share of the cell's light on a unit of area at a place, from the image's middle. `cell`: that place on the lattice.
@@ -4887,10 +5108,10 @@ index e60c76510..6645003e2 100644
    uniform texture_2d transmittance_texture = texture_2d("", tex::gamma_srgb)
    [[
 diff --git a/tests/rtx/unit/meson.build b/tests/rtx/unit/meson.build
-index 302cd0636..9c6e86777 100644
+index 302cd0636..a13e71ae2 100644
 --- a/tests/rtx/unit/meson.build
 +++ b/tests/rtx/unit/meson.build
-@@ -650,6 +650,11 @@ exe = executable('test_solid_glass', files('test_solid_glass.cpp'),
+@@ -650,6 +650,16 @@ exe = executable('test_solid_glass', files('test_solid_glass.cpp'),
  test('test_solid_glass', exe)
  tests += exe
  
@@ -4899,21 +5120,27 @@ index 302cd0636..9c6e86777 100644
 +test('test_caustics_optics', exe)
 +tests += exe
 +
++exe = executable('test_caustics_shares', files('test_caustics_shares.cpp'),
++  win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
++test('test_caustics_shares', exe)
++tests += exe
++
  exe = executable('test_glass_light', files('test_glass_light.cpp'),
    win_subsystem: 'console', override_options: ['cpp_std='+dxvk_cpp_std])
  test('test_glass_light', exe)
 diff --git a/tests/rtx/unit/test_caustics_optics.cpp b/tests/rtx/unit/test_caustics_optics.cpp
 new file mode 100644
-index 000000000..eff70168d
+index 000000000..c1818907e
 --- /dev/null
 +++ b/tests/rtx/unit/test_caustics_optics.cpp
-@@ -0,0 +1,264 @@
+@@ -0,0 +1,291 @@
 +// SPDX-License-Identifier: MIT
 +// The optics of caustics (caustics_optics.h) against what textbooks say: a prism's least deviation for each color, the focal length of a lens, a
 +// mirror's patch, the derivatives against rays beside each other, and that the images of cells add up to even light and lose none.
 +#include <cmath>
 +#include <cstdint>
 +#include <cstdio>
++#include <limits>
 +#include <vector>
 +
 +namespace {
@@ -5100,6 +5327,31 @@ index 000000000..eff70168d
 +    check(std::fabs(sum.x - 1) < 1e-5f && std::fabs(sum.y - 1) < 1e-5f && std::fabs(sum.z - 1) < 1e-5f, "all colors are white", sum.x + sum.y + sum.z, 3.0);
 +  }
 +
++  // The level for an image, for everything a photon may say of its size: no thread may be left with a loop over many texels.
++  void testLevels() {
++    constexpr uint kLast = 15;
++    double most = 0.0;
++    int left = 0;
++    for (const float widest : { 26.0f, 52.0f }) {
++      for (const float extent : { 0.0f, 1e-20f, 0.3f, 7.0f, 850.0f, 26624.0f, 53248.0f, 53249.0f, 1e6f, 1e12f, 3e38f, std::numeric_limits<float>::infinity(),
++                                  std::numeric_limits<float>::quiet_NaN() }) {
++        for (uint from = 0; from <= kLast; ++from) {
++          uint level = from;
++          float texel = std::ldexp(1.0f / 32.0f, int(from));
++          if (causticsFitLevel(extent, widest, kLast, level, texel)) {
++            most = std::max(most, double(extent / texel));
++            check(level <= kLast && texel == std::ldexp(1.0f / 32.0f, int(level)), "a level and its texel", level, kLast);
++          } else {
++            ++left;
++            check(level == kLast && !(extent <= widest * texel), "only what no level holds is left out", extent, 0.0);
++          }
++        }
++      }
++    }
++    check(most <= 52.0, "the most texels along an image", most, 52.0);
++    check(left == 16 * 7 + 16 * 6, "images left out", left, 208);
++  }
++
 +  // Sums the images of a lattice's cells on a grid of texels: even light inside, and all of it.
 +  void testImages(const char* name, vec2 u, vec2 v, float blur, bool cutOne, double evenness) {
 +    const CausticsJoint joint = { vec4(-0.5f, 0.5f, -0.5f, 0.5f), vec2 { 0.0f, 0.0f }, vec4(0.0f, 0.0f, 0.0f, 0.0f) };
@@ -5165,10 +5417,161 @@ index 000000000..eff70168d
 +  testPrism();
 +  testLens();
 +  testColors();
++  testLevels();
 +  testImages("flat faces, sharp", vec2 { 2.0f, 0.3f }, vec2 { -0.4f, 1.7f }, 0.0f, false, 1e-3);
 +  testImages("flat faces, one cell cut", vec2 { 2.0f, 0.3f }, vec2 { -0.4f, 1.7f }, 0.2f, true, 0.02);
 +  testImages("flat faces, the sun's blur", vec2 { 2.0f, 0.3f }, vec2 { -0.4f, 1.7f }, 0.6f, false, 0.02);
 +  testImages("slanted to its blur, half a bump", vec2 { 2.0f, 1.5f }, vec2 { 1.5f, 2.0f }, 0.5f, false, 0.07);
++  std::printf(failures ? "%d checks FAILED\n" : "all checks passed\n", failures);
++  return failures != 0;
++}
+diff --git a/tests/rtx/unit/test_caustics_shares.cpp b/tests/rtx/unit/test_caustics_shares.cpp
+new file mode 100644
+index 000000000..5f308a6d4
+--- /dev/null
++++ b/tests/rtx/unit/test_caustics_shares.cpp
+@@ -0,0 +1,144 @@
++// SPDX-License-Identifier: MIT
++// Plays scenes through the shares of the caustics' lists (rtx_fork_caustics_shares.h) as the renderer does: counts come four frames later, and while
++// nothing moves only every second frame is followed. A still scene has to come to rest, nobody may starve, and lists may not stay full.
++#include <cstdio>
++#include <functional>
++
++#include "../../../src/dxvk/rtx_render/rtx_fork_caustics_shares.h"
++
++using namespace dxvk;
++
++namespace {
++  int failures = 0;
++
++  void check(bool condition, const char* what, double got) {
++    std::printf("%s %s: %.4g\n", condition ? "ok    " : "FAILED", what, got);
++    failures += condition ? 0 : 1;
++  }
++
++  struct Lattice {
++    float weight;
++    std::function<float(float coarseness, uint32_t frame)> asks;  // of all the room
++    bool isDark = false;
++  };
++
++  struct Result {
++    std::vector<float> coarseness;
++    float mostAsked = 0.f;    // together, once it should be at rest
++    int changes = 0;          // of any coarseness in that time
++    float texelScale = 1.f;
++    int texelChanges = 0;
++  };
++
++  Result play(const std::vector<Lattice>& lattices, bool isStill, uint32_t frames, std::function<float(float)> pages = [](float) { return 0.2f; }) {
++    constexpr uint32_t kInFlight = 4;
++    CausticsShares shares(kInFlight + 1);
++    std::vector<CausticsShares::Asked> readBack[kInFlight];
++    float readBackPages[kInFlight] = {};
++    Result result;
++    std::vector<float> last;
++    float lastScale = 1.f;
++    bool wasFollowed = false;
++    for (uint32_t frame = 1; frame <= frames; ++frame) {
++      const uint32_t slot = frame % kInFlight;
++      if (!readBack[slot].empty()) {
++        shares.learn(readBack[slot], readBackPages[slot], frame);
++        readBack[slot].clear();
++      }
++      std::vector<uint64_t> keys;
++      std::vector<float> weights;
++      std::vector<size_t> which;
++      for (size_t i = 0; i < lattices.size(); ++i) {
++        if (shares.isDark(i + 1) && (frame + i) % 8 != 0) {
++          continue;
++        }
++        keys.push_back(i + 1);
++        weights.push_back(lattices[i].weight);
++        which.push_back(i);
++      }
++      const std::vector<float> coarseness = shares.divide(keys, weights, frame);
++      std::vector<float> now(lattices.size(), 0.f);
++      for (size_t i = 0; i < which.size(); ++i) {
++        now[which[i]] = coarseness[i];
++      }
++      const bool isSame = isStill && now == last && shares.texelScale() == lastScale;
++      if (isSame && wasFollowed) {
++        wasFollowed = false;
++      } else {
++        float together = 0.f;
++        for (size_t i = 0; i < which.size(); ++i) {
++          const Lattice& lattice = lattices[which[i]];
++          const float part = lattice.isDark ? 0.f : lattice.asks(coarseness[i], frame);
++          readBack[slot].push_back({ keys[i], part, !lattice.isDark });
++          together += part;
++        }
++        readBackPages[slot] = pages(shares.texelScale());
++        wasFollowed = true;
++        if (frame > frames / 2) {
++          result.mostAsked = std::max(result.mostAsked, together);
++        }
++      }
++      if (frame > frames / 2) {
++        for (size_t i = 0; i < now.size(); ++i) {
++          result.changes += last.size() == now.size() && now[i] != 0.f && last[i] != 0.f && now[i] != last[i] ? 1 : 0;
++        }
++        result.texelChanges += shares.texelScale() != lastScale ? 1 : 0;
++      }
++      last = now;
++      lastScale = shares.texelScale();
++      result.coarseness = result.coarseness.empty() ? now : result.coarseness;
++      for (size_t i = 0; i < now.size(); ++i) {
++        result.coarseness[i] = now[i] != 0.f ? now[i] : result.coarseness[i];
++      }
++    }
++    result.texelScale = shares.texelScale();
++    return result;
++  }
++
++  // Asks for `whole` at coarseness 1, and for less by a power of it
++  Lattice smooth(float weight, float whole, float power = 1.5f) {
++    return { weight, [=](float c, uint32_t) { return whole * std::pow(c, -power); } };
++  }
++}
++
++int main() {
++  for (const bool isStill : { true, false }) {
++    std::printf("%s\n", isStill ? "nothing moves" : "the camera moves");
++    // Three times the room, as in the review of the first version: 1.97, 1.0, 1.97 and so on every 31 frames
++    Result r = play({ smooth(1.f, 3.f) }, isStill, 600);
++    check(r.mostAsked <= 1.f, "one that wants three times the room stays within it", r.mostAsked);
++    check(r.changes == 0, "and comes to rest", r.changes);
++    check(r.coarseness[0] < 4.f, "no coarser than it must be", r.coarseness[0]);
++
++    // A demand that jumps, for cells are cut or not: no coarseness has a demand between 0.5 and 1.4
++    r = play({ { 1.f, [](float c, uint32_t) { return c < 1.8f ? 1.4f : 0.5f; } } }, isStill, 600);
++    check(r.mostAsked <= 1.f && r.changes == 0, "one whose demand jumps does not swing", r.changes);
++
++    // A gem, a lens and a ball
++    r = play({ smooth(1.f, 5.f), smooth(0.8f, 0.1f), smooth(0.7f, 0.12f) }, isStill, 600);
++    check(r.coarseness[1] == 1.f && r.coarseness[2] == 1.f, "a gem takes nothing from a lens and a ball", r.coarseness[1]);
++    check(r.mostAsked <= 1.f && r.mostAsked > 0.5f && r.changes == 0, "and uses what they leave", r.mostAsked);
++
++    // Bodies in the shade, which are tried every eighth frame
++    std::vector<Lattice> many;
++    for (int i = 0; i < 15; ++i) {
++      many.push_back(smooth(1.f, 0.05f + 0.02f * i));
++    }
++    for (int i = 0; i < 3; ++i) {
++      many.push_back({ 1.f, [](float, uint32_t) { return 0.f; }, true });
++    }
++    r = play(many, isStill, 800);
++    check(r.mostAsked <= 1.f && r.changes == 0, "bodies in the shade do not disturb the others", r.changes);
++
++    // Pages: four times too many at the wanted width
++    r = play({ smooth(1.f, 0.2f) }, isStill, 600, [](float scale) { return 2.4f / (scale * scale); });
++    check(r.texelScale > 1.9f && r.texelScale < 3.f && r.texelChanges == 0, "texels grow until the pages do, and rest", r.texelScale);
++  }
++
++  // Something comes, takes all, and goes again: the one that stays gets its room back.
++  Result r = play({ smooth(1.f, 1.2f), { 3.f, [](float c, uint32_t frame) { return frame < 300 ? 4.f / c : 0.001f; } } }, false, 1200);
++  check(r.coarseness[0] < 1.53f && r.changes < 4, "room comes back when it is free again", r.coarseness[0]);
++
 +  std::printf(failures ? "%d checks FAILED\n" : "all checks passed\n", failures);
 +  return failures != 0;
 +}

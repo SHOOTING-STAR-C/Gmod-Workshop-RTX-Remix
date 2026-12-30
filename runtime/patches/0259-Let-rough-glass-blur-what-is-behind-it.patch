@@ -10,18 +10,18 @@ A rough face of an optical body is many small facets: each ray meets one of them
  2 files changed, 26 insertions(+)
 
 diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
-index 4772e4b2d..f104c58ef 100644
+index d8b5b6e37..a04932a71 100644
 --- a/docs/fork-touchpoints.md
 +++ b/docs/fork-touchpoints.md
-@@ -5266,6 +5266,8 @@ light from the lamps and stores it in the world, where the direct and the indire
+@@ -5267,6 +5267,8 @@ light from the lamps and stores it in the world, where the direct and the indire
  - **`src/mdl/Base/AperturePBR_Translucent.mdl`**, **`rtx_material_data.h`**, **`rtx_materials.h`**, **`rtx_remix_api.cpp`**,
    **`shared_constants.h`**, **`surface_material.h`**, **`translucent_surface_material.slangh`** — the inputs `optic_body`, `optic_dispersion` and
    `optic_roughness`; the color of an optical body counts over its whole way.
 +- **`src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh`** — **inline** after the shading normal: a rough
 +  face of an optical body is many facets, and a ray meets one of them.
  - **`src/dxvk/rtx_render/rtx_scene_manager.cpp`** — **inline** in `determineMaterialData` and `submitExternalDraw`: materials of the list.
-   **`rtx_instance_manager.cpp`**, **`rtx_accel_manager.cpp/.h`** — which surfaces throw light.
- - **`src/dxvk/shaders/rtx/pass/raytrace_args.h`** — `RaytraceArgs::caustics`; **`src/dxvk/rtx_render/rtx_context.cpp`** — fills it, and runs the
+   **`rtx_instance_manager.cpp`**, **`rtx_accel_manager.cpp/.h`** — which surfaces throw light. In `submitExternalDraw` the boxes of the submeshes are no
+   longer united: meshes of the API have a box now, for the lattices, and it must not keep their instances out of sight.
 diff --git a/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh b/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh
 index 19087653a..db306fc57 100644
 --- a/src/dxvk/shaders/rtx/concept/surface_material/translucent_surface_material_interaction.slangh
