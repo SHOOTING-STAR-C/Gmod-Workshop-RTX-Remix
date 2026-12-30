@@ -82,15 +82,18 @@ class Checks:
 
     def plan_tests(self, changed, only=None):
         """Which test files a change can break, what of them is remembered, and the units for the rest."""
-        self.modules, self.passed, left = {}, {}, 0
+        self.modules, self.passed, self.by_folder, left = {}, {}, 0, 0
         for path in sorted(self.test_files()):
             entries = self.memory.all('tests ' + path)
             if only is not None:
                 hits = [path] if any(fnmatch.fnmatch(Path(path).stem, p) for p in only) else []
             elif changed is None:
                 hits = [path]
-            else:
-                hits = remembered.touches(self.checkout, entries[0]['inputs'] if entries else self.reach.of_test(path), changed)
+            elif entries:
+                hits = remembered.touches(self.checkout, entries[0]['inputs'], changed)
+            else:                # never run under this script: only what it plainly names, a run teaches the rest
+                hits, folder = self.reach.first_choice(path, changed)
+                self.by_folder += folder
             if not hits:
                 left += 1
                 continue
@@ -458,7 +461,9 @@ def main(argv=None):
         if not args.only:
             checks.plan_conventions()
             notes.append('package parts without a change' if checks.plan_packages(changed) else 'package parts (none changed)')
-            notes.insert(0, '%d test files that neither read nor name a changed file' % left)
+            if checks.by_folder:
+                notes.insert(0, '%d test files not run here before that name only a folder of a changed file' % checks.by_folder)
+            notes.insert(0, '%d test files that neither read nor name a changed file' % (left - checks.by_folder))
             notes.append('package build and game runs (for uploads and releases)')
         notes = [n for n in notes if n]
         if args.plan:

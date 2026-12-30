@@ -87,7 +87,7 @@ class Checkout:
                 known = folder in self.folders
                 self.folders.setdefault(folder, set()).add(name)
                 path = '' if known else folder
-        self.signs, self.hashed = {}, {}
+        self.signs, self.hashed, self.by_name = {}, {}, None
 
     def add(self, name, found):
         self.names[name.lower()] = name
@@ -99,6 +99,14 @@ class Checkout:
         if os.path.normcase(full) + os.sep == self.prefix:
             return ''
         return full[len(self.prefix):].replace(os.sep, '/') if os.path.normcase(full).startswith(self.prefix) else None
+
+    def places(self, name) -> list[str]:
+        """The files with this name, wherever they are."""
+        if self.by_name is None:
+            self.by_name = {}
+            for path in self.order:
+                self.by_name.setdefault(path.rpartition('/')[2], []).append(path)
+        return self.by_name.get(name.lower(), [])
 
     def below(self, folder) -> list[str]:
         """The files under a folder, as lower-case paths."""
@@ -205,7 +213,7 @@ class Reach:
     looked up in the checkout. Used for what cannot be traced; it says too much rather than too little."""
 
     def __init__(self, checkout: Checkout):
-        self.checkout, self.known = checkout, {}
+        self.checkout, self.known, self.texts = checkout, {}, {}
 
     def place(self, word, folders):
         """A word as a path of the checkout: from its top, or from one of the folders."""
@@ -283,7 +291,7 @@ class Reach:
     def of_test(self, path):
         """What a test that was never traced may read: what it, its helpers and its harnesses name, and the tools it
         imports (those as files: what they read in turn is found once the test has run)."""
-        found, todo, seen = set(), [path], set()
+        found, todo, seen, texts, top = set(), [path], set(), [], path
         home = os.path.dirname(path).lower()
         while todo:
             path = todo.pop()
@@ -294,11 +302,23 @@ class Reach:
             if os.path.dirname(path).lower() != home or os.path.splitext(path)[1].lower() not in SCRIPTS:
                 continue
             text = self.checkout.text(path)
-            named = self.named(strings_of(text) if path.lower().endswith('.py') else text, (home, os.path.dirname(home)),
-                               bool(SCANS.search(text)))
+            texts.append(strings_of(text) if path.lower().endswith('.py') else text)
+            named = self.named(texts[-1], (home, os.path.dirname(home)), bool(SCANS.search(text)))
             found |= named
             todo += [p for k, p in named if k == 'r'] + list(self.modules(text, (home, os.path.dirname(home))))
+        self.texts[top] = '\n'.join(texts)
         return found
+
+    def first_choice(self, path, changed):
+        """For a test that has never run: (the changed files that it names by their path or by a file name no other file
+        has, whether it only names a folder that holds one)."""
+        named = self.of_test(path)
+        hits = set(touches(self.checkout, [n for n in named if n[0] == 'r'], changed))
+        for name in changed:
+            last = os.path.basename(name)
+            if len(self.checkout.places(last)) == 1 and re.search(r'(?<![\w.-])%s(?![\w-])' % re.escape(last), self.texts[path]):
+                hits.add(name)
+        return sorted(hits), not hits and bool(touches(self.checkout, named, changed))
 
     def of_child(self, child, scripts):
         """What a program a test started may have read, beside what the tracing says."""

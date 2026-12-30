@@ -142,9 +142,23 @@ class L(unittest.TestCase):
         subprocess.run([%r, str(HERE / 'h.lua'), HERE.parents[1].as_posix()], check=True)
 ''' % remembered.find_program('luajit')})
         self.go(only=['test_*'])
-        self.write({'data/part.lua': 'return 2\n'})
-        self.assertEqual(self.go()[0], ['test_lua'])
-        self.assertEqual(self.go()[:2], ([], ['test_lua']))
+        self.write({'data/part.lua': 'return 2\n', 'data/one.txt': 'good again\n'})
+        self.assertEqual(self.go()[0], ['test_lua', 'test_reads'])
+        self.assertEqual(self.go()[:2], ([], ['test_lua', 'test_reads']))
+
+    def test_the_first_choice_for_a_test_that_never_ran_is_small(self):
+        self.write({'tools/tests/test_by_name.py': "import unittest\nNAME = 'x.txt'\n", 'data/one.txt': 'good!\n',
+                    'tools/tests/test_by_folder.py': "import unittest\nP = 'data/' + '*.txt'\n"})
+        self.git('add', '-A')
+        self.git('commit', '-q', '-m', 'c')
+        self.git('branch', '-f', 'origin-main')
+        checks = check.Checks(self.root, self.cache, True, self.said.append)
+        self.addCleanup(checks.memory.close)
+        for changed, chosen, by_folder in (({'more/x.txt': 'M'}, ['test_by_name'], 1),
+                                           ({'data/one.txt': 'M'}, ['test_reads'], 1)):
+            checks.units = []
+            checks.plan_tests(changed)
+            self.assertEqual((sorted(Path(p).stem for p in checks.modules), checks.by_folder), (chosen, by_folder), changed)
 
 
 class PartsTests(unittest.TestCase):
