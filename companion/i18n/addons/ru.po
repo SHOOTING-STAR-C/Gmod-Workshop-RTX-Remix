@@ -394,6 +394,7 @@ msgid "Glass"
 msgstr "Стекло"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/gmod_lamp.lua:16
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:378
 msgid "Lamp"
 msgstr "Лампа"
 
@@ -444,6 +445,7 @@ msgid "Rect"
 msgstr "Прямоугольный"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1075
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:485
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_bonemerge.lua:301
 msgid "Disk"
 msgstr "Дисковый"
@@ -459,7 +461,7 @@ msgid "Distant"
 msgstr "Удалённый"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1088
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:640
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:695
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_bonemerge.lua:363
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_cylinder.lua:97
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_sphere.lua:107
@@ -471,7 +473,7 @@ msgid "Volumetrics Scale"
 msgstr "Множитель объёмного света"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1118
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:639
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:694
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/wrappers/cl_remix_api_map_lights_menu.lua:53
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_bonemerge.lua:364
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_cylinder.lua:98
@@ -493,7 +495,7 @@ msgid "Cone Angle (deg)"
 msgstr "Угол конуса (градусы)"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/entities/remix_rt_light/cl_init.lua:1143
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:642
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:701
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_bonemerge.lua:382
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_sphere.lua:113
 msgid "Cone Softness"
@@ -922,152 +924,518 @@ msgstr "Вы включили r_3dsky. Из-за того, как движок �
 msgid "Don't show this warning again"
 msgstr "Больше не показывать это предупреждение"
 
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:369
+msgid "Plain surface"
+msgstr "Обычная поверхность"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:369
+msgid "Concrete"
+msgstr "Бетон"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:369
+msgid "Asphalt"
+msgstr "Асфальт"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:369
+msgid "Brick"
+msgstr "Кирпич"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:370
+msgid "Rock"
+msgstr "Камень"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:370
+msgid "Earth, sand or grass"
+msgstr "Земля, песок или трава"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:370
+msgid "Plaster"
+msgstr "Штукатурка"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:371
+msgid "Ceiling tile"
+msgstr "Потолочная плита"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:371
+msgid "Wallpaper"
+msgstr "Обои"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:371
+msgid "Carpet"
+msgstr "Ковёр"
+
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:372
-msgid "Map and prop PBR (ToPBR, experimental)"
-msgstr "PBR карт и объектов (ToPBR, экспериментально)"
+msgid "Fabric"
+msgstr "Ткань"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:372
+msgid "Leather"
+msgstr "Кожа"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:372
+msgid "Paper or cardboard"
+msgstr "Бумага или картон"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:372
+msgid "Sign"
+msgstr "Вывеска"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:373
+msgid "Wood"
+msgstr "Дерево"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:373
+msgid "Wooden floor"
+msgstr "Деревянный пол"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:373
+msgid "Tiles"
+msgstr "Плитка"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:373
+msgid "Ceramic"
+msgstr "Керамика"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:374
-msgid "Experimental feature."
-msgstr "Экспериментальная функция."
+msgid "Marble"
+msgstr "Мрамор"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:374
+msgid "Bare metal"
+msgstr "Голый металл"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:374
+msgid "Painted metal"
+msgstr "Крашеный металл"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:375
+msgid "Chrome"
+msgstr "Хром"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:375
+msgid "Plastic"
+msgstr "Пластик"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:375
+msgid "Rubber"
+msgstr "Резина"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:375
+msgid "Leaves and plants"
+msgstr "Листва и растения"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:376
+msgid "Tree bark"
+msgstr "Кора"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:376
+msgid "Snow"
+msgstr "Снег"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:376
+msgid "Ice"
+msgstr "Лёд"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:376
+msgid "Skin"
+msgstr "Кожа тела"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:376
+msgid "Hair"
+msgstr "Волосы"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:377
-msgid "Enable ToPBR (experimental)"
-msgstr "Включить ToPBR (экспериментально)"
+msgid "Clothing"
+msgstr "Одежда"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:377
+msgid "Weapons and gear"
+msgstr "Оружие и снаряжение"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:377
+msgid "Vehicle"
+msgstr "Транспорт"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:378
-msgid "Builds PBR materials from what Source materials already have: bump and normal maps, Phong and envmap masks, and community PBR shaders."
-msgstr "Создаёт PBR-материалы из того, что уже есть в материалах Source: текстур рельефа и нормалей, масок Phong и envmap и PBR-шейдеров сообщества."
+msgid "Painted glass"
+msgstr "Крашеное стекло"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:378
+msgid "Picture or screen"
+msgstr "Картина или экран"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:379
-msgid "Off by default. A real PBR mod for a texture always wins over it. Imported characters use Imported game PBR instead."
-msgstr "По умолчанию выключено. Настоящий PBR-мод для текстуры всегда важнее. Импортированные персонажи вместо этого используют «PBR импортированных игр»."
+msgid "Leave it as it is"
+msgstr "Оставить как есть"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:380
-msgid "Conversion is experimental and cannot reproduce every material exactly."
-msgstr "Функция ещё в разработке. Преобразование никогда не будет полностью точным."
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:382
+msgid "nothing says what it is"
+msgstr "ничто не подсказывает"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:381
-msgid "It writes textures into rtx-remix/mods/~gmod_topbr, which takes disk space and video memory. Materials appear a few seconds after they are first drawn."
-msgstr "Текстуры записываются в rtx-remix/mods/~gmod_topbr и занимают место на диске и видеопамять. Материалы появляются через несколько секунд после первой отрисовки."
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:382
+msgid "the folder it is in"
+msgstr "папка, где она лежит"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:382
+msgid "its name"
+msgstr "название"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:383
+msgid "its folder"
+msgstr "название папки"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:383
+msgid "what the game says it is made of"
+msgstr "материал, указанный игрой"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:384
-msgid "Apply to"
-msgstr "Применять к"
+msgid "what the game says the model is made of"
+msgstr "материал модели, указанный игрой"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:387
-msgid "Map surfaces (default)"
-msgstr "Только карта (по умолч.)"
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:384
+msgid "the object it belongs to"
+msgstr "предмет, которому она принадлежит"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:385
+msgid "the way the game draws it"
+msgstr "способ отрисовки в игре"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:385
+msgid "what the picture looks like"
+msgstr "вид картинки"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:388
-msgid "The map's surfaces and props"
-msgstr "Поверхности карты и объекты"
+msgid "Improved."
+msgstr "Улучшено."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:388
+msgid "Still working on it."
+msgstr "Ещё обрабатывается."
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:389
-msgid "Everything ToPBR can convert"
-msgstr "Всё, что ToPBR может преобразовать"
+msgid "Left as it is: see-through, or not a solid surface."
+msgstr "Без изменений: прозрачная или не твёрдая поверхность."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:390
+msgid "A Remix mod or another feature already takes care of it."
+msgstr "Этим уже занимается мод Remix или другая функция."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:391
+msgid "Its picture could not be read."
+msgstr "Не удалось прочитать её картинку."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:392
+msgid "Not looked at yet. Check that its kind is ticked under Where."
+msgstr "Ещё не проверено. Убедитесь, что её тип отмечен в разделе «Где»."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:395
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/wrappers/cl_remix_api_map_lights_menu.lua:14
+msgid "Map"
+msgstr "Карта"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:395
+msgid "Walls, floors and everything built into the map."
+msgstr "Стены, полы и всё, что встроено в карту."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:396
+msgid "Props"
+msgstr "Пропы"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:396
+msgid "Furniture, crates and other objects."
+msgstr "Мебель, ящики и другие предметы."
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:397
-msgid "By default only the map's own surfaces are converted: walls, floors, ceilings, displacements and brush entities. Props, weapons, characters and effects keep their materials unless you widen the range."
-msgstr "По умолчанию преобразуются только поверхности самой карты: стены, полы, потолки, дисплейсменты и брашевые сущности. Объекты, оружие, персонажи и эффекты сохраняют свои материалы, если не расширить область."
+msgid "Weapons"
+msgstr "Оружие"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:397
+msgid "Weapons in your hands and in the world."
+msgstr "Оружие в руках и в мире."
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:398
-msgid "A narrower range removes what a wider one converted."
-msgstr "Более узкая область убирает то, что преобразовала более широкая."
+msgid "Your hands"
+msgstr "Ваши руки"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:398
+msgid "The arms you see in first person."
+msgstr "Руки, видимые от первого лица."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:399
+msgid "Characters"
+msgstr "Персонажи"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:399
+msgid "NPCs, players and ragdolls."
+msgstr "NPC, игроки и рэгдоллы."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:400
+msgid "Vehicles"
+msgstr "Транспорт"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:400
+msgid "Cars and other things you can drive."
+msgstr "Машины и всё, чем можно управлять."
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:401
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:465
-msgid "Debug Output"
-msgstr "Отладочный вывод"
+msgid "Other things"
+msgstr "Прочее"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:402
-msgid "Shows debug messages in console for troubleshooting."
-msgstr "Выводит отладочные сообщения в консоль для поиска проблем."
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:401
+msgid "Any other object with a model."
+msgstr "Любые другие объекты с моделью."
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:405
-msgid "Clear Cache"
-msgstr "Очистить кэш"
+msgid "Relief (%)"
+msgstr "Рельеф (%)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:409
-msgid "Clear the conversion cache (useful after changing settings)."
-msgstr "Очищает кэш преобразования; полезно после изменения настроек."
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:405
+msgid "How deep grooves and bumps look."
+msgstr "Насколько глубокими выглядят бороздки и бугры."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:433
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:406
+msgid "Shine"
+msgstr "Блеск"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:406
+msgid "Left is duller, right is glossier."
+msgstr "Влево — матовее, вправо — глянцевее."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:407
+msgid "Metal (%)"
+msgstr "Металл (%)"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:407
+msgid "How much metal things look like metal."
+msgstr "Насколько металлические вещи похожи на металл."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:418
+msgid "Not available: the RTX module is not loaded."
+msgstr "Недоступно: модуль RTX не загружен."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:419
+msgid "Off: the game's textures are shown as they are."
+msgstr "Выключено: текстуры игры показываются как есть."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:422
+msgid "Nothing happens: every box under Where is off."
+msgstr "Ничего не происходит: в разделе «Где» всё выключено."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:426
+#, c-format
+msgid "Improved surfaces on this map: %s. Their maps use %s MB. Still working on %s."
+msgstr "Улучшено поверхностей на этой карте: %s. Их карты занимают %s МБ. Ещё в работе: %s."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:429
+#, c-format
+msgid "Improved surfaces on this map: %s. Their maps use %s MB. Ready after %s seconds."
+msgstr "Улучшено поверхностей на этой карте: %s. Их карты занимают %s МБ. Готово за %s с."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:432
+msgid "No surface has needed it on this map so far."
+msgstr "На этой карте пока ни одной поверхности это не понадобилось."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:435
+#, c-format
+msgid "Pictures that could not be read: %s."
+msgstr "Не удалось прочитать картинок: %s."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:452
+msgid "Gives the game's own textures relief, shine and metal, judged from each picture and its name. A Remix mod made for a texture always wins."
+msgstr "Добавляет текстурам игры рельеф, блеск и металл, определяя их по картинке и названию. Мод Remix, сделанный для текстуры, всегда важнее."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:454
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:630
+msgid "Surface materials (PBR)"
+msgstr "Материалы поверхностей (PBR)"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:455
+msgid "Turns the whole feature on or off."
+msgstr "Включает или выключает всю функцию."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:457
+msgid "Where"
+msgstr "Где"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:465
+msgid "Look"
+msgstr "Внешний вид"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:475
+msgid "Detail"
+msgstr "Детализация"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:477
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
+msgid "Low"
+msgstr "Низкое"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:478
+msgid "Standard"
+msgstr "Обычная"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:479
+#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
+msgid "High"
+msgstr "Высокое"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:483
+msgid "Higher is sharper and uses more video memory."
+msgstr "Чем выше, тем чётче и тем больше видеопамяти."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:486
+msgid "Limit (MB)"
+msgstr "Лимит (МБ)"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:489
+msgid "Delete what other maps left"
+msgstr "Удалить файлы других карт"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:494
+msgid "Frees disk space. Another map makes its files again when you play it. Files of the older Map and prop PBR go as well."
+msgstr "Освобождает место. Другая карта создаст свои файлы заново, когда вы на ней играете. Файлы прежней функции «Map and prop PBR» тоже удаляются."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:496
+msgid "The surface you look at"
+msgstr "Поверхность, на которую вы смотрите"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:497
+msgid "Take what I am looking at"
+msgstr "Взять то, на что я смотрю"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:498
+msgid "Aim at a surface or object first."
+msgstr "Сначала наведите прицел на поверхность или предмет."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:499
+msgid "Material"
+msgstr "Материал"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:506
+msgid "It is really"
+msgstr "На самом деле это"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:508
+msgid "Correct it here if it was taken for the wrong thing."
+msgstr "Исправьте здесь, если определено неверно."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:518
+#, c-format
+msgid "Taken for: %s"
+msgstr "Определено как: %s"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:520
+msgid "Why: you chose it."
+msgstr "Почему: так выбрали вы."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:524
+#, c-format
+msgid "Why: %s"
+msgstr "Почему: %s"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:525
+#, c-format
+msgid "How sure: %s%%"
+msgstr "Уверенность: %s%%"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:544
+msgid "Automatic"
+msgstr "Автоматически"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:574
+msgid "Nothing there to read. Aim at a wall or an object."
+msgstr "Здесь нечего читать. Наведите на стену или предмет."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:578
+msgid "Back to defaults"
+msgstr "Сбросить настройки"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:608
+#, c-format
+msgid "In use: %s of %s MB."
+msgstr "Занято: %s из %s МБ."
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:637
 msgid "Auto-Categorization"
 msgstr "Автоматическая классификация"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:437
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:641
 msgid "Enable Auto-Categorization"
 msgstr "Включить автоматическую классификацию"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:438
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:642
 msgid "Automatically categorizes textures for RTX Remix."
 msgstr "Автоматически классифицирует текстуры для RTX Remix."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:440
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:644
 msgid "A texture you take out of a category in the Remix developer menu and save to rtx.conf is never put back in it."
 msgstr "Текстура, которую вы убрали из категории в меню разработчика Remix и сохранили в rtx.conf, больше не возвращается в неё автоматически."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:443
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:647
 msgid "Delay (seconds)"
 msgstr "Задержка (секунды)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:444
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:648
 msgid "How long to wait after map load before scanning (allows BSP data to load)."
 msgstr "Время ожидания после загрузки карты перед сканированием, чтобы успели загрузиться данные BSP."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:447
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:651
 msgid "World Geometry"
 msgstr "Геометрия мира"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:448
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:652
 msgid "Categorizes the map's walls, floors, ceilings, displacements and static props as Decals for proper blending."
 msgstr "Относит стены, полы, потолки, дисплейсменты и статичные объекты карты к декалям для правильного смешивания."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:451
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:655
 msgid "Particles"
 msgstr "Частицы"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:452
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:656
 msgid "Categorizes particle effects (smoke, fire, sparks, etc) as Particles."
 msgstr "Относит эффекты дыма, огня, искр и другие подобные эффекты к частицам."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:455
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:659
 msgid "Overlay Decals"
 msgstr "Наложенные декали"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:456
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:660
 msgid "Categorizes materials with $decal parameter (posters, graffiti, bullet holes, etc) as Decals."
 msgstr "Относит материалы с параметром $decal (плакаты, граффити, следы пуль и другие) к декалям."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:459
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:663
 msgid "Legacy Emissive"
 msgstr "Исходное свечение"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:460
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:664
 msgid "Categorizes materials with $selfillum parameter as Legacy Emissive."
 msgstr "Относит материалы с параметром $selfillum к категории исходного свечения."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:461
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:665
 msgid "Materials that use $selfillum incorrectly may be misclassified."
 msgstr "Материалы с некорректным использованием $selfillum могут быть классифицированы ошибочно."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:463
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:667
 msgid "Debug Options"
 msgstr "Параметры отладки"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:466
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:669
+msgid "Debug Output"
+msgstr "Отладочный вывод"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:670
 msgid "Shows debug messages in console for categorization activity (useful for troubleshooting)."
 msgstr "Выводит в консоль отладочную информацию о классификации для поиска проблем."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:468
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:672
 msgid "Manual Controls"
 msgstr "Ручное управление"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:470
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:674
 msgid "Scan Now"
 msgstr "Сканировать сейчас"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:474
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/cl_rtx_settings.lua:678
 msgid "Manually parse BSP and categorize world textures, decals, and emissive materials."
 msgstr "Вручную разбирает BSP и классифицирует текстуры мира, декали и светящиеся материалы."
 
@@ -1135,24 +1503,14 @@ msgstr "ЧАСТИЦА | СВЕЧЕНИЕ"
 msgid "DECAL | EMISSIVE"
 msgstr "ДЕКАЛЬ | СВЕЧЕНИЕ"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:635
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:690
 msgid "Flashlight"
 msgstr "Фонарик"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:638
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:693
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_bonemerge.lua:362
 msgid "Light Properties"
 msgstr "Свойства источника света"
-
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:641
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_bonemerge.lua:381
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_sphere.lua:112
-msgid "Cone Angle"
-msgstr "Угол конуса"
-
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:643
-msgid "Volumetric Scale"
-msgstr "Множитель объёмного света"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:696
 msgid "Cast RTX shadows"
@@ -1170,31 +1528,41 @@ msgstr "Вправо (градусы)"
 msgid "Aim up (degrees)"
 msgstr "Вверх (градусы)"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:646
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:700
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_bonemerge.lua:381
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_sphere.lua:112
+msgid "Cone Angle"
+msgstr "Угол конуса"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:702
+msgid "Volumetric Scale"
+msgstr "Множитель объёмного света"
+
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:705
 msgid "Automatic Brightness"
 msgstr "Автояркость"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:647
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:706
 msgid "Adjust brightness to distance"
 msgstr "Подстраивать яркость под расстояние"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:648
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:707
 msgid "Keeps what the flashlight lights evenly bright: dimmer up close, brighter far away. Brightness is the level at the normal distance."
 msgstr "Держит освещённое фонариком на ровной яркости: вблизи тусклее, вдали ярче. Яркость задаёт уровень на обычном расстоянии."
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:649
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:708
 msgid "Strength"
 msgstr "Сила"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:650
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:709
 msgid "Normal Distance"
 msgstr "Обычное расстояние"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:651
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:710
 msgid "Max Boost"
 msgstr "Макс. усиление"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:653
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:712
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_bonemerge.lua:369
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_cylinder.lua:103
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/weapons/gmod_tool/stools/remix_rt_light_disk.lua:115
@@ -1204,23 +1572,23 @@ msgstr "Макс. усиление"
 msgid "Color"
 msgstr "Цвет"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:675
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:734
 msgid "Position Offset"
 msgstr "Смещение позиции"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:676
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:735
 msgid "Forward Offset"
 msgstr "Смещение вперёд"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:677
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:736
 msgid "Right Offset"
 msgstr "Смещение вправо"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:678
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:737
 msgid "Up Offset"
 msgstr "Смещение вверх"
 
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:680
+#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/cl_remix_flashlight.lua:739
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/wrappers/cl_remix_api_map_lights_menu.lua:29
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/wrappers/cl_remix_api_map_lights_menu.lua:43
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/wrappers/cl_remix_api_map_lights_menu.lua:58
@@ -1256,10 +1624,6 @@ msgstr "Прожекторные"
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/wrappers/cl_remix_api_map_lights.lua:2478
 msgid "Proj"
 msgstr "Проекционный свет"
-
-#: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/wrappers/cl_remix_api_map_lights_menu.lua:14
-msgid "Map"
-msgstr "Карта"
 
 #: packages/fixes/garrysmod/garrysmod/addons/remixbinary/lua/remixlua/cl/remixapi/wrappers/cl_remix_api_map_lights_menu.lua:18
 msgid "Actions"
@@ -1916,16 +2280,8 @@ msgid "Simulation quality"
 msgstr "Качество симуляции"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
-msgid "Low"
-msgstr "Низкое"
-
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
 msgid "Medium"
 msgstr "Среднее"
-
-#: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
-msgid "High"
-msgstr "Высокое"
 
 #: packages/fixes/garrysmod/garrysmod/addons/rtx_water/lua/rtx_water/cl_menu.lua:180
 msgid "Ultra"

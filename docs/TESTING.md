@@ -4537,13 +4537,8 @@ python tools\qa\mmd_player_session.py --evidence out\mmd-player\<run> --package 
 
 Offline, in the gate:
 
-- [`tools/tests/test_topbr_scope.py`](../tools/tests/test_topbr_scope.py.md): the RTX fixes' fourteenth native patch
-  (its complete files, the three queues asking the range, the player's setting read natively, the bindings, its
-  SDK-free regression with MSVC: 32 checks) and the driver's default.
-- [`topbr_harness.lua`](../tools/tests/topbr_harness.lua.md) (through `test_topbr.py`): the map's names sent at its
-  start, props named with range 1, a narrower range clearing the cache, the names before the queue.
-- [`rtx_settings_harness.lua`](../tools/tests/rtx_settings_harness.lua.md) (through `test_topbr_publish.py`): the page
-  marked experimental, Apply to with the map's own surfaces first and chosen.
+- ToPBR's range is gone (surface materials replaced it). The driver and its page:
+  [`test_surface_driver.py`](../tools/tests/test_surface_driver.py.md).
 - [test_motion_server.py](../tools/tests/test_motion_server.py.md): `ragdoll_collision` (each body a shadow the
   physics may push, without gravity, weighing its ragdoll body times the push strength, read again during a dance, 0.1
   kg at 0, at most five times; bodies collide with neither each other nor the map) and the new `end_hold` (three

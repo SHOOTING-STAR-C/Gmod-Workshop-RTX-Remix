@@ -12,6 +12,8 @@ someone reading the code later, or when [AGENTS.md](../../AGENTS.md) rules chang
 | [0720](0720-one-command-runs-what-a-branch-can-break.md) | One command runs what a branch can break; a pass is remembered by content for all worktrees; a person at the computer comes first | Proposed 2026-12-30 |
 | [0690](0690-3d-audio-beside-the-games-mixer.md) | 3D audio sits beside the game's mixer and takes only what has a place | Proposed 2026-12-30 |
 | [0671](0671-mmd-flashlight-soft-by-default.md) | Start the MMD flashlight with Cast RTX shadows off | Requested 2026-12-30 |
+| [0673](0673-a-small-network-judges-pictures.md) | A small network, trained on rented cards, judges what a texture's names do not say | Proposed 2026-12-30 |
+| [0672](0672-surface-pbr-from-names-and-pictures.md) | Convert the game's surfaces from their names and pictures, on by default, where the player says | Proposed 2026-12-30 |
 | [0670](0670-rtx-flashlight-shadows.md) | Focus camera lights so their shadows clear the subject | Proposed 2026-12-30 |
 | [0669](0669-share-the-sky-camera-classification.md) | Use the same eligible camera for the sky decision and the depth clear | PR #72, 2026-12-30 |
 | [0668](0668-validate-live-material-values-and-map-splits.md) | Keep defaults for undefined material variables, register the callback once and validate the map list before splitting it | PR #72, 2026-12-30 |

@@ -100,6 +100,11 @@ the shared Moon controls. All six translations were written by Codex. Human revi
 The Enhanced sky round adds eight messages to the companion catalogs. They use the existing terminology for
 the RTX sky, the night sky editor, eclipses and the horizon. Codex translated the six catalogs. Human review is pending.
 
+## Surface materials
+
+The page "Surface materials (PBR)", the surface names in it and the guide's line about it are translated for the six
+languages by Claude. Human review is pending.
+
 ## R6 T3 translation review
 
 The R6 messages for the performance-tier line/source placeholders, the **Memory and stability**

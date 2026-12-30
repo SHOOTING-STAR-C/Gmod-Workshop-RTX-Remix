@@ -94,6 +94,6 @@ entries here, which [`tools/tests/test_companion_guide.py`](../../../../tools/te
 checks.
 
 GitHub issue 6 ([ADR 0212](../../../../docs/decisions/0212-topbr-kept-and-publishes-past-unreadable-mods.md)): the
-Rendering list names the fixes' renamed page, Map and prop PBR (ToPBR), and no longer says it needs a map reload.
+Rendering list names the fixes' renamed page (now Surface materials (PBR)), and no longer says it needs a map reload.
 
 The settings guide names the Post-processing page and the effects it controls.

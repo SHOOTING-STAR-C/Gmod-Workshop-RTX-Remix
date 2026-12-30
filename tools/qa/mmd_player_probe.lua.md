@@ -43,14 +43,10 @@ and the bone and flex lists. All of it goes to `data\nlmp_probe\features.json` a
 
 With `qol` (the user's requests of 2026-11-16; alone or after `features`): the server half builds the test dance,
 plays it once with ragdoll collision on (where the held-out hands are), then `push_old` (the bodies as they were
-before) and `push` at `mmd_vmd_npc_ragdoll_push` 100 (the ragdoll's weight, the default), 25 and 0, then `endhold`. Then ToPBR's range: three props spawned in
-view (`gm_spawn`: an oil drum, a crate, a chair; their own first materials recorded), `rtx_topbr_debug` and
-`rtx_topbr_enabled` on, and `rtx_topbr_scope` 0, 1, 2 and 0 again for 25 s each between
-`NLTP_PHASE <name> begin|end` console lines (the console's `Processed material '...'` lines between them are what each
-range converted). Each phase records the native converter's `GetScope()` (restricted, names held, the player's
-setting), its processed count and whether `InScope` takes the map's first material, each prop's material and the
-view model's (`"none"` when there is no such material). Results go to `features.json` (`push_old`, `push_100`,
-`push_25`, `push_0`, `endhold`, `topbr_range`).
+before) and `push` at `mmd_vmd_npc_ragdoll_push` 100 (the ragdoll's weight, the default), 25 and 0, then `endhold`. Then the surface
+materials' kinds: an oil drum is spawned, what the converter says of its material and of the view model's is recorded, and its
+counts with `rtx_pbr_props` 0 and 1. Results go to `features.json` (`push_old`, `push_100`,
+`push_25`, `push_0`, `endhold`, `surface_kinds`).
 
 With `camera` ("Hide yourself during camera motion", the user's request of 2026-11-21,
 [ADR 0250](../../docs/decisions/0250-hide-yourself-during-camera-motion.md); alone or after the others): first the

@@ -3714,8 +3714,8 @@ msgid "Performance: draws the map faster. Mesh replacements stop working while P
 msgstr "Производительность: ускоряет отрисовку карты. Замены мешей перестают работать, пока включён «Режим производительности»."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:208
-msgid "Map and prop PBR (ToPBR, experimental): builds PBR materials from what Source materials already have, for the map's own surfaces unless you widen its range to props or everything. Off by default; it uses disk space and VRAM."
-msgstr "PBR карт и объектов (ToPBR, экспериментально): создаёт PBR-материалы из того, что уже есть в материалах Source, для поверхностей самой карты, если не расширить область до объектов или всего. По умолчанию выключено; занимает место на диске и VRAM."
+msgid "Surface materials (PBR): gives the game's own textures relief, shine and metal, on the map, props, weapons, hands, characters and vehicles. On by default. A Remix mod made for a texture always wins."
+msgstr "Материалы поверхностей (PBR): добавляет текстурам игры рельеф, блеск и металл на карте, пропах, оружии, руках, персонажах и транспорте. Включено по умолчанию. Мод Remix, сделанный для текстуры, всегда важнее."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:209
 msgid "Auto-Categorization: sorts textures into Remix's categories automatically."

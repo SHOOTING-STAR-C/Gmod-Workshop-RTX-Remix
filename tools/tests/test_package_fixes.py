@@ -429,7 +429,7 @@ class PackageFixesTests(unittest.TestCase):
         if book['sequence'] == 1:
             self.assertEqual(sum(len(s['patches']) for s in book['sets']), 14)
         cli = built_nlctl()
-        if not cli:
+        if not cli or not cli.with_name('nlctl_test.exe').is_file():
             self.skipTest('signing the package fixture needs a built nlctl')
         subprocess.run([str(cli), 'sign', '--purpose', 'render-recipes', '--key',
                         str(REPO / 'loader/tests/keys/test-only.json'), str(recipe)], check=True, capture_output=True)

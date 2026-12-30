@@ -205,7 +205,7 @@ local PAGES = {
             N("Imported game PBR: the texture maps that imported characters bring from their games, described in Characters."),
             N("Player models: your own body's shadow and reflection, and the height it is drawn at."),
             N("Performance: draws the map faster. Mesh replacements stop working while Performance Mode is on."),
-            N("Map and prop PBR (ToPBR, experimental): builds PBR materials from what Source materials already have, for the map's own surfaces unless you widen its range to props or everything. Off by default; it uses disk space and VRAM."),
+            N("Surface materials (PBR): gives the game's own textures relief, shine and metal, on the map, props, weapons, hands, characters and vehicles. On by default. A Remix mod made for a texture always wins."),
             N("Auto-Categorization: sorts textures into Remix's categories automatically."),
             N("Toolgun screen: keeps the toolgun's screen text sharp.") },
         { "p", N("Dynamic toolgun screen, beside Toolgun screen in Rendering, customizes the live display, its layouts and language. The same panel selects its entity-tracking tool.") },

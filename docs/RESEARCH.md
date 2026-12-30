@@ -17915,6 +17915,36 @@ Read in `engine.dll` of the public, dev and x86-64 builds, and from map files; n
 - **`RemixConfig.SetConfigVariable` returns false** for an option outside its list, such as those of the sky's detection. A test
   sets any `rtx.*` with `RTXDebug.Remix.SetConfig(name, value, value to restore)`, behind the developer gate.
 
+## Surface PBR from names and pictures (2026-12-30, Claude; ADRs [0672](decisions/0672-surface-pbr-from-names-and-pictures.md), [0673](decisions/0673-a-small-network-judges-pictures.md))
+
+- **The hash Remix gives a Source texture** is XXH64 (seed 0) of the top mip as Source uploads it: BGR888 and RGB888 as BGRX with X = 0,
+  RGBA8888 as BGRA, BGRA8888 without alpha flags with alpha 0, DXT blocks as they are, and with a picture that is larger than the
+  engine takes (the VTF's LOD resource) the clamped mip. Computed from the files it matched 183 of 185 live hashes on gm_mall, so a
+  material can be replaced before its texture was ever drawn.
+- **Replacement maps without a colour texture stream** by the feedback of the first replaced texture; `preload_textures` is needed
+  only for translucent ones. With 124 surfaces converted on gm_mall (50.7 MiB of files) the process used 1.85 GB of video memory
+  with and without them, and a frame took 13.05 ms with and 13.31 ms without (1080p, two rounds each, inside the noise).
+- **The old conversion** on the same map: 55 of 223 drawn materials published, 13 with relief, 7 with a roughness texture, 83 MB of
+  BGRA8 files, one job up to 95 ms.
+- **The new one:** 110 surfaces in 0.6 s from the start of the load on four threads (2.8 s of processor time), 201 on slums_1 in
+  1.0 s, 0.0 s when they are on the disk. 16 ms a texture on one thread without the network.
+- **Relief from one picture:** the gradient of six brightness bands (blurs of 0.7 to 22.4 texels, weights .80, 2.28, .92, 1.83, 1.07,
+  2.43) correlates .706 with the normals of the published PBRify upscaler, mean error 3.53 degrees; a small network trained for it
+  .705 and 3.69. On painted and glazed surfaces faint slopes are colour, not relief: left in, a tiled floor's reflection ripples.
+- **A small network on the processor:** 2.0 billion multiplications for a texture of 256 x 256. Nine rows added up at a time took 77 ms on
+  one thread of a Ryzen 9 9950X3D; tiles of 4 x 4 texels after Winograd, a kernel of 6 rows by 16 columns whose sums stay in
+  registers, and layers that use their memory again (new pages cost 5 ms of 22) take 17 ms, with the same answers to 0.000005.
+- **What the pictures can add to the names:** the two large teachers name 64 % of the held-out textures right by picture alone, 88 % of
+  those they are sure of. Weighed with the names that lifts right claims from 64 to 68 %. Where the picture gives the word of a prop's
+  `$surfaceprop` less than 3 %, that word is right in only 4 of 10 cases; the name of a substance in the path is right in 67 of 100 even then.
+- **Networks that learned metal from tiling materials do not know it on atlases.** On the masks of weapon add-ons (MWB's `_rgb` alpha) the
+  teachers were right for 21 % of the texels they called metal. Many of those masks are white all over and mean nothing: cloth pouches have them.
+- **PBRify's roughness is brightness** (correlation .948): bright things shine, dark ones do not, whatever they are made of.
+- **A changed layer is read again on another thread and only changed materials are replaced**, but every reload cleared all opacity
+  micromaps (`rtx_scene_manager.cpp`, `onFrameEnd`); runtime patch 0255 keeps them when no material that decides opacity changed.
+- **BlueFlyTrap's format is not `$blendtintbybasealpha` alone:** the game's own player sheets have it, with `$phongexponenttexture`.
+  It needs a dark `$color2` too.
+
 ## PR 72 regression cases, 30 December 2026 UTC
 
 - In `engine_guard/tests/test_world_batches.cpp`, 4,096 faces of 18 vertices give

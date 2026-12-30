@@ -16,4 +16,4 @@ add-on that used the same names. The table's `version` did not go up when they l
 other values once more. The glass add-on puts back what a first start had written
 ([`server.lua`](../../../../glass/addon/lua/nlglass/server.lua.md)).
 
-R11 keeps vanilla ToPBR opt-in and defaults commented-property parsing to 0, respecting active VMT data.
+The surface materials settings (`rtx_pbr*`) have their own defaults in the fixes; the old ToPBR switches are not in this table.

@@ -3714,8 +3714,8 @@ msgid "Performance: draws the map faster. Mesh replacements stop working while P
 msgstr "パフォーマンス: マップの描画を高速化します。「パフォーマンスモード」がオンの間はメッシュの置き換えが機能しません。"
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:208
-msgid "Map and prop PBR (ToPBR, experimental): builds PBR materials from what Source materials already have, for the map's own surfaces unless you widen its range to props or everything. Off by default; it uses disk space and VRAM."
-msgstr "マップとプロップの PBR (ToPBR、実験的)：Source マテリアルが元から持つ情報から PBR マテリアルを作ります。範囲をプロップやすべてに広げない限り、対象はマップ自体の表面です。既定ではオフで、ディスク容量と VRAM を使います。"
+msgid "Surface materials (PBR): gives the game's own textures relief, shine and metal, on the map, props, weapons, hands, characters and vehicles. On by default. A Remix mod made for a texture always wins."
+msgstr "表面の質感 (PBR)：マップ、プロップ、武器、手、キャラクター、乗り物の本来のテクスチャに凹凸・つや・金属感を加えます。初期状態でオンです。そのテクスチャ用の Remix MOD が常に優先されます。"
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:209
 msgid "Auto-Categorization: sorts textures into Remix's categories automatically."

@@ -303,60 +303,22 @@ local function timeline_test()
     return out
 end
 
--- The user's request of 2026-11-16 (ADR 0229): ToPBR's range. Three props are spawned in view, ToPBR is turned on
--- with debug output, and each range runs for 25 seconds between NLTP_PHASE console lines (the console's "Processed
--- material '...'" lines between them are what that range converted). For each: the native converter's view
--- (restricted, names held, the player's setting, materials processed) and whether it takes a world material, the
--- props' materials and the view model's.
-local function topbr_range()
+-- Surface materials (ADR 0672): a spawned prop's material and the view model's, with their kinds on and off. Off, nothing
+-- of that kind is published; what the module says of a surface stays.
+local function surface_kinds()
     local tp = MaterialPipeline and MaterialPipeline.ToPBR
-    if not (tp and tp.GetScope and tp.InScope and tp.GetStats) then return { error = "ToPBR range API missing" } end
-    local out = {}
-    local world = game.GetWorld():GetMaterials() or {}
-    out.world_materials = #world
-    local ply = LocalPlayer()
-    local base = ply:EyeAngles()
-    for index, model in ipairs({ "models/props_c17/oildrum001.mdl", "models/props_junk/wood_crate001a.mdl",
-            "models/props_interiors/furniture_chair01a.mdl" }) do
-        ply:SetEyeAngles(Angle(20, base.y + (index - 2) * 25, 0))
-        RunConsoleCommand("gm_spawn", model)
-        wait(0.4)
-    end
-    ply:SetEyeAngles(Angle(15, base.y, 0))
-    wait(1)
-    local viewModel = ply:GetViewModel()
-    local viewMaterials = IsValid(viewModel) and viewModel:GetMaterials() or {}
-    out.view_model_material = viewMaterials[1]
-    -- The spawned props' own materials (an oil drum's is models/props_c17/oil_drum001a).
-    out.prop_materials = {}
-    for _, prop in ipairs(ents.FindByClass("prop_physics")) do
-        local first = (prop:GetMaterials() or {})[1]
-        if first then out.prop_materials[prop:GetModel() or "?"] = first end
-    end
-    RunConsoleCommand("rtx_topbr_debug", "1")
-    RunConsoleCommand("rtx_topbr_scope", "0")
-    RunConsoleCommand("rtx_topbr_enabled", "1")
-    local function phase(name, scope, seconds)
-        RunConsoleCommand("rtx_topbr_scope", tostring(scope))
+    if not (tp and tp.LookSurface and tp.SurfaceStats) then return { error = "surface converter missing" } end
+    RunConsoleCommand("gm_spawn", "models/props_c17/oildrum001.mdl")
+    wait(2)
+    local prop = ents.FindByClass("prop_physics")[1]
+    local viewModel = LocalPlayer():GetViewModel()
+    local out = { prop = IsValid(prop) and tp.LookSurface((prop:GetMaterials() or {})[1] or "") or "none",
+        view_model = IsValid(viewModel) and tp.LookSurface((viewModel:GetMaterials() or {})[1] or "") or "none" }
+    for _, on in ipairs({ "0", "1" }) do
+        RunConsoleCommand("rtx_pbr_props", on)
         wait(1)
-        print("NLTP_PHASE " .. name .. " begin")
-        wait(seconds)
-        local restricted, held, setting = tp.GetScope()
-        local stats = tp.GetStats() or {}
-        local function taken(material) if material then return tp.InScope(material) == true end return "none" end
-        local props = {}
-        for model, material in pairs(out.prop_materials) do props[model] = taken(material) end
-        out[name] = { restricted = restricted, held = held, setting = setting, processed = stats.materialsProcessed,
-            failed = stats.failedConversions, world = taken(world[1]), props = props,
-            view_model = taken(out.view_model_material) }
-        print("NLTP_PHASE " .. name .. " end")
+        out["props_" .. on] = tp.SurfaceStats()
     end
-    phase("map", 0, 25)
-    phase("props", 1, 25)
-    phase("everything", 2, 25)
-    phase("map_again", 0, 25)
-    RunConsoleCommand("rtx_topbr_enabled", "0")
-    RunConsoleCommand("rtx_topbr_debug", "0")
     return out
 end
 
@@ -377,8 +339,8 @@ local function qol_checks(out)
     RunConsoleCommand("mmd_vmd_npc_ragdoll_push", "100")
     wait(0.6)
     out.endhold = run_server("endhold", 60)
-    local ok, result = pcall(topbr_range)
-    out.topbr_range = ok and result or { error = tostring(result) }
+    local ok, result = pcall(surface_kinds)
+    out.surface_kinds = ok and result or { error = tostring(result) }
 end
 
 local function features()

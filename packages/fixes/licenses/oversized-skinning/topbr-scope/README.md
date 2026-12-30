@@ -47,7 +47,7 @@ range narrows, so the next publication carries only what the new range converts
 extension, cubemap and WVT patches, second stages), the setting's values, a new filter taking nothing, the BSP's names
 admitting the tracker's, props outside until named, everything and back, a cleared filter, and the bound. 32 checks.
 The loader's Release gate compiles and runs it and checks the folder's files against the patch
-([test_topbr_scope.py](../../../../../tools/tests/test_topbr_scope.py.md)).
+(its test, `test_topbr_scope.py`, left with the range, replaced by the surface materials settings).
 
 Validated build: 5,607,424 bytes, SHA-256 `e885543dad209ac52114a7f436d4ee43011094a848991d64c75aed460d781c42`
 (`build_modules.ps1 -Only fixes` under a `subst` alias of the worktree, garrysmod_common `a854f23`, premake

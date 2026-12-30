@@ -5,6 +5,8 @@ local vars,callbacks,commands,hooks,events={},{},{},{},{}
 local calls={}
 function Color(...) return {...} end
 function MsgC(...) end
+local say=print
+function print() end
 function tobool(v) return v==true or v==1 or v=="1" end
 function isstring(v) return type(v)=="string" end
 function istable(v) return type(v)=="table" end
@@ -28,22 +30,10 @@ end
 cvars={AddChangeCallback=function(name,fn) callbacks[name]=fn end}
 concommand={Add=function(name,fn) assert(not vars[name],"convar/command collision: "..name) commands[name]=fn end}
 hook={Add=function(event,name,fn) hooks[name]=fn events[name]=event end}
--- The player's range (ADR 0229): a map with three BSP materials, one static prop model and one physics prop.
 function IsValid(v) return v~=nil end
-function math.Clamp(v,lo,hi) return math.min(math.max(v,lo),hi) end
 local timers={}
 timer={Simple=function(delay,fn) timers[#timers+1]=fn end}
-local mapName="gm_scope"
-local world={GetMaterials=function() return {"CONCRETE/FLOOR01","maps/gm_scope/nature/blend_grass_wvt_patch"} end}
-game={GetWorld=function() return world end,GetMap=function() return mapName end}
-RTXMap={Ready=function() return true end,MaterialNames=function() return {"glass/window01","concrete/floor01"} end,
-    StaticPropModels=function() return {"models/props_c17/oildrum001.mdl"} end}
-RTXMaterialPipeline={ModelMaterialNames=function(model)
-    assert(model=="models/props_c17/oildrum001.mdl") return {"models/props_c17/oildrum001"} end}
-local crate={GetModel=function() return "models/props_junk/wood_crate001a.mdl" end,
-    GetMaterials=function() return {"models/props_junk/wood_crate001a"} end,
-    GetSubMaterial=function() return "" end}
-ents={FindByClass=function(pattern) return pattern=="prop_physics*" and {crate} or {} end}
+game={GetWorld=function() end,GetMap=function() return "gm_test" end}
 local enabled,gameEnabled=false,false
 local tries,accepted=0,0
 local p={}
@@ -61,13 +51,6 @@ p.GetQueuedMaterialCount=function() return 0 end
 p.GetLastProcessedCount=function() return 0 end
 p.ClearCache=function() calls.clear=true end
 p.QueueMaterialsForProcessing=function() calls.queue=true calls.queueAtScope=calls.scopeSent end
-local scopeNames={}
-p.ClearScope=function() scopeNames={} calls.scopeCleared=(calls.scopeCleared or 0)+1 end
-p.AllowScopeMaterials=function(names)
-    for _,name in ipairs(names) do scopeNames[name]=true end
-    calls.scopeSent=(calls.scopeSent or 0)+1
-    return #names
-end
 p.QueueGameMaterial=function(name,source,base)
     assert(name=="mmd/0123456789abcdef/material_0")
     assert(source=="E:/models/test.pmx" and base=="tex/test_D.png")
@@ -77,18 +60,9 @@ p.QueueGameMaterial=function(name,source,base)
 end
 MaterialPipeline={ToPBR=p}
 dofile(arg[1])
-assert(vars.rtx_topbr_enabled.value=="0")
-assert(vars.rtx_topbr_parse_commented_properties.value=="0")
 assert(vars.rtx_topbr_game_maps:GetBool())
-commands.rtx_topbr_stats() -- Removed APIs must never be called.
 RunConsoleCommand("rtx_topbr_debug","1") assert(calls.debug==true)
-RunConsoleCommand("rtx_topbr_autodiscover","0") assert(calls.discover==false)
-RunConsoleCommand("rtx_topbr_enabled","1") assert(enabled)
--- Issue 6 (ADR 0212): turning ToPBR on queues the materials already drawn; no map reload is needed.
-assert(calls.queue, "enabling queues the tracked materials") calls.queue=nil
-RunConsoleCommand("rtx_topbr_enabled","0") assert(not enabled and not calls.queue)
-RunConsoleCommand("rtx_topbr_enabled","1") assert(enabled and calls.queue)
-RunConsoleCommand("rtx_topbr_game_maps","0") assert(not gameEnabled and enabled)
+RunConsoleCommand("rtx_topbr_game_maps","0") assert(not gameEnabled)
 RunConsoleCommand("rtx_topbr_game_maps","1") assert(gameEnabled)
 local id=string.rep("a",64)
 mmdhl = {assets = {}, library = {entries = {}}}
@@ -136,42 +110,6 @@ pending,total=RTXGamePBRProgress() assert(pending==0 and total==0, "the batch en
 p.GetGameMaterial=function() error("native view failed") end
 commands.rtx_topbr_clear() hooks.RTXToPBR_GameMaps() assert(queued==2)
 pending,total=RTXGamePBRProgress() assert(pending==0 and total==0, "an unreadable view counts as finished")
-
--- The player's range (the user's request of 2026-11-16, ADR 0229).
-assert(vars.rtx_topbr_scope and vars.rtx_topbr_scope.value=="0", "the map's own surfaces by default")
-calls.queue,calls.scopeSent,calls.scopeCleared,calls.clear=nil,nil,nil,nil
-hooks.RTXToPBR_Scope()
-assert(calls.scopeCleared==1 and calls.scopeSent==1, "a map's start sends a fresh list")
-assert(scopeNames["CONCRETE/FLOOR01"] and scopeNames["maps/gm_scope/nature/blend_grass_wvt_patch"], "the world's materials")
-assert(scopeNames["glass/window01"], "the BSP's whole texture list (brush entities, overlays)")
-assert(not scopeNames["models/props_c17/oildrum001"] and not scopeNames["models/props_junk/wood_crate001a"], "no props by default")
-assert(calls.queue and calls.queueAtScope==1, "with ToPBR on, the drawn materials are queued after the names")
-assert(#timers==1, "a second pass once the map can be read") timers[1]() timers={}
--- Props in range: static prop models and prop entities; a narrower range clears what the wider one converted.
-calls.clear=nil
-RunConsoleCommand("rtx_topbr_scope","1")
-assert(not calls.clear, "a wider range keeps what was converted")
-assert(scopeNames["models/props_c17/oildrum001"] and scopeNames["models/props_junk/wood_crate001a"], "props named")
-assert(scopeNames["CONCRETE/FLOOR01"], "and the map's surfaces")
-local sent=calls.scopeSent
-function RealTime() return 200 end
-hooks.RTXToPBR_ScopeProps()
-assert(calls.scopeSent==sent, "a prop seen before is not sent again")
-crate.GetModel=function() return "models/props_junk/wood_crate002a.mdl" end
-crate.GetMaterials=function() return {"models/props_junk/wood_crate002a"} end
-function RealTime() return 203 end
-hooks.RTXToPBR_ScopeProps()
-assert(scopeNames["models/props_junk/wood_crate002a"], "a prop whose model changed is named again")
-RunConsoleCommand("rtx_topbr_scope","2")
-assert(not calls.clear and next(scopeNames)==nil, "everything: no names, nothing cleared")
-RunConsoleCommand("rtx_topbr_scope","0")
-assert(calls.clear, "back to the map's surfaces: the cache is cleared")
-assert(scopeNames["CONCRETE/FLOOR01"] and not scopeNames["models/props_junk/wood_crate001a"], "only the map's surfaces again")
--- Turning ToPBR on in a new map sends that map's names before it queues.
-mapName="gm_other"
-calls.scopeSent=nil
-RunConsoleCommand("rtx_topbr_enabled","0") RunConsoleCommand("rtx_topbr_enabled","1")
-assert(calls.scopeSent==1 and calls.queueAtScope==1, "names first, then the queue")
 
 -- A character imported again in the same game (ADR 0263). The Model Hotloader runs MMDHL.Imported with the full asset
 -- id (64 hex digits); the character's material names start with "mmd/" and its first 16.
@@ -299,4 +237,4 @@ function RealTime() return 400 end
 for _=1,3 do hooks.RTXToPBR_GameMaps() end
 assert(#submitted==0, "and nothing submitted again")
 mmdhl=nil hooks.RTXToPBR_GameRescan(idA) assert(#rescans==asked, "without the Model Hotloader: nothing")
-print("PASS ToPBR driver: diagnostics, settings, bounded metadata discovery, hash retry, source-less queue, clear/requeue, conversion progress, the player's range and a character imported again")
+say("PASS ToPBR driver: diagnostics, settings, bounded metadata discovery, hash retry, source-less queue, clear/requeue, conversion progress and a character imported again")

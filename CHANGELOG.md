@@ -36,6 +36,18 @@ Versions follow the loader's CMake project version once it ships; until then eve
   The flashlight debug beam shows where the light points, and both lights handle a brief
   wait for collision checks when a map starts.
 
+### Surface materials for every map, prop and weapon
+
+- The game's own textures now have relief, shine and metal in RTX: walls, floors, props, weapons, your hands, characters and
+  vehicles. Glazed tiles reflect softly while their joints stay dull, corrugated steel and brick have depth, and what is unclear
+  stays exactly as the game shows it. It is on by default, needs no download and hardly any video memory, costs about
+  0.2 ms of a 10 ms frame at 4K (RTX 5090), and a map's surfaces are ready within a second or two while it loads.
+- New page **Surface materials (PBR)** under Utilities > RTX Remix: choose where it applies (map, props, weapons, hands,
+  characters, vehicles, everything else), how strong relief, shine and metal are, the detail and a disk limit. Look at a surface
+  to see what it was taken for, and correct it.
+- It replaces "Map and prop PBR (ToPBR)", which changed few surfaces and could write 1 GB of files in a session. Those files
+  go when you press **Delete what other maps left** on that page. A Remix mod made for a texture still always wins.
+
 ### RTX map packs on servers with an anti-cheat (2026-12-29)
 
 - **You can reload your map's RTX lighting from the spawn menu.** Open **RTX Remix** in the

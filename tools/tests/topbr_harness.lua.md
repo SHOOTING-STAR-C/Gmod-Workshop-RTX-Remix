@@ -1,8 +1,8 @@
 # topbr_harness.lua
 
-Loads the packaged GPL ToPBR client driver under a fake GMod API. Checks syntax, diagnostics,
-convar/command collisions, callbacks, independent game/world switches, hash retry and one-time
-metadata submission, source-less queueing, and clear/requeue while preserving the off switch.
+Loads the packaged GPL ToPBR client driver under a fake GMod API. Checks the imported game maps: convar/command
+collisions, callbacks, hash retry and one-time metadata submission, source-less queueing and clear/requeue. The surface
+materials half of the driver has its own [harness](surface_driver_harness.lua.md).
 Usage: `luajit tools/tests/topbr_harness.lua <driver.lua>`. Reads only its driver;
 no game, network or filesystem mutation. Exit 0 on success, nonzero on a failed assertion.
 
@@ -11,10 +11,6 @@ and `game_pbr_panel_harness.lua` separately executes that exact marked section w
 
 R23 (the user's item 3): `RTXGamePBRProgress()` counts a queued imported game material as pending while
 its native view says `waiting`, ends the batch once none is, and counts an unreadable view as finished.
-
-Issue 6 ([ADR 0212](../../docs/decisions/0212-topbr-kept-and-publishes-past-unreadable-mods.md)): turning
-`rtx_topbr_enabled` on queues the materials already drawn (`QueueMaterialsForProcessing`), so ToPBR needs no
-map reload; turning it off queues nothing.
 
 A character imported again (ADR 0263, the fixes'
 [game-rescan](../../packages/fixes/licenses/oversized-skinning/game-rescan/README.md) patch): the hook

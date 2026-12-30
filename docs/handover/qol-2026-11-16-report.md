@@ -86,7 +86,7 @@ into the head; a hull into the box's empty corner passed, as before.
   setting and slider); the part's `files.json`.
 - `companion/nativeloader/lua/nativeloader/guide_pages.lua` and the catalogs in `companion/i18n` and
   `companion/i18n/addons`.
-- Tests: [test_topbr_scope.py](../../tools/tests/test_topbr_scope.py.md) (new), the ToPBR driver and settings
+- Tests: `test_topbr_scope.py` (new), the ToPBR driver and settings
   harnesses ([topbr_harness.lua](../../tools/tests/topbr_harness.lua.md),
   [rtx_settings_harness.lua](../../tools/tests/rtx_settings_harness.lua.md)), the motion server harness's
   `ragdoll_collision` and new `end_hold` scenarios ([test_motion_server.py](../../tools/tests/test_motion_server.py.md)),

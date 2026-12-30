@@ -3714,8 +3714,8 @@ msgid "Performance: draws the map faster. Mesh replacements stop working while P
 msgstr "성능: 맵을 더 빠르게 그립니다. 성능 모드가 켜져 있으면 메시 교체가 작동하지 않습니다."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:208
-msgid "Map and prop PBR (ToPBR, experimental): builds PBR materials from what Source materials already have, for the map's own surfaces unless you widen its range to props or everything. Off by default; it uses disk space and VRAM."
-msgstr "맵과 프롭 PBR (ToPBR, 실험적): Source 머티리얼에 이미 있는 정보로 PBR 머티리얼을 만듭니다. 범위를 프롭이나 전체로 넓히지 않으면 맵 자체의 표면에만 적용됩니다. 기본값은 꺼짐이며 디스크 공간과 VRAM을 사용합니다."
+msgid "Surface materials (PBR): gives the game's own textures relief, shine and metal, on the map, props, weapons, hands, characters and vehicles. On by default. A Remix mod made for a texture always wins."
+msgstr "표면 재질 (PBR): 맵, 프롭, 무기, 손, 캐릭터, 탈것의 게임 원본 텍스처에 요철, 광택, 금속감을 더합니다. 기본으로 켜져 있습니다. 해당 텍스처용 Remix 모드가 항상 우선합니다."
 
 #: nativeloader/lua/nativeloader/guide_pages.lua:209
 msgid "Auto-Categorization: sorts textures into Remix's categories automatically."
