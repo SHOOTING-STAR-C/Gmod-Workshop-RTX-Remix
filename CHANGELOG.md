@@ -8,6 +8,8 @@ Versions follow the loader's CMake project version once it ships; until then eve
 
 ### Quicker work on the project (2026-12-30)
 
+- Repaired: a build without a given number of jobs took every processor, because the script that answers for the person at the computer
+  did not start. `check.ps1 --only` says so when no test has the name.
 - Nothing changes in the game. A change is now checked by the tests it can break and tried in the game within seconds instead of minutes,
   no check and no package is made twice from the same files, and the maintainer's computer stays usable meanwhile.
 - The first build of a new renderer tree takes over the shaders another tree has compiled, if they would come out the same. The renderer that
