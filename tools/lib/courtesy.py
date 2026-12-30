@@ -42,20 +42,23 @@ def seconds_away() -> float:
     return float('inf')
 
 
-def game_running() -> bool:
-    """Whether the user's own game runs, told by its folder: a test copy's does not count."""
-    if os.name != 'nt':
-        return False
-    for pid, (_, name) in machine_load.process_entries().items():
+def games() -> list[str]:
+    """The program file of every Garry's Mod that runs, lower case."""
+    found = []
+    for pid, (_, name) in machine_load.process_entries().items() if os.name == 'nt' else ():
         if name.lower() in ('gmod.exe', 'gmod_win64.exe'):
             handle = _kernel.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
             if handle:
                 text, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
-                known = _kernel.QueryFullProcessImageNameW(handle, 0, text, ctypes.byref(size))
+                if _kernel.QueryFullProcessImageNameW(handle, 0, text, ctypes.byref(size)):
+                    found.append(text.value.lower())
                 _kernel.CloseHandle(handle)
-                if known and USERS_GAME in text.value.lower():
-                    return True
-    return False
+    return found
+
+
+def game_running() -> bool:
+    """Whether the user's own game runs, told by its folder: a test copy's does not count."""
+    return any(USERS_GAME in path for path in games())
 
 
 def jobs() -> tuple[int, str]:
