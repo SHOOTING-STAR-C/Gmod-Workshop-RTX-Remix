@@ -18,6 +18,13 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   One package was built and not uploaded. **Not run:** the complete `tools\test.ps1` (its script was tested in a repository of three test
   files), a game with the overlay, GitHub's workflows, a whole renderer build with `-ShadersFrom`. **Next:** the first upload's
   `tools\test.ps1 -Config Release` teaches `check.ps1` the 230 files it has not seen; look at its time and its list of skipped tests.
+- **2026-12-30 UTC · Claude · [3D audio](../decisions/0690-3d-audio-beside-the-games-mixer.md)** on `claude/ray-traced-audio`
+  after `d35c76c45`. A client module (`audio/native`) takes the sounds with a place out of the game's mixer and renders them
+  with rays against the map, measured heads or loudspeakers; page **RTX Remix > Sound > 3D audio**, on by default. The 17 module
+  cases and the Lua test pass; two game runs without RTX measured it (numbers in the record). Next: a person listens; runs
+  with the RTX package, on a server and on the dev branch; the translations need a reader. The root `CMakeLists.txt` gained a
+  line, so the build records of the seven other native modules want one `repo_builds.py refresh` once all native branches
+  are together.
 
 - **2026-12-30 UTC · Codex · [MMD flashlight default](../decisions/0671-mmd-flashlight-soft-by-default.md)**
   on `codex/mmd-flashlight-default-off`. The Lua harness caught the old default and now checks

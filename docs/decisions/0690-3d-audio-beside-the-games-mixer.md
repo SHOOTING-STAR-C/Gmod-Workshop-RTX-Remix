@@ -1,0 +1,45 @@
+# 0690. 3D audio sits beside the game's mixer and takes only what has a place
+
+- **Status** Proposed 2026-12-30: the user asked for accurate, ray-traced, directional 3D audio.
+- **Scope** `audio/native`, `companion/.../nativeloader/audio.lua`, its page, `packages/audio`, `tools/audio`. Client only, no loader change.
+
+## Context
+
+- The game pans between two loudspeakers, knows no height, takes 10 dB for any wall and gives every place a number for its reverb.
+- `EntityEmitSound` never sees on a client what a server plays, so a player of our own would miss most sounds of a multiplayer game, and would break stopping, loops, pitch
+  changes, captions and lip sync of those it takes.
+- `engine.dll` (public 27128702, dev, x86-64) mixes on the game's thread through one C++ device class with 33 virtual functions; slots, arguments and the 320-byte record of a sound are
+  the same in all three ([facts](../RESEARCH.md#the-games-sound-mixer-2026-12-30)).
+- Steam Audio 4.8.1 (Apache-2.0): its DLL holds Intel IPP, whose licence is not open; paths round corners need baked probes; live reflections take one to two cores for 16 to 32 sounds.
+
+## Decision
+
+1. **We exchange nine pointers in the device's table** and get every sound with its samples as the game mixes it. The game goes on deciding what plays, how long, how high and how loud. No code is patched.
+2. **Taken is a sound with a distance and a place.** Music, menus, voice chat, sounds without a place, speakers and sounds with a DSP of their own go on to the game's function. The player's own sounds stay the
+   game's too and get the room's reflections and reverb from us.
+3. **An engine that does not fit the checks is left alone**, and a fault in our part ends it for that map; the game's sound goes on in both cases.
+4. **Loudness is the game's:** its distance rule, volumes, ducking and mix groups, without its own damping by walls. A wall takes 42 % of the decibels it would in reality, or a map would fall silent behind doors.
+5. **A module of our own** (MIT, no dependency) with rays against brushes and hulls, Maekawa's formula for edges, mirrored sources, and a feedback delay network. The heads are SADIE II's (Apache-2.0), evened over all
+   directions the classic way; no patented colour correction.
+6. **On by default**, each kind of sound, rooms and walls adjustable, one switch for all of it.
+
+## Consequences
+
+- New engine builds that move the record or the table switch the feature off until `device.h` is looked at again; the page says so.
+- A sound at 11 or 22 kHz keeps more of its highs than in the game.
+- GMod's own `sound.PlayFile` and `sound.PlayURL` (BASS) do not pass the mixer and stay as they are.
+- Not simulated: the shift of pitch when something moves, the time a far sound needs to arrive, and the reflection from terrain.
+
+## Measured (2026-12-30)
+
+Two silent runs of a probe on gm_construct and gm_flatgrass, single player, without RTX: the public build 27128702, then the x86-64 branch with cheaper rays. The dev branch's engine was only checked as a file.
+**Not run: the RTX package, a server, the dev branch. Nobody has listened to it in the game yet.**
+
+- **Nothing lost.** On x86-64 all 16 checks passed: sounds of the server and of scripts, on things and at places, loops whose pitch and volume change and that are stopped, map ambience, a character, an explosion,
+  a falling barrel, the player's gun, a menu sound, a second map. In the public run two of them had wrong expectations in the probe, so the barrel and the menu sound are proven on x86-64 only. Every sound was
+  counted once (295 and 332).
+- **Direction.** A pistol shot 5 m to the left (a stereo file) reaches the far ear 0.76 ms later and 2, 6 and 18 dB quieter (below 500 Hz, to 4 kHz, above). The game plays it alike on both sides.
+- **Walls.** The same shot from the next room, 22 m away, is 21, 15 and 17 dB quieter than from 5 m in sight; in the game the two differ by 1.5 dB at most.
+- **Cost.** 0.02 to 0.53 ms for a block the game mixes. A round of rays takes 0.1 to 3.2 ms on a thread of its own, 20 times a second. With 22 to 30 sounds the median frame was 3.31 to 3.67 ms, without the
+  feature 3.30 to 3.32 ms; 99 of 100 frames were under 5.7 to 8.1 ms and 4.3 to 5.9 ms. Memory 23 MB.
+- **Open.** One frame of 100 ms within three seconds of the map start on x86-64, in a copy with many other add-ons; 12 ms at most in the public run, in a copy without. The cause was not looked for.
