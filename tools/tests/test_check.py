@@ -323,6 +323,10 @@ class NativeTests(Repository):
         top = native.build.as_posix()
         self.assertEqual(native.binaries([top + '/x/a.exe', '--flag']), ['x/a.exe'])
         self.assertEqual(native.binaries(['python', top + '/m5']), ['m5/e.dll'])
+        # A script that is given only the checkout, and puts the places of the build's files together itself.
+        self.write({'loader/try.ps1': "$other = Join-Path $fixtures 'E.dll'\n"})
+        self.assertEqual(native.binaries(['powershell', '-File', (self.root / 'loader/try.ps1').as_posix()]), ['m5/e.dll'])
+        self.assertEqual(native.binaries(['python', (self.root / 'loader/run.py').as_posix()]), [])
         self.assertEqual({p for _, p in native.inputs([top + '/x/a.exe', (self.root / 'loader/run.py').as_posix()])},
                          {'loader/a.cpp', 'loader/a.h', 'loader/CMakeLists.txt', 'loader/run.py', 'data/one.txt'})
 
