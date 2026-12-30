@@ -121,7 +121,8 @@
       "packages/fixes/licenses/oversized-skinning/draw-cost/draw-cost.patch",
       "packages/fixes/licenses/oversized-skinning/raster-lighting/raster-lighting.patch",
       "packages/fixes/licenses/oversized-skinning/fsr-quality/fsr-quality.patch",
-      "packages/fixes/licenses/oversized-skinning/renderer-change/renderer-change.patch"
+      "packages/fixes/licenses/oversized-skinning/renderer-change/renderer-change.patch",
+      "packages/fixes/licenses/oversized-skinning/surface-pbr/surface-pbr.patch"
     ],
     "patch_paths": [
       "source/*",
@@ -129,7 +130,7 @@
       "public/*"
     ],
     "patched_tree": {
-      "source": "8cc6da8da72b6260368c5725b35c78e4ef8b58f9",
+      "source": "089b928595b6524956b1653c747c0da544da7e23",
       "public": "7165af4dc4ab4d841a19b7405211b27190bddea6",
       "premake5.lua": "6c437fb0defbfa28a0c5259f32b8d287c23aaa83"
     },

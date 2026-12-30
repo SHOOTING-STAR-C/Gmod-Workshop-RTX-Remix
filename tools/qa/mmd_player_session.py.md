@@ -26,7 +26,7 @@ python tools\qa\mmd_player_session.py --evidence out\mmd-player\before --rollbac
 | `--manager` | Also open the Motion Manager window before the steps |
 | `--tab` | Also open the RTX package's Motion importer creation tab (its embedded Motion Manager) |
 | `--features` | After the steps, check the new options in the game (below) |
-| `--qol` | After the steps, check the user's requests of 2026-11-16 in the game: a dancing body's push strength, the hold on the last pose, ToPBR's range (below) |
+| `--qol` | After the steps, check the user's requests of 2026-11-16 in the game: a dancing body's push strength, the hold on the last pose, the surface materials' kinds (below) |
 | `--camera` | After the steps, check "Hide yourself during camera motion" (the user's request of 2026-11-21) in the game, with screenshots (below); the run then waits for its screenshots with `poc_session.py --lua-shots` instead of `--lua-manual` |
 | `--copies` | With `--camera`: turn on the RTX fixes' body and weapon copies (`rtx_pseudoplayer`, `rtx_pseudoweapon`: the companion's "Local player shadow", off in the classic settings) for the checks, and back after |
 | `--hide-off` | With `--camera`: keep `mmd_vmd_npc_cam_hide_player` off for the whole run, a control in which the hide never runs (the phases and screenshots keep their names) |
@@ -87,9 +87,8 @@ With `--qol`, `results\features.json` also has `push_old`, `push_100`, `push_25`
 gravity-less paint can in the right arm's swing and a pop can inside the held-out hand: how far each went and its top
 speed; whether a watermelon in the left arm's swing broke; `push_old` with the bodies as they were before),
 `endhold` (the right hand and
-the playback before the end, during the hold and after it, and when the playback ended) and `topbr_range` (for
-`rtx_topbr_scope` 0, 1, 2 and 0 again: the native converter's view and what it takes; the console's
-`NLTP_PHASE` lines bracket each range's `Processed material` lines in `poc\<label>\console.log`).
+the playback before the end, during the hold and after it, and when the playback ended) and `surface_kinds`
+(what the surface converter says of a prop and the view model, and its counts with props off and on).
 
 With `--camera` ([ADR 0250](../../docs/decisions/0250-hide-yourself-during-camera-motion.md)), `results\camera.json`:
 `hook_order` (the order of `Think`, `CalcView`, `PreRender`, `RenderScene` and `PostRender` with `FrameNumber()`),

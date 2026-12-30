@@ -111,7 +111,7 @@ hook.Add("PostRender", tag, guard(function()
         seconds = now - began, median = samples[math.ceil(#samples * .5)], p99 = samples[math.ceil(#samples * .99)],
         distance = distance, focus = focus, focus_changes = focusChanges, focus_retries = retries,
         background_cap = GetConVar("fps_max_nofocus") and GetConVar("fps_max_nofocus"):GetString(), wall = os.time(), frame = FrameNumber(),
-        pbr = GetConVar("rtx_topbr_enabled"):GetBool(), enhanced = NATIVELOADER_SKY and NATIVELOADER_SKY.enhanced(),
+        pbr = GetConVar("rtx_pbr"):GetBool(), enhanced = NATIVELOADER_SKY and NATIVELOADER_SKY.enhanced(),
         upscaling = RemixConfig.GetUpscalingState(), size = {ScrW(), ScrH()}}))
     retries = 0
     if window == 1 then
@@ -124,7 +124,7 @@ hook.Add("PostRender", tag, guard(function()
 end))
 concommand.Add("nl_shot_taken", guard(function() if phase == "shot" then nextScene() end end))
 guard(function()
-    temporary("rtx_topbr_enabled", "1")
+    temporary("rtx_pbr", "1")
     temporary("nativeloader_sky", "1")
     temporary("nativeloader_sky_follow_map", "0")
     temporary("nativeloader_sky_enhanced", "1")
