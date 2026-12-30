@@ -410,17 +410,17 @@
         "glass/native/tests"
       ],
       "packaged": {
-        "sha256": "ae4a5f170034a54c8459d99eda14f2d83c3a3acd580a244eacfd59e6fc3ad46c",
+        "sha256": "c02fb665ab56782cbe37cc00474e28e416361f8564673503c9cd11e46a63e95c",
         "sources": {
           "CMakeLists.txt": "5743dbab602010b606315646b8a076c87dd0e60423083a3fe66b724494d3b0f5",
           "CMakePresets.json": "82165db433e55f118506bdc69634e2fb85dbf81b9e5de0f8a9955c23a7e7cdd6",
-          "glass/native": "0c2a45cbf813aa64d8d0990e2386770698928bd912002b22397303d458fdc137",
+          "glass/native": "e860bf7a9a18996c31ef3cd4c1aa5ff5d3ce3ea969950af95ba3db8e1e730855",
           "third_party/gmod": "cd84651c198ed3712a1c7905f9244ed266fd79ef90eaf6e2894b160fa776ac39",
           "third_party/jolt": "15e57329817888b6ded9b3b8d096550e5048e9eeef259c6c20689e9118ee861d",
           "third_party/lzma": "537d997a7ac049f8f1b7d3309e59b84ee745d6371dcea4d35be49df4ac8af693",
           "third_party/remix": "415297d64eb278a378c882bae83d2dee8fdfc7bf73cf7be9307e400c0651b155"
         },
-        "commit": "17f07b29e302c6135867f785fdbb6c810088a9aa (with uncommitted changes)",
+        "commit": "1273db848e519f7b0d2651c781db41570e6220e7",
         "build": "out/build/win64-release (tools/build.ps1 -Config Release), MSVC 19.44.35228.0",
         "how": "imported: built from these sources"
       }
