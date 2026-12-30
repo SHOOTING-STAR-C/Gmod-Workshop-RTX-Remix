@@ -47,7 +47,7 @@ A map started in Source shows its first frame rasterised, so `NativeLoaderRaster
 loads. The rest waits until the map is ready (2.75 seconds of game time after `InitPostEntity`) and a project remaster has
 had its own start. Choosing RTX before that runs `NativeLoaderRendererChanged(true)` alone. A reload of a
 remaster from the spawn menu ([`!nativeloader_map_reload.lua`](../!nativeloader_map_reload.lua.md)) is such a start too: until
-`NativeLoaderMapReloadEnds` at most, five seconds after the click, a visit waits for it.
+`NativeLoaderRenderer.mapReloadEnds` at most, five seconds after the click, a visit waits for it.
 
 **For another script.** `NativeLoaderShaderChanged` runs after each time the engine has read the materials. What Lua had
 written on one with the `IMaterial` functions is back by then; what native code wrote is not. `NativeLoaderRendererChanged(true)`

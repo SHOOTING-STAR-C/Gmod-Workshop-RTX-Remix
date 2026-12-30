@@ -517,6 +517,60 @@ if case("copy") then
     print("PASS " .. scenario)
     return
 end
+if scenario == "remaster-guest" then
+    -- A guest of a host that has the package and a map pack. The host's copies run first, as any server's Lua does, and
+    -- its controller stays in charge. This computer's own files come through the real loader/client/bootstrap.lua: their
+    -- controller stands aside, and their menu entry (!nativeloader_map_reload.lua) reloads the host's pack.
+    single = false
+    local root = assert(arg[0]:match("^(.*)tools[/\\]tests"))
+    local function text(path) local f = assert(io.open(path, "rb")) local all = f:read("*a") f:close() return all end
+    local entries = {}
+    menubar = { Control = { AddOrGetMenu = function() return { AddOption = function(_, label)
+        entries[#entries + 1] = { label = label, SetEnabled = function() end }
+        return entries[#entries]
+    end } end } }
+    concommand.GetTable = function() return commands end
+    concommand.Remove = function(name) commands[name] = nil end
+    isstring = function(v) return type(v) == "string" end
+    isfunction = function(v) return type(v) == "function" end
+    SortedPairs = pairs
+    hook.Run = function(event, ...) walk(event, ...) end
+    begin()
+    concommand.Add("cfrtx_reload", loadstring("CFRTX.started = false timer.Simple(3, CFRTX.Start)", "@lua/autorun/gm_construct_rtx.lua"))
+    started = true
+    walk("InitPostEntity")
+    local hosts, done = assert(NativeLoaderRenderer), false
+    CLIENT_DLL, GAMEMODE, file, net = true, {}, {}, {}
+    CompileString = function(code, name) return loadstring(code, name) end
+    ConVarExists = function(name) return variables[name] ~= nil end
+    local own = {
+        ["companion/autorun/!nativeloader_map_reload.lua"] = text(probe or root .. "companion/nativeloader/lua/autorun/!nativeloader_map_reload.lua"),
+        ["companion/autorun/client/nativeloader_renderer.lua"] = text(script),
+        ["companion/nativeloader/i18n.lua"] = "return { L = function(label) return label end }",
+    }
+    __NATIVELOADER_CLIENT_API = {
+        private_hooks_probe = true, carrier_probe = true, mark_convar = function() end,
+        list = function() local keys = {} for key in pairs(own) do keys[#keys + 1] = key end return keys end,
+        read = function(key) return own[key] end,
+        finish = function(loaded, errors, why) assert(loaded == 2 and errors == 0, why) done = true end,
+    }
+    dofile(root .. "loader/client/bootstrap.lua")
+    assert(done and NativeLoaderRenderer == hosts, "the host's controller is not the one in charge")
+    step(130)
+    assert(remaster.started and #entries == 1 and not commands.cfrtx_reload, "no entry for the host's pack")
+    entries[1].DoClick()
+    assert(remaster.started == false, "the entry did not reload the host's pack")
+    step(20)
+    variables.nativeloader_rtx:SetBool(false)
+    while not remaster.started do
+        step(1)
+        assert(remaster.started or not native.requested, "Source was drawn before the host's pack had started again")
+    end
+    step(40)
+    assert(native.source and remaster.stock and NativeLoaderRasterActive, "Source never came")
+    print("PASS " .. scenario)
+    return
+end
 begin()
 if scenario == "old" or scenario == "vanilla" then
     assert(not next(hooks) and not next(commands) and not next(timers) and not NativeLoaderRenderer and calls == 0)
@@ -833,7 +887,7 @@ elseif scenario == "remaster-stuck" then
 elseif scenario == "remaster-reload-stuck" then
     -- A reload whose start never comes holds a switch back for no longer than the menu entry says.
     step(80)
-    remaster.started, NativeLoaderMapReloadEnds = false, CurTime() + 5
+    remaster.started, NativeLoaderRenderer.mapReloadEnds = false, CurTime() + 5
     switch()
     local from = now
     while not native.requested do step(1) assert(now - from < 5.5, "waits for a reload that never ends") end
@@ -867,7 +921,7 @@ elseif mapCase then
         -- Reloaded from the spawn menu (!nativeloader_map_reload.lua) a second before the switch: that start comes first.
         step(80)
         checkMap("RTX start")
-        remaster.started, NativeLoaderMapReloadEnds = false, CurTime() + 5
+        remaster.started, NativeLoaderRenderer.mapReloadEnds = false, CurTime() + 5
         timer.Simple(3, remaster.Start)
         step(20)
         switch()

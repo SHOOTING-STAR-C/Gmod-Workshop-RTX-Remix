@@ -217,7 +217,7 @@ end
 local function remasterStarts()
     local _, map = findRemaster()
     return map ~= nil and not map.started and type(rawget(map, "Start")) == "function"
-        and CurTime() < math.max(ready + 3, NativeLoaderMapReloadEnds or 0)
+        and CurTime() < math.max(ready + 3, NativeLoaderRenderer.mapReloadEnds or 0)
 end
 local function run(state, name, on)
     local call = rawget(state.owner, name)

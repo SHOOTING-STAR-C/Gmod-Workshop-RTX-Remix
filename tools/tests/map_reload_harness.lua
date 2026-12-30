@@ -107,7 +107,7 @@ end
 local function click() entry().DoClick() end
 
 -- A pack as most of the published ones are: its autorun registers the command on its own map, its script more of them.
-RUN = {starts = 0, stops = 0, serverStarts = 0, serverStops = 0} -- a table: the initializer gives the packs globals of their own
+RUN = {starts = 0, stops = 0, serverStarts = 0, serverStops = 0, controller = {}} -- a table: the initializer gives the packs globals of their own
 local function ran() return RUN.starts .. "/" .. RUN.stops end
 local PACK = [=[
 if game.GetMap() ~= "gm_test" then return end
@@ -123,7 +123,6 @@ end)
 local MAIN = [=[
 concommand.Add("testrtx_lights", function() end, function() end, "help", 32)
 RUN.library = concommand
-RUN.ends = function() return NativeLoaderMapReloadEnds end
 ]=]
 -- The copy of it that a server sent.
 local SENT = PACK:gsub("RUN%.starts", "RUN.serverStarts"):gsub("RUN%.stops", "RUN.serverStops")
@@ -147,7 +146,11 @@ concommand.Add("secondrtx_reload", function() RUN.stops = RUN.stops + 1 boot() e
 ]=]
 -- Another add-on with such a name, which is none of ours, and a command of the RTX package's own.
 local OTHER = [=[concommand.Add("fox_reload", function() end)]=]
-local WATER = [=[concommand.Add("rtx_water_reload", function() end)]=]
+-- The package's renderer controller stands aside when the host's is there, and is the player's own table otherwise.
+local WATER = [=[
+concommand.Add("rtx_water_reload", function() end)
+if not NativeLoaderRenderer then NativeLoaderRenderer = RUN.controller end
+]=]
 local I18N = [=[return {L = function(text) return "in the player's language: " .. text end}]=]
 
 local function load(text, chunk) return assert(loadstring(text, chunk)) end
@@ -192,6 +195,7 @@ end
 local function pack() return {["gm-test-rtx/autorun/gm_test_rtx.lua"] = PACK, ["gm-test-rtx/gm_test_rtx/cl_main.lua"] = MAIN} end
 
 if scenario == "single" then
+    NativeLoaderRenderer = RUN.controller
     gameLoads(ownFiles())
     eq(nova(), "fox_reload,testrtx_reload", "the commands stay in single-player")
     eq(entry().text, ENTRY, "the entry's text")
@@ -201,7 +205,7 @@ if scenario == "single" then
     click()
     eq(ran(), "2/1", "the entry reloads the pack")
     eq(RUN.args[1], me) eq(RUN.args[2], "testrtx_reload") eq(#RUN.args[3], 0) eq(RUN.args[4], "")
-    eq(NativeLoaderMapReloadEnds, now + 5, "the renderer switch is told how long the pack may take")
+    eq(RUN.controller.mapReloadEnds, now + 5, "the renderer switch is told how long the pack may take")
     commands.testrtx_reload = load("RUN.starts = RUN.starts + 10", "@addons/gm_test_rtx/lua/autorun/gm_test_rtx.lua")
     wait(5)
     click()
@@ -232,6 +236,7 @@ elseif scenario == "guest" then
     -- The host has the package and the pack, and sent both. The guest's own copies of them come later.
     local files = ownFiles()
     files["gm_test_rtx.lua"][2] = SENT
+    NativeLoaderRenderer = {} -- the host's controller, which stays in charge
     gameLoads(files)
     serverRuns(pack(), FILES)
     eq(nova(), "fox_reload", "neither the host's nor the guest's copy is in the table")
@@ -239,6 +244,8 @@ elseif scenario == "guest" then
     wait(5)
     click()
     eq(ran(), "2/1", "the entry reloads the guest's own copy") eq(RUN.serverStops, 0, "alone")
+    eq(NativeLoaderRenderer.mapReloadEnds, now + 5, "the host's renderer switch is told how long the pack may take")
+    eq(RUN.controller.mapReloadEnds, nil)
     buildBar()
     wait(5)
     click()
@@ -278,7 +285,8 @@ elseif scenario == "remote" then
     wait(5)
     click()
     eq(ran(), "2/1", "the entry reloads the pack, once for one name")
-    eq(RUN.ends(), now + 5, "the renderer switch of the package is told how long the pack may take")
+    eq(RUN.controller.mapReloadEnds, now + 5, "the package's renderer switch is told how long the pack may take")
+    eq(rawget(_G, "NativeLoaderRenderer"), nil)
     click()
     wait(4.9)
     click()

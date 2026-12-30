@@ -22,7 +22,7 @@ msgstr ""
 "Прошлый запуск Garry's Mod не прошёл дальше запуска Lua. Он остановился в %s.\n"
 "Если это повторится, отключите это дополнение."
 
-#: nativeloader/lua/autorun/!nativeloader_map_reload.lua:71
+#: nativeloader/lua/autorun/!nativeloader_map_reload.lua:72
 #, c-format
 msgid "Reload %s RTX"
 msgstr "Перезагрузить %s RTX"

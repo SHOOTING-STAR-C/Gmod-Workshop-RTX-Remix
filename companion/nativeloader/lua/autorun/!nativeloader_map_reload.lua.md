@@ -25,8 +25,10 @@ for the first time five seconds after the map's start: most packs start three se
 before that would do the same work twice. A map without a pack has no entry, and no menu for it.
 
 **Vanilla (Source).** While it draws, the packs rest and the entry is grey. A switch to it that is asked for in the middle of a
-reload waits until the pack has started: the entry leaves the end of its five seconds in `NativeLoaderMapReloadEnds`, which
-[`nativeloader_renderer.lua`](client/nativeloader_renderer.lua.md) reads. Else the pack would start in Source.
+reload waits until the pack has started, else the pack would start in Source. For that the entry leaves the end of its five
+seconds in the table of the controller in charge, `NativeLoaderRenderer.mapReloadEnds`
+([`nativeloader_renderer.lua`](client/nativeloader_renderer.lua.md)). A guest of a host with this package may run the host's
+controller; its table is the one thing that both copies see.
 
 **Inputs and outputs.** Nothing to call and nothing to set. The parts of names are in `TAKEN_FOR_CHEATS`: add one when an
 anti-cheat takes offence at another name of a pack. The entry's text is translated

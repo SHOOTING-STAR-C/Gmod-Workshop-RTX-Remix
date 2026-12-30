@@ -51,11 +51,12 @@ local function collect()
 end
 
 -- While Source draws, the packs rest (ADR 0643): a reload would wake one there. A switch to Source that is asked for now
--- waits until the pack has started again (client/nativeloader_renderer.lua).
+-- waits until the pack has started again. The controller in charge (client/nativeloader_renderer.lua) reads that in its
+-- own table: on the server of a host with this package it is the host's copy, which shares no other global with this one.
 local function reload()
     if NativeLoaderRasterActive or CurTime() < ready then return end
     ready = CurTime() + PAUSE
-    NativeLoaderMapReloadEnds = ready
+    if NativeLoaderRenderer then NativeLoaderRenderer.mapReloadEnds = ready end
     collect()
     for name, run in SortedPairs(reloads) do run(LocalPlayer(), name, {}, "") end
 end

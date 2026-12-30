@@ -22,7 +22,7 @@ msgstr ""
 "지난번 Garry's Mod 시작이 Lua 시작 단계를 넘지 못하고 %s에서 멈췄습니다.\n"
 "다시 발생하면 그 애드온을 비활성화하세요."
 
-#: nativeloader/lua/autorun/!nativeloader_map_reload.lua:71
+#: nativeloader/lua/autorun/!nativeloader_map_reload.lua:72
 #, c-format
 msgid "Reload %s RTX"
 msgstr "%s RTX 다시 불러오기"
