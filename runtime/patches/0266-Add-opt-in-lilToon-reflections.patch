@@ -1,0 +1,1135 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Thu, 31 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Add opt-in lilToon reflections
+
+Capture material parameters and textures per draw through a separate ABI.
+Only tagged opaque surfaces use the new shading path. The client opts in
+with LILSOURCE_RTX=1.
+---
+diff --git a/src/dxvk/rtx_render/rtx_liltoon_api.h b/src/dxvk/rtx_render/rtx_liltoon_api.h
+new file mode 100644
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_liltoon_api.h
+@@ -0,0 +1,42 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef RTX_LILTOON_API_H
++#define RTX_LILTOON_API_H
++#include <stdint.h>
++
++/* Shared with the runtime. Leaves the rtxmaterial callback available. */
++#define RTXLILTOON_ABI_VERSION 1u
++#define RTXLILTOON_PARAMETER_SCHEMA 1u
++#define RTXLILTOON_CAP_EXPERIMENTAL_DRAW UINT64_C(32)
++
++/* Rows 0..15 hold transforms, sampler slots and flags, 16..30 hold fill lights,
++   and 32..147 mirror PixelBlock. Pair each successful Begin with End on the same thread. */
++typedef struct rtxliltoon_Draw {
++    uint32_t structSize, abiVersion, parameterSchema, textureMask;
++    float rows[148][4];
++} rtxliltoon_Draw;
++
++enum {
++    RTXLILTOON_OK = 0,
++    RTXLILTOON_E_ARGUMENT = 1,
++    RTXLILTOON_E_VERSION = 2,
++    RTXLILTOON_E_UNAVAILABLE = 3
++};
++
++typedef struct rtxliltoon_Info {
++    uint32_t structSize;
++    uint32_t abiVersion;
++    uint64_t capabilities;
++    uint32_t parameterSchema;
++    uint32_t reserved;
++} rtxliltoon_Info;
++
++/* Set structSize and abiVersion before querying. Failure leaves the output unchanged. */
++#if defined(_WIN32)
++#define RTXLILTOON_CALL __stdcall
++#else
++#define RTXLILTOON_CALL
++#endif
++typedef int (RTXLILTOON_CALL *rtxliltoon_GetInfoV1Fn)(rtxliltoon_Info* info);
++typedef int (RTXLILTOON_CALL *rtxliltoon_BeginDrawV1Fn)(const rtxliltoon_Draw* draw);
++typedef void (RTXLILTOON_CALL *rtxliltoon_EndDrawV1Fn)(void);
++#endif
+diff --git a/src/dxvk/rtx_render/rtx_liltoon_exports.h b/src/dxvk/rtx_render/rtx_liltoon_exports.h
+new file mode 100644
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_liltoon_exports.h
+@@ -0,0 +1,10 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++#include "../../util/util_export_macros.h"
++#include "rtx_liltoon_api.h"
++const rtxliltoon_Draw* currentLilToonDraw();
++extern "C" {
++  REMIXAPI int REMIXAPI_CALL rtxliltoon_BeginDrawV1(const rtxliltoon_Draw* draw);
++  REMIXAPI void REMIXAPI_CALL rtxliltoon_EndDrawV1();
++  REMIXAPI int REMIXAPI_CALL rtxliltoon_GetInfoV1(rtxliltoon_Info* info);
++}
+diff --git a/src/dxvk/rtx_render/rtx_fork_liltoon.cpp b/src/dxvk/rtx_render/rtx_fork_liltoon.cpp
+new file mode 100644
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_fork_liltoon.cpp
+@@ -0,0 +1,33 @@
++// SPDX-License-Identifier: MIT
++#include "rtx_liltoon_exports.h"
++#include <cmath>
++
++static thread_local rtxliltoon_Draw packet{};
++static thread_local bool active = false;
++const rtxliltoon_Draw* currentLilToonDraw() { return active ? &packet : nullptr; }
++
++extern "C" {
++  REMIXAPI int REMIXAPI_CALL rtxliltoon_BeginDrawV1(const rtxliltoon_Draw* draw) {
++    if (active) return RTXLILTOON_E_UNAVAILABLE;
++    if (!draw || draw->structSize < sizeof(*draw)) return RTXLILTOON_E_ARGUMENT;
++    if (draw->abiVersion != RTXLILTOON_ABI_VERSION || draw->parameterSchema != RTXLILTOON_PARAMETER_SCHEMA)
++      return RTXLILTOON_E_VERSION;
++    if (!(draw->textureMask & 1u) || draw->textureMask > 0xffffu) return RTXLILTOON_E_ARGUMENT;
++    for (const auto& row : draw->rows)
++      for (float value : row)
++        if (!std::isfinite(value)) return RTXLILTOON_E_ARGUMENT;
++    packet = *draw;
++    active = true;
++    return RTXLILTOON_OK;
++  }
++  REMIXAPI void REMIXAPI_CALL rtxliltoon_EndDrawV1() { active = false; }
++
++  REMIXAPI int REMIXAPI_CALL rtxliltoon_GetInfoV1(rtxliltoon_Info* info) {
++    if (!info || info->structSize < sizeof(rtxliltoon_Info)) return RTXLILTOON_E_ARGUMENT;
++    if (info->abiVersion != RTXLILTOON_ABI_VERSION) return RTXLILTOON_E_VERSION;
++    info->capabilities = RTXLILTOON_CAP_EXPERIMENTAL_DRAW;
++    info->parameterSchema = RTXLILTOON_PARAMETER_SCHEMA;
++    info->reserved = 0;
++    return RTXLILTOON_OK;
++  }
++}
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/liltoon.slangh b/src/dxvk/shaders/rtx/concept/surface_material/liltoon.slangh
+new file mode 100644
+--- /dev/null
++++ b/src/dxvk/shaders/rtx/concept/surface_material/liltoon.slangh
+@@ -0,0 +1,618 @@
++/*
++MIT License
++
++Copyright (c) 2020-present lilxyzw
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
++
++*/
++
++// Use the incident ray for view-dependent effects, including mirror hits.
++struct LilToonHit {
++    float2 uv;
++    float3 pos, normal;
++    float4 tangent, mainCoords;
++};
++struct LilToonMaterial {
++    uint start, samplerId;
++    float2 gradX, gradY;
++
++    float4 row(uint i) { return lilToonRows[start+i]; }
++    float4 fetch(float slot, float2 uv, bool srgb=false, float lod=-1) {
++        if (slot < 0 || slot > 15) return 1;
++        uint s=uint(slot);
++        float index=row(148+(s>>2))[s&3];
++        if (index < 0 || index >= 65535) return 1;
++        float4 v;
++        if (lod >= 0)
++            v=textures[nonuniformEXT(uint(index))].SampleLevel(samplers[nonuniformEXT(samplerId)],uv,lod);
++        else
++            v=textures[nonuniformEXT(uint(index))].SampleGrad(samplers[nonuniformEXT(samplerId)],uv,gradX,gradY);
++        if (srgb) v.rgb=v.rgb*(v.rgb*(v.rgb*0.305306011+0.682171111)+0.012522878);
++        return v;
++    }
++    float4 optionalMap(float slot,float2 uv,bool srgb=false) {
++        if (slot <= 0) return 1;
++        return fetch(slot,uv,srgb);
++    }
++    float4 styleRead(float slot,float2 uv,float enabled,float4 fallback,bool srgb) {
++        if (enabled<=0 || slot<=0) return fallback;
++        return fetch(slot,uv,srgb);
++    }
++    property float4 tint { get { return row(64); } }
++    property float4 shade1 { get { return row(65); } }
++    property float4 shade2 { get { return row(66); } }
++    property float4 bands { get { return row(67); } }
++    property float4 cap { get { return row(68); } }
++    property float4 cameraRight { get { return row(70); } }
++    property float4 cameraUp { get { return row(71); } }
++    property float4 controls { get { return row(72); } }
++    property float4 probe { get { return row(73); } }
++    property float4 cone { get { return row(90); } }
++    property float4 capTint { get { return row(91); } }
++    property float4 cap2Tint { get { return row(92); } }
++    property float4 cap2 { get { return row(93); } }
++    property float4 capUV { get { return row(94); } }
++    property float4 rimColor { get { return row(95); } }
++    property float4 rimSettings { get { return row(96); } }
++    property float4 rimMix { get { return row(97); } }
++    property float4 rimShadeColor { get { return row(98); } }
++    property float4 rimShade { get { return row(99); } }
++    property float4 backColor { get { return row(100); } }
++    property float4 back { get { return row(101); } }
++    property float4 rflags { get { return row(102); } }
++    property float4 reflTint { get { return row(103); } }
++    property float4 refl { get { return row(105); } }
++    property float4 reflMix { get { return row(106); } }
++    property float4 sparkTint { get { return row(107); } }
++    property float4 sparkShape { get { return row(108); } }
++    property float4 sparkAnim { get { return row(109); } }
++    property float4 sparkMix { get { return row(110); } }
++    property float4 sparkNoise { get { return row(111); } }
++    property float4 surfaceLimits { get { return row(112); } }
++    property float4 rimDir { get { return row(113); } }
++    property float4 rimIndirColor { get { return row(114); } }
++    property float4 miscControls { get { return row(115); } }
++    property float4 shadowEdge { get { return row(116); } }
++    property float4 shade3 { get { return row(117); } }
++    property float4 shadowExtras { get { return row(118); } }
++    property float4 animation { get { return row(119); } }
++    property float4 surfaceSpec { get { return row(120); } }
++    property float4 opacityWeights { get { return row(121); } }
++    property float4 transparency { get { return row(122); } }
++    property float4 glitterUV { get { return row(123); } }
++    property float4 cap2MaskUV { get { return row(124); } }
++    property float4 detail { get { return row(125); } }
++    property float4 capTransform { get { return row(126); } }
++    property float4 cap2Transform { get { return row(127); } }
++    property float4 adjustST { get { return row(128); } }
++    property float4 strengthST { get { return row(129); } }
++    property float4 layer2MaskST { get { return row(130); } }
++    property float4 layer3MaskST { get { return row(131); } }
++    property float4 mainHSVG { get { return row(74); } }
++    property float4 alphaSettings { get { return row(75); } }
++    property float4 alphaUV { get { return row(76); } }
++    property float4 bumpUV { get { return row(77); } }
++    property float4 bump2UV { get { return row(78); } }
++    property float4 mainFlags { get { return row(79); } }
++    property float4 lightPos { get { return row(86); } }
++    property float4 lightColor { get { return row(87); } }
++    property float4 attenuation { get { return row(88); } }
++    property float4 spot { get { return row(89); } }
++    property float4 shadowAxes { get { return row(132); } }
++    property float4 shadowAO { get { return row(133); } }
++    property float4 shadowAO2 { get { return row(134); } }
++    property float4 shadowMapOn { get { return row(135); } }
++    property float4 shadeMapOn { get { return row(136); } }
++    property float4 anisoMapOn { get { return row(137); } }
++    property float4 anisoUse { get { return row(138); } }
++    property float4 lobe1 { get { return row(139); } }
++    property float4 lobe2 { get { return row(140); } }
++    property float4 lobePower { get { return row(141); } }
++    property float4 layerMode { get { return row(32); } }
++    property float4 layerOn { get { return row(33); } }
++    property float4 tint2 { get { return row(34); } }
++    property float4 st2 { get { return row(35); } }
++    property float4 motion2 { get { return row(36); } }
++    property float4 params2 { get { return row(37); } }
++    property float4 decal2 { get { return row(38); } }
++    property float4 tint3 { get { return row(39); } }
++    property float4 st3 { get { return row(40); } }
++    property float4 motion3 { get { return row(41); } }
++    property float4 params3 { get { return row(42); } }
++    property float4 decal3 { get { return row(43); } }
++    property float4 emitTint { get { return row(44); } }
++    property float4 emitST { get { return row(45); } }
++    property float4 emitMotion { get { return row(46); } }
++    property float4 emitParams { get { return row(47); } }
++    property float4 emitMaskST { get { return row(48); } }
++    property float4 emitMaskMotion { get { return row(49); } }
++    property float4 emit2Tint { get { return row(50); } }
++    property float4 emit2ST { get { return row(51); } }
++    property float4 emit2Motion { get { return row(52); } }
++    property float4 emit2Params { get { return row(53); } }
++    property float4 emit2MaskST { get { return row(54); } }
++    property float4 emit2MaskMotion { get { return row(55); } }
++    property float4 animatedMasks { get { return row(56); } }
++    property float4 backTint { get { return row(143); } }
++    property float4 backFlags { get { return row(144); } }
++    property float4 coverage { get { return row(145); } }
++    property float4 preTint { get { return row(146); } }
++    property float4 capMaskST { get { return row(147); } }
++    // Apply lilToon light color correction in linear space.
++    float3 correctLight(float3 rgb,float2 settings,float unlitTarget) {
++        rgb=lerp(rgb,dot(rgb,1.0/3),saturate(settings.x));
++        return lerp(rgb,unlitTarget,saturate(settings.y));
++    }
++
++    float toonBand(float light,float border,float blur,float extra,float aa) {
++        float lo=saturate(border-0.5*blur-extra);
++        float hi=saturate(border+0.5*blur);
++        return saturate((light-lo)/clamp(hi-lo+0.0*aa,0.0001,1));
++    }
++
++    float3 unit(float3 v) { return v * rsqrt(max(dot(v,v),1e-8)); }
++
++    // Fit the constant and first-order lighting terms from the six ambient cube faces.
++    float3 mainLighting(float3 pos,float3 fill,float2 limits,float2 settings,float2 spotCone,
++                        out float3 L,out float3 ambient) {
++        float3 delta=lightPos.xyz-pos*lightPos.w;
++        float d=length(delta);
++        float3 dir=unit(delta);
++        float power=rcp(max(dot(attenuation.xyz,float3(1,d,d*d)),0.001));
++        if(attenuation.w>0 && d>attenuation.w) power=0;
++        if(spotCone.x>0) power*=pow(saturate((-dot(dir,spot.xyz)-spot.w)*spotCone.x),spotCone.y);
++        float3 key=lightColor.rgb*power;
++        float3 mean=(row(80).rgb+row(81).rgb+row(82).rgb+
++                     row(83).rgb+row(84).rgb+row(85).rgb)/6;
++        float3 dx=row(80).rgb-row(81).rgb;
++        float3 dy=row(82).rgb-row(83).rgb;
++        float3 dz=row(84).rgb-row(85).rgb;
++        float3 axis=float3(dot(dx,1.0/6),dot(dy,1.0/6),dot(dz,1.0/6));
++        float3 combined=axis+dir*dot(key,float3(.2126,.7152,.0722));
++        float3 shDir=dot(combined,combined)<1e-6 ? 0 : unit(combined);
++        L=unit(combined+float3(.001,-.001,.002));
++        float3 lobe=(dx*shDir.x+dy*shDir.y+dz*shDir.z)/3;
++        ambient=saturate(mean-lobe);
++        // Fill lights affect color without changing the key light direction.
++        float3 incident=max(0,mean+lobe)+key+fill;
++        return correctLight(clamp(incident,limits.x,limits.y),settings,1);
++    }
++
++    float band(float light,float border,float blur,float extra=0) {
++        return toonBand(light,border,blur,extra,detail.x);
++    }
++    float3 blendLayer(float3 dst, float3 src, float3 weight, float mode) {
++        float3 target = src;
++        if (mode == 1) target = dst+src;
++        if (mode == 2) target = max(dst+src-dst*src,dst);
++        if (mode == 3) target = dst*src;
++        return lerp(dst,target,weight);
++    }
++    float2 rotateLayer(float2 uv, float4 motion) {
++        float2 p=uv-0.5;
++        return p*motion.x+float2(-p.y,p.x)*motion.y+0.5;
++    }
++
++    float2 layerCoord(float2 uv, float4 st, float4 motion, float4 decal) {
++        float2 coord=uv;
++        if(decal.z>0) coord.x=abs(uv.x-0.5)+0.5;
++        if(decal.x>0 || decal.z>0 || decal.w>0) {
++            float2 offset=st.zw+motion.zw;
++            if(decal.w>0 && uv.x<0.5 && abs(st.x)>1e-6)
++                coord.x=(1-2*offset.x)/st.x-coord.x;
++            return rotateLayer(coord,motion)*st.xy+offset;
++        }
++        return rotateLayer(coord*st.xy+st.zw,motion)+motion.zw;
++    }
++
++    float4 paint(inout float4 base, float face, float4 sampleColor, float mask,
++                 float2 uv, float4 tintValue, float4 settings, float4 decal) {
++        if(decal.y>0) {
++            float3 v=sampleColor.rgb;
++            float median=max(min(v.r,v.g),min(max(v.r,v.g),v.b));
++            sampleColor=float4(1,1,1,saturate((median-0.5)/clamp(0.01,0.01,1)));
++        }
++        float4 layer=sampleColor*tintValue;
++        layer.a*=mask;
++        if((decal.x>0 && any(abs(uv-0.5)>0.5)) ||
++           (settings.w==1 && face>0) || (settings.w==2 && face<0)) layer.a=0;
++        if(settings.z>0 && layerMode.x+layerMode.y>0) {
++            float m=layer.a;
++            base.a=settings.z==1 ? m : settings.z==2 ? base.a*m :
++                   saturate(base.a+(settings.z==3 ? m : -m));
++            layer.a=1;
++        }
++        base.rgb=blendLayer(base.rgb,layer.rgb,layer.a*settings.y,settings.x);
++        layer.a*=1-settings.y;
++        return layer;
++    }
++
++    float3 glow(float3 color, float4 base, float3 lighting, float4 emission, float4 settings) {
++        float3 inverse=saturate((1-lighting)*sqrt(max(0,lighting)));
++        emission.rgb*=lerp(1,inverse,settings.z)*lerp(1,base.rgb,settings.w);
++        float amount=emission.a*settings.y*lerp(1,base.a,layerMode.x);
++        return blendLayer(color,emission.rgb,amount,settings.x);
++    }
++
++    float2 emitCoord(float2 uv, float4 st, float4 motion) {
++        return rotateLayer(uv*st.xy+st.zw,motion)+motion.zw;
++    }
++    float2 maskCoord(float2 uv,float4 delta) {
++        return uv+uv*delta.xy+delta.zw;
++    }
++    float3 toneCorrect(float3 rgb) {
++        rgb=pow(abs(rgb),mainHSVG.w);
++        // Calculate hue relative to the largest component; achromatic colors stay neutral.
++        float hi=max(rgb.r,max(rgb.g,rgb.b));
++        float range=hi-min(rgb.r,min(rgb.g,rgb.b));
++        float3 delta=(rgb.gbr-rgb.brg)/max(6*range,1e-10);
++        float hue=hi==rgb.r ? delta.r : (hi==rgb.g ? delta.g+1.0/3 : delta.b+2.0/3);
++        float saturation=saturate(mainHSVG.y*range/max(hi,1e-10));
++        float value=saturate(hi*mainHSVG.z);
++        float3 wave=abs(frac(hue+mainHSVG.x+float3(0,2.0/3,1.0/3))*6-3);
++        return value*lerp(1,saturate(wave-1),saturation);
++    }
++
++    float3 rampColor(float3 rgb) {
++        // The ramp is stored in display space. Read raw bytes, then decode exactly once.
++        float3 u=saturate(1.055*pow(abs(rgb),1.0/2.4)-0.055);
++        float3 curve=float3(optionalMap(row(6).y,float2(u.r,0.5)).r,
++                            optionalMap(row(6).y,float2(u.g,0.5)).g,
++                            optionalMap(row(6).y,float2(u.b,0.5)).b);
++        float3 decoded=curve*(curve*(curve*0.305306011+0.682171111)+0.012522878);
++        return lerp(rgb,decoded,mainFlags.y);
++    }
++
++    float applyOpacity(float a, float2 uv) {
++
++        [branch] if(alphaSettings.x>0) {
++            float m=optionalMap(row(10).x,uv*alphaUV.xy+alphaUV.zw).r;
++            m=saturate(m*alphaSettings.y+alphaSettings.z);
++            float mode=alphaSettings.x;
++            a=mode==1 ? m : mode==2 ? a*m : saturate(a+(mode==3 ? m : -m));
++        }
++        return a;
++    }
++
++    float4 mainSurface(float2 uv) {
++        float4 base=fetch(0,uv,true);
++
++        [branch] if(mainFlags.x+mainFlags.y>0) {
++            float3 adjusted=base.rgb;
++            [branch] if(mainFlags.x>0) adjusted=toneCorrect(adjusted);
++            [branch] if(mainFlags.y>0) adjusted=rampColor(adjusted);
++            base.rgb=lerp(base.rgb,adjusted,optionalMap(row(6).x,maskCoord(uv,adjustST)).r);
++        }
++        base*=tint;
++        return base;
++    }
++
++    float3 decodeDetailNormal(float4 packed, float scale) {
++        float3 n=packed.rgb*2-1;
++        n.xy*=scale;
++        if(detail.w>0.5) {
++            n.xy=(float2(packed.r*packed.a,packed.g)*2-1)*float2(scale,-scale);
++            n.z=sqrt(saturate(1-dot(n.xy,n.xy)));
++        }
++        return n;
++    }
++
++    float3 combinedNormal(float2 uv, float2 meshUV) {
++
++
++        float3 n=float3(0,0,1);
++        [branch] if(row(10).y>0) {
++            float4 first=optionalMap(row(10).y,uv*bumpUV.xy+bumpUV.zw);
++            n=decodeDetailNormal(first,controls.x);
++        }
++        [branch] if(mainFlags.w>0) {
++            float4 sample2=optionalMap(row(6).z,meshUV*bump2UV.xy+bump2UV.zw);
++            float weight=optionalMap(row(6).w,maskCoord(uv,strengthST)).r;
++            float3 second=decodeDetailNormal(sample2,mainFlags.z*weight);
++            n=float3(n.xy+second.xy,n.z*second.z);
++        }
++        return n;
++    }
++    float3 shadedSurface(float4 base,float3 orig,float3 n,float3 L,float face,float2 uv,
++                         float3 lighting,float3 ambient,out float shadowMix) {
++
++        float strength=controls.y*shadowExtras.z;
++        float3 ao=1, blur=float3(bands.y,bands.w,shadowExtras.y);
++        strength*=styleRead(row(7).x,uv,shadowMapOn.x,1,false).r;
++        float3 rawAO=styleRead(row(7).y,uv,shadowMapOn.y,1,false).rgb;
++        if(shadowMapOn.y>0)
++            ao=saturate(rawAO*float3(shadowAO.xz,shadowAO2.x)+float3(shadowAO.yw,shadowAO2.y));
++        blur*=styleRead(row(7).z,uv,shadowMapOn.z,1,false).rgb;
++        float3 lambert=saturate(lerp(dot(orig,L),dot(n,L),shadowAxes.xyz)*0.5+0.5);
++        if(shadowAxes.w<0.5) lambert*=ao;
++        float4 weights=float4(band(lambert.x,bands.x,blur.x),band(lambert.y,bands.z,blur.y),
++            band(lambert.z,shadowExtras.x,blur.z),band(lambert.x,bands.x,blur.x,miscControls.z));
++        if(shadowAxes.w>0.5) weights*=ao.rgbr;
++        if(face<0) weights*=1-shadowMapOn.w;
++        float4 a=0,b=0,c=0;
++        a=styleRead(row(7).w,uv,shadeMapOn.x,0,true);
++        b=styleRead(row(8).x,uv,shadeMapOn.y,0,true);
++        c=styleRead(row(8).y,uv,shadeMapOn.z,0,true);
++        float3 shade=lerp(base.rgb,a.rgb,a.a)*shade1.rgb;
++        shade=lerp(shade,lerp(base.rgb,b.rgb,b.a)*shade2.rgb,(1-weights.y)*shade2.a);
++        shade=lerp(shade,lerp(base.rgb,c.rgb,c.a)*shade3.rgb,(1-weights.z)*shade3.a);
++        float3 direct=base.rgb*lighting;
++        float3 indirect=shade*lerp(1,base.rgb,miscControls.w)*lighting;
++        indirect=min(lerp(indirect,base.rgb,saturate(ambient*shadowExtras.w)),direct);
++        indirect=lerp(indirect,direct,weights.w*shadowEdge.rgb);
++        shadowMix=1-(1-weights.x)*strength;
++        return lerp(indirect,direct,shadowMix);
++    }
++
++    struct Fiber { float3 t,b,bent; float amount,noise; };
++    Fiber fiberBasis(float3 n,float3 orig,float3 tangent,float hand,float3 view,float2 uv) {
++        Fiber f;
++
++        float3 t=tangent;
++        float4 packed=styleRead(row(8).z,uv,anisoMapOn.x,float4(1,0.5,0.5,1),false);
++        float3 flow=decodeDetailNormal(packed,1);
++        t=tangent*flow.x+cross(orig,tangent)*hand*flow.y+orig*flow.z;
++        t-=n*dot(n,t);
++        if(dot(t,t)<1e-6) t=tangent-n*dot(tangent,n);
++        f.t=unit(t);
++        f.b=cross(n,f.t);
++        f.amount=clamp(anisoMapOn.w,-1,1);
++        f.amount*=styleRead(row(8).w,uv,anisoMapOn.y,1,false).r;
++        f.noise=0.5;
++        f.noise=styleRead(row(9).x,uv,anisoMapOn.z,1,false).r-0.5;
++        float3 axis=f.amount>0 ? f.b : f.t;
++        float3 projected=view-axis*dot(view,axis);
++        f.bent=dot(projected,projected)>1e-6 ? unit(lerp(n,unit(projected),abs(f.amount))) : n;
++        return f;
++    }
++
++    float fiberLobe(Fiber f,float3 N,float3 H,float nh,float2 widths,float4 shape) {
++        float2 w=max(widths*shape.xy,0.002);
++        float shift=shape.z+f.noise*shape.w;
++        float2 h=float2(dot(unit(f.t-N*shift),H),dot(unit(f.b-N*shift),H));
++        float area=w.x*w.y;
++        float3 v=float3(h*w.yx,nh*area);
++        float d=area/max(dot(v,v),1e-12);
++        return area*d*d;
++    }
++
++    float fiberGGX(Fiber f,float3 N,float3 H,float3 V,float3 L,float rough) {
++        float2 w=max(rough*float2(1+f.amount,1-f.amount),0.002);
++        float nl=saturate(dot(N,L)),nv=saturate(dot(N,V)),nh=saturate(dot(N,H));
++        float lv=nl*length(float3(w*float2(dot(f.t,V),dot(f.b,V)),nv));
++        float ll=nv*length(float3(w*float2(dot(f.t,L),dot(f.b,L)),nl));
++        float ggx=fiberLobe(f,N,H,nh,w,lobe1)*lobePower.x;
++        [branch] if(lobePower.y>0) ggx+=fiberLobe(f,N,H,nh,w,lobe2)*lobePower.y;
++        return nl*ggx*0.5/(lv+ll+1e-5);
++    }
++    float2 capCoords(float3 view,float3 n,float cancelRoll,float perspective,float4 st) {
++        // Keep the reflected view direction for off-axis hits.
++        float3 axis=cross(cameraRight.xyz,cameraUp.xyz);
++        if(dot(axis,view)>0.95) view=unit(lerp(axis,view,perspective));
++        float3 up = lerp(cameraUp.xyz,float3(0,0,1),cancelRoll);
++        float3 right = cross(up,view);
++        if(dot(right,right)<0.0001) right=cameraRight.xyz;
++        right=unit(right);
++        float2 projected=float2(dot(n,right),dot(n,unit(cross(view,right))));
++        return 0.5+float2(0.5,detail.w-0.5)*(projected*st.xy+st.zw);
++    }
++    float3 composeCap(float3 dst,float4 sampleColor,float3 mask,float4 settings,
++                      float3 base,float3 light,float shadow) {
++        float3 src=sampleColor.rgb*lerp(1,base,settings.y)*lerp(1,light,settings.z);
++        return blendLayer(dst,src,mask*sampleColor.a*settings.x*shadow,settings.w);
++    }
++    // D3D9 four-cell Voronoi, nearest-seed radius and view-dependent glint.
++    float3 flakes(float2 uv,float3 n,float3 view,float3 light) {
++        float2 grid=uv*sparkShape.xy;
++        float2 footprint=(abs(gradX)+abs(gradY))*sparkShape.xy;
++        float jitter=frac(sin(dot(floor(grid/floor(footprint+3)),float2(12.9898,78.233)))*46203.4357)+0.5;
++        float2 level=floor(footprint+jitter*0.5);
++        grid=grid/max(1,level)+sparkShape.xy*level;
++        float4 best=float4(0,0,0,1e8);
++        [unroll] for(int k=0;k<4;k++) {
++            float2 offset=float2(k%2,k/2);
++            // Mix three independent fractional coordinates. Avoid the shared,
++            // low-precision sine that makes large groups of flakes blink in sync.
++            float2 cell=floor(grid)+offset;
++            float3 key=frac(cell.xyx*float3(0.1031,0.1030,0.0973));
++            key+=dot(key,key.yxz+33.33);
++            float3 seed=frac((key.xxy+key.yxx)*key.zyx);
++            float2 d=frac(grid)+0.5-offset-seed.xy;
++            float dist=dot(d,d)*lerp(1,rcp(max(0.001,seed.z)),sparkNoise.y);
++            if(dist<best.w) best=float4(seed,dist);
++        }
++        float3 facet=unit(abs(frac(best.xyz*14.274+animation.x*sparkAnim.x)*2-1)*2-1);
++        // Facet seeds and the camera direction must be in the same (Unity) basis.
++        float3 camera=lerp(cross(cameraRight.xyz,cameraUp.xyz),view,sparkNoise.w);
++        camera=float3(-camera.y,camera.z,camera.x);
++        float phase=abs(frac((dot(facet,camera)+1)*sparkMix.w)-0.5)*4;
++        float glint=pow(saturate(1-phase*sparkShape.w),max(0.001,sparkNoise.x));
++        glint*=saturate((sparkShape.z-best.w)/max(max(footprint.x,footprint.y),0.0001));
++        glint*=saturate(lerp(1,saturate(dot(n,unit(view+light*sparkAnim.z))),sparkAnim.y));
++        return glint*(1-frac(best.xyz*278.436)*sparkAnim.w);
++    }
++
++    float4 shade(LilToonHit i, float3 view) {
++        float face=dot(i.normal,view)<0 ? -1 : 1;
++        float4 mesh=float4(i.uv,0,1);
++        i.uv=float2(dot(mesh,row(0)),dot(mesh,row(1)));
++        i.mainCoords.zw=mesh.xy;
++        i.mainCoords.xy=rotateLayer(i.uv*row(2).xy+row(2).zw,row(3))+row(3).zw;
++        // Preserve Unity's compressed blocks and mip chain. Flip coordinates, never the BC block rows.
++        float2 unityUV=float2(i.uv.x,1-i.uv.y);
++
++        i.uv=i.mainCoords.xy+(face<0 ? backFlags.xy : 0);
++        float4 base=mainSurface(i.uv);
++        float2 rawUV=i.mainCoords.zw;
++        rawUV.y=lerp(rawUV.y,1-rawUV.y,detail.w);
++        float2 uv2=layerCoord(rawUV,st2,motion2,decal2);
++        float2 uv3=layerCoord(rawUV,st3,motion3,decal3);
++        float mask2=1, mask3=1;
++        mask2=optionalMap(row(5).x,maskCoord(i.uv,layer2MaskST),false).r;
++        mask3=optionalMap(row(5).y,maskCoord(i.uv,layer3MaskST),false).r;
++        float4 unlit2=0, unlit3=0;
++        if(layerOn.x>0) unlit2=paint(base,face,optionalMap(row(4).x,uv2,decal2.y==0),mask2,uv2,tint2,params2,decal2);
++        if(layerOn.y>0) unlit3=paint(base,face,optionalMap(row(4).y,uv3,decal3.y==0),mask3,uv3,tint3,params3,decal3);
++        base.a=applyOpacity(base.a,i.uv);
++
++
++        float3 orig = unit(i.normal);
++        float3 n = orig;
++        float3 t = unit(i.tangent.xyz - n * dot(n,i.tangent.xyz));
++        float2 meshUV=i.mainCoords.zw;
++        meshUV.y=lerp(meshUV.y,1-meshUV.y,detail.w);
++        float3 bump=combinedNormal(i.uv,meshUV);
++        n=unit(n*bump.z + t*bump.x + cross(n,t)*i.tangent.w*bump.y);
++        if(face<0 && surfaceLimits.z>0.5) { n=-n; orig=-orig; }
++
++        float3 L,ambient;
++        float3 fill=0;
++        for (int k=0; k<min(3,int(row(14).x)); ++k) {
++            uint r=16+5*k;
++            float4 pos=row(r), falloff=row(r+2), axis=row(r+3), coneData=row(r+4);
++            float3 delta=pos.xyz-i.pos*pos.w;
++            float d=length(delta);
++            float power=rcp(max(dot(falloff.xyz,float3(1,d,d*d)),0.001));
++            if(falloff.w>0 && d>falloff.w) power=0;
++            if(coneData.x>0) power*=pow(saturate((-dot(unit(delta),axis.xyz)-axis.w)*coneData.x),coneData.y);
++            fill+=row(r+1).rgb*power;
++        }
++        float3 lighting=mainLighting(i.pos,fill,surfaceLimits.xy,probe.xy,cone.xy,L,ambient);
++        float shadowMix;
++        float3 color;
++        if(row(13).y>0) color=shadedSurface(base,orig,n,L,face,i.uv,lighting,ambient,shadowMix);
++        else {
++        float halfLambert = dot(n,L)*0.5+0.5;
++        float first = band(halfLambert,bands.x,bands.y);
++        float second = band(halfLambert,bands.z,bands.w);
++        float3 shade = lerp(shade1.rgb,shade2.rgb,(1-second)*shade2.a);
++        if(shade3.a>0) shade=lerp(shade,shade3.rgb,(1-band(halfLambert,shadowExtras.x,shadowExtras.y))*shade3.a);
++        float3 direct=base.rgb*lighting;
++        float3 indirect=base.rgb*shade*lerp(1,base.rgb,miscControls.w)*lighting;
++        indirect=min(lerp(indirect,base.rgb,saturate(ambient*shadowExtras.w)),direct);
++        float border=band(halfLambert,bands.x,bands.y,miscControls.z);
++        indirect=lerp(indirect,direct,border*shadowEdge.rgb);
++        shadowMix=1-(1-first)*controls.y*shadowExtras.z;
++        color=lerp(indirect,direct,shadowMix);
++        }
++        color=min(color,base.rgb*surfaceLimits.y);
++        lighting=min(lighting,surfaceLimits.y);
++        shadowMix=saturate(shadowMix);
++        color=blendLayer(color,unlit2.rgb,unlit2.a,params2.x);
++        color=blendLayer(color,unlit3.rgb,unlit3.a,params3.x);
++        if(rflags.y>0) {
++            float nv=abs(dot(lerp(orig,n,rimShade.w),view));
++            float edge=band(pow(saturate(1-nv),rimShade.z),rimShade.x,rimShade.y);
++            color*=lerp(1,rimShadeColor.rgb,edge*rimShadeColor.a);
++        }
++        if(rflags.z>0 && (face>=0 || surfaceLimits.w<0.5)) {
++            float nl=dot(unit(L-view*back.w),lerp(orig,n,miscControls.y))*0.5+0.5;
++            float facing=0.5-0.5*dot(view,L);
++            color+=backColor.rgb*backColor.a*lighting*lerp(1,base.rgb,rflags.w)
++                   *band(nl,back.x,back.y)*pow(saturate(facing),back.z);
++        }
++
++        Fiber fiber=fiberBasis(n,orig,t,i.tangent.w,view,i.uv);
++        float layerAlpha=lerp(1,base.a,transparency.x);
++        color*=layerAlpha;
++        if (row(11).y>0) {
++        float4 reflectionSample=fetch(6,i.uv,true);
++        float metal=saturate(refl.x*fetch(row(11).z,i.uv,detail.w>0 || row(11).z==6).r);
++        float perceptual=1-saturate(refl.y);
++        if(anisoUse.x>0) perceptual*=saturate(1.2-abs(fiber.amount));
++        float rough=max(0.002,perceptual*perceptual);
++        float3 f0=lerp(surfaceSpec.z,base.rgb,metal);
++        float nv=saturate(dot(view,n));
++        float3 fresnel=lerp(f0,saturate(refl.y+lerp(0.04,1,metal)),pow(1-nv,5));
++        float4 reflectionColor=reflectionSample*reflTint;
++        reflectionColor.a*=lerp(1,layerAlpha,transparency.y);
++        color*=1-metal;
++        if(refl.z>0) {
++            float3 h=unit(L+view);
++            float3 specN=lerp(orig,n,detail.y);
++            float nh=saturate(dot(specN,h)), nl=saturate(dot(specN,L));
++            float a2=rough*rough, d=nh*nh*(a2-1)+1;
++            float specNV=saturate(dot(specN,view));
++            float visibility=0.5/(nl*lerp(specNV,1,rough)+specNV*lerp(nl,1,rough)+1e-5);
++            float3 spec=nl*visibility*a2/(d*d+1e-7)*lerp(f0,1,pow(1-saturate(dot(L,h)),5));
++            if(refl.w>0.5) spec=band(pow(nh,rcp(rough)),reflMix.x,reflMix.y);
++            [branch] if(anisoUse.x>0) {
++                float term=fiberGGX(fiber,specN,h,view,L,rough);
++                spec=refl.w>0.5 ? step(0.5,term) : term*lerp(f0,1,pow(1-saturate(dot(L,h)),5));
++            }
++            color=blendLayer(color,reflectionColor.rgb*lighting,spec*reflectionColor.a,reflMix.z);
++        }
++        }
++        if(row(10).z>0) {
++        float3 lookupN=anisoUse.y>0 ? fiber.bent : unit(lerp(orig,n,capUV.x));
++        float2 lookup=capCoords(view,lookupN,controls.z,transparency.z,capTransform);
++        float3 mask1=fetch(3,maskCoord(i.uv,capMaskST),detail.w>0).rgb;
++        if(face<0) mask1*=1-backFlags.z;
++        color=composeCap(color,fetch(2,lookup,true,surfaceSpec.x)*capTint,mask1*lerp(1,layerAlpha,opacityWeights.x),
++                         cap,base.rgb,lighting,lerp(1,shadowMix,controls.w));
++        }
++        if(row(10).w>0) {
++        float3 lookup2N=anisoUse.z>0 ? fiber.bent : unit(lerp(orig,n,capUV.y));
++        float2 lookup2=capCoords(view,lookup2N,capUV.z,transparency.w,cap2Transform);
++        float cap2Visible=face<0 ? 1-backFlags.w : 1;
++        color=composeCap(color,fetch(4,lookup2,true,surfaceSpec.y)*cap2Tint,fetch(5,i.uv*cap2MaskUV.xy+cap2MaskUV.zw,detail.w>0).rgb*cap2Visible*lerp(1,layerAlpha,opacityWeights.y),
++                         cap2,base.rgb,lighting,lerp(1,shadowMix,capUV.w));
++        }
++        if(rflags.x>0) {
++            float3 normal=lerp(orig,n,rimMix.w);
++            float edge=pow(saturate(1-abs(dot(normal,view))),rimSettings.z);
++            if(face<0 && animation.y>0.5) edge=0;
++            float facing=dot(normal,L)*0.5+0.5;
++            float front=saturate((facing+rimDir.y)/max(1e-4,1+rimDir.y));
++            float rear=saturate((1-facing+rimDir.z)/max(1e-4,1+rimDir.z));
++            float amount=band(edge*lerp(1,front,rimDir.x),rimSettings.x,rimSettings.y);
++            float3 rimLight=lerp(1,lighting,rimMix.x);
++            float litMask=lerp(1,shadowMix,rimMix.y)*lerp(1,layerAlpha,opacityWeights.z);
++            color=blendLayer(color,rimColor.rgb*lerp(1,base.rgb,rimSettings.w)*rimLight,
++                             amount*rimColor.a*litMask,rimMix.z);
++            float opposite=band(edge*rear*rimDir.x,rimDir.w,miscControls.x);
++            color=blendLayer(color,rimIndirColor.rgb*rimLight,opposite*rimIndirColor.a*litMask,rimMix.z);
++        }
++        if (row(11).x>0) {
++        float4 sparkle=fetch(9,i.uv*glitterUV.xy+glitterUV.zw,true)*sparkTint;
++        if(face<0 && animation.z>0.5) sparkle.a=0;
++        color+=flakes(unityUV,lerp(orig,n,sparkNoise.z),view,L)*sparkle.rgb*sparkle.a*lerp(1,layerAlpha,opacityWeights.w)
++               *lerp(1,base.rgb,sparkMix.x)*lerp(1,shadowMix,sparkMix.y)*lerp(1,lighting,sparkMix.z);
++        }
++        float4 e1=emitTint*optionalMap(row(4).z,emitCoord(rawUV,emitST,emitMotion),true);
++        float4 e2=emit2Tint*optionalMap(row(4).w,emitCoord(rawUV,emit2ST,emit2Motion),true);
++        float2 maskUV1=emitCoord(lerp(i.uv,rawUV,animatedMasks.x),emitMaskST,emitMaskMotion);
++        float2 maskUV2=emitCoord(lerp(i.uv,rawUV,animatedMasks.y),emit2MaskST,emit2MaskMotion);
++        e1*=optionalMap(row(5).z,maskUV1,true);
++        e2*=optionalMap(row(5).w,maskUV2,true);
++        if(layerOn.z>0) color=glow(color,base,lighting,e1,emitParams);
++        if(layerOn.w>0) color=glow(color,base,lighting,e2,emit2Params);
++        if(face<0) color=lerp(color,backTint.rgb*lighting,backTint.a);
++        // PreOutType 1/2 bypass lighting. Keep the cutoff test on tinted source alpha.
++        if(coverage.w>=2) return coverage.w==3 ? preTint : base;
++
++        // Approximate the outline inside the silhouette.
++        if (row(11).w>0) {
++            float edge=1-smoothstep(0.0,clamp(row(11).w,0.01,0.45),abs(dot(orig,view)));
++            color=lerp(color,row(12).rgb,edge*row(12).a);
++        }
++        return float4(max(color,0),base.a);
++    }
++};
+diff --git a/src/d3d9/d3d9.def b/src/d3d9/d3d9.def
+index 2b8209e4..bf5b275e 100644
+--- a/src/d3d9/d3d9.def
++++ b/src/d3d9/d3d9.def
+@@ -44,6 +44,10 @@ EXPORTS
+   rtxmask_SetForDraws
+   rtxmask_GetStats
+ 
++  rtxliltoon_GetInfoV1
++  rtxliltoon_BeginDrawV1
++  rtxliltoon_EndDrawV1
++
+   rtxmaterial_GetApiVersion
+   rtxmaterial_SetDescribeDraw
+ 
+diff --git a/src/d3d9/d3d9_rtx.cpp b/src/d3d9/d3d9_rtx.cpp
+index 5ca8c7d5..58b08c92 100644
+--- a/src/d3d9/d3d9_rtx.cpp
++++ b/src/d3d9/d3d9_rtx.cpp
+@@ -7,6 +7,7 @@
+ #include "d3d9_buffer.h"
+ 
+ #include "d3d9_rtx.h"
++#include "../dxvk/rtx_render/rtx_liltoon_exports.h"
+ #include "d3d9_source_camera.h"
+ #include "d3d9_source_frame.h"
+ #include "rtx_fork_buffer_lock_options.h"
+@@ -1430,6 +1431,31 @@ namespace dxvk {
+     fork_hooks::wetAttachToDraw(m_activeDrawCallState);
+     // How the draw's material takes its tint, and an eye's pupil (rtx_fork_source_material.h)
+     fork_hooks::sourceMaterialAttachToDraw(m_activeDrawCallState, m_activeDrawCallState.materialData);
++    // Retain textures before queuing the draw on the render thread.
++    m_activeDrawCallState.toon.reset();
++    if (const auto* packet = currentLilToonDraw()) {
++      auto capture = std::make_shared<DrawCallState::ToonCapture>();
++      std::memcpy(capture->data.rows, packet->rows, sizeof(packet->rows));
++      // Source stores its ambient cube in c0..5. Keep the luminance fallback if empty.
++      if (packet->rows[13][3] > 0.f) {
++        const auto& cube = d3d9State().psConsts.fConsts;
++        float energy = 0.f;
++        for (uint32_t i = 0; i < 6; ++i)
++          for (uint32_t j = 0; j < 3; ++j) energy += cube[i].data[j];
++        if (energy > 0.f && energy < 65504.f)
++          for (uint32_t i = 0; i < 6; ++i)
++            std::memcpy(capture->data.rows[i + 80], cube[i].data, 3 * sizeof(float));
++      }
++      for (uint32_t i = 0; i < 16; ++i) {
++        capture->data.textures[i] = -1.f;
++        auto* tex = d3d9State().textures[i];
++        if (!(packet->textureMask & (1u << i)) || !tex || tex->GetType() != D3DRTYPE_TEXTURE) continue;
++        auto* common = GetCommonTexture(tex);
++        common->RecordGameTargetUse(GameTargetUse::RaytracedMaterial);
++        capture->textures[i] = TextureRef(common->GetSampleView(false));
++      }
++      if (capture->textures[0].isValid()) m_activeDrawCallState.toon = std::move(capture);
++    }
+     // NV-DXVK end
+ 
+     const bool preserveOriginalDraw = needVertexCapture;
+diff --git a/src/d3d9/d3d9_rtx_shim.cpp b/src/d3d9/d3d9_rtx_shim.cpp
+index 8a9ff9bf..238ca188 100644
+--- a/src/d3d9/d3d9_rtx_shim.cpp
++++ b/src/d3d9/d3d9_rtx_shim.cpp
+@@ -31,6 +31,7 @@
+ #include "../dxvk/rtx_render/rtx_poster_api.h"
+ #include "../dxvk/rtx_render/rtx_damage_mask_exports.h"
+ #include "../dxvk/rtx_render/rtx_source_material_exports.h"
++#include "../dxvk/rtx_render/rtx_liltoon_exports.h"
+ #include "../dxvk/rtx_render/rtx_moving_mesh_exports.h"
+ #include "../dxvk/rtx_render/rtx_damage_mask_api.h"
+ #include "../dxvk/rtx_render/rtx_wet_exports.h"
+@@ -110,6 +111,9 @@ namespace {
+     decltype(&::rtxmask_Destroy) rtxmask_Destroy = nullptr;
+     decltype(&::rtxmask_SetForDraws) rtxmask_SetForDraws = nullptr;
+     decltype(&::rtxmask_GetStats) rtxmask_GetStats = nullptr;
++    decltype(&::rtxliltoon_BeginDrawV1) rtxliltoon_BeginDrawV1 = nullptr;
++    decltype(&::rtxliltoon_EndDrawV1) rtxliltoon_EndDrawV1 = nullptr;
++    decltype(&::rtxliltoon_GetInfoV1) rtxliltoon_GetInfoV1 = nullptr;
+     decltype(&::rtxmaterial_GetApiVersion) rtxmaterial_GetApiVersion = nullptr;
+     decltype(&::rtxmaterial_SetDescribeDraw) rtxmaterial_SetDescribeDraw = nullptr;
+     decltype(&::rtxwet_GetApiVersion) rtxwet_GetApiVersion = nullptr;
+@@ -270,6 +274,9 @@ namespace {
+     LOAD_SHIM_EXPORT(rtxmask_Destroy);
+     LOAD_SHIM_EXPORT(rtxmask_SetForDraws);
+     LOAD_SHIM_EXPORT(rtxmask_GetStats);
++    LOAD_SHIM_EXPORT(rtxliltoon_GetInfoV1);
++    LOAD_SHIM_EXPORT(rtxliltoon_BeginDrawV1);
++    LOAD_SHIM_EXPORT(rtxliltoon_EndDrawV1);
+     LOAD_SHIM_EXPORT(rtxmaterial_GetApiVersion);
+     LOAD_SHIM_EXPORT(rtxmaterial_SetDescribeDraw);
+     LOAD_SHIM_EXPORT(rtxwet_GetApiVersion);
+@@ -424,6 +431,14 @@ extern "C" {
+   REMIXAPI int REMIXAPI_CALL rtxmask_Destroy(uint64_t handle) { return shim().rtxmask_Destroy ? shim().rtxmask_Destroy(handle) : RTXMASK_E_NO_DEVICE; }
+   REMIXAPI int REMIXAPI_CALL rtxmask_SetForDraws(uint64_t handle) { return shim().rtxmask_SetForDraws ? shim().rtxmask_SetForDraws(handle) : RTXMASK_E_NO_DEVICE; }
+   REMIXAPI int REMIXAPI_CALL rtxmask_GetStats(rtxmask_Stats* stats) { return shim().rtxmask_GetStats ? shim().rtxmask_GetStats(stats) : RTXMASK_E_NO_DEVICE; }
++  REMIXAPI int REMIXAPI_CALL rtxliltoon_BeginDrawV1(const rtxliltoon_Draw* draw) {
++    return shim().rtxliltoon_BeginDrawV1 && shim().rtxliltoon_EndDrawV1
++      ? shim().rtxliltoon_BeginDrawV1(draw) : RTXLILTOON_E_UNAVAILABLE;
++  }
++  REMIXAPI void REMIXAPI_CALL rtxliltoon_EndDrawV1() {
++    if (shim().rtxliltoon_EndDrawV1) shim().rtxliltoon_EndDrawV1();
++  }
++  REMIXAPI int REMIXAPI_CALL rtxliltoon_GetInfoV1(rtxliltoon_Info* info) { return shim().rtxliltoon_GetInfoV1 ? shim().rtxliltoon_GetInfoV1(info) : RTXLILTOON_E_UNAVAILABLE; }
+   REMIXAPI uint32_t REMIXAPI_CALL rtxmaterial_GetApiVersion(void) { return shim().rtxmaterial_GetApiVersion ? shim().rtxmaterial_GetApiVersion() : 0; }
+   REMIXAPI rtxmaterial_DescribeDrawFn REMIXAPI_CALL rtxmaterial_SetDescribeDraw(rtxmaterial_DescribeDrawFn describe) { return shim().rtxmaterial_SetDescribeDraw ? shim().rtxmaterial_SetDescribeDraw(describe) : nullptr; }
+   REMIXAPI uint32_t REMIXAPI_CALL rtxwet_GetApiVersion(void) { return shim().rtxwet_GetApiVersion ? shim().rtxwet_GetApiVersion() : 0; }
+diff --git a/src/dxvk/meson.build b/src/dxvk/meson.build
+index cd774ebc..6ac31be3 100644
+--- a/src/dxvk/meson.build
++++ b/src/dxvk/meson.build
+@@ -284,6 +284,7 @@ dxvk_src = files([
+   'rtx_render/rtx_fork_lens_flare.cpp',
+   'rtx_render/rtx_fork_damage_mask.cpp',
+   'rtx_render/rtx_fork_source_material.cpp',
++  'rtx_render/rtx_fork_liltoon.cpp',
+   'rtx_render/rtx_fork_depth_of_field.cpp',
+   'rtx_render/rtx_fork_depth_of_field.h',
+   'rtx_render/rtx_fork_wet.cpp',
+diff --git a/src/dxvk/rtx_render/rtx_accel_manager.cpp b/src/dxvk/rtx_render/rtx_accel_manager.cpp
+index fd32e172..d2d3beb1 100644
+--- a/src/dxvk/rtx_render/rtx_accel_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_accel_manager.cpp
+@@ -2479,6 +2479,7 @@ namespace dxvk {
+     auto& surfaceIndexMapping = uploadSurfaceDataFuncState.surfaceIndexMapping;
+     auto& eyeData = uploadSurfaceDataFuncState.eyeData;
+     eyeData.clear();
++    std::vector<RtSurface::ToonData> toons;
+ 
+     // Eye history is only collected while the shaders use it, so turning it on again starts without history.
+     const bool collectEyeHistory = RtxOptions::Eye::enable() && RtxOptions::Eye::enableMotionVectors();
+@@ -2571,7 +2572,12 @@ namespace dxvk {
+           }
+         }
+         // The material table is laid out per surface, so the material index equals the surface index
+-        currentSurface.writeGPUData(surfacesGPUData.data(), dataOffset, i, timeUs, i, eyeDataIndex);
++        uint32_t toonIndex = eyeDataIndexInvalid;
++        if (currentSurface.toon && !currentSurface.eyeParams && toons.size() < 32768) {
++          toonIndex = 0xa00000u | static_cast<uint32_t>(toons.size());
++          toons.push_back(*currentSurface.toon);
++        }
++        currentSurface.writeGPUData(surfacesGPUData.data(), dataOffset, i, timeUs, i, eyeDataIndex, toonIndex);
+         currentSurface.firstIndex -= m_reorderedSurfacesFirstIndexOffset[i];
+       }
+ 
+@@ -2605,6 +2611,15 @@ namespace dxvk {
+       writer.writeUntil(surfacesGPUData.size());
+     }
+ 
++    if (!toons.empty()) {
++      const size_t bytes = toons.size() * sizeof(RtSurface::ToonData);
++      info.size = align(bytes, kBufferAlignment);
++      if (!m_toonBuffer.ptr() || info.size > m_toonBuffer->info().size)
++        m_toonBuffer = m_device->createBuffer(info, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
++          DxvkMemoryStats::Category::RTXAccelerationStructure, "lilToon");
++      ctx->writeToBuffer(m_toonBuffer, 0, bytes, toons.data());
++    }
++
+     // Eye data, indexed by Surface::eyeDataIndex. The buffer is created with the first eye.
+     if (!eyeData.empty()) {
+       info.size = align(eyeData.size() * sizeof(EyeData), kBufferAlignment);
+diff --git a/src/dxvk/rtx_render/rtx_accel_manager.h b/src/dxvk/rtx_render/rtx_accel_manager.h
+index 17175482..d37c5a75 100644
+--- a/src/dxvk/rtx_render/rtx_accel_manager.h
++++ b/src/dxvk/rtx_render/rtx_accel_manager.h
+@@ -155,6 +155,7 @@ public:
+   const Rc<DxvkBuffer> getSurfaceMappingBuffer() const { return m_surfaceMappingBuffer; }
+ 
+   // Returns a GPU buffer containing the eye data of eye surfaces, see Surface::eyeDataIndex
++  Rc<DxvkBuffer> getToonBuffer() const { return m_toonBuffer; }
+   const Rc<DxvkBuffer> getEyeDataBuffer() const { return m_eyeDataBuffer; }
+ 
+   const Rc<DxvkBuffer> getCurrentFramePrimitiveIDPrefixSumBuffer() const {
+@@ -465,6 +466,7 @@ private:
+   Rc<DxvkBuffer> m_vkInstanceBuffer; // Note: Holds Vulkan AS Instances, not RtInstances
+   Rc<DxvkBuffer> m_surfaceBuffer;
+   Rc<DxvkBuffer> m_surfaceMappingBuffer;
++  Rc<DxvkBuffer> m_toonBuffer;
+   Rc<DxvkBuffer> m_eyeDataBuffer;
+   Rc<DxvkBuffer> m_transformBuffer;
+   Rc<DxvkBuffer> m_primitiveIDPrefixSumBuffer;
+diff --git a/src/dxvk/rtx_render/rtx_context.cpp b/src/dxvk/rtx_render/rtx_context.cpp
+index b8f7b002..f7ec6393 100644
+--- a/src/dxvk/rtx_render/rtx_context.cpp
++++ b/src/dxvk/rtx_render/rtx_context.cpp
+@@ -1423,6 +1423,15 @@ namespace dxvk {
+ 
+       // NV-DXVK start (GMod): the draw's damage mask written and bound to a texture slot (rtx_fork_damage_mask.h)
+       fork_hooks::damageMaskResolveForDraw(*this, drawCallState);
++      if (auto& toon = drawCallState.toon) {
++        for (uint32_t i = 0; i < 16; ++i) {
++          if (!toon->textures[i].isValid()) continue;
++          uint32_t index = 0xffffu;
++          getSceneManager().trackTexture(toon->textures[i], index, true, false);
++          toon->data.textures[i] = index < 0xffffu ? float(index) : -1.f;
++        }
++        if (toon->data.textures[0] < 0.f) toon.reset();
++      }
+       // NV-DXVK end
+ 
+       getSceneManager().submitDrawState(this, drawCallState, overrideMaterialData);
+@@ -2076,6 +2085,8 @@ namespace dxvk {
+     Rc<DxvkBuffer> surfaceBuffer = getSceneManager().getSurfaceBuffer();
+     Rc<DxvkBuffer> surfaceMappingBuffer = getSceneManager().getSurfaceMappingBuffer();
+     Rc<DxvkBuffer> eyeDataBuffer = getSceneManager().getEyeDataBuffer();
++    auto toon = getSceneManager().getToonBuffer();
++    bindResourceBuffer(BINDING_LILTOON, toon.ptr() ? DxvkBufferSlice(toon, 0, toon->info().size) : DxvkBufferSlice());
+     Rc<DxvkBuffer> billboardsBuffer = getSceneManager().getBillboardsBuffer();
+     Rc<DxvkBuffer> surfaceMaterialBuffer = getSceneManager().getSurfaceMaterialBuffer();
+     Rc<DxvkBuffer> surfaceMaterialExtensionBuffer = getSceneManager().getSurfaceMaterialExtensionBuffer();
+diff --git a/src/dxvk/rtx_render/rtx_instance_manager.cpp b/src/dxvk/rtx_render/rtx_instance_manager.cpp
+index 9e010b40..15218fb4 100644
+--- a/src/dxvk/rtx_render/rtx_instance_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_instance_manager.cpp
+@@ -214,7 +214,7 @@ namespace dxvk {
+   namespace {
+     template<int RtInstanceSize> struct CheckRtInstanceSize {
+       // The second line of the build error should contain the new size of RtInstance in the template argument, i.e. `dxvk::CheckRtInstanceSize<newSize>`
+-      static_assert(RtInstanceSize == 896,"RtInstance size has changed. Fix the copy constructor above this message, then update the expected size.");
++      static_assert(RtInstanceSize == 912,"RtInstance size has changed. Fix the copy constructor above this message, then update the expected size.");
+     };
+     CheckRtInstanceSize<sizeof(RtInstance)> _rtInstanceSizeTest;
+   }
+@@ -1333,6 +1333,8 @@ namespace dxvk {
+         // NV-DXVK end
+         currentInstance.surface.isSludge = currentInstance.testCategoryFlags(InstanceCategories::Sludge);
+         currentInstance.surface.associatedGeometryHash = drawCall.getHash(RtxOptions::geometryAssetHashRule());
++        currentInstance.surface.toon = drawCall.toon && materialData->getType() == MaterialDataType::Opaque
++          ? std::make_shared<RtSurface::ToonData>(drawCall.toon->data) : nullptr;
+         currentInstance.surface.isTextureFactorBlend = drawCall.getMaterialData().isTextureFactorBlend;
+         currentInstance.surface.isTextureFactorMasked = drawCall.getMaterialData().isTextureFactorMasked; // NV-DXVK (GMod)
+         // NV-DXVK (GMod): the color of a sprite is its own, with no light baked into it: dust is as dull as its ground, and smoke as dark as the
+diff --git a/src/dxvk/rtx_render/rtx_materials.h b/src/dxvk/rtx_render/rtx_materials.h
+index 792752e3..520eac39 100644
+--- a/src/dxvk/rtx_render/rtx_materials.h
++++ b/src/dxvk/rtx_render/rtx_materials.h
+@@ -202,7 +202,7 @@ struct RtSurface {
+ 
+   // eyeDataIndex is the surface's entry in the eye data buffer. The surface counts as an eye only with a valid index.
+   void writeGPUData(unsigned char* data, std::size_t& offset, size_t surfaceIndex, uint64_t timeUs,
+-      uint32_t gpuMaterialIndex = MATERIAL_INDEX_INVALID, uint32_t eyeDataIndex = eyeDataIndexInvalid) const {
++      uint32_t gpuMaterialIndex = MATERIAL_INDEX_INVALID, uint32_t eyeDataIndex = eyeDataIndexInvalid, uint32_t toonIndex = eyeDataIndexInvalid) const {
+     [[maybe_unused]] const std::size_t oldOffset = offset;
+ 
+     // Note: Position buffer and surface material index are required for proper
+@@ -413,7 +413,7 @@ struct RtSurface {
+     // NV-DXVK end
+     // The stride takes the low 8 bits, so the eye data index fits in the same word.
+     assert(texcoordBoundsStride <= 0xFF);
+-    writeGPUHelper(data, offset, (texcoordBoundsStride & 0xFF) | ((isEye ? eyeDataIndex : eyeDataIndexInvalid) << eyeDataIndexShift));
++    writeGPUHelper(data, offset, (texcoordBoundsStride & 0xFF) | ((isEye ? eyeDataIndex : toonIndex) << eyeDataIndexShift));
+     assert(gpuMaterialIndex == MATERIAL_INDEX_INVALID || gpuMaterialIndex < MATERIAL_INDEX_MAX_VALUE);
+     writeGPUHelper(data, offset, gpuMaterialIndex < MATERIAL_INDEX_MAX_VALUE ? gpuMaterialIndex : MATERIAL_INDEX_INVALID);
+ 
+@@ -503,6 +503,13 @@ struct RtSurface {
+   DxvkRtTextureOperation textureAlphaOperation = DxvkRtTextureOperation::SelectArg1;
+   uint32_t tFactor = 0xffffffff;   // Value for D3DRS_TEXTUREFACTOR, default value of is opaque white
+   TexGenMode texgenMode = TexGenMode::None;
++  // For non-eye surfaces, 0xA00000..0xA07FFF selects a toon record. Other surfaces keep 0xFFFFFF.
++  struct ToonData {
++    float rows[148][4];
++    float textures[16];
++  };
++  static_assert(sizeof(ToonData) == 152 * 16);
++  std::shared_ptr<const ToonData> toon;
+   std::optional<RtEyeParams> eyeParams = {};
+ 
+   bool doBuffersMatch(const RtSurface& surface) {
+diff --git a/src/dxvk/rtx_render/rtx_scene_manager.cpp b/src/dxvk/rtx_render/rtx_scene_manager.cpp
+index 52384ebd..28ee74d4 100644
+--- a/src/dxvk/rtx_render/rtx_scene_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_scene_manager.cpp
+@@ -321,6 +321,10 @@ namespace dxvk {
+       : m_accelManager.getSurfaceMappingBuffer();
+   }
+ 
++  Rc<DxvkBuffer> SceneManager::getToonBuffer() const {
++    return m_gpuResidentScene ? gpuResidentSceneGetEmptyBuffer(*m_gpuResidentScene) : m_accelManager.getToonBuffer();
++  }
++
+   Rc<DxvkBuffer> SceneManager::getEyeDataBuffer() const {
+     // GPU-resident scene surfaces are never eyes.
+     return m_gpuResidentScene != nullptr
+@@ -1350,6 +1354,8 @@ namespace dxvk {
+       legacyMaterialIdentityHash = XXH64(&input.eyePupilDilation, sizeof(input.eyePupilDilation), legacyMaterialIdentityHash);
+     }
+     // NV-DXVK end
++    if (input.toon)
++      legacyMaterialIdentityHash = XXH64(&input.toon->data, sizeof(input.toon->data), legacyMaterialIdentityHash);
+     const bool legacyMaterialIdentityHashMatch =
+         replacementInstance->legacyMaterialIdentityHash == legacyMaterialIdentityHash;
+ 
+@@ -1633,6 +1639,7 @@ namespace dxvk {
+       newDrawCallState->isReplacementMesh = true;
+       // NV-DXVK start (GMod): a damage mask is painted in the game mesh's texture space, which a mesh replacement does not share
+       newDrawCallState->damageMaskHandle = 0;
++      newDrawCallState->toon.reset();
+       newDrawCallState->damageMaskTextureIndex = kDamageMaskInvalidTextureIndex;
+       // NV-DXVK end
+ 
+diff --git a/src/dxvk/rtx_render/rtx_scene_manager.h b/src/dxvk/rtx_render/rtx_scene_manager.h
+index 83aff900..334f74d3 100644
+--- a/src/dxvk/rtx_render/rtx_scene_manager.h
++++ b/src/dxvk/rtx_render/rtx_scene_manager.h
+@@ -215,6 +215,7 @@ public:
+   Rc<DxvkBuffer> getVolumeMaterialBuffer() const;
+   Rc<DxvkBuffer> getSurfaceBuffer() const;
+   Rc<DxvkBuffer> getSurfaceMappingBuffer() const;
++  Rc<DxvkBuffer> getToonBuffer() const;
+   Rc<DxvkBuffer> getEyeDataBuffer() const;
+   Rc<DxvkBuffer> getCurrentFramePrimitiveIDPrefixSumBuffer() const;
+   Rc<DxvkBuffer> getLastFramePrimitiveIDPrefixSumBuffer() const;
+diff --git a/src/dxvk/rtx_render/rtx_types.h b/src/dxvk/rtx_render/rtx_types.h
+index e39ed215..9a8fa6b7 100644
+--- a/src/dxvk/rtx_render/rtx_types.h
++++ b/src/dxvk/rtx_render/rtx_types.h
+@@ -1035,6 +1035,11 @@ struct DrawCallState {
+   // NV-DXVK start (GMod): damage masks (ADR 0443 of the GMod native loader project, rtx_damage_mask.h)
+   // The mask the game set for this draw's thread with rtxmask_SetForDraws; 0 for none.
+   uint64_t damageMaskHandle = 0;
++  struct ToonCapture {
++    RtSurface::ToonData data;
++    TextureRef textures[16];
++  };
++  std::shared_ptr<ToonCapture> toon;
+   // Its slot in the texture table, given on the render thread before the draw reaches the scene.
+   uint32_t damageMaskTextureIndex = kDamageMaskInvalidTextureIndex;
+   // The wet thing the draw belongs to (rtx_fork_wet.h); 0 for none.
+diff --git a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
+index 5d885f11..349c461d 100644
+--- a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
++++ b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
+@@ -27,6 +27,8 @@
+ #include "rtx/concept/surface_material/dust_color.h"
+ #include "rtx/pass/water/water_shore.slangh"
+ 
++#include "rtx/concept/surface_material/liltoon.slangh"
++
+ // Opaque Surface Material Interaction Constants
+ 
+ // Note: Threshold value to use for considering the albedo zero or non-zero for some calculations.
+@@ -1326,6 +1328,29 @@ OpaqueSurfaceMaterialInteraction opaqueSurfaceMaterialInteractionCreate(
+     );
+   }
+ 
++  // Shade tagged primary, reflected and indirect hits with the same material.
++  if (!surface.isEye && (surface.eyeDataIndex & 0xff8000u) == 0xa00000u &&
++      opaqueSurfaceMaterial.samplerIndex != BINDING_INDEX_INVALID) {
++    LilToonMaterial toon;
++    toon.start = (surface.eyeDataIndex & 0x7fffu) * 152u;
++    toon.samplerId = opaqueSurfaceMaterial.samplerIndex;
++    toon.gradX = surfaceInteraction.textureGradientX;
++    toon.gradY = surfaceInteraction.textureGradientY;
++    LilToonHit hit;
++    hit.uv = surfaceInteraction.textureCoordinates;
++    hit.pos = surfaceInteraction.position;
++    hit.normal = surfaceInteraction.geometryNormal;
++    hit.tangent = float4(surfaceInteraction.geometryTangent,
++      dot(cross(hit.normal, float3(surfaceInteraction.geometryTangent)), float3(surfaceInteraction.geometryBitangent)) < 0 ? -1 : 1);
++    hit.mainCoords = 0;
++    float4 shaded = toon.shade(hit, minimalRayInteraction.viewDirection);
++    if (toon.row(14).y > 0 || toon.row(14).z > 0)
++      opaqueSurfaceMaterialInteraction.opacity = saturate(shaded.a);
++    opaqueSurfaceMaterialInteraction.emissiveRadiance = min(shaded.rgb, 65504.0);
++    opaqueSurfaceMaterialInteraction.albedo = float3(0);
++    opaqueSurfaceMaterialInteraction.baseReflectivity = float3(0);
++  }
++
+   // The dissolve cut follows every material override, including eye shading, which makes eyes fully opaque.
+   if (isAlphaBlendDissolveCut)
+   {
+diff --git a/src/dxvk/shaders/rtx/pass/common_binding_indices.h b/src/dxvk/shaders/rtx/pass/common_binding_indices.h
+index b0b0c829..411f78f2 100644
+--- a/src/dxvk/shaders/rtx/pass/common_binding_indices.h
++++ b/src/dxvk/shaders/rtx/pass/common_binding_indices.h
+@@ -182,6 +182,7 @@
+ #define BINDING_SKY_CIRRUS_MAP                   418
+ // NV-DXVK (GMod): the lit copy of simulated smoke and fire that shadow rays and mirrors meet (algorithm/fluid_shade.slangh)
+ #define BINDING_FLUID_SHADE                      419
++#define BINDING_LILTOON                          420
+ 
+ // Note: Used to represent a non-existent buffer
+ #define BINDING_INDEX_INVALID uint16_t(0xFFFF)
+@@ -265,6 +266,7 @@
+   TEXTURE2D(BINDING_SKY_STARLIGHT_LOW)                              \
+   TEXTURE2D(BINDING_SKY_MOON)                                       \
+   CONSTANT_BUFFER(BINDING_SKY_NIGHT_CONTROLS)                       \
++  STRUCTURED_BUFFER(BINDING_LILTOON)                               \
+   SAMPLER3D(BINDING_FLUID_SHADE)
+ 
+ #endif
+diff --git a/src/dxvk/shaders/rtx/pass/common_bindings.slangh b/src/dxvk/shaders/rtx/pass/common_bindings.slangh
+index 79411aa2..c68d664a 100644
+--- a/src/dxvk/shaders/rtx/pass/common_bindings.slangh
++++ b/src/dxvk/shaders/rtx/pass/common_bindings.slangh
+@@ -78,6 +78,8 @@ StructuredBuffer<int32_t> surfaceMapping;
+ // Note: Eye data array indexed by Surface.eyeDataIndex of eye surfaces.
+ layout(binding = BINDING_EYE_DATA_BUFFER)
+ StructuredBuffer<EyeData> eyes;
++layout(binding = BINDING_LILTOON)
++StructuredBuffer<float4> lilToonRows;
+ 
+ // Note: Surface Material array indexed by Surface.surfaceMaterialIndex (max MATERIAL_INDEX_MAX_VALUE).
+ // The SharedSurfaceIndex and SharedMediumMaterialIndex GBuffer textures are R32_UINT.
