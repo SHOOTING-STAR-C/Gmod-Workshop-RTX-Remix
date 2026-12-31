@@ -422,10 +422,14 @@ the client realm by the early view of `includes/init.lua`, which also covers rem
   requested range up to 48 KiB, or nil. It cannot select an OS path or an archive by name.
   The [editor](../packages/advanced-material-editor/source/rtx_bridge/README.md) validates
   textures independently before importing them.
+  A texture that the RTX package's own mods keep packed is no member of a mounted enhancement, so when the bootstrap has no answer the
+  same request goes to the loaded renderer: `NativeLoaderReadPackedDdsV1` of the `d3d9.dll` that belongs to the active package, with the same
+  rules, limits and form ([ADR 0750](../docs/decisions/0750-the-package-carries-its-shaders-and-textures-packed.md)). The function is
+  therefore there with either of the two.
 
 | File | Purpose |
 |---|---|
-| `packed_reader.h`, `packed_reader.cpp` | Resolve the already loaded game bootstrap, validate the packet digest, DDS key and numeric ranges, and bound each result before `module.cpp` passes it to Lua. |
+| `packed_reader.h`, `packed_reader.cpp` | Resolve the already loaded game bootstrap and the renderer's reader of packed textures, validate the packet digest, DDS key and numeric ranges, and bound each result before `module.cpp` passes it to Lua. |
 | `tests/test_packed_reader.cpp`, `tests/fake_packed_reader.cpp` | A test library with the packet ABI in an isolated game layout. Check the full path, presence, missing or wrong reader, fractional and nonfinite inputs, short packets, large offsets, prohibited mod folders and rejected overlong replies. |
 | `game_root.h`, `game_root.cpp` | Resolve the guard's own module handle and validate its deployed path. The parser handles drive and UNC roots, extended paths, and either separator. |
 | `render_recipes.h`, `render_recipes.cpp` | Define the four classic render recipes, ask the engine which line it is (`vstdlib.dll`'s factory), count the original and patched patterns within mapped PE sections, serialize opens across realms and report each outcome. |

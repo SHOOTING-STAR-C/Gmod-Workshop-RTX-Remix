@@ -34,3 +34,14 @@ extern "C" __declspec(dllexport) std::uint32_t WINAPI NativeLoaderReadDdsV1(
     static_cast<unsigned char*>(output)[i] = static_cast<unsigned char>(offset + i);
   return count;
 }
+
+// The renderer's, which has the same form: the test loads this image as d3d9.dll too.
+extern "C" __declspec(dllexport) std::uint32_t WINAPI NativeLoaderReadPackedDdsV1(
+    const char* name, std::uint32_t name_length, std::uint64_t offset, void* output, std::uint32_t count,
+    std::uint64_t* size, char* digest) {
+  constexpr std::uint64_t length = 777;
+  if (offset > length || count > length - offset) return 0;
+  const auto done = NativeLoaderReadDdsV1(name, name_length, offset, output, count, size, digest);
+  if (done && size) *size = length;
+  return done;
+}

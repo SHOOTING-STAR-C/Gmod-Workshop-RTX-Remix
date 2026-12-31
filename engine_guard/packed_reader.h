@@ -23,6 +23,8 @@ struct DdsInfo {
 // Looks up an existing export by the full bootstrap path. Does not load a DLL.
 Reader find(const std::filesystem::path& root) noexcept;
 DdsReader find_dds(const std::filesystem::path& root) noexcept;
+// The renderer's reader of the textures that the RTX package carries packed (ADR 0750). Null in a session without RTX.
+DdsReader find_renderer_dds() noexcept;
 
 // Only client-side previews use this interface. The zero-count probe returns the
 // verified member's length and SHA-256. Positive requests must be filled exactly.

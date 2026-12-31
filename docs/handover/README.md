@@ -7,6 +7,19 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-30 UTC · Claude · A package 40 % smaller with everything in it** ([0750](../decisions/0750-the-package-carries-its-shaders-and-textures-packed.md)), on
+  `claude/heuristic-feistel-209af1`. 3,865 to 2,317 MB: the shaders in `d3d9.dll`, the textures of the Remix mods and the night sky are packed with
+  Zstandard, and the renderer unpacks them (runtime patches 0264 and 0265). `tools/texpack` and `tools/pack_textures.py` do it when the package is built;
+  the inputs in Git LFS are as they were. The engine guard and the material editor's bridge read packed textures through the renderer. No loader change.
+  **Evidence:** all 761 compiled shaders equal those of `main`'s renderer; all 532 in the imported DLL and all 577 packed textures come back byte for
+  byte. Hidden starts on the public build at 4K against `main`'s renderer: the same picture within the noise; start, loading and memory no worse; a
+  loose texture wins; the material editor reads and copies packed ones. An update over today's package leaves no old texture behind. Windows Defender
+  finds nothing in the DLL. Numbers: [RESEARCH](../RESEARCH.md#the-package-with-its-shaders-and-textures-packed-30-december-2026).
+  **Not run:** the complete `tools\test.ps1`, the x86-64 and dev branches, a server, AMD, an 8 GB card, Proton, GitHub's package workflow, a start from a
+  cold disk. **Next:** the owner's merge; then the owner's word on a loader that unpacks the remaining files (about 650 MB) and on optional content in
+  Workshop items of its own. A next step in the renderer: shader variants against each other, up to 80 MB more. `dist/README-native-loader.txt`
+  still says that the first start unpacks 3.5 GB; that changes with the next loader release.
+
 - **2026-12-30 UTC · Claude · A shorter switch on maps with packed files**, on `claude/frosty-dubinsky-6633fc`, on top of `claude/fluid-effects`
   ([0740](../decisions/0740-a-packed-maps-files-are-unpacked-ahead-of-a-switch.md), [0741](../decisions/0741-a-switch-computes-no-light-of-props-in-advance.md)).
   In the engine guard: `read_ahead.*` unpacks a map's files ahead of the engine while a switch's reload runs, `prop_light.*` has the light of
