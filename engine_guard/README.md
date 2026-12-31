@@ -415,8 +415,8 @@ the client realm by the early view of `includes/init.lua`, which also covers rem
   The loader chooses the validated archive and member from its current generation. Lua cannot
   select a path or handle. Neither the guard nor Lua writes another copy of the `.dat` file.
 - **Mounted enhancement DDS previews (issue 53).** The client exposes
-  `nlengineguard.ReadDdsV1(path, offset, count)` only when that same bootstrap offers
-  `NativeLoaderReadDdsV1`. The key must be a lowercase game-relative ASCII DDS path below
+  `nlengineguard.ReadDdsV1(path, offset, count)` when that same bootstrap offers
+  `NativeLoaderReadDdsV1` (loader 1.1.1 and later), or the renderer the reader named below. The key must be a lowercase game-relative ASCII DDS path below
   `rtx-remix/mods/<mod>/`. The editor's output and `~gmod_topbr` are excluded. At offset and
   count zero the result is the verified member size and SHA-256. A read returns the exact
   requested range up to 48 KiB, or nil. It cannot select an OS path or an archive by name.
@@ -424,8 +424,8 @@ the client realm by the early view of `includes/init.lua`, which also covers rem
   textures independently before importing them.
   A texture that the RTX package's own mods keep packed is no member of a mounted enhancement, so when the bootstrap has no answer the
   same request goes to the loaded renderer: `NativeLoaderReadPackedDdsV1` of the `d3d9.dll` that belongs to the active package, with the same
-  rules, limits and form ([ADR 0750](../docs/decisions/0750-the-package-carries-its-shaders-and-textures-packed.md)). The function is
-  therefore there with either of the two.
+  rules, limits and form ([ADR 0750](../docs/decisions/0750-the-package-carries-its-shaders-and-textures-packed.md)). Either of the two
+  is enough, so an older loader has the function too.
 
 | File | Purpose |
 |---|---|

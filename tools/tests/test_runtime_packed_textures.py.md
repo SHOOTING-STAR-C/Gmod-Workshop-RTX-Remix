@@ -12,6 +12,7 @@ python tools/tests/test_runtime_packed_textures.py
   every level of each with the loose file. Skipped where MSVC is missing.
 - `test_the_sizes_are_the_packers`: the largest frame, the directory's mark and the zip method are the same numbers on both sides.
 - `test_a_loose_file_comes_first`: a file that a player puts beside the archive wins.
+- `test_live_reload_sees_a_new_loose_file`: with `rtx.texturemanager.hotReload`, a packed texture waits for a file of its name.
 - `test_the_low_tiers_names_give_the_large_images`: `low.conf` still names the `*_4096` images, and the renderer reads the large one without
   its first level for them.
 - `test_add_ons_ask_the_export_by_its_name`: the renderer, the engine guard and the material editor's bridge name one export.

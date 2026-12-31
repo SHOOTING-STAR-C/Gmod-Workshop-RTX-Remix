@@ -13,7 +13,8 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   the inputs in Git LFS are as they were. The engine guard and the material editor's bridge read packed textures through the renderer. No loader change.
   **Evidence:** all 761 compiled shaders equal those of `main`'s renderer; all 532 in the imported DLL and all 577 packed textures come back byte for
   byte. Hidden starts on the public build at 4K against `main`'s renderer: the same picture within the noise; start, loading and memory no worse; a
-  loose texture wins; the material editor reads and copies packed ones. An update over today's package leaves no old texture behind. Windows Defender
+  loose texture wins, also one that is put there or removed while the game runs with live reload; the material editor reads and copies packed ones,
+  on loader 1.1.0 as well. A review by Codex had found the gaps in these last two. An update over today's package leaves no old texture behind. Windows Defender
   finds nothing in the DLL. Numbers: [RESEARCH](../RESEARCH.md#the-package-with-its-shaders-and-textures-packed-30-december-2026).
   **Not run:** the complete `tools\test.ps1`, the x86-64 and dev branches, a server, AMD, an 8 GB card, Proton, GitHub's package workflow, a start from a
   cold disk. **Next:** the owner's merge; then the owner's word on a loader that unpacks the remaining files (about 650 MB) and on optional content in

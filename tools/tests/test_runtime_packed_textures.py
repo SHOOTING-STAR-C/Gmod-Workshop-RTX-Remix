@@ -52,6 +52,16 @@ class PatchTests(unittest.TestCase):
         own = added[added.index('AssetDataManager::findOwnTexture'):]
         self.assertLess(own.index('loose->load(path)'), own.index('textures-1.usdz'))
 
+    def test_live_reload_sees_a_new_loose_file(self):
+        """A packed texture is watched under the name that a loose file would have, whatever its capitals (review of PR 92)."""
+        self.assertIn('m_info.yieldsToFile = !m_archive->source.file;', patches.added_lines(self.patch, MANAGER))
+        textures = patches.added_lines(self.patch, 'src/dxvk/rtx_render/rtx_texture_manager.cpp')
+        self.assertIn('if (!assetData->info().mounted || assetData->info().yieldsToFile) {', textures)
+        self.assertIn('m_isGone = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;', textures)
+        watch = patches.added_lines(self.patch, 'src/dxvk/rtx_render/rtx_file_watch.cpp')
+        self.assertIn('info.yieldsToFile ? makeFuturePath(info.filename) : makeCanonicalPath(info.filename)', watch)
+        self.assertEqual(watch.count('[makeFileKey(filepath)]') + watch.count('find(makeFileKey(absFilepath))'), 2)
+
     def test_the_low_tiers_names_give_the_large_images(self):
         low = (patches.REPO / 'packages' / 'runtime' / 'layers' / 'low.conf').read_text(encoding='utf-8')
         self.assertEqual(len(re.findall(r'^rtx\.atmosphere\.starMap\w*Texture = atmosphere/\w+_4096\.dds$', low, re.M)), 3)

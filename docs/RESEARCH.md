@@ -34,14 +34,19 @@ For [ADR 0750](decisions/0750-the-package-carries-its-shaders-and-textures-packe
 
   By the size of a frame, on every sixth texture: a whole level 61.3 %, 4 MiB 61.5 %, 1 MiB 62.2 %, 256 KiB 63.2 %. One thread unpacks
   about 900 MB of them a second.
-- **The package:** 2,316,960,844 bytes. With everything as it was it would be 3,865 MB. A renderer takes 100 MB of Git LFS instead of 127.
+- **The package:** 2,316,973,593 bytes. With everything as it was it would be 3,865 MB. A renderer takes 100 MB of Git LFS instead of 127.
 - **An update over today's published package** (`nlctl apply` in a test copy): the loader takes out the 571 loose textures of the packed mods and the
   sky's ten, and nothing is left beside an archive. A DDS file that a player puts there stays at the next starts and is what the renderer shows
   (the battery's colours on the health kit). Until now the loader put the package's own file back.
 - **The material editor's way, in the game:** four packed textures of four mods read through `nlengineguard.ReadDdsV1` had the size and SHA-256 of the published
   files, in 5 to 42 ms each; a name that is not there and one with `..` gave nothing. A Save's copy of a packed texture equals the published
   file. The bridge takes such a texture by its path in the game folder, which the editor sends, and not by a full path; so it was for mounted
-  packs already.
+  packs already. The same on loader 1.1.0, which has no `NativeLoaderReadDdsV1`: the renderer's reader alone serves.
+- **Live reload** (`rtx.texturemanager.hotReload`): `FileWatch` knows a texture by the canonical path of its file, which a file that is not there does not
+  have, and compares names with their capitals, which in `base_mod` are not those of its layers. A packed texture is therefore registered
+  under its future path, in small letters. `FileReadLock` took a file that is gone for one that is still written, and tried again in every
+  frame. In the game, with the folder made first and other capitals: a new file shows after a moment, the packed texture comes back when it
+  is removed, and a second one shows too.
 - **What Steam sends**, each MiB compressed by itself (an estimate): the package 1.70 GB instead of 1.87, `d3d9.dll` alone 100 MB instead
   of 230. Steam had found much of it before.
 - **In the game** (public build, gm_construct at 3840 x 2160, RTX 5090, one start each after one to warm up, the owner's own game running

@@ -9,7 +9,9 @@ header, frames of at most 4 MiB for each level from 64 KiB on, and one for the
 smaller levels. Any zip program that knows Zstandard unpacks it. The archive's
 directory repeats the header and the smallest levels, so a mod loads without
 reading a texture, and a level is unpacked alone when it is wanted, into staging
-memory, by the thread that would have read it. A loose file still wins.
+memory, by the thread that would have read it. A loose file still wins. With
+live reload on, a packed texture waits for a file of its name, as a loose one
+does for a change, and comes back when that file goes.
 
 The night sky's images lie in such an archive beside the DLL. The low tier's
 "_4096" names, whose files were the large images without their largest level,
@@ -20,29 +22,30 @@ NativeLoaderReadDdsV1 does for the archives it serves.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
- docs/fork-touchpoints.md                      |  23 ++
+ docs/fork-touchpoints.md                      |  26 ++
  src/dxvk/meson.build                          |   4 +
- src/dxvk/rtx_render/rtx_asset_data.h          |  10 +
- .../rtx_render/rtx_asset_data_manager.cpp     | 329 +++++++++++++++++-
+ src/dxvk/rtx_render/rtx_asset_data.h          |  11 +
+ .../rtx_render/rtx_asset_data_manager.cpp     | 330 +++++++++++++++++-
  src/dxvk/rtx_render/rtx_asset_data_manager.h  |  25 ++
  src/dxvk/rtx_render/rtx_atmosphere.cpp        |  31 +-
  src/dxvk/rtx_render/rtx_atmosphere.h          |   2 +-
+ src/dxvk/rtx_render/rtx_file_watch.cpp        |  25 +-
  src/dxvk/rtx_render/rtx_night_sky_layers.h    |  14 +
  src/dxvk/rtx_render/rtx_packed_texture.h      |  87 +++++
- src/dxvk/rtx_render/rtx_texture_manager.cpp   |   9 +-
+ src/dxvk/rtx_render/rtx_texture_manager.cpp   |  20 +-
  src/dxvk/rtx_render/rtx_usdz_archive.h        | 108 +++++-
  tests/rtx/unit/meson.build                    |   8 +-
  tests/rtx/unit/test_night_sky_layers.cpp      |   7 +
  tests/rtx/unit/test_packed_texture.cpp        | 308 ++++++++++++++++
- 14 files changed, 950 insertions(+), 15 deletions(-)
+ 15 files changed, 986 insertions(+), 20 deletions(-)
  create mode 100644 src/dxvk/rtx_render/rtx_packed_texture.h
  create mode 100644 tests/rtx/unit/test_packed_texture.cpp
 
 diff --git a/docs/fork-touchpoints.md b/docs/fork-touchpoints.md
-index ae1d0a78b..6e0e8ca52 100644
+index ae1d0a78b..d93f32877 100644
 --- a/docs/fork-touchpoints.md
 +++ b/docs/fork-touchpoints.md
-@@ -4772,6 +4772,29 @@ and unpacked where its code is needed. ADR 0750 of the GMod native loader projec
+@@ -4772,6 +4772,32 @@ and unpacked where its code is needed. ADR 0750 of the GMod native loader projec
  
  ---
  
@@ -62,8 +65,11 @@ index ae1d0a78b..6e0e8ca52 100644
 +- **`src/dxvk/rtx_render/rtx_asset_data.h`** — **inline**: `StoredRange::isPacked` and `unpackLevels`.
 +- **`src/dxvk/rtx_render/rtx_asset_data_manager.h/.cpp`** — **block**: `PackedDdsTextureData`, `findOwnTexture`, `readPackedTexture`
 +  and the export `NativeLoaderReadPackedDdsV1`; **inline** in `findAsset`: a packed member makes such a texture.
-+- **`src/dxvk/rtx_render/rtx_texture_manager.cpp`** — **inline**: `fillStaging` unpacks into staging memory, and the staging thread
-+  also runs beside RTX IO, which opens files by name.
++- **`src/dxvk/rtx_render/rtx_texture_manager.cpp`** — **inline**: `fillStaging` unpacks into staging memory, the staging thread
++  also runs beside RTX IO, which opens files by name, and a packed texture is registered with the file watch as a loose one is. A
++  reload takes a file that is gone as gone, not as one that is still written, so the packed texture comes back.
++- **`src/dxvk/rtx_render/rtx_file_watch.cpp`** — **inline**: a packed texture waits for a file of its name, which need not be there yet, and
++  names are compared without regard to capitals.
 +- **`src/dxvk/rtx_render/rtx_atmosphere.h/.cpp`** — **inline**: `findSkyImage`, and large levels are unpacked by a few threads while a
 +  frame waits.
 +
@@ -88,7 +94,7 @@ index c668bbe08..cd774ebc1 100644
    dxvk_deps += xess_dep
  endif
 diff --git a/src/dxvk/rtx_render/rtx_asset_data.h b/src/dxvk/rtx_render/rtx_asset_data.h
-index 57e28f893..9219b72d1 100644
+index 57e28f893..aafee5280 100644
 --- a/src/dxvk/rtx_render/rtx_asset_data.h
 +++ b/src/dxvk/rtx_render/rtx_asset_data.h
 @@ -21,6 +21,7 @@
@@ -99,7 +105,15 @@ index 57e28f893..9219b72d1 100644
  #include <filesystem>
  #include <vulkan/vulkan.h>
  #include "../../util/thread.h"
-@@ -117,6 +118,7 @@ namespace dxvk {
+@@ -63,6 +64,7 @@ namespace dxvk {
+ 
+     const char* filename = nullptr;
+     bool mounted = false;  // Logical identifier only. data() reads a verified Workshop slice.
++    bool yieldsToFile = false; // Mounted, and a file of this name that appears in the mod's folder is taken instead (ADR 0750)
+ 
+     bool matches(const AssetInfo& other) const {
+       return other.mounted == mounted &&
+@@ -117,6 +119,7 @@ namespace dxvk {
        uint64_t offset = 0;
        size_t size = 0;
        uint64_t minimumFileSize = 0; // A shorter file is not the one this asset was made from
@@ -107,7 +121,7 @@ index 57e28f893..9219b72d1 100644
      };
  
      // Where the levels [first, end) of a single 2D image lie in info().filename: whole, in order and without gaps, as an
-@@ -126,6 +128,14 @@ namespace dxvk {
+@@ -126,6 +129,14 @@ namespace dxvk {
        return false;
      }
  
@@ -123,7 +137,7 @@ index 57e28f893..9219b72d1 100644
      // Return false to copy from the checked pointer returned by data(0, level).
      virtual bool tryStageMappedMip(uint32_t, const void*, void*, size_t) const {
 diff --git a/src/dxvk/rtx_render/rtx_asset_data_manager.cpp b/src/dxvk/rtx_render/rtx_asset_data_manager.cpp
-index b6b77fbd0..35695acf6 100644
+index b6b77fbd0..e975cb3a4 100644
 --- a/src/dxvk/rtx_render/rtx_asset_data_manager.cpp
 +++ b/src/dxvk/rtx_render/rtx_asset_data_manager.cpp
 @@ -26,9 +26,12 @@
@@ -162,7 +176,7 @@ index b6b77fbd0..35695acf6 100644
      // The bytes dmaCopyDataToStaging reads from data(0, level): whole blocks, every layer, tightly packed.
      size_t stagingReadSize(int level) const {
        const DxvkFormatInfo* formatInfo = imageFormatInfo(m_info.format);
-@@ -513,12 +521,202 @@ namespace dxvk {
+@@ -513,12 +521,203 @@ namespace dxvk {
        }
      }
  
@@ -242,6 +256,7 @@ index b6b77fbd0..35695acf6 100644
 +      }
 +      m_archive = std::move(archive);
 +      m_info.mounted = true; // No reader can open it by its name.
++      m_info.yieldsToFile = !m_archive->source.file; // The folder of a mounted Workshop package need not be there.
 +      if (m_archive->source.file) {
 +        using FileTime = std::filesystem::file_time_type;
 +        m_info.lastWriteTime = FileTime(FileTime::duration(int64_t(m_archive->source.mtime)));
@@ -365,7 +380,7 @@ index b6b77fbd0..35695acf6 100644
    // NV-DXVK start: the mod texture cache (ADR 0195)
    Rc<AssetData> loadDdsAssetForCache(const std::string& filename, size_t maxTailBytes,
                                       DdsAssetRecord& record, DdsAssetTail& tail) {
-@@ -1150,6 +1348,16 @@ namespace dxvk {
+@@ -1150,6 +1349,16 @@ namespace dxvk {
      // NV-DXVK start: ADR 0340
      }
  
@@ -382,7 +397,7 @@ index b6b77fbd0..35695acf6 100644
      if (archive) {
        uint64_t offset = 0;
        if (!archive->archive.dataOffset(member, offset)) {
-@@ -1213,8 +1421,125 @@ namespace dxvk {
+@@ -1213,8 +1422,125 @@ namespace dxvk {
      return nullptr;
    }
  
@@ -635,6 +650,61 @@ index d9e08cd7b..207ec7faf 100644
    // Makes a read file the texture. The commands recorded after this may use it.
    void useSkyTextureFile(DxvkContext* pContext, SkyTexture& tex, const std::string& path, const char* what, const SkyTextureFile& file);
    void applyEclipses(AtmosphereArgs& args) const;
+diff --git a/src/dxvk/rtx_render/rtx_file_watch.cpp b/src/dxvk/rtx_render/rtx_file_watch.cpp
+index 516eb8d94..b12b5b169 100644
+--- a/src/dxvk/rtx_render/rtx_file_watch.cpp
++++ b/src/dxvk/rtx_render/rtx_file_watch.cpp
+@@ -58,6 +58,22 @@ namespace {
+     return rawPath.lexically_normal();
+   }
+ 
++  // NV-DXVK start: a packed texture waits for a file of its name (ADR 0750)
++  // The canonical path that a file will have which is not there yet, nor its folder perhaps.
++  inline std::filesystem::path makeFuturePath(const std::filesystem::path& rawPath) {
++    std::error_code ec{};
++    auto path = std::filesystem::weakly_canonical(rawPath, ec);
++    return ec ? std::filesystem::path() : path;
++  }
++
++  // Windows finds a file by any mix of capitals, and a new one need not have those that the mod names it with.
++  inline std::filesystem::path makeFileKey(const std::filesystem::path& canonicalPath) {
++    std::wstring key = canonicalPath.native();
++    CharLowerBuffW(key.data(), DWORD(key.size()));
++    return key;
++  }
++  // NV-DXVK end
++
+ 
+   struct CanonicalPathHash {
+     size_t operator()(const std::filesystem::path& value) const noexcept {
+@@ -343,13 +359,16 @@ namespace {
+       }
+ 
+       if (auto* textureToAdd = std::get_if<dxvk::AddTextureRequest>(&req)) {
+-        const auto filepath = makeCanonicalPath(textureToAdd->tex->m_assetData->info().filename);
++        // NV-DXVK start: a packed texture waits for a file of its name (ADR 0750)
++        const auto& info = textureToAdd->tex->m_assetData->info();
++        const auto filepath = info.yieldsToFile ? makeFuturePath(info.filename) : makeCanonicalPath(info.filename);
++        // NV-DXVK end
+         if (!filepath.empty()) {
+           if (WatchDir* parentDir = findParentWatchDir(watch, filepath)) {
+             // a single texture file may be referenced by multiple ManagedTexture-s,
+             // so keep a list: and if the file changes, reload all ManagedTexture-s that reference it
+             // NOTE: creates a new entry if doesn't exists
+-            parentDir->files[filepath].texturesReferencingFile.push_back(textureToAdd->tex);
++            parentDir->files[makeFileKey(filepath)].texturesReferencingFile.push_back(textureToAdd->tex);
+           }
+         }
+         continue;
+@@ -386,7 +405,7 @@ namespace {
+       fn(absFilepath);
+     }
+ 
+-    auto f = watchDir.files.find(absFilepath);
++    auto f = watchDir.files.find(makeFileKey(absFilepath));
+     if (f == watchDir.files.end()) {
+       return;
+     }
 diff --git a/src/dxvk/rtx_render/rtx_night_sky_layers.h b/src/dxvk/rtx_render/rtx_night_sky_layers.h
 index b518f303e..662dbea9c 100644
 --- a/src/dxvk/rtx_render/rtx_night_sky_layers.h
@@ -753,7 +823,7 @@ index 000000000..803ed0be9
 +
 +} // namespace dxvk
 diff --git a/src/dxvk/rtx_render/rtx_texture_manager.cpp b/src/dxvk/rtx_render/rtx_texture_manager.cpp
-index d193c2f88..f32ee99d2 100644
+index d193c2f88..60e8ed717 100644
 --- a/src/dxvk/rtx_render/rtx_texture_manager.cpp
 +++ b/src/dxvk/rtx_render/rtx_texture_manager.cpp
 @@ -391,7 +391,8 @@ namespace dxvk {
@@ -779,6 +849,41 @@ index d193c2f88..f32ee99d2 100644
    }
  
    bool RtxTextureManager::useStaging(const AssetData& asset) const {
+@@ -2071,6 +2070,12 @@ namespace dxvk {
+           FILE_ATTRIBUTE_NORMAL,
+           nullptr
+         );
++        // NV-DXVK start: a file that is gone keeps nobody waiting: its texture may lie packed in an archive (ADR 0750)
++        if (m_handle == INVALID_HANDLE_VALUE) {
++          const DWORD error = GetLastError();
++          m_isGone = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
++        }
++        // NV-DXVK end
+       }
+       ~FileReadLock() {
+         if (m_handle && m_handle != INVALID_HANDLE_VALUE) {
+@@ -2078,10 +2083,11 @@ namespace dxvk {
+         }
+       }
+       bool otherProcessIsWriting() const {
+-        return !m_handle || m_handle == INVALID_HANDLE_VALUE;
++        return (!m_handle || m_handle == INVALID_HANDLE_VALUE) && !m_isGone;
+       }
+     private:
+       HANDLE m_handle{};
++      bool m_isGone = false;
+     };
+   }
+ 
+@@ -2629,7 +2635,7 @@ namespace dxvk {
+     }
+ 
+     {
+-      if (!assetData->info().mounted) {
++      if (!assetData->info().mounted || assetData->info().yieldsToFile) {
+         FileWatch::get().watchTexture(this, texture);
+       }
+ 
 diff --git a/src/dxvk/rtx_render/rtx_usdz_archive.h b/src/dxvk/rtx_render/rtx_usdz_archive.h
 index 41efa525a..db12f4315 100644
 --- a/src/dxvk/rtx_render/rtx_usdz_archive.h

@@ -32,14 +32,17 @@ unpacks what it needs when it needs it.
      from its textures, at its first start too. [ADR 0195](0195-the-mod-loader-keeps-its-texture-reads-between-starts.md) needed a
      cache for that.
    - A level is unpacked alone, straight into staging memory, by the thread that would have read it.
-   - **A loose file still wins**, as in every archive (ADR 0340).
+   - **A loose file still wins**, as in every archive (ADR 0340). With live reload on (`rtx.texturemanager.hotReload`, for people who make
+     textures) a packed texture waits for a file of its name: one that appears is shown in the running game, and the packed one comes back
+     when it goes.
 3. **Sky** (340 to 61 MB). The large images lie in such an archive beside the DLL. The four `*_4096` files are the large images without
    their largest level, so they are left out once the build has compared them, and their names give the large image from its second
    level on. `low.conf` stays as it is.
 4. **What stays a file.** `~gmod_topbr`, which the material converter writes, and what a program opens by its name: the water's
    textures and the glass crumbs. A test looks through the repository's Lua and C++ for others.
 5. **The material editor** shows and copies packed textures through the renderer's export `NativeLoaderReadPackedDdsV1`, which has the
-   form of the loader's `NativeLoaderReadDdsV1`. The engine guard and the editor's bridge ask the loader first, then the renderer.
+   form of the loader's `NativeLoaderReadDdsV1`. The engine guard and the editor's bridge ask the loader first, then the renderer. Either is
+   enough: loaders before 1.1.1 have no reader of their own, and the package supports them.
 6. **The inputs in Git LFS stay as they are.** Packed archives are kept in `out/workshop/textures`, by the textures' hashes, for the
    next build.
 7. **Proof at every step.** `spirv-pack` and `texpack` unpack and compare all they write, or fail. `spirv-pack check <d3d9.dll>` finds

@@ -677,10 +677,10 @@
    "git": {
     "repository": "<repo>/.claude/worktrees/heuristic-feistel-209af1",
     "remote": "https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix.git",
-    "commit": "455002b12c5dace55120adf302081e0dafe685c6",
+    "commit": "7a2747845e7f0a30d91f3e93565a4fb826b1f14e",
     "dirty": false
    },
-   "imported": "2026-12-30T23:43:01+00:00"
+   "imported": "2026-12-31T00:54:44+00:00"
   },
   "modules/gmsv_nlengineguard_win64.dll": {
    "source": "<repo>\\.claude\\worktrees\\heuristic-feistel-209af1\\out\\build\\win64-release\\engine_guard\\gmsv_nlengineguard_win64.dll",
@@ -5816,11 +5816,11 @@
   },
   "modules/gmcl_nlengineguard_win64.dll": {
    "size": 787968,
-   "sha256": "7f2c95517f4429d75df1b62ccf892a4aea102bb35b0d08841a436e3d34030d0a",
-   "mtime_ns": 1798673942369727200,
+   "sha256": "078b4da912144cb4c0befe3b05409c2dcb35dc17cffb0fe62a5d260c0a43c968",
+   "mtime_ns": 1798678403090882000,
    "stored": "xz",
-   "stored_size": 269300,
-   "stored_sha256": "37ec918bf6a5db3f80017ce60e1abada9d4a9c4d8d618f6efeb539afce586452"
+   "stored_size": 269440,
+   "stored_sha256": "bbf6730c920290117389574286b25b4e0858f2b4816f4d0ba0918453de63a0e9"
   },
   "modules/gmcl_rtxdebug_win64.dll": {
    "size": 449024,
