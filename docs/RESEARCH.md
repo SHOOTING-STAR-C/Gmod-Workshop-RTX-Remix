@@ -19,7 +19,7 @@ For [ADR 0750](decisions/0750-the-package-carries-its-shaders-and-textures-packe
 
   Level 22 changes nothing. The smallest match length of 4 instead of 3 costs 0.4 points.
 - **Textures** (patch 0265, `tools/texpack`): 571 of the mods and 6 of the sky, 1,805 to 946 MB, each compared with its file. The
-  renderer's own reader gives the same bytes for all 585 of a trial that packed the water's and the glass crumbs' too.
+  renderer's own reader, compiled from the patches, gives the same bytes for all 577 in the installed package.
 
   | Mod | Textures | MB | Packed |
   |---|---:|---:|---:|
