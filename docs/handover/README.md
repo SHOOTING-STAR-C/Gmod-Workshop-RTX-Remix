@@ -7,6 +7,16 @@ task and branch or commit. Say what changed and where, which checks ran and what
 agent can pick up. Link to the task report or decision record for details. See the [rules for reports](#rules-for-reports).
 For work on another local branch, `git show <branch>:docs/handover/README.md` reads that branch's index from any worktree.
 
+- **2026-12-31 UTC · Claude · [A second surface network](../decisions/0674-a-second-network-that-knows-weapons-and-props.md)** on
+  `claude/surface-network-2` (pull request 83). `rtx_surface_net.dat` brings the network and its own twenty-one numbers. It was trained three times: with
+  three filters nobody had asked for, without them, and once more for metal, after the statistics that ship turned out not to be those that
+  metal had been learned with. Two rules of the converter change for weapons and gear: gold and brass count as metal where the network says so, and a
+  weapon's folder leaves no doubt; both fixes modules are built again. `tools/surface_net/` has every step from the scans to the finished file.
+  **Evidence:** 1,121 materials the network never saw and four starts on the public build with `main` as of pull request 92 laid over the last package;
+  numbers in the record and in [RESEARCH](../RESEARCH.md#the-second-network-adr-0674-2026-12-31). **Not run:** the complete `tools\test.ps1`, a package build,
+  the x86-64 and dev branches, a server, an 8 GB card. **Next:** the owner's merge ("Squash and merge": older commits hold a 1 MB list that is gone
+  again); then what players say about metal on their weapon packs (`metalFrom` and `metalBright` can be changed with `weighing.py` alone).
+
 - **2026-12-30 UTC · Claude · A package 40 % smaller with everything in it** ([0750](../decisions/0750-the-package-carries-its-shaders-and-textures-packed.md)), on
   `claude/heuristic-feistel-209af1`. 3,865 to 2,317 MB: the shaders in `d3d9.dll`, the textures of the Remix mods and the night sky are packed with
   Zstandard, and the renderer unpacks them (runtime patches 0264 and 0265). `tools/texpack` and `tools/pack_textures.py` do it when the package is built;
