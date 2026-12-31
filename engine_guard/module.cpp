@@ -133,24 +133,18 @@ LUA_FUNCTION_STATIC(ReadPackedV1) {
 }
 
 #if !NL_ENGINE_GUARD_MENU
-packed::DdsReader dds_reader() noexcept {
-  static const auto reader = []() -> packed::DdsReader {
+const packed::DdsReaders& dds_readers() noexcept {
+  static const auto readers = []() -> packed::DdsReaders {
     try {
-      return packed::find_dds(std::filesystem::path(nl::engine_guard::garrysmod_folder()).parent_path());
+      return packed::find_dds_readers(std::filesystem::path(nl::engine_guard::garrysmod_folder()).parent_path());
     } catch (...) {
-      return nullptr;
+      return packed::find_dds_readers({});
     }
   }();
-  return reader;
-}
-
-packed::DdsReader renderer_dds_reader() noexcept {
-  static const auto reader = packed::find_renderer_dds();
-  return reader;
+  return readers;
 }
 
 // ReadDdsV1(path, 0, 0) -> size, sha256. A nonzero count returns a single binary chunk.
-// The loader has the textures of Workshop packages that it serves from their archives, the renderer the packed ones.
 LUA_FUNCTION_STATIC(ReadDdsV1) {
   using namespace GarrysMod::Lua;
   if (LUA->Top() != 3 || !LUA->IsType(1, Type::String) || !LUA->IsType(2, Type::Number) ||
@@ -163,10 +157,7 @@ LUA_FUNCTION_STATIC(ReadDdsV1) {
   const double count = LUA->GetNumber(3);
   packed::Chunk bytes{};
   packed::DdsInfo info;
-  std::uint32_t got = 0;
-  for (const auto reader : {dds_reader(), renderer_dds_reader()}) {
-    if (name && !got) got = packed::read_dds(reader, {name, length}, LUA->GetNumber(2), count, bytes, info);
-  }
+  const auto got = name ? packed::read_dds(dds_readers(), {name, length}, LUA->GetNumber(2), count, bytes, info) : 0;
   if (!got) LUA->PushNil();
   else if (count == 0) {
     LUA->PushNumber(static_cast<double>(info.size));
@@ -754,7 +745,7 @@ GMOD_MODULE_OPEN() {
     LUA->PushCFunction(RunQueuedRenderCalls);
     LUA->SetField(-2, "RunQueuedRenderCalls");
 #if !NL_ENGINE_GUARD_MENU
-    if (dds_reader()) {
+    if (dds_readers()) {
       LUA->PushCFunction(ReadDdsV1);
       LUA->SetField(-2, "ReadDdsV1");
     }
