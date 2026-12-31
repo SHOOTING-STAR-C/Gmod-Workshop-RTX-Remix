@@ -9,9 +9,10 @@ with LILSOURCE_RTX=1.
 ---
 diff --git a/src/dxvk/rtx_render/rtx_liltoon_api.h b/src/dxvk/rtx_render/rtx_liltoon_api.h
 new file mode 100644
+index 00000000..4c596638
 --- /dev/null
 +++ b/src/dxvk/rtx_render/rtx_liltoon_api.h
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,45 @@
 +/* SPDX-License-Identifier: MIT */
 +#ifndef RTX_LILTOON_API_H
 +#define RTX_LILTOON_API_H
@@ -23,7 +24,10 @@ new file mode 100644
 +#define RTXLILTOON_CAP_EXPERIMENTAL_DRAW UINT64_C(32)
 +
 +/* Rows 0..15 hold transforms, sampler slots and flags, 16..30 hold fill lights,
-+   and 32..147 mirror PixelBlock. Pair each successful Begin with End on the same thread. */
++   31 holds ink options, and 32..147 mirror PixelBlock. The cutoff is in 14.w.
++   Row 15 holds hull and width settings. Rows 57..60 carry the dither grid,
++   and 61..63 are reserved for cube face indices. Hull draws reuse 136..142
++   for outline parameters. Pair each successful Begin with End on the same thread. */
 +typedef struct rtxliltoon_Draw {
 +    uint32_t structSize, abiVersion, parameterSchema, textureMask;
 +    float rows[148][4];
@@ -109,9 +113,10 @@ new file mode 100644
 +}
 diff --git a/src/dxvk/shaders/rtx/concept/surface_material/liltoon.slangh b/src/dxvk/shaders/rtx/concept/surface_material/liltoon.slangh
 new file mode 100644
+index 00000000..d21ca58f
 --- /dev/null
 +++ b/src/dxvk/shaders/rtx/concept/surface_material/liltoon.slangh
-@@ -0,0 +1,618 @@
+@@ -0,0 +1,692 @@
 +/*
 +MIT License
 +
@@ -371,16 +376,16 @@ new file mode 100644
 +    float2 maskCoord(float2 uv,float4 delta) {
 +        return uv+uv*delta.xy+delta.zw;
 +    }
-+    float3 toneCorrect(float3 rgb) {
-+        rgb=pow(abs(rgb),mainHSVG.w);
++    float3 toneCorrect(float3 rgb, float4 hsvg) {
++        rgb=pow(abs(rgb),hsvg.w);
 +        // Calculate hue relative to the largest component; achromatic colors stay neutral.
 +        float hi=max(rgb.r,max(rgb.g,rgb.b));
 +        float range=hi-min(rgb.r,min(rgb.g,rgb.b));
 +        float3 delta=(rgb.gbr-rgb.brg)/max(6*range,1e-10);
 +        float hue=hi==rgb.r ? delta.r : (hi==rgb.g ? delta.g+1.0/3 : delta.b+2.0/3);
-+        float saturation=saturate(mainHSVG.y*range/max(hi,1e-10));
-+        float value=saturate(hi*mainHSVG.z);
-+        float3 wave=abs(frac(hue+mainHSVG.x+float3(0,2.0/3,1.0/3))*6-3);
++        float saturation=saturate(hsvg.y*range/max(hi,1e-10));
++        float value=saturate(hi*hsvg.z);
++        float3 wave=abs(frac(hue+hsvg.x+float3(0,2.0/3,1.0/3))*6-3);
 +        return value*lerp(1,saturate(wave-1),saturation);
 +    }
 +
@@ -410,7 +415,7 @@ new file mode 100644
 +
 +        [branch] if(mainFlags.x+mainFlags.y>0) {
 +            float3 adjusted=base.rgb;
-+            [branch] if(mainFlags.x>0) adjusted=toneCorrect(adjusted);
++            [branch] if(mainFlags.x>0) adjusted=toneCorrect(adjusted,mainHSVG);
 +            [branch] if(mainFlags.y>0) adjusted=rampColor(adjusted);
 +            base.rgb=lerp(base.rgb,adjusted,optionalMap(row(6).x,maskCoord(uv,adjustST)).r);
 +        }
@@ -563,7 +568,79 @@ new file mode 100644
 +        return glint*(1-frac(best.xyz*278.436)*sparkAnim.w);
 +    }
 +
-+    float4 shade(LilToonHit i, float3 view) {
++    // Cube faces share the existing bindless 2D texture table. D3D face order is +X,-X,+Y,-Y,+Z,-Z.
++    float3 environment(float3 d, float lod) {
++        float3 a=abs(d);
++        uint face;
++        float2 xy;
++        if (a.x>=a.y && a.x>=a.z) {
++            face=d.x>=0 ? 0 : 1;
++            xy=float2(d.x>=0 ? -d.z : d.z,-d.y)/max(a.x,1e-8);
++        } else if (a.y>=a.z) {
++            face=d.y>=0 ? 2 : 3;
++            xy=float2(d.x,d.y>=0 ? d.z : -d.z)/a.y;
++        } else {
++            face=d.z>=0 ? 4 : 5;
++            xy=float2(d.z>=0 ? d.x : -d.x,-d.y)/a.z;
++        }
++        float3 env=0;
++        for (uint k=0; k<(probe.w>0 ? 2u : 1u); ++k) {
++            uint slot=face+k*6;
++            float id=row(61+slot/4)[slot%4];
++            if (id<0 || id>=65535) return 0;
++            uint w,h,levels;
++            textures[nonuniformEXT(uint(id))].GetDimensions(0,w,h,levels);
++            float pad=0.5*exp2(min(ceil(lod),float(levels-1)))/max(1u,w);
++            float2 uv=clamp(xy*0.5+0.5,pad,1-pad);
++            float3 v=textures[nonuniformEXT(uint(id))].SampleLevel(samplers[nonuniformEXT(samplerId)],uv,lod).rgb;
++            env=k==0 ? v : (v+env/256)*(probe.w*(256.0/257));
++        }
++        return env;
++    }
++
++    float opacity(float a,float2 uv,uint2 pixel) {
++        float4 flags=row(14);
++        if (coverage.x==2) return step(row(57+(pixel.y&3))[pixel.x&3],a);
++        if (coverage.x==1) {
++            float scale=tint.a;
++            float dx=applyOpacity(fetch(0,uv+gradX).a*scale,uv+gradX);
++            float dy=applyOpacity(fetch(0,uv+gradY).a*scale,uv+gradY);
++            float span=max(abs(dx-a)+abs(dy-a),0.0001);
++            a=saturate((a-coverage.y)/span+0.5);
++        } else if (coverage.x==3) {
++            if (a<coverage.y) return 0;
++        } else if (flags.z>0 && a<flags.w) return 0;
++        if (flags.y>0 || coverage.x==1) return saturate(a);
++        return row(15).x>0 ? step(1.0/255,a) : 1;
++    }
++
++    float4 outline(float2 uv,float2 rawUV,float3 n,float3 L,float3 lighting,uint2 pixel) {
++        float4 settings=row(31);
++        float4 ink=row(12);
++        float2 mapped=uv;
++        if (settings.y>0) mapped=emitCoord(rawUV,row(136),row(137));
++        float4 tex=optionalMap(settings.w,mapped,true);
++        if (settings.y>0 && row(140).w>0) tex.rgb=toneCorrect(tex.rgb,row(138));
++        ink*=tex;
++        if (settings.y>0 && row(139).a>0) {
++            float2 nv=float2(dot(n,row(141).xyz),dot(n,row(142).xyz));
++            float2 lv=float2(dot(L,row(141).xyz),dot(L,row(142).xyz));
++            float weight=dot(nv,lv)*rsqrt(max(1e-12,dot(nv,nv)*dot(lv,lv)))*0.5+0.5;
++            ink.rgb=lerp(ink.rgb,row(139).rgb*lerp(1,tex.rgb,row(140).z),
++                         saturate(weight*row(140).x+row(140).y)*row(139).a);
++        }
++        float a=row(14).y+row(14).z>0 ? fetch(0,uv).a*tint.a : 1;
++        // A GPU-only width map can still trim the shell where no ink is requested.
++        if (settings.z>0) ink.a*=optionalMap(settings.z,float2(rawUV.x,detail.w>0 ? 1-rawUV.y : rawUV.y)).r;
++        ink.a=opacity(ink.a*applyOpacity(a,uv),uv,pixel);
++        ink.rgb*=lerp(1,lighting,settings.x)*lerp(1,ink.a,transparency.x);
++        return ink;
++    }
++
++    float4 shade(LilToonHit i, float3 view, uint2 pixel) {
++        float tile=row(15).w;
++        if (tile>0) i.uv.x-=floor(i.uv.x/tile+0.5)*tile;
++        bool hull=row(15).x>0;
 +        float face=dot(i.normal,view)<0 ? -1 : 1;
 +        float4 mesh=float4(i.uv,0,1);
 +        i.uv=float2(dot(mesh,row(0)),dot(mesh,row(1)));
@@ -572,30 +649,10 @@ new file mode 100644
 +        // Preserve Unity's compressed blocks and mip chain. Flip coordinates, never the BC block rows.
 +        float2 unityUV=float2(i.uv.x,1-i.uv.y);
 +
-+        i.uv=i.mainCoords.xy+(face<0 ? backFlags.xy : 0);
-+        float4 base=mainSurface(i.uv);
++        i.uv=i.mainCoords.xy+(hull || face<0 ? backFlags.xy : 0);
++        float4 base=hull ? 1 : mainSurface(i.uv);
 +        float2 rawUV=i.mainCoords.zw;
 +        rawUV.y=lerp(rawUV.y,1-rawUV.y,detail.w);
-+        float2 uv2=layerCoord(rawUV,st2,motion2,decal2);
-+        float2 uv3=layerCoord(rawUV,st3,motion3,decal3);
-+        float mask2=1, mask3=1;
-+        mask2=optionalMap(row(5).x,maskCoord(i.uv,layer2MaskST),false).r;
-+        mask3=optionalMap(row(5).y,maskCoord(i.uv,layer3MaskST),false).r;
-+        float4 unlit2=0, unlit3=0;
-+        if(layerOn.x>0) unlit2=paint(base,face,optionalMap(row(4).x,uv2,decal2.y==0),mask2,uv2,tint2,params2,decal2);
-+        if(layerOn.y>0) unlit3=paint(base,face,optionalMap(row(4).y,uv3,decal3.y==0),mask3,uv3,tint3,params3,decal3);
-+        base.a=applyOpacity(base.a,i.uv);
-+
-+
-+        float3 orig = unit(i.normal);
-+        float3 n = orig;
-+        float3 t = unit(i.tangent.xyz - n * dot(n,i.tangent.xyz));
-+        float2 meshUV=i.mainCoords.zw;
-+        meshUV.y=lerp(meshUV.y,1-meshUV.y,detail.w);
-+        float3 bump=combinedNormal(i.uv,meshUV);
-+        n=unit(n*bump.z + t*bump.x + cross(n,t)*i.tangent.w*bump.y);
-+        if(face<0 && surfaceLimits.z>0.5) { n=-n; orig=-orig; }
-+
 +        float3 L,ambient;
 +        float3 fill=0;
 +        for (int k=0; k<min(3,int(row(14).x)); ++k) {
@@ -609,6 +666,30 @@ new file mode 100644
 +            fill+=row(r+1).rgb*power;
 +        }
 +        float3 lighting=mainLighting(i.pos,fill,surfaceLimits.xy,probe.xy,cone.xy,L,ambient);
++        if (hull) return outline(i.uv,i.mainCoords.zw,-unit(i.normal),L,lighting,pixel);
++        float2 uv2=layerCoord(rawUV,st2,motion2,decal2);
++        float2 uv3=layerCoord(rawUV,st3,motion3,decal3);
++        float mask2=1, mask3=1;
++        mask2=optionalMap(row(5).x,maskCoord(i.uv,layer2MaskST),false).r;
++        mask3=optionalMap(row(5).y,maskCoord(i.uv,layer3MaskST),false).r;
++        float4 unlit2=0, unlit3=0;
++        if(layerOn.x>0) unlit2=paint(base,face,optionalMap(row(4).x,uv2,decal2.y==0),mask2,uv2,tint2,params2,decal2);
++        if(layerOn.y>0) unlit3=paint(base,face,optionalMap(row(4).y,uv3,decal3.y==0),mask3,uv3,tint3,params3,decal3);
++        base.a=applyOpacity(base.a,i.uv);
++        float hitOpacity=opacity(base.a,i.uv,pixel);
++        if (hitOpacity==0) return 0;
++        if (coverage.x==1 || coverage.x==2) base.a=hitOpacity;
++
++
++        float3 orig = unit(i.normal);
++        float3 n = orig;
++        float3 t = unit(i.tangent.xyz - n * dot(n,i.tangent.xyz));
++        float2 meshUV=i.mainCoords.zw;
++        meshUV.y=lerp(meshUV.y,1-meshUV.y,detail.w);
++        float3 bump=combinedNormal(i.uv,meshUV);
++        n=unit(n*bump.z + t*bump.x + cross(n,t)*i.tangent.w*bump.y);
++        if(face<0 && surfaceLimits.z>0.5) { n=-n; orig=-orig; }
++
 +        float shadowMix;
 +        float3 color;
 +        if(row(13).y>0) color=shadedSurface(base,orig,n,L,face,i.uv,lighting,ambient,shadowMix);
@@ -673,6 +754,12 @@ new file mode 100644
 +            }
 +            color=blendLayer(color,reflectionColor.rgb*lighting,spec*reflectionColor.a,reflMix.z);
 +        }
++        if (surfaceSpec.w>0) {
++            float3 R=reflect(-view,anisoUse.x>0 ? fiber.bent : lerp(orig,n,detail.z));
++            float3 env=environment(float3(-R.y,R.z,R.x),perceptual*(10.2-4.2*perceptual));
++            color=blendLayer(color,reflectionColor.rgb,env*row(104).rgb*lerp(1,lighting,reflMix.w)
++                             *fresnel*reflectionColor.a/(1+rough*rough),reflMix.z);
++        }
 +        }
 +        if(row(10).z>0) {
 +        float3 lookupN=anisoUse.y>0 ? fiber.bent : unit(lerp(orig,n,capUV.x));
@@ -719,15 +806,7 @@ new file mode 100644
 +        if(layerOn.z>0) color=glow(color,base,lighting,e1,emitParams);
 +        if(layerOn.w>0) color=glow(color,base,lighting,e2,emit2Params);
 +        if(face<0) color=lerp(color,backTint.rgb*lighting,backTint.a);
-+        // PreOutType 1/2 bypass lighting. Keep the cutoff test on tinted source alpha.
-+        if(coverage.w>=2) return coverage.w==3 ? preTint : base;
-+
-+        // Approximate the outline inside the silhouette.
-+        if (row(11).w>0) {
-+            float edge=1-smoothstep(0.0,clamp(row(11).w,0.01,0.45),abs(dot(orig,view)));
-+            color=lerp(color,row(12).rgb,edge*row(12).a);
-+        }
-+        return float4(max(color,0),base.a);
++        return float4(max(color,0),hitOpacity);
 +    }
 +};
 diff --git a/src/d3d9/d3d9.def b/src/d3d9/d3d9.def
@@ -746,26 +825,129 @@ index 2b8209e4..bf5b275e 100644
    rtxmaterial_SetDescribeDraw
  
 diff --git a/src/d3d9/d3d9_rtx.cpp b/src/d3d9/d3d9_rtx.cpp
-index 5ca8c7d5..58b08c92 100644
+index 5ca8c7d5..fa2083a4 100644
 --- a/src/d3d9/d3d9_rtx.cpp
 +++ b/src/d3d9/d3d9_rtx.cpp
-@@ -7,6 +7,7 @@
+@@ -7,6 +7,8 @@
  #include "d3d9_buffer.h"
  
  #include "d3d9_rtx.h"
 +#include "../dxvk/rtx_render/rtx_liltoon_exports.h"
++#include "../dxvk/rtx_render/rtx_liltoon_hull.h"
  #include "d3d9_source_camera.h"
  #include "d3d9_source_frame.h"
  #include "rtx_fork_buffer_lock_options.h"
-@@ -1430,6 +1431,31 @@ namespace dxvk {
+@@ -1356,20 +1358,89 @@ namespace dxvk {
+     const bool scoped = D3D9BufferLockOptions::usePerBufferLockWait();
+     // Render-target sky classification ignores the draw's skinning and can reject it before any workers start.
+     const bool deferGeometry = scoped && m_activeDrawCallState.isDrawingToRaytracedRenderTarget;
++    const auto* packet = currentLilToonDraw();
++    const bool ink = packet && packet->rows[15][0] > 0;
++    bool sampledWidth = false;
+     auto prepareGeometry = [&] {
+       m_streamlineGeometryJobs = streamlineGeometryJobSubmission();
+       processVertices(vertexContext, vertexIndexOffset, geoData, scoped);
++      if (ink) {
++        // Expand a private position stream before hashing and skinning. Never modify the game's buffers.
++        const auto& rows = packet->rows;
++        auto stream = [](const RasterBuffer& b, VkFormat format, uint32_t size) {
++          if (!b.defined() || b.vertexFormat() != format || uint64_t(b.offsetFromSlice()) + size > b.stride())
++            return static_cast<const uint8_t*>(nullptr);
++          return static_cast<const uint8_t*>(b.mapPtr(b.offsetFromSlice()));
++        };
++        const auto* p = stream(geoData.positionBuffer, VK_FORMAT_R32G32B32_SFLOAT, 12);
++        const auto* n = stream(geoData.normalBuffer, VK_FORMAT_R32G32B32_SFLOAT, 12);
++        const auto* uv = stream(geoData.texcoordBuffer, VK_FORMAT_R32G32_SFLOAT, 8);
++        if (!p || !n || !uv || m_parent->UseProgrammableVS()) return false;
++        liltoon::WidthMask mask;
++        auto* tex = d3d9State().textures[3];
++        if (rows[31][2] > 0 && tex && tex->GetType() == D3DRTYPE_TEXTURE) {
++          auto* t = GetCommonTexture(tex);
++          const auto& desc = *t->Desc();
++          if (IsPoolManaged(desc.Pool) && t->GetBuffer(0) != nullptr) {
++            const auto slice = t->GetMappedSlice(0);
++            const bool gray = desc.Format == D3D9Format::L8;
++            const bool bgra = desc.Format == D3D9Format::A8R8G8B8 || desc.Format == D3D9Format::X8R8G8B8;
++            const uint32_t stride = gray ? 1 : 4, pitch = (stride * desc.Width + 3) & ~3u;
++            if ((gray || bgra || desc.Format == D3D9Format::A8B8G8R8 || desc.Format == D3D9Format::X8B8G8R8) &&
++                slice.mapPtr && uint64_t(pitch)*desc.Height <= slice.length) {
++              mask = {static_cast<const uint8_t*>(slice.mapPtr) + (bgra ? 2 : 0), desc.Width, desc.Height, stride, pitch};
++              sampledWidth = true;
++            }
++          }
++        }
++        auto positions = stageGeometry(VkDeviceSize(geoData.vertexCount)*12, false);
++        auto* dst = static_cast<uint8_t*>(positions.mapPtr(0));
++        const auto& transform = m_activeDrawCallState.transformData;
++        const auto clip = transform.viewToProjection * transform.objectToView;
++        const Vector4 depth = rows[15][2] != 0 ? inverse(clip)[2] : Vector4(0.f);
++        const float depthColumn[] = {depth.x, depth.y, depth.z, depth.w};
++        bool expanded = false;
++        for (uint32_t i = 0; i < geoData.vertexCount; ++i) {
++          float pos[3], normal[3], st[2];
++          std::memcpy(pos, p + size_t(i)*geoData.positionBuffer.stride(), sizeof(pos));
++          std::memcpy(normal, n + size_t(i)*geoData.normalBuffer.stride(), sizeof(normal));
++          std::memcpy(st, uv + size_t(i)*geoData.texcoordBuffer.stride(), sizeof(st));
++          Vector4 view = transform.objectToView * Vector4(pos[0],pos[1],pos[2],1.f);
++          Vector4 axis = transform.objectToView * Vector4(normal[0],normal[1],normal[2],0.f);
++          float distance = std::sqrt(view.x*view.x + view.y*view.y + view.z*view.z);
++          float len = std::sqrt(axis.x*axis.x + axis.y*axis.y + axis.z*axis.z);
++          float amount = rows[11][3] * liltoon::width(st[0], rows[13][2] > 0 ? 1-st[1] : st[1],
++            rows[15][3], mask, distance, rows[15][1]);
++          if (len > 1e-8f && amount > 0) {
++            for (int j = 0; j < 3; ++j) pos[j] += normal[j] * (amount / len);
++            expanded = true;
++          }
++          if (rows[15][2] != 0) {
++            float w = (clip * Vector4(pos[0],pos[1],pos[2],1.f)).w;
++            liltoon::shiftDepth(pos, depthColumn, w * rows[15][2]);
++          }
++          std::memcpy(dst + size_t(i)*12, pos, sizeof(pos));
++        }
++        if (!expanded) return false;
++        geoData.positionBuffer = RasterBuffer(positions, 0, 12, VK_FORMAT_R32G32B32_SFLOAT);
++        m_geometryReuseDraw.position.buffer = nullptr;
++      }
++      if (packet && (ink || packet->rows[145][2] > 0)) {
++        geoData.cullMode = VK_CULL_MODE_FRONT_BIT;
++        geoData.forceCullBit = true;
++      }
+       geoData.futureGeometry = scheduleGeometryAnalysis(geoData, maxOffsetedIndex);
+       if (!scoped || geoData.hasGeometryHashes()) {
+         m_activeDrawCallState.futureSkinningData = processSkinning(geoData);
+       } else {
+         m_activeDrawCallState.futureSkinningData = {};
+       }
++      return true;
+     };
+     if (deferGeometry) {
+       m_activeDrawCallState.futureSkinningData = {};
+-    } else {
+-      prepareGeometry();
++    } else if (!prepareGeometry()) {
++      return PrepareDrawFlag::Ignore;
+     }
+
+     // Hash material data
+@@ -1418,7 +1489,7 @@ namespace dxvk {
+     }
+
+     if (deferGeometry) {
+-      prepareGeometry();
++      if (!prepareGeometry()) return PrepareDrawFlag::Ignore;
+       if (needVertexCapture) {
+         prepareVertexCapture(vertexIndexOffset);
+       }
+@@ -1430,6 +1501,37 @@ namespace dxvk {
      fork_hooks::wetAttachToDraw(m_activeDrawCallState);
      // How the draw's material takes its tint, and an eye's pupil (rtx_fork_source_material.h)
      fork_hooks::sourceMaterialAttachToDraw(m_activeDrawCallState, m_activeDrawCallState.materialData);
 +    // Retain textures before queuing the draw on the render thread.
 +    m_activeDrawCallState.toon.reset();
-+    if (const auto* packet = currentLilToonDraw()) {
++    if (packet) {
 +      auto capture = std::make_shared<DrawCallState::ToonCapture>();
 +      std::memcpy(capture->data.rows, packet->rows, sizeof(packet->rows));
++      if (sampledWidth) capture->data.rows[31][2] = 0;
 +      // Source stores its ambient cube in c0..5. Keep the luminance fallback if empty.
 +      if (packet->rows[13][3] > 0.f) {
 +        const auto& cube = d3d9State().psConsts.fConsts;
@@ -776,15 +958,20 @@ index 5ca8c7d5..58b08c92 100644
 +          for (uint32_t i = 0; i < 6; ++i)
 +            std::memcpy(capture->data.rows[i + 80], cube[i].data, 3 * sizeof(float));
 +      }
++      for (uint32_t row = 61; row <= 63; ++row)
++        for (float& index : capture->data.rows[row]) index = -1.f;
 +      for (uint32_t i = 0; i < 16; ++i) {
 +        capture->data.textures[i] = -1.f;
 +        auto* tex = d3d9State().textures[i];
-+        if (!(packet->textureMask & (1u << i)) || !tex || tex->GetType() != D3DRTYPE_TEXTURE) continue;
++        if (!(packet->textureMask & (1u << i)) || !tex) continue;
++        const bool cube = (i == 8 || i == 10) && packet->rows[11][1] > 0 && packet->rows[120][3] > 0;
++        if (tex->GetType() != (cube ? D3DRTYPE_CUBETEXTURE : D3DRTYPE_TEXTURE)) continue;
 +        auto* common = GetCommonTexture(tex);
 +        common->RecordGameTargetUse(GameTargetUse::RaytracedMaterial);
 +        capture->textures[i] = TextureRef(common->GetSampleView(false));
 +      }
 +      if (capture->textures[0].isValid()) m_activeDrawCallState.toon = std::move(capture);
++      else if (ink) return PrepareDrawFlag::Ignore;
 +    }
      // NV-DXVK end
  
@@ -911,10 +1098,10 @@ index 17175482..d37c5a75 100644
    Rc<DxvkBuffer> m_transformBuffer;
    Rc<DxvkBuffer> m_primitiveIDPrefixSumBuffer;
 diff --git a/src/dxvk/rtx_render/rtx_context.cpp b/src/dxvk/rtx_render/rtx_context.cpp
-index b8f7b002..f7ec6393 100644
+index b8f7b002..48d75613 100644
 --- a/src/dxvk/rtx_render/rtx_context.cpp
 +++ b/src/dxvk/rtx_render/rtx_context.cpp
-@@ -1423,6 +1423,15 @@ namespace dxvk {
+@@ -1423,6 +1423,32 @@ namespace dxvk {
  
        // NV-DXVK start (GMod): the draw's damage mask written and bound to a texture slot (rtx_fork_damage_mask.h)
        fork_hooks::damageMaskResolveForDraw(*this, drawCallState);
@@ -922,6 +1109,23 @@ index b8f7b002..f7ec6393 100644
 +        for (uint32_t i = 0; i < 16; ++i) {
 +          if (!toon->textures[i].isValid()) continue;
 +          uint32_t index = 0xffffu;
++          // The bindless table holds 2D views. Give each cube face its own stable key and full mip chain.
++          const auto* view = toon->textures[i].getImageView();
++          if (view && view->info().type == VK_IMAGE_VIEW_TYPE_CUBE) {
++            auto info = view->info();
++            info.type = VK_IMAGE_VIEW_TYPE_2D;
++            info.numLayers = 1;
++            for (uint32_t face = 0; face < 6; ++face) {
++              info.minLayer = face;
++              const auto key = XXH64(&face, sizeof(face), toon->textures[i].getUniqueKey());
++              TextureRef plane(m_device->createImageView(view->image(), info), key);
++              index = 0xffffu;
++              getSceneManager().trackTexture(plane, index, true, false);
++              const uint32_t slot = (i == 8 ? 0 : 6) + face;
++              toon->data.rows[61 + slot / 4][slot % 4] = index < 0xffffu ? float(index) : -1.f;
++            }
++            continue;
++          }
 +          getSceneManager().trackTexture(toon->textures[i], index, true, false);
 +          toon->data.textures[i] = index < 0xffffu ? float(index) : -1.f;
 +        }
@@ -930,7 +1134,7 @@ index b8f7b002..f7ec6393 100644
        // NV-DXVK end
  
        getSceneManager().submitDrawState(this, drawCallState, overrideMaterialData);
-@@ -2076,6 +2085,8 @@ namespace dxvk {
+@@ -2076,6 +2102,8 @@ namespace dxvk {
      Rc<DxvkBuffer> surfaceBuffer = getSceneManager().getSurfaceBuffer();
      Rc<DxvkBuffer> surfaceMappingBuffer = getSceneManager().getSurfaceMappingBuffer();
      Rc<DxvkBuffer> eyeDataBuffer = getSceneManager().getEyeDataBuffer();
@@ -940,10 +1144,21 @@ index b8f7b002..f7ec6393 100644
      Rc<DxvkBuffer> surfaceMaterialBuffer = getSceneManager().getSurfaceMaterialBuffer();
      Rc<DxvkBuffer> surfaceMaterialExtensionBuffer = getSceneManager().getSurfaceMaterialExtensionBuffer();
 diff --git a/src/dxvk/rtx_render/rtx_instance_manager.cpp b/src/dxvk/rtx_render/rtx_instance_manager.cpp
-index 9e010b40..15218fb4 100644
+index 9e010b40..aece4d28 100644
 --- a/src/dxvk/rtx_render/rtx_instance_manager.cpp
 +++ b/src/dxvk/rtx_render/rtx_instance_manager.cpp
-@@ -214,7 +214,7 @@ namespace dxvk {
+@@ -168,7 +168,9 @@ namespace dxvk {
+       flags |= VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR;
+     }
+     // NV-DXVK start (GMod): so is a surface cut by its damage mask (rtx_fork_damage_mask.h)
+-    if (surface.hasDamageMask()) {
++    if (surface.toon && (surface.toon->rows[145][2] > 0 || surface.toon->rows[15][0] > 0))
++      flags &= ~VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR;
++    if (surface.hasDamageMask() || (surface.toon && !surface.alphaState.isFullyOpaque)) {
+       flags |= VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR;
+     }
+     // NV-DXVK end
+@@ -214,7 +216,7 @@ namespace dxvk {
    namespace {
      template<int RtInstanceSize> struct CheckRtInstanceSize {
        // The second line of the build error should contain the new size of RtInstance in the template argument, i.e. `dxvk::CheckRtInstanceSize<newSize>`
@@ -952,12 +1167,22 @@ index 9e010b40..15218fb4 100644
      };
      CheckRtInstanceSize<sizeof(RtInstance)> _rtInstanceSizeTest;
    }
-@@ -1333,6 +1333,8 @@ namespace dxvk {
+@@ -1333,6 +1335,18 @@ namespace dxvk {
          // NV-DXVK end
          currentInstance.surface.isSludge = currentInstance.testCategoryFlags(InstanceCategories::Sludge);
          currentInstance.surface.associatedGeometryHash = drawCall.getHash(RtxOptions::geometryAssetHashRule());
 +        currentInstance.surface.toon = drawCall.toon && materialData->getType() == MaterialDataType::Opaque
 +          ? std::make_shared<RtSurface::ToonData>(drawCall.toon->data) : nullptr;
++        // The base texture alone cannot predict layer masks, coverage or ink opacity.
++        if (currentInstance.surface.toon) {
++          const auto& rows = currentInstance.surface.toon->rows;
++          if (rows[14][1] > 0 || rows[14][2] > 0 || rows[15][0] > 0) {
++            auto& alpha = currentInstance.surface.alphaState;
++            alpha.isFullyOpaque = false;
++            if (alpha.isBlendingDisabled)
++              alpha.alphaTestType = AlphaTestType::kGreater;
++          }
++        }
          currentInstance.surface.isTextureFactorBlend = drawCall.getMaterialData().isTextureFactorBlend;
          currentInstance.surface.isTextureFactorMasked = drawCall.getMaterialData().isTextureFactorMasked; // NV-DXVK (GMod)
          // NV-DXVK (GMod): the color of a sprite is its own, with no light baked into it: dust is as dull as its ground, and smoke as dark as the
@@ -1058,7 +1283,7 @@ index e39ed215..9a8fa6b7 100644
    uint32_t damageMaskTextureIndex = kDamageMaskInvalidTextureIndex;
    // The wet thing the draw belongs to (rtx_fork_wet.h); 0 for none.
 diff --git a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
-index 5d885f11..349c461d 100644
+index 5d885f11..70a12c71 100644
 --- a/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
 +++ b/src/dxvk/shaders/rtx/concept/surface_material/opaque_surface_material_interaction.slangh
 @@ -27,6 +27,8 @@
@@ -1089,8 +1314,8 @@ index 5d885f11..349c461d 100644
 +    hit.tangent = float4(surfaceInteraction.geometryTangent,
 +      dot(cross(hit.normal, float3(surfaceInteraction.geometryTangent)), float3(surfaceInteraction.geometryBitangent)) < 0 ? -1 : 1);
 +    hit.mainCoords = 0;
-+    float4 shaded = toon.shade(hit, minimalRayInteraction.viewDirection);
-+    if (toon.row(14).y > 0 || toon.row(14).z > 0)
++    float4 shaded = toon.shade(hit, minimalRayInteraction.viewDirection, getDispatchRaysIndex().xy);
++    if (toon.row(14).y > 0 || toon.row(14).z > 0 || toon.row(15).x > 0)
 +      opaqueSurfaceMaterialInteraction.opacity = saturate(shaded.a);
 +    opaqueSurfaceMaterialInteraction.emissiveRadiance = min(shaded.rgb, 65504.0);
 +    opaqueSurfaceMaterialInteraction.albedo = float3(0);
@@ -1133,3 +1358,74 @@ index 79411aa2..c68d664a 100644
  
  // Note: Surface Material array indexed by Surface.surfaceMaterialIndex (max MATERIAL_INDEX_MAX_VALUE).
  // The SharedSurfaceIndex and SharedMediumMaterialIndex GBuffer textures are R32_UINT.
+diff --git a/src/dxvk/rtx_render/rtx_liltoon_hull.h b/src/dxvk/rtx_render/rtx_liltoon_hull.h
+new file mode 100644
+index 00000000..6d0f6c80
+--- /dev/null
++++ b/src/dxvk/rtx_render/rtx_liltoon_hull.h
+@@ -0,0 +1,43 @@
++// SPDX-License-Identifier: MIT
++#pragma once
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++
++namespace liltoon {
++  struct WidthMask {
++    const uint8_t* bytes = nullptr;
++    uint32_t width = 0, height = 0, stride = 0, pitch = 0;
++    float sample(float u, float v) const {
++      float x = (u - std::floor(u)) * width - .5f;
++      float y = (v - std::floor(v)) * height - .5f;
++      int ix = int(std::floor(x)), iy = int(std::floor(y));
++      auto fetch = [&](int i, int j) {
++        return bytes[((j + height) % height) * pitch + ((i + width) % width) * stride] / 255.f;
++      };
++      float fx = x - ix, fy = y - iy;
++      return (1-fy)*((1-fx)*fetch(ix,iy) + fx*fetch(ix+1,iy)) +
++             fy*((1-fx)*fetch(ix,iy+1) + fx*fetch(ix+1,iy+1));
++    }
++  };
++
++  // Convert a clip-space depth bias back to object space without moving the projected edge.
++  inline void shiftDepth(float* p, const float* inverseDepthColumn, float dz) {
++    float divisor = 1 + inverseDepthColumn[3]*dz;
++    if (!(divisor > 1e-5f)) return;
++    float shifted[3];
++    for (int j=0; j<3; ++j) {
++      shifted[j] = (p[j] + inverseDepthColumn[j]*dz) / divisor;
++      if (!std::isfinite(shifted[j])) return;
++    }
++    for (int j=0; j<3; ++j) p[j] = shifted[j];
++  }
++
++  inline float width(float u, float v, float tile, const WidthMask& mask, float distance, float fix) {
++    if (!std::isfinite(u) || !std::isfinite(v)) return 0;
++    float encoded = tile >= 1 ? std::floor(u/tile + .5f) : 0;
++    float scale = mask.bytes ? mask.sample(u-encoded*tile, v) :
++                  tile >= 1 ? std::clamp(encoded/255.f, 0.f, 1.f) : 1.f;
++    return scale * (1.f + fix * (std::min(1.f, distance * .0254f) - 1.f));
++  }
++}
+diff --git a/src/dxvk/rtx_render/rtx_opacity_micromap_manager.cpp b/src/dxvk/rtx_render/rtx_opacity_micromap_manager.cpp
+index c3744774..81f2a16a 100644
+--- a/src/dxvk/rtx_render/rtx_opacity_micromap_manager.cpp
++++ b/src/dxvk/rtx_render/rtx_opacity_micromap_manager.cpp
+@@ -1615,7 +1615,7 @@ namespace dxvk {
+         continue;
+       }
+       // NV-DXVK start (GMod): so does a surface cut by a damage mask, which the game paints as it is hit
+-      if (inst->surface.hasDamageMask()) {
++      if (inst->surface.hasDamageMask() || inst->surface.toon) {
+         continue;
+       }
+       // NV-DXVK end
+@@ -1809,7 +1809,7 @@ namespace dxvk {
+       return kEmptyHash;
+     }
+     // NV-DXVK start (GMod): nor are surfaces cut by a damage mask
+-    if (instance.surface.hasDamageMask()) {
++    if (instance.surface.hasDamageMask() || instance.surface.toon) {
+       return kEmptyHash;
+     }
+     // NV-DXVK end
