@@ -13,8 +13,20 @@ Versions follow the loader's CMake project version once it ships; until then eve
   picture is the same. On your disk it takes about 5 GB instead of 8.5, and updates of the renderer download about half as much
   ([ADR 0750](docs/decisions/0750-the-package-carries-its-shaders-and-textures-packed.md)).
 - To change one of these textures, put a DDS file of the same name where it was, for example in
-  `rtx-remix\mods\!hl2_pbr_rtx_shipped_2k\textures`. Your file is used, and it stays there: until now the loader put the package's back. The originals are in the `textures-1.usdz` of each mod, which any
-  zip program that knows Zstandard opens.
+  `rtx-remix\mods\!hl2_pbr_rtx_shipped_2k\textures`. Your file is used, and it stays there: until now the loader put the package's back.
+  The originals are in the `textures-1.usdz` of each mod, which any zip program that knows Zstandard opens.
+
+### A dance camera that fits the dancer, and glass that falls through grass (2026-12-30)
+
+- **The camera of an imported dance fits the dancer's size.** "Auto camera height" filmed ordinary MMD characters from about 8 units too low. A
+  character at another size kept the original distance, so a large one filled the picture and a small one got lost in it. Now the camera moves
+  closer or farther away and higher or lower with the dancer's size, and the picture stays as its author framed it. If you had set a camera offset
+  by hand to make up for this, set it back to 0 ([issue 89](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/89),
+  [ADR 0742](docs/decisions/0742-an-imported-camera-is-taken-as-large-as-the-dancer.md)).
+- **Broken glass no longer lies in the air over grass.** It came to rest on things that only look solid: the grass on Modern House, and tarps,
+  posters and rows of trees on some other maps. Now it falls through whatever you and your props go through
+  ([issue 90](https://github.com/SheepyLord/Gmod-Workshop-RTX-Remix/issues/90),
+  [ADR 0743](docs/decisions/0743-what-the-game-lets-through-holds-no-broken-glass.md)).
 
 ### A shorter switch on large maps (2026-12-30)
 

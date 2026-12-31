@@ -20,6 +20,18 @@ For work on another local branch, `git show <branch>:docs/handover/README.md` re
   Workshop items of its own. A next step in the renderer: shader variants against each other, up to 80 MB more. `dist/README-native-loader.txt`
   still says that the first start unpacks 3.5 GB; that changes with the next loader release.
 
+- **2026-12-30 UTC · Claude · A dance camera that fits the dancer, glass that falls through grass** (issues 89 and 90;
+  [0742](../decisions/0742-an-imported-camera-is-taken-as-large-as-the-dancer.md), [0743](../decisions/0743-what-the-game-lets-through-holds-no-broken-glass.md)),
+  on `claude/camera-height-glass-rest`. "Auto camera height" takes the imported camera path as large as the dancer, round where the dancer is
+  (`Ground.CameraFit` in the Animation Player's `sh_ground.lua`), whose way the server sends. Things without a shape are no longer told to the glass's physics
+  (`debris_scene.lua`), and its module leaves out terrain patches that nothing collides with (`bsp.cpp`).
+  **Evidence:** one hidden start on `modern_house` at 1080p with the old and the new behaviour side by side
+  ([camera](../RESEARCH.md#the-size-of-mmds-camera-paths-30-december-2026), [grass](../RESEARCH.md#map-grass-that-only-looks-solid-30-december-2026));
+  the new module in a second start on gm_construct (pieces on the floor and on a crate) and its reader on five maps; `check.py`.
+  **Not run:** the complete `tools\test.ps1`, a package build, a server with other players, the x86-64 and dev branches.
+  **Seen on the way, unchanged:** the player's own computer poses a dance only in the session that built it, and never an imported character at another
+  "Model size"; otherwise it shows the server's pose.
+
 - **2026-12-30 UTC · Claude · A shorter switch on maps with packed files**, on `claude/frosty-dubinsky-6633fc`, on top of `claude/fluid-effects`
   ([0740](../decisions/0740-a-packed-maps-files-are-unpacked-ahead-of-a-switch.md), [0741](../decisions/0741-a-switch-computes-no-light-of-props-in-advance.md)).
   In the engine guard: `read_ahead.*` unpacks a map's files ahead of the engine while a switch's reload runs, `prop_light.*` has the light of
