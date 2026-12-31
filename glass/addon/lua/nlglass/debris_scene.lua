@@ -59,18 +59,24 @@ end
 -- has none, such as the grass that a map puts there as a prop_dynamic. The game lets everything through that; its box is only how large it looks, and
 -- shards lay on it in the air (issue 90). A script's own entity may bring a shape that its model does not know of.
 local shapeless = {}
-local function air(e, what)
-    if (e.GetPhysicsObjectCount and e:GetPhysicsObjectCount() or 0) > 0 then return false end
-    local solid = e.GetSolid and e:GetSolid()
-    if solid == nil then return false end
-    if solid == SOLID_NONE or e.IsSolid and not e:IsSolid() then return true end
-    if solid ~= SOLID_VPHYSICS or not what or what.scripted then return false end
+local function hollow(e)
     local model = e.GetModel and e:GetModel()
     if type(model) ~= "string" or model:sub(-4):lower() ~= ".mdl" then return false end
     if shapeless[model] == nil then
         shapeless[model] = file ~= nil and file.Exists ~= nil and file.Exists(model, "GAME") and not file.Exists(model:sub(1, -5) .. ".phy", "GAME") or false
     end
     return shapeless[model]
+end
+-- Which model it has is asked with the look round, ten times a second; whether it is solid whenever somebody wants to know.
+local function air(e, what, look)
+    local solid = e.GetSolid and e:GetSolid()
+    if solid == nil then return false end
+    local none = solid == SOLID_NONE or e.IsSolid ~= nil and not e:IsSolid()
+    if not none and solid == SOLID_VPHYSICS and what and not what.scripted then
+        if look or what.hollow == nil then what.hollow = hollow(e) end
+        none = what.hollow
+    end
+    return none and (e.GetPhysicsObjectCount and e:GetPhysicsObjectCount() or 0) == 0
 end
 -- Source vectors are engine objects: every component read calls into the engine. Each vector is
 -- read once and the region tests run on plain numbers. Discovery may test 512 bodies against 32
@@ -125,7 +131,7 @@ local function discover(api)
             if not things then return end
             local parent = e.GetParent and e:GetParent()
             if isPlayer(parent) and ghost(parent) then return end
-            if air(e, what) then return end
+            if air(e, what, true) then return end
             mine = true
         else
             -- Whoever lives goes through the pieces with their hull unless it is asked for, but their soles meet what lies.
@@ -352,6 +358,16 @@ function S.Capture(api, dt, flags)
     end
     if now >= nextDiscovery then discover(api);nextDiscovery = now + .1 end
     local gone = lost()
+    if gone then
+        -- What is told to be gone is not told to be there as well, now or until the next look round: glass that has just begun to fall
+        -- would come to rest on it again, and hang there when nobody tells of it any more.
+        local there = {}
+        for _, e in ipairs(candidates) do
+            local what = IsValid(e) and described(e)
+            if what and not (what.thing and air(e, what)) then there[#there + 1] = e elseif what then still[e] = nil end
+        end
+        candidates = there
+    end
     if not gone and #candidates == 0 and #walkers == 0 and S.bodies == 0 then
         S.cooks, S.capture_ms = 0, (SysTime() - start) * 1000
         S.capture_peak_ms, S.quiet, S.again = math.max(S.capture_peak_ms, S.capture_ms), true, nextDiscovery;return 0

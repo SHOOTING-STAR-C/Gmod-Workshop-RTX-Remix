@@ -33,7 +33,8 @@ out. `S.shards` false: only dice lie there, which boxes push, and no shape is as
 
 **What the game lets through is not there** ([ADR 0743](../../../../docs/decisions/0743-what-the-game-lets-through-holds-no-broken-glass.md), issue 90). A thing without a physics object here is left out
 when the game says it is not solid, and when it is called solid by its model's shape (`SOLID_VPHYSICS`) while the model has no `.phy`, such as a map's grass; that is asked once a model. Scripts' own
-entities and models whose files are not seen are not judged. What was told before and becomes air goes into the third argument of `SyncBodies`.
+entities and models whose files are not seen are not judged. What was told before and becomes air goes into the third argument of `SyncBodies`, and from that picture on it is no candidate until the next
+look round, so that no glass comes to rest on it again.
 
 **What loose glass may lie on** (ADR 0579). `S.Bears(e)` gives a thing a number of its own for as long as it is there (row 9 of `SyncBodies`), once it is known where its top is: a physics object
 that fills nine tenths of its box bears as that box, any other by its own shape; what the server moves has no physics object here, so its model's shape is asked of a copy that is gone at once

@@ -74,3 +74,4 @@ is unchanged. It fails on the add-on before R19 (a far client with a claimed reg
 
 `scene_air` (issue 90): grass that is called solid and has no shape is no body of the scene, asked once a model; a sofa beside it, a thing that is
 solid by its box, a script's entity, a model whose files are not seen and a thing with a physics object of its own are; a switched-off wall is not.
+One that is switched off between two looks round is told to be gone once and is not in any later snapshot; switched on again it bears as before.
